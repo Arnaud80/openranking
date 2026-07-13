@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import { computeNewRatings, expectedScore, kFactorFor } from "./elo";
+
+describe("expectedScore", () => {
+  it("retourne 0.5 pour deux joueurs de même niveau", () => {
+    expect(expectedScore(1200, 1200)).toBeCloseTo(0.5, 5);
+  });
+
+  it("favorise le joueur avec le rating le plus élevé", () => {
+    expect(expectedScore(1400, 1200)).toBeGreaterThan(0.5);
+  });
+});
+
+describe("kFactorFor", () => {
+  it("utilise un K élevé pour un nouveau joueur", () => {
+    expect(kFactorFor(0)).toBe(32);
+    expect(kFactorFor(19)).toBe(32);
+  });
+
+  it("utilise un K réduit après 20 matchs", () => {
+    expect(kFactorFor(20)).toBe(16);
+  });
+});
+
+describe("computeNewRatings", () => {
+  it("augmente le rating du vainqueur et diminue celui du perdant, à niveau égal", () => {
+    const result = computeNewRatings(1200, 1200, 1, 25, 25);
+    expect(result.newRatingA).toBeGreaterThan(1200);
+    expect(result.newRatingB).toBeLessThan(1200);
+    // Somme des deltas quasi nulle (à l'arrondi près)
+    expect(result.deltaA + result.deltaB).toBeCloseTo(0, 0);
+  });
+
+  it("pénalise peu un favori qui gagne contre un joueur plus faible", () => {
+    const result = computeNewRatings(1600, 1200, 1, 25, 25);
+    expect(result.deltaA).toBeLessThan(10);
+  });
+
+  it("récompense fortement un outsider qui gagne", () => {
+    const result = computeNewRatings(1200, 1600, 1, 25, 25);
+    expect(result.deltaA).toBeGreaterThan(20);
+  });
+});

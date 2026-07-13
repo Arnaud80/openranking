@@ -1,0 +1,72 @@
+import { createClient } from "@/lib/supabase/server";
+import { redirect } from "next/navigation";
+
+async function declarerClassementFederal(formData: FormData) {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+
+  const classementFederal = String(formData.get("classement_federal") ?? "");
+
+  await supabase.from("users").update({ classement_federal: classementFederal }).eq("id", user.id);
+
+  const { data: mapping } = await supabase
+    .from("federal_ranking_elo_mapping")
+    .select("elo_initial")
+    .eq("classement_federal", classementFederal)
+    .single();
+
+  const eloInitial = mapping?.elo_initial ?? 1200;
+
+  await supabase
+    .from("sport_profiles")
+    .upsert(
+      { user_id: user.id, sport: "tennis", elo_rating: eloInitial },
+      { onConflict: "user_id,sport", ignoreDuplicates: true }
+    );
+}
+
+export default async function ProfilePage() {
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) redirect("/login");
+
+  const { data: profil } = await supabase.from("users").select("*").eq("id", user.id).single();
+  const { data: sportProfile } = await supabase
+    .from("sport_profiles")
+    .select("*")
+    .eq("user_id", user.id)
+    .eq("sport", "tennis")
+    .single();
+
+  return (
+    <div>
+      <h1>Mon profil</h1>
+      <p>Pseudo : {profil?.pseudo ?? "non défini"}</p>
+      <p>ELO tennis actuel : {sportProfile?.elo_rating ?? "non initialisé"}</p>
+
+      <h2>Déclarer mon classement fédéral (tennis)</h2>
+      <p>
+        Cette information sert uniquement à calculer votre ELO de départ. Une fois le profil
+        sportif créé, seul le résultat de vos matchs fait évoluer votre ELO.
+      </p>
+      <form action={declarerClassementFederal} style={{ display: "flex", gap: "0.5rem" }}>
+        <input
+          type="text"
+          name="classement_federal"
+          placeholder="ex: 15/1, NC, 30/2..."
+          defaultValue={profil?.classement_federal ?? ""}
+        />
+        <button className="btn-primary" type="submit">
+          Enregistrer
+        </button>
+      </form>
+    </div>
+  );
+}

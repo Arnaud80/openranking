@@ -1,0 +1,177 @@
+# PRD — Openranking
+
+## 1. Résumé exécutif
+
+**Openranking** est une application web (responsive desktop/mobile) permettant aux amateurs de tennis, badminton et ping-pong de se classer entre eux selon un système ELO, d'organiser des tournois amicaux, et de se défier directement. L'objectif est de créer une alternative gratuite et communautaire aux classements fédéraux, en simplifiant l'organisation de rencontres sportives entre joueurs de niveau comparable.
+
+**Proposition de valeur** : accès gratuit à une communauté de compétiteurs + organisation simplifiée de tournois + classement ELO transparent.
+
+**Modèle économique** : don libre ("payer un café"), publicité display à des moments clés, potentiel de sponsoring de tournois à terme.
+
+---
+
+## 2. Objectifs produit
+
+| Objectif | Indicateur de succès (KPI) |
+|---|---|
+| Créer une communauté active de joueurs | Nombre d'utilisateurs actifs mensuels (MAU) |
+| Simplifier l'organisation de tournois amicaux | Nombre de tournois créés / complétés |
+| Favoriser la rencontre de joueurs de niveau équivalent | Taux d'acceptation des défis, écart ELO moyen entre adversaires |
+| Générer un revenu minimal viable | Revenus pub + dons mensuels |
+| Fidéliser via la gamification | Taux de rétention à 30/90 jours, trophées débloqués/utilisateur |
+
+**Hors périmètre v1** (à clarifier/reporter) : sponsors créant leurs propres tournois avec lots, extension à d'autres disciplines (padel, pétanque). Ces points sont conservés en Vision long terme (section 10).
+
+---
+
+## 3. Personas
+
+- **Le compétiteur régulier** : joueur de club, licencié, veut un classement parallèle plus vivant que le classement fédéral.
+- **L'organisateur amateur** : veut monter un tournoi entre amis/collègues sans logiciel complexe (tableur, papier).
+- **Le joueur loisir** : pas licencié, cherche simplement des adversaires de son niveau près de chez lui.
+
+---
+
+## 4. Périmètre fonctionnel
+
+### 4.1 Authentification & Compte
+- Connexion via OAuth : Google, Facebook, X. Le numéro de téléphone reste stocké dans le profil (contact WhatsApp) mais n'est plus utilisé comme moyen d'authentification.
+- Données de profil : nom, prénom, pseudo, email, téléphone, sports pratiqués, club, numéro de licence, classement fédéral (récupération automatique **à évaluer par fédération** — FFT expose des données publiques, à confirmer pour badminton/tennis de table).
+- Paramètres de confidentialité par niveau : privé / amis / public, par champ de donnée.
+
+### 4.2 Système de classement ELO
+- Un ELO indépendant par sport (tennis pour le MVP ; badminton / ping-pong en V2).
+- Le classement ELO est **public**, ainsi que la formule et le **K-factor**, affichés sur une page dédiée "Comment fonctionne le classement".
+- Formule ELO standard (K-factor à définir, ex. K=32 pour nouveaux joueurs, K=16 au-delà de N matchs).
+- **ELO initial calculé à partir du classement fédéral déclaré** par le joueur, via une table de correspondance classement fédéral → ELO de départ (à construire pour le tennis en priorité).
+- Historique de progression (graphique).
+
+### 4.3 Défis (matchmaking direct)
+- Un joueur peut défier un autre joueur visible dans le classement public.
+- Recherche par : classement ELO proche, proximité géographique.
+- Maximum de 3 défis simultanés envoyés ; le premier accepté annule les 2 autres.
+- Délai de réponse : 72h, refus automatique passé ce délai.
+- Saisie du score après le match, validation par les deux joueurs. Logique de validation :
+  1. Un joueur saisit le score ; l'adversaire est notifié.
+  2. Si l'adversaire ne réagit pas après 3 rappels, le score est **validé automatiquement**.
+  3. Si l'adversaire **invalide** le résultat, il doit soumettre sa propre proposition de score, que le premier joueur devra à son tour valider (même logique de rappels).
+  4. Si un joueur met la rencontre **en litige**, celle-ci est marquée **annulée** et n'est pas prise en compte dans le calcul du classement ELO.
+
+### 4.4 Tournois
+- Création : nom, type (privé/ouvert), invitation par liste de contacts ou lien partageable, dates début/fin, nombre max d'inscrits.
+- Deux formats : poule (round-robin) et élimination directe.
+- Pour l'élimination directe : clôture des inscriptions par l'organisateur, génération du tableau selon classement fédéral puis ELO Openranking en fallback.
+- Rappels quotidiens automatiques aux joueurs ayant un match à jouer.
+- Page tournoi : liste des joueurs, tableau/poules, résultats.
+
+### 4.5 Page d'accueil (Home)
+- Palmarès et progression sur le sport favori.
+- Calendrier des rencontres à venir.
+- Classement global public + classement des tournois en cours.
+- Sélecteur de sport avec changement de thème visuel associé.
+
+### 4.6 Gamification — Trophées
+- Paliers : défis (1, 5, 10, 20, 50, 100), victoires (1, 5→100), tournois créés (1, 5→100), participations à un tournoi (1, 5→100), défis longue distance (5, 10, 50, 100, 200, 500, 1000 km).
+
+### 4.7 Administration
+- Back-office de configuration (ex. nombre de défis simultanés par sport).
+- Modération : blocage d'utilisateur avec message d'avertissement affiché.
+
+### 4.8 Monétisation
+- Bouton "Payer un café" (don libre, type Buy Me a Coffee / Stripe).
+- Google Ads affichée à 4 moments clés : création de défi, création de tournoi, saisie de score, validation de résultat.
+
+### 4.9 Design
+- Style sportif, moderne, épuré.
+- Thématisation dynamique de l'UI selon le sport sélectionné (couleurs, iconographie).
+
+---
+
+## 5. Modèle de données (entités principales)
+
+- **User** : id, nom, prénom, pseudo, email, téléphone, provider(s) OAuth, club, licence, préférences de confidentialité.
+- **SportProfile** : user_id, sport, elo_rating, elo_history, club, licence, classement_federal.
+- **Challenge** : challenger_id, opponent_id, sport, statut (pending/accepted/refused/expired/completed), date_creation, date_limite_reponse, score, distance_km.
+- **Tournament** : id, nom, organisateur_id, type (privé/ouvert), format (poule/élimination), date_debut, date_fin, max_participants, lien_invitation.
+- **TournamentParticipant** : tournament_id, user_id, statut.
+- **Match** : tournament_id (nullable si défi direct), joueur1_id, joueur2_id, score_propose, propose_par_id, statut (en_attente/validé_auto/validé/contre-proposition/litige/annulé), nb_rappels_envoyes.
+- **Trophy** / **UserTrophy** : catalogue de trophées + trophées débloqués par utilisateur.
+- **AdminSetting** : clé/valeur de configuration globale ou par sport.
+
+---
+
+## 6. Exigences non-fonctionnelles
+
+- **Sécurité** : chiffrement des données sensibles au repos et en transit (TLS), conformité RGPD (le service traite des données personnelles d'utilisateurs européens), gestion des consentements, droit à l'oubli.
+- **Performance** : temps de réponse < 300ms sur les pages clés, recalcul ELO asynchrone si besoin.
+- **Scalabilité** : architecture permettant l'ajout futur d'autres sports sans refonte.
+- **Disponibilité** : cible 99.5% (site communautaire, pas de criticité vie/mort, mais dispo raisonnable attendue).
+- **Hébergement** : privilégier une offre **gratuite** pour le MVP (ex. tiers gratuits Vercel/Supabase/Neon selon stack retenue) ; à défaut, **GCP** comme cible par défaut (Cloud Run, Cloud SQL).
+
+---
+
+## 7. Risques identifiés
+
+| Risque | Impact | Mitigation |
+|---|---|---|
+| Opposition des fédérations sportives | Juridique/image | Positionnement clair comme complément ludique, pas de scraping non autorisé des classements fédéraux |
+| Fraude sur saisie de score | Intégrité du classement | Double validation + arbitrage admin |
+| RGPD (données sensibles : téléphone, géoloc) | Légal | Consentement explicite, minimisation des données affichées publiquement |
+| Dépendance à Google Ads sur petit trafic initial | Financier | Ne pas construire le business plan sur ce seul revenu au démarrage |
+
+---
+
+## 8. Découpage en releases (proposition)
+
+### MVP (V1) — Tennis uniquement
+- Authentification Google (+ email/mdp en secours)
+- Profil utilisateur, discipline unique : tennis
+- Classement ELO public (K-factor transparent), ELO initial dérivé du classement fédéral déclaré
+- Défis (sans trophées liés à la distance)
+- Validation de score avec logique de rappels/contre-proposition/litige
+- Tournois en mode poule uniquement
+- Home page basique
+- Back-office minimal (config nombre de défis simultanés, blocage utilisateur)
+
+### V2
+- Ajout badminton et ping-pong, thématisation dynamique de l'UI par sport
+- Mode élimination directe + génération de tableau
+- Trophées complets (incl. distance)
+- Authentification Facebook/X
+- Monétisation (dons + Google Ads)
+
+### V3 / Vision long terme
+- Récupération automatique du classement fédéral
+- Sponsoring de tournois par des marques
+- Extension à d'autres disciplines (padel, pétanque)
+
+---
+
+## 9. Décisions actées
+
+1. ✅ Authentification WhatsApp abandonnée.
+2. ✅ Logique de validation de score : rappels → validation auto, contre-proposition, ou mise en litige (match annulé, hors calcul ELO).
+3. ✅ Sponsors + lots et nouvelles disciplines confirmés en V3.
+4. ✅ Hébergement : gratuit si possible pour le MVP, sinon GCP par défaut.
+5. ✅ ELO public, K-factor transparent, ELO initial dérivé du classement fédéral déclaré.
+6. ✅ MVP limité au tennis uniquement.
+
+## Point technique restant à trancher
+
+- Table de correspondance classement fédéral tennis (FFT, NC à 30/1) → ELO initial : je proposerai un barème de départ dans la phase d'architecture technique, à valider avant implémentation.
+
+## 11. Stack technique retenue
+
+- **Frontend/Backend** : Next.js 14 (App Router, TypeScript)
+- **Base de données & Auth** : Supabase (PostgreSQL, Auth OAuth Google/Facebook/X, Row Level Security)
+- **Hébergement** : Vercel (offre gratuite) pour le MVP, bascule GCP Cloud Run possible si dépassement des quotas gratuits
+- **Dépôt & CI/CD** : GitHub + GitHub Actions (CI sur chaque PR, déploiement continu staging/production)
+
+---
+
+## 10. Prochaines étapes
+
+Une fois ce PRD validé (ou amendé), je peux :
+1. Proposer une architecture technique (stack, schéma de base de données détaillé, découpage front/back).
+2. Développer le MVP par itérations (ex. artefacts / dépôt de code).
+3. Mettre en place une pipeline CI/CD (tests automatisés, déploiement continu par environnement staging/prod).
