@@ -63,7 +63,7 @@ export default async function NewTournamentPage() {
           <input type="date" name="date_fin" />
         </label>
         <label>
-          Nombre maximum d'inscrits
+          Nombre maximum d&apos;inscrits
           <input type="number" name="max_participants" min={2} />
         </label>
         <button className="btn-primary" type="submit">

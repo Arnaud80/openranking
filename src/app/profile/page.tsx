@@ -1,6 +1,20 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 
+async function modifierPseudo(formData: FormData) {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+
+  const pseudo = String(formData.get("pseudo") ?? "").trim();
+  if (!pseudo) return;
+
+  await supabase.from("users").update({ pseudo }).eq("id", user.id);
+}
+
 async function declarerClassementFederal(formData: FormData) {
   "use server";
   const supabase = createClient();
@@ -48,8 +62,15 @@ export default async function ProfilePage() {
   return (
     <div>
       <h1>Mon profil</h1>
-      <p>Pseudo : {profil?.pseudo ?? "non défini"}</p>
       <p>ELO tennis actuel : {sportProfile?.elo_rating ?? "non initialisé"}</p>
+
+      <h2>Pseudo</h2>
+      <form action={modifierPseudo} style={{ display: "flex", gap: "0.5rem" }}>
+        <input type="text" name="pseudo" defaultValue={profil?.pseudo ?? ""} required />
+        <button className="btn-primary" type="submit">
+          Enregistrer
+        </button>
+      </form>
 
       <h2>Déclarer mon classement fédéral (tennis)</h2>
       <p>

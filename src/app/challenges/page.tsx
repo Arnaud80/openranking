@@ -31,7 +31,7 @@ export default async function ChallengesPage() {
     <div>
       <h1>Mes défis</h1>
       <p>
-        Vous pouvez avoir jusqu'à 3 défis envoyés en attente simultanément. Le premier accepté
+        Vous pouvez avoir jusqu&apos;à 3 défis envoyés en attente simultanément. Le premier accepté
         annule automatiquement les deux autres. Un défi non traité est refusé après 72h.
       </p>
 

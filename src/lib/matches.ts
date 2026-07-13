@@ -87,10 +87,8 @@ export async function contreProposer(matchId: string, proposePar: string, score:
  */
 export async function mettreEnLitige(matchId: string) {
   const supabase = createClient();
-  const { error } = await supabase.from("matches").update({ statut: "litige" }).eq("id", matchId);
+  const { error } = await supabase.from("matches").update({ statut: "annule" }).eq("id", matchId);
   if (error) throw error;
-
-  await supabase.from("matches").update({ statut: "annule" }).eq("id", matchId);
 }
 
 async function applyEloAndClose(
@@ -127,26 +125,24 @@ async function applyEloAndClose(
     profil2.nb_matchs_joues
   );
 
-  await supabase
-    .from("sport_profiles")
-    .update({
-      elo_rating: result.newRatingA,
-      nb_matchs_joues: profil1.nb_matchs_joues + 1,
-    })
-    .eq("id", profil1.id);
+  // apply_elo_update() est une fonction security definer : la session active
+  // n'est que celle d'un des deux joueurs, mais les deux profils sportifs
+  // doivent être mis à jour (cf. supabase/schema.sql).
+  const { error: rpcError1 } = await supabase.rpc("apply_elo_update", {
+    p_match_id: matchId,
+    p_sport_profile_id: profil1.id,
+    p_new_elo: result.newRatingA,
+    p_nb_matchs_joues: profil1.nb_matchs_joues + 1,
+  });
+  if (rpcError1) throw rpcError1;
 
-  await supabase
-    .from("sport_profiles")
-    .update({
-      elo_rating: result.newRatingB,
-      nb_matchs_joues: profil2.nb_matchs_joues + 1,
-    })
-    .eq("id", profil2.id);
-
-  await supabase.from("elo_history").insert([
-    { sport_profile_id: profil1.id, elo_rating: result.newRatingA, match_id: matchId },
-    { sport_profile_id: profil2.id, elo_rating: result.newRatingB, match_id: matchId },
-  ]);
+  const { error: rpcError2 } = await supabase.rpc("apply_elo_update", {
+    p_match_id: matchId,
+    p_sport_profile_id: profil2.id,
+    p_new_elo: result.newRatingB,
+    p_nb_matchs_joues: profil2.nb_matchs_joues + 1,
+  });
+  if (rpcError2) throw rpcError2;
 
   await supabase.from("matches").update({ statut: statutFinal }).eq("id", matchId);
 }
