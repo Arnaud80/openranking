@@ -52,7 +52,7 @@ export default async function TournamentDetailPage({ params }: { params: { id: s
         <form action={sinscrire}>
           <input type="hidden" name="tournament_id" value={tournoi.id} />
           <button className="btn-primary" type="submit">
-            S'inscrire
+            S&apos;inscrire
           </button>
         </form>
       )}

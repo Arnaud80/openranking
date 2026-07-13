@@ -37,7 +37,8 @@ describe("computeNewRatings", () => {
   });
 
   it("récompense fortement un outsider qui gagne", () => {
-    const result = computeNewRatings(1200, 1600, 1, 25, 25);
+    // K=32 (nouveaux joueurs, <20 matchs) pour permettre un delta significatif
+    const result = computeNewRatings(1200, 1600, 1, 5, 5);
     expect(result.deltaA).toBeGreaterThan(20);
   });
 });

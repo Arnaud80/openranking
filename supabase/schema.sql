@@ -174,7 +174,7 @@ insert into public.admin_settings (cle, valeur, description) values
   ('nb_rappels_avant_validation_auto', '3'::jsonb, 'Nombre de rappels avant validation automatique d''un score non contesté');
 
 -- ============================================================
--- ROW LEVEL SECURITY (activation — policies détaillées à affiner en itération suivante)
+-- ROW LEVEL SECURITY
 -- ============================================================
 alter table public.users enable row level security;
 alter table public.sport_profiles enable row level security;
@@ -204,3 +204,167 @@ create policy "Un utilisateur gère ses propres défis (envoyés ou reçus)"
 create policy "Un utilisateur peut créer un défi en tant que challenger"
   on public.challenges for insert
   with check (auth.uid() = challenger_id);
+
+create policy "Un utilisateur gère le statut de ses propres défis"
+  on public.challenges for update
+  using (auth.uid() = challenger_id or auth.uid() = opponent_id)
+  with check (auth.uid() = challenger_id or auth.uid() = opponent_id);
+
+create policy "Tournois lisibles publiquement"
+  on public.tournaments for select
+  using (true);
+
+create policy "Un utilisateur crée un tournoi en tant qu'organisateur"
+  on public.tournaments for insert
+  with check (auth.uid() = organisateur_id);
+
+create policy "L'organisateur modifie son tournoi"
+  on public.tournaments for update
+  using (auth.uid() = organisateur_id)
+  with check (auth.uid() = organisateur_id);
+
+create policy "Inscriptions aux tournois lisibles publiquement"
+  on public.tournament_participants for select
+  using (true);
+
+create policy "Un utilisateur s'inscrit lui-même à un tournoi"
+  on public.tournament_participants for insert
+  with check (auth.uid() = user_id);
+
+create policy "Un utilisateur modifie sa propre inscription"
+  on public.tournament_participants for update
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+create policy "Rencontres lisibles publiquement"
+  on public.matches for select
+  using (true);
+
+create policy "Les deux joueurs d'un match peuvent le créer"
+  on public.matches for insert
+  with check (auth.uid() = joueur1_id or auth.uid() = joueur2_id);
+
+create policy "Les deux joueurs d'un match gèrent le score et le statut"
+  on public.matches for update
+  using (auth.uid() = joueur1_id or auth.uid() = joueur2_id)
+  with check (auth.uid() = joueur1_id or auth.uid() = joueur2_id);
+
+create policy "Un utilisateur crée son propre profil sportif"
+  on public.sport_profiles for insert
+  with check (auth.uid() = user_id);
+
+create policy "Un utilisateur modifie son propre profil sportif"
+  on public.sport_profiles for update
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+  -- Note : la mise à jour de l'ELO après un match se fait via la fonction
+  -- apply_elo_update() (security definer, cf. plus bas), car un match modifie
+  -- le profil sportif des DEUX joueurs alors qu'une seule session est active.
+
+create policy "Trophées débloqués lisibles publiquement"
+  on public.user_trophies for select
+  using (true);
+
+-- Historique ELO, catalogue de trophées, réglages admin et barème fédéral :
+-- lecture publique/authentifiée, écriture réservée au backend (RPC security
+-- definer ou back-office à venir) — pas de policy insert/update/delete ici.
+alter table public.elo_history enable row level security;
+alter table public.trophies enable row level security;
+alter table public.admin_settings enable row level security;
+alter table public.federal_ranking_elo_mapping enable row level security;
+
+create policy "Historique ELO lisible publiquement"
+  on public.elo_history for select
+  using (true);
+
+create policy "Catalogue de trophées lisible publiquement"
+  on public.trophies for select
+  using (true);
+
+create policy "Réglages admin lisibles par les utilisateurs connectés"
+  on public.admin_settings for select
+  to authenticated
+  using (true);
+
+create policy "Barème fédéral lisible publiquement"
+  on public.federal_ranking_elo_mapping for select
+  using (true);
+
+-- ============================================================
+-- CRÉATION AUTOMATIQUE DU PROFIL UTILISATEUR (public.users) À L'INSCRIPTION
+-- ============================================================
+-- Sans ce trigger, aucune ligne n'est jamais créée dans public.users après
+-- l'authentification OAuth (Google/Facebook/X), ce qui bloque tout le reste
+-- de l'application (profil, défis, tournois dépendent tous de public.users).
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_pseudo text;
+begin
+  v_pseudo := coalesce(
+    new.raw_user_meta_data->>'user_name',
+    split_part(new.email, '@', 1)
+  ) || '_' || substr(new.id::text, 1, 6);
+
+  insert into public.users (id, pseudo, email)
+  values (new.id, v_pseudo, new.email)
+  on conflict (id) do nothing;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- ============================================================
+-- MISE À JOUR SÉCURISÉE DE L'ELO APRÈS UN MATCH
+-- ============================================================
+-- Appelée deux fois (une par joueur) par applyEloAndClose() dans
+-- src/lib/matches.ts. security definer car la session active n'est que celle
+-- d'UN des deux joueurs, alors que les DEUX profils sportifs doivent être mis
+-- à jour ; la fonction vérifie elle-même que l'appelant fait bien partie du
+-- match et que le profil sportif ciblé appartient à l'un des deux joueurs.
+create or replace function public.apply_elo_update(
+  p_match_id uuid,
+  p_sport_profile_id uuid,
+  p_new_elo numeric,
+  p_nb_matchs_joues integer
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_match public.matches;
+  v_profile public.sport_profiles;
+begin
+  select * into v_match from public.matches where id = p_match_id;
+  if v_match is null then
+    raise exception 'Match introuvable';
+  end if;
+
+  if auth.uid() <> v_match.joueur1_id and auth.uid() <> v_match.joueur2_id then
+    raise exception 'Non autorisé';
+  end if;
+
+  select * into v_profile from public.sport_profiles where id = p_sport_profile_id;
+  if v_profile is null or (v_profile.user_id <> v_match.joueur1_id and v_profile.user_id <> v_match.joueur2_id) then
+    raise exception 'Profil sportif hors de ce match';
+  end if;
+
+  update public.sport_profiles
+    set elo_rating = p_new_elo, nb_matchs_joues = p_nb_matchs_joues
+    where id = p_sport_profile_id;
+
+  insert into public.elo_history (sport_profile_id, elo_rating, match_id)
+    values (p_sport_profile_id, p_new_elo, p_match_id);
+end;
+$$;
