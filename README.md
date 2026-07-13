@@ -9,7 +9,8 @@ et tournois entre amis.
 - **Base de données & Auth** : Supabase (PostgreSQL + Auth OAuth Google/Facebook/X + Row Level Security)
 - **Hébergement** : Vercel (offre gratuite, adaptée à Next.js) — bascule possible vers GCP Cloud Run
   si les quotas gratuits sont dépassés
-- **CI/CD** : GitHub Actions
+- **CI** : GitHub Actions (lint/test/build sur chaque PR) — le déploiement est géré séparément par
+  l'intégration Git native de Vercel
 - **Tests** : Vitest
 
 ## Installation locale
@@ -23,39 +24,41 @@ npm run dev
 
 ## Base de données
 
-Le schéma complet (tables, RLS, données de référence) est dans `supabase/schema.sql`.
-Pour l'appliquer sur un projet Supabase :
-
-```bash
-supabase link --project-ref <votre-project-ref>
-supabase db push
-```
+Le schéma complet (tables, RLS, données de référence) est dans `supabase/schema.sql`. Il n'y a pas
+encore de dossier `supabase/migrations/` — pour l'instant, le schéma s'applique manuellement en
+collant son contenu dans l'éditeur SQL du dashboard Supabase (Supabase > SQL Editor). Migrer vers
+`supabase db push` avec des fichiers de migration versionnés est une amélioration future.
 
 ## Stratégie de branches et environnements
 
 | Branche | Environnement | Déploiement |
 |---|---|---|
-| `develop` | Staging (preview Vercel) | Automatique à chaque push |
-| `main` | Production | Automatique à chaque push, + migration DB Supabase |
+| `develop` | Staging (preview Vercel) | Automatique à chaque push, via l'intégration Git native de Vercel |
+| `main` | Production | Automatique à chaque push, via l'intégration Git native de Vercel |
 
 Workflow recommandé pour chaque itération :
 1. Créer une branche `feature/xxx` depuis `develop`
-2. Ouvrir une Pull Request vers `develop` → déclenche `ci.yml` (lint, tests, build)
-3. Merge dans `develop` → déploiement automatique en staging
-4. Une fois validé, merge `develop` → `main` → déploiement production + migration DB
+2. Ouvrir une Pull Request vers `develop` → déclenche `.github/workflows/ci.yml` (lint, tests, build)
+3. Merge dans `develop` → Vercel déploie automatiquement l'environnement staging
+4. Une fois validé, merge `develop` → `main` → Vercel déploie automatiquement en production
 
-## Secrets GitHub Actions à configurer
+Le déploiement est géré par l'intégration Git native de Vercel (connecter le repo dans le dashboard
+Vercel, avec `main` comme branche de production), pas par GitHub Actions — plus simple et sans
+secret de déploiement à gérer. GitHub Actions ne sert qu'à la vérification (lint/test/build) avant
+merge.
 
-Dans Settings > Secrets and variables > Actions du dépôt GitHub :
+## Secrets à configurer
 
+**GitHub Actions** (Settings > Secrets and variables > Actions du dépôt GitHub) — utilisés
+uniquement pour que `npm run build` réussisse pendant la CI :
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-- `VERCEL_TOKEN` (créé depuis le dashboard Vercel)
-- `SUPABASE_DB_URL` (chaîne de connexion Postgres du projet Supabase de production)
 
-Il faudra également lier le projet à Vercel une première fois (`vercel link`) et committer le
-fichier `.vercel/project.json` généré, ou configurer `VERCEL_ORG_ID` / `VERCEL_PROJECT_ID` en secrets
-selon la méthode choisie.
+**Vercel** (Project Settings > Environment Variables, dans le dashboard Vercel) — les mêmes
+variables, à renseigner pour les environnements Preview et Production.
+
+Les migrations DB automatisées en CI/CD (`SUPABASE_DB_URL`) ne sont pas encore en place : le schéma
+reste appliqué manuellement (cf. section Base de données ci-dessus).
 
 ## Périmètre de cette itération (Itération 1)
 
