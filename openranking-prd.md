@@ -156,22 +156,36 @@
 5. ✅ ELO public, K-factor transparent, ELO initial dérivé du classement fédéral déclaré.
 6. ✅ MVP limité au tennis uniquement.
 
-## Point technique restant à trancher
+## Point technique tranché
 
-- Table de correspondance classement fédéral tennis (FFT, NC à 30/1) → ELO initial : je proposerai un barème de départ dans la phase d'architecture technique, à valider avant implémentation.
+- ✅ Table de correspondance classement fédéral tennis (FFT, NC à -6) → ELO initial : barème indicatif implémenté dans `federal_ranking_elo_mapping` (22 paliers, NC=900 à -6=2200). À ajuster si besoin une fois des données réelles observées, mais fonctionnel pour le MVP.
 
 ## 11. Stack technique retenue
 
 - **Frontend/Backend** : Next.js 14 (App Router, TypeScript)
 - **Base de données & Auth** : Supabase (PostgreSQL, Auth OAuth Google/Facebook/X, Row Level Security)
 - **Hébergement** : Vercel (offre gratuite) pour le MVP, bascule GCP Cloud Run possible si dépassement des quotas gratuits
-- **Dépôt & CI/CD** : GitHub + GitHub Actions (CI sur chaque PR, déploiement continu staging/production)
+- **Dépôt & CI** : GitHub + GitHub Actions (lint/tests/build sur chaque PR)
+- **Déploiement continu** : intégration Git native de Vercel (`develop` → staging, `main` → production), indépendante de GitHub Actions
 
 ---
 
-## 10. Prochaines étapes
+## 10. État d'avancement et prochaines étapes
 
-Une fois ce PRD validé (ou amendé), je peux :
-1. Proposer une architecture technique (stack, schéma de base de données détaillé, découpage front/back).
-2. Développer le MVP par itérations (ex. artefacts / dépôt de code).
-3. Mettre en place une pipeline CI/CD (tests automatisés, déploiement continu par environnement staging/prod).
+Fait :
+1. ✅ Architecture technique proposée et retenue (section 11).
+2. ✅ MVP itération 1 développé (cf. README, section "Périmètre de cette itération") : auth OAuth,
+   profil + ELO initial, classement public, défis, validation de score, tournois en poule. Vérifié
+   de bout en bout sur un projet Supabase réel (login Google → callback → création de profil →
+   déclaration classement fédéral → ELO initial → apparition dans le classement).
+3. ✅ Pipeline CI/CD en place : GitHub Actions (lint/test/build sur chaque PR vers `develop`/`main`)
+   + déploiement continu automatique via l'intégration Git native Vercel.
+
+Prochaines étapes (cf. README, section "Prochaines itérations prévues") :
+- Automatiser les mécanismes qui reposent aujourd'hui sur des fonctions appelées manuellement plutôt
+  que sur un scheduler : refus auto d'un défi à 72h, envoi effectif des rappels de validation de
+  score, rappels quotidiens de tournoi.
+- Authentification email/mot de passe en secours (prévue au MVP, pas encore implémentée — seul
+  OAuth Google/Facebook/X est câblé).
+- Interface d'administration graphique, notifications, mode élimination directe, trophées,
+  monétisation (V2/V3 selon la section 8).
