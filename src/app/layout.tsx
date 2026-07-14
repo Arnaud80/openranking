@@ -7,11 +7,16 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
+  const isProduction = process.env.VERCEL_ENV === "production";
+
   return (
     <html lang="fr">
       <body>
-        <header className="site-header">
-          <span className="logo">Openranking 🎾</span>
+        <header className={`site-header${isProduction ? "" : " site-header--preprod"}`}>
+          <span className="logo">
+            Openranking 🎾
+            {!isProduction && <span className="env-badge">PRÉPROD</span>}
+          </span>
           <nav>
             <a href="/">Accueil</a>
             <a href="/challenges">Défis</a>
