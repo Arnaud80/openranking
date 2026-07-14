@@ -41,4 +41,16 @@ describe("computeNewRatings", () => {
     const result = computeNewRatings(1200, 1600, 1, 5, 5);
     expect(result.deltaA).toBeGreaterThan(20);
   });
+
+  it("laisse le rating quasi inchangé en cas de match nul entre joueurs de même niveau", () => {
+    const result = computeNewRatings(1200, 1200, 0.5, 25, 25);
+    expect(result.deltaA).toBe(0);
+    expect(result.deltaB).toBe(0);
+  });
+
+  it("rapproche les ratings en cas de match nul entre joueurs de niveaux différents", () => {
+    const result = computeNewRatings(1600, 1200, 0.5, 25, 25);
+    expect(result.deltaA).toBeLessThan(0);
+    expect(result.deltaB).toBeGreaterThan(0);
+  });
 });
