@@ -34,27 +34,18 @@ collant son contenu dans l'éditeur SQL du dashboard Supabase (Supabase > SQL Ed
 | Branche | Environnement | Déploiement |
 |---|---|---|
 | `develop` | Staging (preview Vercel) | Automatique à chaque push, via l'intégration Git native de Vercel |
-| `main` | Production | **Manuel** — auto-déploiement désactivé sur `main` (voir `vercel.json`), mise en prod via "Promote to Production" dans le dashboard Vercel |
+| `main` | Production | Automatique à chaque push, via l'intégration Git native de Vercel |
 
 Workflow recommandé pour chaque itération :
 1. Créer une branche `feature/xxx` depuis `develop`
 2. Ouvrir une Pull Request vers `develop` → déclenche `.github/workflows/ci.yml` (lint, tests, build)
-3. Merge dans `develop` → Vercel déploie automatiquement l'environnement staging (et génère un
-   déploiement preview pour toute PR ouverte, y compris `develop` → `main`)
-4. Une fois validé, merge `develop` → `main` → grâce à `vercel.json` (`git.deploymentEnabled.main:
-   false`), ce push ne déclenche **aucun** déploiement automatique
-5. Tester le déploiement preview déjà généré à l'étape 3 pour cette PR (URL fournie par le bot
-   Vercel dans les commentaires de la PR)
-6. Une fois satisfait, promouvoir ce déploiement en production depuis le dashboard Vercel (bouton
-   "Promote to Production" sur le déploiement), ou déployer manuellement avec `vercel --prod` en
-   CLI si besoin d'un build frais
+3. Merge dans `develop` → Vercel déploie automatiquement l'environnement staging
+4. Une fois validé, merge `develop` → `main` → Vercel déploie automatiquement en production
 
 Le déploiement est géré par l'intégration Git native de Vercel (connecter le repo dans le dashboard
 Vercel, avec `main` comme branche de production), pas par GitHub Actions — plus simple et sans
 secret de déploiement à gérer. GitHub Actions ne sert qu'à la vérification (lint/test/build) avant
-merge. L'auto-déploiement en production est désactivé via `vercel.json` (`git.deploymentEnabled.main:
-false`), ce qui garde une étape de validation manuelle avant la mise en prod tout en restant
-versionné dans le repo plutôt que dans un réglage du dashboard.
+merge.
 
 ## Secrets à configurer
 
