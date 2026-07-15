@@ -1,46 +1,325 @@
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
+import { getClassement } from "@/lib/classement";
+import { RankingTable } from "@/components/ranking-table";
+import {
+  formatDelta,
+  formatElo,
+  formatPeriode,
+  heuresRestantes,
+  jourAbrege,
+  nomAffiche,
+} from "@/lib/format";
+
+/** Polyline de l'historique ELO, projetée dans le viewBox 200×60 du design. */
+function sparklinePoints(values: number[]): string {
+  const w = 200;
+  const h = 60;
+  const pad = 4;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  return values
+    .map((v, i) => {
+      const x = values.length === 1 ? w / 2 : (i / (values.length - 1)) * w;
+      const y = h - pad - ((v - min) / span) * (h - 2 * pad);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(" ");
+}
 
 export default async function HomePage() {
   const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
-  const { data: classement } = await supabase
-    .from("sport_profiles")
-    .select("elo_rating, elo_k_factor, nb_matchs_joues, users(pseudo)")
+  const { lignes, tous, hasHistory } = await getClassement(10);
+
+  // Données personnelles (rangée héros) — uniquement si connecté
+  let prenom: string | null = null;
+  let monProfil: { profileId: string; elo: number; k: number; matchs: number } | null = null;
+  let monRang: number | null = null;
+  let monHisto: number[] = [];
+  let envoyesCount = 0;
+  let defiRecu: any = null;
+  let rencontres: any[] = [];
+
+  if (user) {
+    const { data: moi } = await supabase
+      .from("users")
+      .select("pseudo, prenom")
+      .eq("id", user.id)
+      .maybeSingle();
+    prenom = moi?.prenom ?? moi?.pseudo ?? "joueur";
+
+    const idx = tous.findIndex((r) => r.userId === user.id);
+    if (idx >= 0) {
+      monRang = idx + 1;
+      monProfil = tous[idx];
+    } else {
+      const { data: p } = await supabase
+        .from("sport_profiles")
+        .select("id, elo_rating, elo_k_factor, nb_matchs_joues")
+        .eq("user_id", user.id)
+        .eq("sport", "tennis")
+        .maybeSingle();
+      if (p) {
+        monProfil = {
+          profileId: p.id,
+          elo: Number(p.elo_rating),
+          k: Number(p.elo_k_factor),
+          matchs: p.nb_matchs_joues,
+        };
+      }
+    }
+
+    if (monProfil) {
+      const { data: h } = await supabase
+        .from("elo_history")
+        .select("elo_rating")
+        .eq("sport_profile_id", monProfil.profileId)
+        .order("recorded_at", { ascending: true });
+      monHisto = (h ?? []).map((e: any) => Number(e.elo_rating)).slice(-12);
+    }
+
+    const { count } = await supabase
+      .from("challenges")
+      .select("id", { count: "exact", head: true })
+      .eq("challenger_id", user.id)
+      .eq("statut", "pending");
+    envoyesCount = count ?? 0;
+
+    const { data: recus } = await supabase
+      .from("challenges")
+      .select("id, expires_at, challenger:challenger_id(pseudo, prenom, nom)")
+      .eq("opponent_id", user.id)
+      .eq("statut", "pending")
+      .order("expires_at", { ascending: true })
+      .limit(1);
+    defiRecu = recus?.[0] ?? null;
+
+    const { data: matchs } = await supabase
+      .from("matches")
+      .select(
+        "id, statut, joueur1_id, joueur2_id, joueur1:joueur1_id(pseudo, prenom, nom), joueur2:joueur2_id(pseudo, prenom, nom), tournament:tournament_id(nom, date_debut)"
+      )
+      .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
+      .eq("statut", "en_attente")
+      .is("score_propose", null)
+      .order("created_at", { ascending: true })
+      .limit(3);
+    rencontres = matchs ?? [];
+  }
+
+  const monDelta =
+    monHisto.length >= 2 ? monHisto[monHisto.length - 1] - monHisto[monHisto.length - 2] : null;
+
+  // Tournois en cours (colonne droite)
+  const today = new Date().toISOString().slice(0, 10);
+  const { data: tournois } = await supabase
+    .from("tournaments")
+    .select(
+      "id, nom, format, date_debut, date_fin, max_participants, tournament_participants(count)"
+    )
     .eq("sport", "tennis")
-    .order("elo_rating", { ascending: false })
-    .limit(50);
+    .or(`date_fin.gte.${today},inscriptions_ouvertes.eq.true`)
+    .order("created_at", { ascending: false })
+    .limit(3);
+
+  const annee = new Date().getFullYear();
 
   return (
-    <div>
-      <h1>Classement public — Tennis</h1>
-      <p>
-        Le classement est calculé selon la méthode ELO. Le K-factor utilisé est{" "}
-        <strong>public et transparent</strong> : 32 pour les joueurs ayant moins de 20 matchs
-        joués, 16 au-delà. Voir <a href="/comment-ca-marche">comment fonctionne le classement</a>.
-      </p>
+    <div className="page page--wide">
+      <div className="page-head">
+        <h1 className="page-title">{user ? `Bonjour, ${prenom}` : "Bienvenue"}</h1>
+        <div className="page-head-meta">Saison {annee} · Tennis</div>
+      </div>
 
-      <table className="ranking">
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>Joueur</th>
-            <th>ELO</th>
-            <th>K-factor</th>
-            <th>Matchs joués</th>
-          </tr>
-        </thead>
-        <tbody>
-          {classement?.map((row: any, index: number) => (
-            <tr key={index}>
-              <td>{index + 1}</td>
-              <td>{row.users?.pseudo}</td>
-              <td>{row.elo_rating}</td>
-              <td>{row.elo_k_factor}</td>
-              <td>{row.nb_matchs_joues}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {user && (
+        <div className="hero-grid">
+          {/* Carte Mon ELO */}
+          <div className="card card--primary elo-card">
+            <div className="ring" aria-hidden="true" />
+            <div className="eyebrow">Mon classement ELO</div>
+            {monProfil ? (
+              <>
+                <div className="elo-value-row">
+                  <span className="elo-value">{formatElo(monProfil.elo)}</span>
+                  {monDelta !== null && monDelta !== 0 && (
+                    <span className="elo-delta">{formatDelta(monDelta)}</span>
+                  )}
+                </div>
+                {monHisto.length >= 2 && (
+                  <svg className="elo-spark" viewBox="0 0 200 60" preserveAspectRatio="none">
+                    <polyline
+                      points={sparklinePoints(monHisto)}
+                      fill="none"
+                      stroke="var(--accent)"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                )}
+                <div className="elo-meta">
+                  {monRang && <span>{monRang === 1 ? "1ᵉʳ" : `${monRang}ᵉ`} national</span>}
+                  <span>
+                    {monProfil.matchs} match{monProfil.matchs > 1 ? "s" : ""} joué
+                    {monProfil.matchs > 1 ? "s" : ""}
+                  </span>
+                  <span>
+                    K-factor <strong>{monProfil.k}</strong>
+                  </span>
+                </div>
+              </>
+            ) : (
+              <div className="elo-meta">
+                <span>
+                  Complétez votre <Link href="/profile" style={{ color: "#fff" }}>profil joueur</Link>{" "}
+                  pour obtenir votre ELO initial.
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Carte Prochaines rencontres */}
+          <div className="card stack-col">
+            <div className="eyebrow">Prochaines rencontres</div>
+            <div className="meet-list">
+              {rencontres.length === 0 && (
+                <div className="text-note">Aucune rencontre planifiée pour le moment.</div>
+              )}
+              {rencontres.map((m: any) => {
+                const adversaire = m.joueur1_id === user.id ? m.joueur2 : m.joueur1;
+                const date = m.tournament?.date_debut ? new Date(m.tournament.date_debut) : null;
+                return (
+                  <div key={m.id} className={`meet${date ? "" : " meet--dim"}`}>
+                    <div className="date-block">
+                      <div className="day">{date ? jourAbrege(date) : ""}</div>
+                      <div className="num">{date ? date.getDate() : "—"}</div>
+                    </div>
+                    <div>
+                      <div className="meet-title">
+                        {m.tournament ? m.tournament.nom : `Défi vs ${nomAffiche(adversaire)}`}
+                      </div>
+                      <div className="meet-meta">
+                        {m.tournament ? `vs ${nomAffiche(adversaire)} · match de poule` : "À confirmer"}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Carte Mes défis */}
+          <div className="card stack-col">
+            <div className="card-head-row">
+              <div className="eyebrow">Mes défis</div>
+              <div className="slots">
+                {[0, 1, 2].map((i) => (
+                  <span key={i} className={i < envoyesCount ? "used" : undefined} />
+                ))}
+              </div>
+            </div>
+            <div className="text-note">
+              {envoyesCount > 0 ? (
+                <>
+                  <strong>
+                    {envoyesCount} défi{envoyesCount > 1 ? "s" : ""} sur 3
+                  </strong>{" "}
+                  en cours. Le premier accepté annule les autres.
+                </>
+              ) : (
+                <>Aucun défi en cours. Vous pouvez en lancer jusqu&apos;à 3 simultanément.</>
+              )}
+            </div>
+            {defiRecu && (
+              <div className="challenge-inline">
+                <div>
+                  <div className="name">{nomAffiche(defiRecu.challenger)} vous défie</div>
+                  <div className="expiry">Expire dans {heuresRestantes(defiRecu.expires_at)} h</div>
+                </div>
+                <Link href="/challenges" className="pill pill--primary pill--sm">
+                  Répondre
+                </Link>
+              </div>
+            )}
+            <Link href="/challenges/new" className="cta cta--accent mt-auto">
+              Lancer un défi
+            </Link>
+          </div>
+        </div>
+      )}
+
+      <div className="main-grid">
+        {/* Classement public */}
+        <section className="card ranking-card">
+          <div className="ranking-head">
+            <h2 className="section-title">Classement public</h2>
+            <Link href="/classement">Classement complet →</Link>
+          </div>
+          <RankingTable lignes={lignes} meUserId={user?.id} hasHistory={hasHistory} />
+        </section>
+
+        <div className="side-col">
+          {/* Tournois en cours */}
+          <section className="card stack-col">
+            <div className="card-head-row">
+              <h2 className="section-title section-title--sm">Tournois en cours</h2>
+              <Link
+                href="/tournaments"
+                style={{ fontSize: 13, fontWeight: 600, textDecoration: "none", whiteSpace: "nowrap" }}
+              >
+                Tout voir →
+              </Link>
+            </div>
+            {(tournois ?? []).length === 0 && (
+              <div className="text-note">Aucun tournoi en cours.</div>
+            )}
+            {(tournois ?? []).map((t: any) => {
+              const inscrits = t.tournament_participants?.[0]?.count ?? 0;
+              const periode = formatPeriode(t.date_debut, t.date_fin);
+              const ratio = t.max_participants
+                ? Math.min(100, Math.round((inscrits / t.max_participants) * 100))
+                : null;
+              return (
+                <div key={t.id} className="mini-tournoi">
+                  <div className="card-head-row">
+                    <div className="name">{t.nom}</div>
+                    <span className="badge badge--soft">
+                      {t.format === "poule" ? "Poule" : "Élimination"}
+                    </span>
+                  </div>
+                  <div className="mini-meta">
+                    {[periode, t.max_participants ? `${inscrits}/${t.max_participants} inscrits` : `${inscrits} inscrits`]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </div>
+                  {ratio !== null && (
+                    <div className="progress">
+                      <i style={{ width: `${ratio}%` }} />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </section>
+
+          {/* Un classement transparent */}
+          <section className="card card--soft transparent-card">
+            <h2 className="section-title section-title--sm">Un classement transparent</h2>
+            <p>
+              La formule ELO et le K-factor sont publics : <strong>K = 32</strong> avant 20 matchs,{" "}
+              <strong>K = 16</strong> ensuite. Votre ELO initial est dérivé de votre classement
+              fédéral déclaré.
+            </p>
+            <div className="formula">E = 1 / (1 + 10^((Rb−Ra)/400))</div>
+            <Link href="/comment-ca-marche">Comment ça marche →</Link>
+          </section>
+        </div>
+      </div>
     </div>
   );
 }
