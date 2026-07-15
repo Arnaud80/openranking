@@ -1,30 +1,75 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { Archivo } from "next/font/google";
+import { createClient } from "@/lib/supabase/server";
+import { HeaderNav } from "@/components/header-nav";
+import { initiales, nomAffiche } from "@/lib/format";
 import "./globals.css";
+
+const archivo = Archivo({
+  subsets: ["latin"],
+  style: ["normal", "italic"],
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "Openranking",
   description: "Classement ELO communautaire pour le tennis amateur",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const isProduction = process.env.VERCEL_ENV === "production";
+
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  let nomJoueur: string | null = null;
+  if (user) {
+    const { data: profil } = await supabase
+      .from("users")
+      .select("pseudo, prenom, nom")
+      .eq("id", user.id)
+      .maybeSingle();
+    nomJoueur = profil ? nomAffiche(profil) : user.email ?? null;
+  }
 
   return (
     <html lang="fr">
-      <body>
-        <header className={`site-header${isProduction ? "" : " site-header--preprod"}`}>
-          <span className="logo">
-            Openranking 🎾
+      <body className={archivo.className}>
+        <header className="site-header">
+          <div className="brand">
+            <Link href="/" className="brand-link">
+              <span className="brand-ball" aria-hidden="true" />
+              <span className="brand-wordmark">
+                OPEN<span>RANKING</span>
+              </span>
+            </Link>
             {!isProduction && <span className="env-badge">PRÉPROD</span>}
-          </span>
-          <nav>
-            <a href="/">Accueil</a>
-            <a href="/challenges">Défis</a>
-            <a href="/tournaments">Tournois</a>
-            <a href="/profile">Profil</a>
-          </nav>
+          </div>
+          <HeaderNav />
+          <div className="header-right">
+            <span className="sport-chip">
+              <span className="dot" aria-hidden="true" />
+              Tennis
+            </span>
+            {user ? (
+              <Link href="/profile" className="header-avatar" title="Mon profil">
+                {initiales(nomJoueur)}
+              </Link>
+            ) : (
+              <Link href="/login" className="sport-chip">
+                Connexion
+              </Link>
+            )}
+          </div>
         </header>
         <main>{children}</main>
+        <footer className="site-footer">
+          <span>Openranking — classement ELO communautaire, gratuit et transparent.</span>
+          <a href="#">☕ Payer un café</a>
+        </footer>
       </body>
     </html>
   );
