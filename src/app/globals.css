@@ -71,6 +71,19 @@ table.ranking td {
   border-bottom: 1px solid #ddd;
 }
 
+.trophy-list {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.trophy-date {
+  color: #666;
+  font-size: 0.85rem;
+}
+
 .btn-primary {
   background: var(--color-primary);
   color: white;

@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
+import { awardTrophies } from "@/lib/trophies";
 
 async function sinscrire(formData: FormData) {
   "use server";
@@ -14,6 +15,7 @@ async function sinscrire(formData: FormData) {
     tournament_id: tournamentId,
     user_id: user.id,
   });
+  await awardTrophies(user.id);
 }
 
 export default async function TournamentDetailPage({ params }: { params: { id: string } }) {
