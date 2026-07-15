@@ -30,8 +30,6 @@ body {
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  color: inherit;
-  text-decoration: none;
 }
 
 .site-header--preprod {
@@ -71,19 +69,6 @@ table.ranking td {
   text-align: left;
   padding: 0.5rem 0.75rem;
   border-bottom: 1px solid #ddd;
-}
-
-.trophy-list {
-  list-style: none;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-}
-
-.trophy-date {
-  color: #666;
-  font-size: 0.85rem;
 }
 
 .btn-primary {

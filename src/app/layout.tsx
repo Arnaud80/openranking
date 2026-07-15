@@ -13,10 +13,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="fr">
       <body>
         <header className={`site-header${isProduction ? "" : " site-header--preprod"}`}>
-          <a href="/" className="logo">
+          <span className="logo">
             Openranking 🎾
             {!isProduction && <span className="env-badge">PRÉPROD</span>}
-          </a>
+          </span>
           <nav>
             <a href="/">Accueil</a>
             <a href="/challenges">Défis</a>

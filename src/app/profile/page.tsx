@@ -59,12 +59,6 @@ export default async function ProfilePage() {
     .eq("sport", "tennis")
     .single();
 
-  const { data: trophees } = await supabase
-    .from("user_trophies")
-    .select("obtenu_le, trophies(categorie, seuil, libelle)")
-    .eq("user_id", user.id)
-    .order("obtenu_le", { ascending: false });
-
   return (
     <div>
       <h1>Mon profil</h1>
@@ -94,23 +88,6 @@ export default async function ProfilePage() {
           Enregistrer
         </button>
       </form>
-
-      <h2>Trophées</h2>
-      {trophees && trophees.length > 0 ? (
-        <ul className="trophy-list">
-          {trophees.map((t: any, index: number) => (
-            <li key={index}>
-              🏆 {t.trophies?.libelle}
-              <span className="trophy-date">
-                {" "}
-                — obtenu le {new Date(t.obtenu_le).toLocaleDateString("fr-FR")}
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p>Aucun trophée débloqué pour l&apos;instant. Relevez des défis, gagnez des matchs ou créez un tournoi !</p>
-      )}
     </div>
   );
 }
