@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
+import { awardTrophies } from "@/lib/trophies";
 
 async function creerTournoi(formData: FormData) {
   "use server";
@@ -31,6 +32,7 @@ async function creerTournoi(formData: FormData) {
     .single();
 
   if (error) throw error;
+  await awardTrophies(user.id);
   redirect(`/tournaments/${tournoi.id}`);
 }
 
