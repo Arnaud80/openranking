@@ -335,6 +335,10 @@ create policy "Barème fédéral lisible publiquement"
 -- Sans ce trigger, aucune ligne n'est jamais créée dans public.users après
 -- l'authentification OAuth (Google/Facebook/X), ce qui bloque tout le reste
 -- de l'application (profil, défis, tournois dépendent tous de public.users).
+-- Le suffixe (fragment de l'id) ne s'applique qu'au repli (aucun user_name
+-- fourni, ex: OAuth sans nom d'utilisateur) — quand un pseudo est choisi
+-- explicitement (email/mot de passe, vérifié par pseudo_disponible ; ou OAuth
+-- avec user_name), il est stocké tel quel.
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -344,10 +348,11 @@ as $$
 declare
   v_pseudo text;
 begin
-  v_pseudo := coalesce(
-    new.raw_user_meta_data->>'user_name',
-    split_part(new.email, '@', 1)
-  ) || '_' || substr(new.id::text, 1, 6);
+  if new.raw_user_meta_data->>'user_name' is not null then
+    v_pseudo := new.raw_user_meta_data->>'user_name';
+  else
+    v_pseudo := split_part(new.email, '@', 1) || '_' || substr(new.id::text, 1, 6);
+  end if;
 
   insert into public.users (id, pseudo, email)
   values (new.id, v_pseudo, new.email)
@@ -406,6 +411,27 @@ begin
   insert into public.elo_history (sport_profile_id, elo_rating, match_id)
     values (p_sport_profile_id, p_new_elo, p_match_id);
 end;
+$$;
+
+-- ============================================================
+-- DISPONIBILITÉ D'UN PSEUDO (inscription par email/mot de passe)
+-- ============================================================
+-- L'inscription par email/mot de passe (supabase.auth.signUp()) déclenche le
+-- même trigger handle_new_user() que l'OAuth, avec le pseudo choisi par
+-- l'utilisateur transmis en métadonnée (user_name) et inséré tel quel dans
+-- public.users, dont la colonne pseudo est unique — une collision ferait
+-- échouer tout le trigger avec une erreur Postgres peu claire côté client.
+-- public.users n'étant pas lisible publiquement (RLS : seul auth.uid() = id),
+-- le client ne peut pas vérifier la disponibilité par une simple lecture ;
+-- security definer ici pour le même motif que apply_elo_update ci-dessus
+-- (accès cross-utilisateur contrôlé), sans rien exposer d'autre qu'un booléen.
+create or replace function public.pseudo_disponible(p_pseudo text)
+returns boolean
+language sql
+security definer
+set search_path = public
+as $$
+  select not exists (select 1 from public.users where pseudo = p_pseudo);
 $$;
 
 -- ============================================================
