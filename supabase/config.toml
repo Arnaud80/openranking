@@ -1,0 +1,18 @@
+# Configuration Supabase versionnée (auth uniquement pour l'instant).
+#
+# Ce fichier n'est PAS appliqué automatiquement — ce repo n'a pas de pipeline
+# `supabase db push` (cf. CLAUDE.md). Pour pousser ces réglages vers un projet :
+#   supabase login
+#   supabase link --project-ref <ref-du-projet>   # préprod puis prod, séparément
+#   supabase config push
+#
+# Volontairement minimal : seul le template email de confirmation est défini
+# ici. Le Site URL et les Redirect URLs restent gérés uniquement depuis le
+# dashboard (Authentication > URL Configuration) — les ajouter ici et lancer
+# `config push` risquerait d'écraser ce qui vient d'y être configuré si ce
+# fichier n'est pas tenu à jour en parallèle.
+project_id = "openranking"
+
+[auth.email.template.confirmation]
+subject = "Confirmez votre adresse email — OpenRanking"
+content_path = "./supabase/templates/confirmation.html"
