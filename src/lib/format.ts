@@ -1,0 +1,64 @@
+/** Helpers d'affichage partagés par les vues (handoff UI). */
+
+type UserLike = {
+  prenom?: string | null;
+  nom?: string | null;
+  pseudo?: string | null;
+} | null | undefined;
+
+/** Nom affiché : "Prénom Nom" si connu, sinon le pseudo. */
+export function nomAffiche(u: UserLike): string {
+  if (!u) return "Joueur";
+  if (u.prenom && u.nom) return `${u.prenom} ${u.nom}`;
+  return u.prenom ?? u.pseudo ?? "Joueur";
+}
+
+/** Initiales pour les avatars : "Arnaud Duhamel" → "AD", "arnaud_3f2a" → "AR". */
+export function initiales(nom: string | null | undefined): string {
+  if (!nom) return "?";
+  const mots = nom.trim().split(/[\s_-]+/).filter(Boolean);
+  if (mots.length >= 2) return (mots[0][0] + mots[1][0]).toUpperCase();
+  return mots[0].slice(0, 2).toUpperCase();
+}
+
+/** Grand nombre formaté fr-FR avec espace insécable : 1654 → « 1 654 ». */
+export function formatElo(elo: number): string {
+  return Math.round(elo).toLocaleString("fr-FR");
+}
+
+/** Delta signé avec le signe moins typographique du design : +12 / −5 / 0. */
+export function formatDelta(delta: number): string {
+  const d = Math.round(delta);
+  if (d > 0) return `+${d}`;
+  if (d < 0) return `−${Math.abs(d)}`;
+  return "0";
+}
+
+/** Heures restantes (arrondi supérieur, plancher 0) avant une échéance ISO. */
+export function heuresRestantes(dateIso: string): number {
+  return Math.max(0, Math.ceil((new Date(dateIso).getTime() - Date.now()) / 3_600_000));
+}
+
+/** Période « 20 – 31 juillet » (même mois) ou « 28 juillet – 3 août ». */
+export function formatPeriode(
+  debut: string | null | undefined,
+  fin: string | null | undefined
+): string | null {
+  if (!debut && !fin) return null;
+  const jourMois = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long" });
+  const jour = new Intl.DateTimeFormat("fr-FR", { day: "numeric" });
+  const d = debut ? new Date(debut) : null;
+  const f = fin ? new Date(fin) : null;
+  if (d && f) {
+    if (d.getMonth() === f.getMonth() && d.getFullYear() === f.getFullYear()) {
+      return `${jour.format(d)} – ${jourMois.format(f)}`;
+    }
+    return `${jourMois.format(d)} – ${jourMois.format(f)}`;
+  }
+  return jourMois.format((d ?? f) as Date);
+}
+
+/** Jour abrégé pour les blocs date : « sam ». */
+export function jourAbrege(date: Date): string {
+  return new Intl.DateTimeFormat("fr-FR", { weekday: "short" }).format(date).replace(".", "");
+}

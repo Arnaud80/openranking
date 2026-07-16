@@ -1,0 +1,68 @@
+import { formatDelta, formatElo, initiales } from "@/lib/format";
+import type { LigneClassement } from "@/lib/classement";
+
+/**
+ * Corps du classement public (colonnes + lignes), partagé entre l'accueil
+ * et la page /classement. Les colonnes Δ / mouvement sont masquées quand
+ * aucun historique ELO n'existe (plutôt que d'afficher des zéros).
+ */
+export function RankingTable({
+  lignes,
+  meUserId,
+  hasHistory,
+}: {
+  lignes: LigneClassement[];
+  meUserId?: string | null;
+  hasHistory: boolean;
+}) {
+  const nodelta = hasHistory ? "" : " ranking-cols--nodelta";
+  const nodeltaRow = hasHistory ? "" : " ranking-row--nodelta";
+
+  return (
+    <div className="ranking-scroll">
+      <div className={`ranking-cols${nodelta}`}>
+        <span>#</span>
+        <span>Joueur</span>
+        <span className="ta-r">ELO</span>
+        {hasHistory && <span className="ta-r">Δ</span>}
+        <span className="ta-r">K</span>
+        <span className="ta-r">Matchs</span>
+      </div>
+      {lignes.map((l) => {
+        const move =
+          l.delta === null ? null : l.delta > 0 ? "▲" : l.delta < 0 ? "▼" : "＝";
+        const dir = l.delta === null ? "flat" : l.delta > 0 ? "up" : l.delta < 0 ? "down" : "flat";
+        const isMe = meUserId != null && l.userId === meUserId;
+        return (
+          <div key={l.profileId} className={`ranking-row${nodeltaRow}${isMe ? " ranking-row--me" : ""}`}>
+            <span className="rank-cell">
+              {l.rang}
+              {hasHistory && move && <span className={`rank-move rank-move--${dir}`}>{move}</span>}
+            </span>
+            <span className="player-cell">
+              <span className="avatar avatar--30">{initiales(l.nom)}</span>
+              <span>
+                <span className="player-name">{l.nom}</span>
+                {l.club && <span className="player-club">{l.club}</span>}
+              </span>
+            </span>
+            <span className="elo-cell ta-r">{formatElo(l.elo)}</span>
+            {hasHistory && (
+              <span className={`delta-cell ta-r delta-cell--${dir}`}>
+                {l.delta === null ? "—" : formatDelta(l.delta)}
+              </span>
+            )}
+            <span className="cell-dim ta-r">{l.k}</span>
+            <span className="cell-dim ta-r">{l.matchs}</span>
+          </div>
+        );
+      })}
+      {lignes.length === 0 && (
+        <div className="ranking-row ranking-row--nodelta">
+          <span />
+          <span className="player-club">Aucun joueur classé pour le moment.</span>
+        </div>
+      )}
+    </div>
+  );
+}

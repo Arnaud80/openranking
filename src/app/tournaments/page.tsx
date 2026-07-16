@@ -1,29 +1,150 @@
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
+import { revalidatePath } from "next/cache";
+import { formatPeriode, initiales, nomAffiche } from "@/lib/format";
+
+async function rejoindre(formData: FormData) {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+
+  await supabase.from("tournament_participants").upsert({
+    tournament_id: String(formData.get("tournament_id")),
+    user_id: user.id,
+  });
+  revalidatePath("/tournaments");
+}
 
 export default async function TournamentsPage() {
   const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
   const { data: tournois } = await supabase
     .from("tournaments")
-    .select("*, organisateur:organisateur_id(pseudo)")
+    .select(
+      "*, organisateur:organisateur_id(pseudo, prenom, nom), tournament_participants(user_id, statut, users(pseudo, prenom, nom))"
+    )
     .eq("sport", "tennis")
     .order("created_at", { ascending: false });
 
-  return (
-    <div>
-      <h1>Tournois</h1>
-      <a className="btn-primary" href="/tournaments/new">
-        Créer un tournoi
-      </a>
+  let mesMatchs: any[] = [];
+  if (user) {
+    const { data } = await supabase
+      .from("matches")
+      .select(
+        "id, tournament_id, statut, score_propose, joueur1_id, joueur2_id, joueur1:joueur1_id(pseudo, prenom, nom), joueur2:joueur2_id(pseudo, prenom, nom)"
+      )
+      .not("tournament_id", "is", null)
+      .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`);
+    mesMatchs = data ?? [];
+  }
 
-      <ul>
-        {tournois?.map((t: any) => (
-          <li key={t.id}>
-            <a href={`/tournaments/${t.id}`}>{t.nom}</a> — organisé par {t.organisateur?.pseudo} —{" "}
-            {t.type} — format {t.format}
-          </li>
-        ))}
-      </ul>
+  return (
+    <div className="page page--narrow">
+      <div className="page-head">
+        <h1 className="page-title">Tournois</h1>
+        <Link href="/tournaments/new" className="pill pill--accent">
+          + Créer un tournoi
+        </Link>
+      </div>
+
+      <div className="tournament-grid">
+        {(tournois ?? []).length === 0 && (
+          <p className="text-note">Aucun tournoi pour le moment — créez le premier !</p>
+        )}
+        {(tournois ?? []).map((t: any) => {
+          const participants = (t.tournament_participants ?? []).filter(
+            (p: any) => p.statut !== "retire"
+          );
+          const inscrit = user != null && participants.some((p: any) => p.user_id === user.id);
+          const ouvert = t.type === "ouvert";
+          const meta = [
+            t.format === "poule" ? "Poule" : "Élimination directe",
+            ouvert ? "Ouvert" : "Privé",
+            formatPeriode(t.date_debut, t.date_fin),
+            t.organisateur ? `organisé par ${nomAffiche(t.organisateur)}` : null,
+          ]
+            .filter(Boolean)
+            .join(" · ");
+          const visibles = participants.slice(0, 3);
+          const reste = participants.length - visibles.length;
+          const matchsPoule = mesMatchs.filter((m) => m.tournament_id === t.id);
+
+          return (
+            <div key={t.id} className="card tournament-card">
+              <div className="card-head-row">
+                <div className="tournament-name">
+                  <Link href={`/tournaments/${t.id}`}>{t.nom}</Link>
+                </div>
+                <span className={`badge ${inscrit ? "badge--accent" : "badge--gray"}`}>
+                  {inscrit ? "Inscrit" : ouvert ? "Ouvert" : "Privé"}
+                </span>
+              </div>
+              <div className="sent-meta">{meta}</div>
+
+              <div className="enroll-row">
+                <div className="stack">
+                  {visibles.map((p: any) => (
+                    <span key={p.user_id} className="avatar">
+                      {initiales(nomAffiche(p.users))}
+                    </span>
+                  ))}
+                  {reste > 0 && <span className="avatar avatar--more">+{reste}</span>}
+                </div>
+                <span className="enroll-count">
+                  {t.max_participants
+                    ? `${participants.length}/${t.max_participants} inscrits`
+                    : `${participants.length} inscrit${participants.length > 1 ? "s" : ""}`}
+                </span>
+              </div>
+
+              {inscrit && matchsPoule.length > 0 && (
+                <div className="pool">
+                  <div className="pool-title">Mes matchs</div>
+                  <div className="pool-rows">
+                    {matchsPoule.map((m: any) => {
+                      const adversaire = m.joueur1_id === user!.id ? m.joueur2 : m.joueur1;
+                      const joue = m.statut === "valide" || m.statut === "valide_auto";
+                      return (
+                        <div key={m.id} className={`pool-row${joue ? "" : " pool-row--tbd"}`}>
+                          <span>vs {nomAffiche(adversaire)}</span>
+                          <span className="when">{joue ? m.score_propose : "à planifier"}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {!inscrit &&
+                ouvert &&
+                t.inscriptions_ouvertes &&
+                (user ? (
+                  <form action={rejoindre} className="mt-auto" style={{ paddingTop: 16 }}>
+                    <input type="hidden" name="tournament_id" value={t.id} />
+                    <button className="cta cta--primary" type="submit">
+                      Rejoindre le tournoi
+                    </button>
+                  </form>
+                ) : (
+                  <Link href="/login" className="cta cta--primary mt-auto">
+                    Se connecter pour rejoindre
+                  </Link>
+                ))}
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="create-hint">
+        Créez un tournoi en 2 minutes : nom, privé ou ouvert, dates, nombre max d&apos;inscrits —
+        invitation par lien partageable.
+      </div>
     </div>
   );
 }
