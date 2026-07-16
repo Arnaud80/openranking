@@ -44,6 +44,22 @@ configured via the API or dashboard (GitHub returns "Upgrade to GitHub Pro or ma
 public"). Nothing server-side currently blocks a direct push or PR to `main` — the rule above is
 enforced by convention only, so follow it deliberately.
 
+### Branch cleanup after a production promotion
+
+Once a `develop` → `main` promotion PR is merged, confirm the Vercel deploy actually succeeded
+before cleaning up — check the commit status on the merge commit:
+`gh api repos/{owner}/{repo}/commits/{sha}/status`, look for a status with `"context": "Vercel"`
+and `"state": "success"`. Only then delete the feature branch(es) that fed into that promotion
+(`git push origin --delete <branch>`), to keep the branch list from accumulating stale merged work.
+
+**Never delete `develop` or `main` themselves.** This already happened once: right after promoting
+`develop` → `main` (PR #12), `develop` was swept away along with the legitimately-stale feature
+branches during a routine "delete merged branches" cleanup — GitHub's UI doesn't distinguish a
+long-lived branch that just served as a PR head from a disposable one. It was recovered by pointing
+`develop` back at `main`'s tip (`git push origin origin/main:refs/heads/develop`), safe only because
+`main` was already a strict superset of `develop` at that moment. Double-check the branch name
+before any delete, and never bulk-delete without reviewing the list first.
+
 ## Architecture
 
 **Stack**: Next.js 14 (App Router, TypeScript), Supabase (Postgres + Auth + Row Level Security),
