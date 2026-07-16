@@ -1,5 +1,8 @@
 "use client";
 
+import Link from "next/link";
+import { Suspense, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
 const providers = [
@@ -8,8 +11,31 @@ const providers = [
   { id: "twitter", label: "Continuer avec X" },
 ] as const;
 
+function traduireErreurSupabase(message: string): string {
+  if (message.includes("Invalid login credentials")) {
+    return "Email ou mot de passe incorrect.";
+  }
+  if (message.includes("Email not confirmed")) {
+    return "Cette adresse email n'a pas encore été confirmée. Vérifiez votre boîte mail.";
+  }
+  return `Erreur : ${message}`;
+}
+
+function CallbackError() {
+  const searchParams = useSearchParams();
+  if (searchParams.get("error") !== "auth_callback_failed") {
+    return null;
+  }
+  return <p style={{ color: "var(--down)" }}>La confirmation a échoué, réessayez.</p>;
+}
+
 export default function LoginPage() {
   const supabase = createClient();
+  const router = useRouter();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
 
   async function handleLogin(provider: "google" | "facebook" | "twitter") {
     await supabase.auth.signInWithOAuth({
@@ -20,10 +46,63 @@ export default function LoginPage() {
     });
   }
 
+  async function handlePasswordLogin(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
+      if (signInError) {
+        setError(traduireErreurSupabase(signInError.message));
+        return;
+      }
+      router.push("/");
+      router.refresh();
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
     <div>
       <h1>Connexion</h1>
-      <p>Choisissez votre méthode de connexion :</p>
+      <Suspense fallback={null}>
+        <CallbackError />
+      </Suspense>
+
+      <form
+        onSubmit={handlePasswordLogin}
+        style={{ display: "flex", flexDirection: "column", gap: "0.75rem", maxWidth: 320 }}
+      >
+        <label htmlFor="email">Email</label>
+        <input
+          id="email"
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          required
+        />
+
+        <label htmlFor="password">Mot de passe</label>
+        <input
+          id="password"
+          type="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          required
+        />
+
+        {error && <p style={{ color: "var(--down)" }}>{error}</p>}
+
+        <button className="btn-primary" type="submit" disabled={loading}>
+          {loading ? "Connexion en cours…" : "Se connecter"}
+        </button>
+      </form>
+      <p style={{ marginTop: "0.5rem" }}>
+        Pas encore de compte ? <Link href="/signup">Créer un compte</Link>
+      </p>
+
+      <p style={{ marginTop: "1.5rem" }}>Ou choisissez votre méthode de connexion :</p>
       <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", maxWidth: 320 }}>
         {providers.map((p) => (
           <button key={p.id} className="btn-primary" onClick={() => handleLogin(p.id)}>
