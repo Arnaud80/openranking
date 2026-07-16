@@ -136,9 +136,10 @@
 ### V2
 - Ajout badminton et ping-pong, thématisation dynamique de l'UI par sport
 - Mode élimination directe + génération de tableau
-- Trophées complets (incl. distance)
-- Authentification Facebook/X
 - Monétisation (dons + Google Ads)
+
+✅ Livré en avance sur le plan initial (déjà en production) : trophées complets, incl. distance
+(section 4.6), et authentification Facebook/X (section 4.1).
 
 ### V3 / Vision long terme
 - Récupération automatique du classement fédéral
@@ -180,6 +181,9 @@ Fait :
    déclaration classement fédéral → ELO initial → apparition dans le classement).
 3. ✅ Pipeline CI/CD en place : GitHub Actions (lint/test/build sur chaque PR vers `develop`/`main`)
    + déploiement continu automatique via l'intégration Git native Vercel.
+4. ✅ Trophées et gamification (section 4.6) : barème complet (défis, victoires, tournois créés,
+   participations, distance), attribution automatique après chaque action concernée, affichage sur
+   le profil — livré en avance sur le plan V2 initial (section 8).
 
 Prochaines étapes (cf. README, section "Prochaines itérations prévues") :
 - Automatiser les mécanismes qui reposent aujourd'hui sur des fonctions appelées manuellement plutôt
@@ -187,5 +191,5 @@ Prochaines étapes (cf. README, section "Prochaines itérations prévues") :
   score, rappels quotidiens de tournoi.
 - Authentification email/mot de passe en secours (prévue au MVP, pas encore implémentée — seul
   OAuth Google/Facebook/X est câblé).
-- Interface d'administration graphique, notifications, mode élimination directe, trophées,
-  monétisation (V2/V3 selon la section 8).
+- Interface d'administration graphique, notifications, mode élimination directe, monétisation
+  (V2/V3 selon la section 8).

@@ -24,10 +24,12 @@ npm run dev
 
 ## Base de données
 
-Le schéma complet (tables, RLS, données de référence) est dans `supabase/schema.sql`. Il n'y a pas
-encore de dossier `supabase/migrations/` — pour l'instant, le schéma s'applique manuellement en
-collant son contenu dans l'éditeur SQL du dashboard Supabase (Supabase > SQL Editor). Migrer vers
-`supabase db push` avec des fichiers de migration versionnés est une amélioration future.
+Le schéma complet (tables, RLS, données de référence) est dans `supabase/schema.sql`, appliqué
+manuellement en collant son contenu dans l'éditeur SQL du dashboard Supabase (Supabase > SQL
+Editor) — il n'y a pas encore de `supabase db push` automatisé. Le dossier `supabase/migrations/`
+contient les évolutions incrémentales appliquées après coup sur une base déjà provisionnée (ex.
+`002_gamification_trophies.sql`), à exécuter dans le même éditeur, sur chaque environnement
+(préprod puis prod) une fois validées.
 
 ## Stratégie de branches et environnements
 
@@ -68,6 +70,8 @@ reste appliqué manuellement (cf. section Base de données ci-dessus).
 - Défis directs (limite de 3 simultanés, annulation croisée, délai de 72h)
 - Validation des scores avec logique rappels / contre-proposition / litige
 - Tournois en mode poule (création, inscription, affichage des rencontres)
+- Trophées et gamification (paliers défis/victoires/tournois créés/participations/distance,
+  attribués automatiquement après chaque action concernée, affichés sur `/profile`)
 - Back-office minimal via la table `admin_settings` (interface d'administration graphique prévue
   en itération suivante)
 
@@ -76,6 +80,5 @@ reste appliqué manuellement (cf. section Base de données ci-dessus).
 - Interface d'administration graphique (actuellement configurable uniquement via la table `admin_settings`)
 - Notifications (rappels de défis, rappels de validation de score)
 - Mode élimination directe pour les tournois
-- Trophées et gamification
 - Monétisation (don "payer un café", Google Ads)
 - Extension badminton / ping-pong (V2), sponsors et nouvelles disciplines (V3)
