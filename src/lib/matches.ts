@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { computeNewRatings } from "@/lib/elo";
+import { awardTrophies } from "@/lib/trophies";
 
 /**
  * Un joueur propose un score. L'adversaire est notifié (notification à
@@ -144,5 +145,8 @@ async function applyEloAndClose(
   });
   if (rpcError2) throw rpcError2;
 
-  await supabase.from("matches").update({ statut: statutFinal }).eq("id", matchId);
+  await supabase.from("matches").update({ statut: statutFinal, vainqueur_id: vainqueurId }).eq("id", matchId);
+
+  await awardTrophies(joueur1Id);
+  await awardTrophies(joueur2Id);
 }
