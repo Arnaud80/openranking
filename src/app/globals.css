@@ -429,6 +429,20 @@ main > div:not(.page) {
   display: contents;
 }
 
+/* Compat page profil (trophées) */
+.trophy-list {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.trophy-date {
+  color: var(--text-2);
+  font-size: 0.85rem;
+}
+
 /* ---------- Badges statut ---------- */
 
 .badge {
