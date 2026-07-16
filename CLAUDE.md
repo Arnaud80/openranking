@@ -1,0 +1,128 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Commands
+
+```bash
+npm install              # install dependencies
+cp .env.example .env.local  # then fill in Supabase URL + anon key (dashboard > Project Settings > API)
+npm run dev               # dev server
+npm run build              # production build (also what CI runs)
+npm run lint                # next lint
+npm test                     # vitest run (all tests)
+npx vitest run src/lib/elo.test.ts   # single test file
+npx vitest run -t "nom du test"        # single test by name
+```
+
+There is no test watch script defined; use `npx vitest` directly for watch mode.
+
+CI (`.github/workflows/ci.yml`) pins `node-version: 26`. `package.json` has no `engines` field, so
+nothing enforces this locally — if lint/build behave differently locally vs in CI, check your Node
+version first.
+
+## Git workflow — do not target `main` directly
+
+Branching strategy (documented in README.md, restated here because it must never be skipped):
+
+1. Every `feature/xxx` branch is created from `develop`.
+2. Every PR targets `develop` — never `main`. This is what triggers `.github/workflows/ci.yml`
+   (lint, test, build).
+3. Merging to `develop` auto-deploys the Vercel staging environment.
+4. Once validated on staging, `develop` is merged into `main` to promote to production (auto-deploy).
+
+When opening a PR with `gh pr create`, always pass `--base develop` unless the user explicitly asks
+for a `develop` → `main` production promotion. `main` should only ever receive merges from `develop`,
+never a direct feature-branch merge.
+
+**This has already happened once**: PR #7 was opened and merged straight into `main`, skipping
+`develop` entirely. It required a manual resync merge (commit `9f264f9`) to bring `develop` back in
+sync. Double-check `--base` before creating a PR — this is not a hypothetical risk.
+
+Note: this repo is private on GitHub's free plan, so branch protection / rulesets cannot be
+configured via the API or dashboard (GitHub returns "Upgrade to GitHub Pro or make this repository
+public"). Nothing server-side currently blocks a direct push or PR to `main` — the rule above is
+enforced by convention only, so follow it deliberately.
+
+## Architecture
+
+**Stack**: Next.js 14 (App Router, TypeScript), Supabase (Postgres + Auth + Row Level Security),
+Vercel hosting (native Git integration, not GitHub Actions — Actions only run CI checks). Single
+sport (tennis) in this iteration; theming is structured for a future multi-sport V2.
+
+**Two Supabase clients**, not interchangeable:
+- `src/lib/supabase/server.ts` — cookie-based, for Server Components and Server Actions.
+- `src/lib/supabase/client.ts` — browser client, for Client Components (e.g. `src/app/login/page.tsx`).
+
+**Auth**: OAuth only (Google/Facebook/X) via Supabase Auth. `src/app/auth/callback/route.ts`
+exchanges the OAuth code for a session and redirects. A Postgres trigger
+(`handle_new_user` in `supabase/schema.sql`) auto-creates the `public.users` row on first sign-in —
+without it, nothing else in the app works since challenges/tournaments/matches all reference
+`public.users`.
+
+**ELO engine** (`src/lib/elo.ts`): pure functions only (`expectedScore`, `kFactorFor`,
+`computeNewRatings`), unit-tested in `src/lib/elo.test.ts`. The K-factor is deliberately public and
+transparent per the product requirements: 32 below 20 matches played, 16 above (also documented
+user-facing on `/comment-ca-marche`). Initial ELO on profile creation is derived from the player's
+declared French federal ranking via the `federal_ranking_elo_mapping` table.
+
+**Business rules live in `src/lib`, not inline in pages**, and read their tunable thresholds from
+the `admin_settings` table (max simultaneous pending challenges, response delay, reminders before
+auto-validation) rather than hardcoding them:
+- `challenges.ts` — `createChallenge` enforces the max-simultaneous-pending-challenges rule;
+  `acceptChallenge` cancels the challenger's other pending challenges (first accepted wins) and
+  creates the associated `matches` row.
+- `matches.ts` — score lifecycle: propose → validate / counter-propose / dispute, plus
+  reminder-then-auto-validate after N reminders. `applyEloAndClose` (private) computes new ratings
+  and calls the `apply_elo_update` Postgres RPC. **Invariant: a match in `litige` (dispute) status
+  must never reach `applyEloAndClose`** — disputed matches are excluded from the ELO calculation
+  entirely (PRD), they are not just paused.
+
+None of the time-based mechanics are scheduled yet: the 72h auto-refuse of pending challenges, the
+score-validation reminders, and the auto-validate-after-N-reminders logic all exist as functions
+only — nothing currently invokes them on a timer/cron. Don't assume a scheduled job is calling them.
+
+**Why `apply_elo_update` is a security-definer RPC**: a single match update must touch *both*
+players' `sport_profiles` rows, but only one player's session is active when the action runs. The
+RPC (defined in `supabase/schema.sql`) verifies the caller is one of the two match participants
+before writing either profile — don't bypass it with direct table updates from application code.
+
+**RLS shape**: `sport_profiles`, `tournaments`, and `matches` are publicly readable (public ranking
++ public tournament browsing) but writes are scoped to the owning user(s). `elo_history`,
+`trophies`, and `admin_settings` are read-only from the client entirely; the only writer is the
+security-definer RPC / future back-office.
+
+**Schema application**: `supabase/schema.sql` is the full schema, applied manually by pasting into
+the Supabase SQL editor — there is no `supabase db push` pipeline yet. `supabase/migrations/`
+exists only for incremental additions on top of that base (e.g. the gamification tables); it is not
+yet the source of truth for the whole schema.
+
+**Design tokens**: `src/app/globals.css` exposes the active sport's palette as CSS custom properties
+(`--primary`, `--accent`, `--bg`, `--primary-soft`) so a future per-sport theme provider can swap
+them without touching component code.
+
+**Seed data**: `supabase/seed_preprod.sql` seeds fake players, tournaments, challenges and matches
+in varied states for the preprod/staging environment only — never run it against production. It's
+idempotent (`ON CONFLICT DO NOTHING`), so re-running it is safe. The seeded player accounts have no
+real OAuth identity behind them, so they can't actually be used to log in — they're for populating
+the ranking/UI, not for auth testing.
+
+## Conventions & known gotchas
+
+- **Server Actions live inline in `page.tsx`**, not in separate `actions.ts` files (see
+  `src/app/challenges/page.tsx`, `src/app/tournaments/page.tsx`) — this is the established pattern,
+  don't extract them unprompted.
+- **Naming is inconsistent between `src/lib` files, not a rule to infer**: `challenges.ts` uses
+  English verbs (`createChallenge`, `acceptChallenge`); `matches.ts` uses French verbs
+  (`proposerScore`, `validerScore`, `contreProposer`, `mettreEnLitige`). Don't pattern-match one
+  file's naming onto the other.
+- **Error handling isn't fully uniform**: most `src/lib` functions do `if (error) throw error`
+  right after a Supabase call, but Server Actions that check auth first do a silent
+  `if (!user) return;` rather than throwing. Match whichever pattern the surrounding code already
+  uses rather than "fixing" the inconsistency.
+- **Vercel Preview vs Production env var scope**: this has caused repeated friction (three separate
+  "trigger CI/Vercel rebuild after env var scope fix" commits). If a Preview deploy looks broken but
+  the code and CI are fine, check the environment variable scope in the Vercel dashboard before
+  digging into the code.
+- `.claude/launch.json` defines a preview server config (`openranking-dev`, port 3000) for
+  browser-based verification via the Browser pane tools.
