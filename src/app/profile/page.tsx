@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
+import { ChangePasswordForm } from "@/components/change-password-form";
 
 async function modifierPseudo(formData: FormData) {
   "use server";
@@ -77,6 +78,13 @@ export default async function ProfilePage() {
           Enregistrer
         </button>
       </form>
+
+      <h2>Mot de passe</h2>
+      <p>
+        Définissez ou changez le mot de passe de votre compte — utile aussi si vous vous êtes
+        inscrit(e) via Google/Facebook/X et souhaitez pouvoir vous connecter avec un mot de passe.
+      </p>
+      <ChangePasswordForm />
 
       <h2>Déclarer mon classement fédéral (tennis)</h2>
       <p>
