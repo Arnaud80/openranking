@@ -1,10 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Archivo } from "next/font/google";
 import { createClient } from "@/lib/supabase/server";
 import { HeaderNav } from "@/components/header-nav";
 import { initiales, nomAffiche } from "@/lib/format";
 import "./globals.css";
+
+async function seDeconnecter() {
+  "use server";
+  const supabase = createClient();
+  await supabase.auth.signOut();
+  redirect("/");
+}
 
 const archivo = Archivo({
   subsets: ["latin"],
@@ -55,9 +63,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               Tennis
             </span>
             {user ? (
-              <Link href="/profile" className="header-avatar" title="Mon profil">
-                {initiales(nomJoueur)}
-              </Link>
+              <>
+                <Link href="/profile" className="header-avatar" title="Mon profil">
+                  {initiales(nomJoueur)}
+                </Link>
+                <form action={seDeconnecter}>
+                  <button type="submit" className="sport-chip" style={{ cursor: "pointer" }}>
+                    Déconnexion
+                  </button>
+                </form>
+              </>
             ) : (
               <Link href="/login" className="sport-chip">
                 Connexion
