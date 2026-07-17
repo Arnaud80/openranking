@@ -54,11 +54,19 @@ sport (tennis) in this iteration; theming is structured for a future multi-sport
 - `src/lib/supabase/server.ts` — cookie-based, for Server Components and Server Actions.
 - `src/lib/supabase/client.ts` — browser client, for Client Components (e.g. `src/app/login/page.tsx`).
 
-**Auth**: OAuth only (Google/Facebook/X) via Supabase Auth. `src/app/auth/callback/route.ts`
-exchanges the OAuth code for a session and redirects. A Postgres trigger
-(`handle_new_user` in `supabase/schema.sql`) auto-creates the `public.users` row on first sign-in —
-without it, nothing else in the app works since challenges/tournaments/matches all reference
-`public.users`.
+**Auth**: OAuth (Google/Facebook/X) and email/password, both via Supabase Auth.
+`src/app/login/page.tsx` handles both (OAuth buttons + a `signInWithPassword` form);
+`src/app/signup/page.tsx` handles email/password account creation (pseudo/email/password), gated by
+mandatory email confirmation before the account can sign in. `src/app/auth/callback/route.ts`
+exchanges the auth code (OAuth redirect or email confirmation link) for a session and redirects. A
+Postgres trigger (`handle_new_user` in `supabase/schema.sql`) auto-creates the `public.users` row on
+first sign-in, for any auth method — without it, nothing else in the app works since
+challenges/tournaments/matches all reference `public.users`. The stored `pseudo` is whatever
+`user_name` is passed in `raw_user_meta_data` (the signup form sets this to the user's chosen
+pseudo, pre-checked via the `pseudo_disponible` RPC since `public.users` isn't publicly readable);
+only the fallback path (no `user_name` supplied, e.g. some OAuth providers) gets an auto-generated
+`<email-local-part>_<id-fragment>` suffix — don't assume every pseudo is suffixed. Password policy
+(12+ chars, upper/lower/digit/special) lives in `src/lib/password.ts`, unit-tested.
 
 **ELO engine** (`src/lib/elo.ts`): pure functions only (`expectedScore`, `kFactorFor`,
 `computeNewRatings`), unit-tested in `src/lib/elo.test.ts`. The K-factor is deliberately public and
@@ -126,3 +134,10 @@ the ranking/UI, not for auth testing.
   digging into the code.
 - `.claude/launch.json` defines a preview server config (`openranking-dev`, port 3000) for
   browser-based verification via the Browser pane tools.
+- **A GitHub-side outage can silently stop Vercel auto-deploys**: a GitHub REST API degradation
+  (and the associated GitHub App account-connection issue) once caused a merge to `develop` to
+  produce no new Vercel deployment at all, with no error surfaced anywhere obvious — check
+  `https://www.githubstatus.com/` if a merge doesn't show up as a new deployment. Resolution on
+  GitHub's side doesn't necessarily self-heal the connection immediately: an empty
+  `chore: trigger CI/Vercel rebuild` commit pushed after the incident clears may be needed to force
+  a fresh webhook delivery.

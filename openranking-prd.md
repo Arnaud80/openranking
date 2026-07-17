@@ -35,7 +35,11 @@
 ## 4. Périmètre fonctionnel
 
 ### 4.1 Authentification & Compte
-- Connexion via OAuth : Google, Facebook, X. Le numéro de téléphone reste stocké dans le profil (contact WhatsApp) mais n'est plus utilisé comme moyen d'authentification.
+- Connexion via OAuth (Google, Facebook, X) ou par email/mot de passe. L'inscription par email exige
+  pseudo, email et mot de passe, une confirmation d'adresse email obligatoire avant de pouvoir se
+  connecter, et une politique de mot de passe moderne (12+ caractères, majuscule, minuscule, chiffre,
+  caractère spécial). Le numéro de téléphone reste stocké dans le profil (contact WhatsApp) mais
+  n'est plus utilisé comme moyen d'authentification.
 - Données de profil : nom, prénom, pseudo, email, téléphone, sports pratiqués, club, numéro de licence, classement fédéral (récupération automatique **à évaluer par fédération** — FFT expose des données publiques, à confirmer pour badminton/tennis de table).
 - Paramètres de confidentialité par niveau : privé / amis / public, par champ de donnée.
 
@@ -164,7 +168,7 @@
 ## 11. Stack technique retenue
 
 - **Frontend/Backend** : Next.js 14 (App Router, TypeScript)
-- **Base de données & Auth** : Supabase (PostgreSQL, Auth OAuth Google/Facebook/X, Row Level Security)
+- **Base de données & Auth** : Supabase (PostgreSQL, Auth OAuth Google/Facebook/X et email/mot de passe, Row Level Security)
 - **Hébergement** : Vercel (offre gratuite) pour le MVP, bascule GCP Cloud Run possible si dépassement des quotas gratuits
 - **Dépôt & CI** : GitHub + GitHub Actions (lint/tests/build sur chaque PR)
 - **Déploiement continu** : intégration Git native de Vercel (`develop` → staging, `main` → production), indépendante de GitHub Actions
@@ -184,12 +188,15 @@ Fait :
 4. ✅ Trophées et gamification (section 4.6) : barème complet (défis, victoires, tournois créés,
    participations, distance), attribution automatique après chaque action concernée, affichage sur
    le profil — livré en avance sur le plan V2 initial (section 8).
+5. ✅ Authentification par email/mot de passe (section 4.1), en complément de l'OAuth
+   Google/Facebook/X : inscription pseudo/email/mot de passe, confirmation d'adresse email
+   obligatoire, politique de mot de passe moderne. Vérifiée de bout en bout sur le projet préprod
+   réel (inscription, confirmation, connexion, rejets pseudo dupliqué/mot de passe faible/identifiants
+   invalides).
 
 Prochaines étapes (cf. README, section "Prochaines itérations prévues") :
 - Automatiser les mécanismes qui reposent aujourd'hui sur des fonctions appelées manuellement plutôt
   que sur un scheduler : refus auto d'un défi à 72h, envoi effectif des rappels de validation de
   score, rappels quotidiens de tournoi.
-- Authentification email/mot de passe en secours (prévue au MVP, pas encore implémentée — seul
-  OAuth Google/Facebook/X est câblé).
 - Interface d'administration graphique, notifications, mode élimination directe, monétisation
   (V2/V3 selon la section 8).

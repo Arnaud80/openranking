@@ -6,7 +6,7 @@ et tournois entre amis.
 ## Stack technique
 
 - **Frontend/Backend** : Next.js 14 (App Router), TypeScript
-- **Base de données & Auth** : Supabase (PostgreSQL + Auth OAuth Google/Facebook/X + Row Level Security)
+- **Base de données & Auth** : Supabase (PostgreSQL + Auth OAuth Google/Facebook/X et email/mot de passe + Row Level Security)
 - **Hébergement** : Vercel (offre gratuite, adaptée à Next.js) — bascule possible vers GCP Cloud Run
   si les quotas gratuits sont dépassés
 - **CI** : GitHub Actions (lint/test/build sur chaque PR) — le déploiement est géré séparément par
@@ -28,8 +28,8 @@ Le schéma complet (tables, RLS, données de référence) est dans `supabase/sch
 manuellement en collant son contenu dans l'éditeur SQL du dashboard Supabase (Supabase > SQL
 Editor) — il n'y a pas encore de `supabase db push` automatisé. Le dossier `supabase/migrations/`
 contient les évolutions incrémentales appliquées après coup sur une base déjà provisionnée (ex.
-`002_gamification_trophies.sql`), à exécuter dans le même éditeur, sur chaque environnement
-(préprod puis prod) une fois validées.
+`002_gamification_trophies.sql`, `003_email_password_auth.sql`), à exécuter dans le même éditeur,
+sur chaque environnement (préprod puis prod) une fois validées.
 
 ## Stratégie de branches et environnements
 
@@ -64,7 +64,9 @@ reste appliqué manuellement (cf. section Base de données ci-dessus).
 
 ## Périmètre de cette itération (Itération 1)
 
-- Authentification Google/Facebook/X via Supabase Auth
+- Authentification Google/Facebook/X ou email/mot de passe via Supabase Auth (confirmation d'adresse
+  email obligatoire pour cette dernière, politique de mot de passe 12+ caractères avec
+  majuscule/minuscule/chiffre/caractère spécial)
 - Profil utilisateur + déclaration du classement fédéral tennis (calcul de l'ELO initial)
 - Classement ELO public avec K-factor transparent (page d'accueil)
 - Défis directs (limite de 3 simultanés, annulation croisée, délai de 72h)
