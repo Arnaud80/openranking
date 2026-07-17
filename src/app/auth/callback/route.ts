@@ -7,10 +7,17 @@ export async function GET(request: Request) {
   const next = searchParams.get("next") ?? "/";
 
   if (code) {
-    const supabase = createClient();
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) {
-      return NextResponse.redirect(`${origin}${next}`);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.auth.exchangeCodeForSession(code);
+      if (!error) {
+        return NextResponse.redirect(`${origin}${next}`);
+      }
+    } catch {
+      // Échange PKCE impossible (ex: lien de confirmation ouvert dans un
+      // navigateur différent de celui qui a initié l'inscription, donc sans
+      // le code_verifier attendu) — on retombe sur la redirection d'erreur
+      // ci-dessous plutôt que de laisser planter la route.
     }
   }
 
