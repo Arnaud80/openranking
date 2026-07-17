@@ -68,6 +68,14 @@ only the fallback path (no `user_name` supplied, e.g. some OAuth providers) gets
 `<email-local-part>_<id-fragment>` suffix — don't assume every pseudo is suffixed. Password policy
 (12+ chars, upper/lower/digit/special) lives in `src/lib/password.ts`, unit-tested.
 
+**Auth methods freely combine on the same account, verified on this project**: a user who signed up
+with email/password can later sign in with Google/Facebook/X using the same email — Supabase
+auto-links the new OAuth identity to the existing `auth.users` row rather than erroring or creating
+a duplicate (no extra code needed for this direction). The reverse direction (an OAuth-only user
+adding a password) does need explicit support: the "Mot de passe" section on `/profile`
+(`src/components/change-password-form.tsx`) calls `supabase.auth.updateUser({ password })`, which
+works regardless of how the user originally signed in.
+
 **ELO engine** (`src/lib/elo.ts`): pure functions only (`expectedScore`, `kFactorFor`,
 `computeNewRatings`), unit-tested in `src/lib/elo.test.ts`. The K-factor is deliberately public and
 transparent per the product requirements: 32 below 20 matches played, 16 above (also documented
