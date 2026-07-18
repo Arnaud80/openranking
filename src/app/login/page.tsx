@@ -5,11 +5,9 @@ import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
-const providers = [
-  { id: "google", label: "Continuer avec Google" },
-  { id: "facebook", label: "Continuer avec Facebook" },
-  { id: "twitter", label: "Continuer avec X" },
-] as const;
+// Facebook et X retirés temporairement (demande produit) — le handler
+// handleLogin() gère toujours ces providers, il suffit de les remettre ici.
+const providers = [{ id: "google", label: "Continuer avec Google" }] as const;
 
 function traduireErreurSupabase(message: string): string {
   if (message.includes("Invalid login credentials")) {
