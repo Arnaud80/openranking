@@ -4,18 +4,17 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const items = [
-  { href: "/", label: "Accueil" },
   { href: "/challenges", label: "Défis" },
   { href: "/tournaments", label: "Tournois" },
 ];
 
-export function HeaderNav() {
+export function HeaderNav({ className }: { className: string }) {
   const pathname = usePathname();
 
   return (
-    <nav className="main-nav">
+    <nav className={className}>
       {items.map((item) => {
-        const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+        const active = pathname.startsWith(item.href);
         return (
           <Link key={item.href} href={item.href} className={active ? "active" : undefined}>
             {item.label}
