@@ -64,28 +64,45 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </Link>
             {!isProduction && <span className="env-badge">PRÉPROD</span>}
           </div>
-          <HeaderNav />
+          <HeaderNav className="main-nav nav-inline" />
           <div className="header-right">
             <span className="sport-chip">
               <span className="dot" aria-hidden="true" />
               Tennis
             </span>
-            {user ? (
-              <>
-                <Link href="/profile" className="header-avatar" title="Mon profil">
-                  {initiales(nomJoueur)}
-                </Link>
+            {user && (
+              <Link href="/profile" className="header-avatar" title="Mon profil">
+                {initiales(nomJoueur)}
+              </Link>
+            )}
+            <span className="header-action-inline">
+              {user ? (
                 <form action={seDeconnecter}>
                   <button type="submit" className="header-action" style={{ cursor: "pointer" }}>
                     Déconnexion
                   </button>
                 </form>
-              </>
-            ) : (
-              <Link href="/login" className="header-action">
-                Connexion
-              </Link>
-            )}
+              ) : (
+                <Link href="/login" className="header-action">
+                  Connexion
+                </Link>
+              )}
+            </span>
+            <details className="header-menu">
+              <summary className="header-menu-btn" aria-label="Menu">
+                ☰
+              </summary>
+              <div className="header-menu-panel">
+                <HeaderNav className="header-menu-nav" />
+                {user ? (
+                  <form action={seDeconnecter}>
+                    <button type="submit">Déconnexion</button>
+                  </form>
+                ) : (
+                  <Link href="/login">Connexion</Link>
+                )}
+              </div>
+            </details>
           </div>
         </header>
         <main>{children}</main>

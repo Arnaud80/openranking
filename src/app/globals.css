@@ -193,6 +193,80 @@ button {
   color: #fff;
 }
 
+.header-action-inline {
+  display: contents;
+}
+
+/* ---------- Menu replié (picto ☰) ----------
+   Masqué par défaut ; devient visible progressivement quand le header
+   manque de place (cf. section Responsive), et regroupe alors la nav
+   et/ou l'action de compte au fil des paliers plutôt qu'un seuil unique. */
+
+.header-menu {
+  display: none;
+  position: relative;
+}
+
+.header-menu-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: #fff;
+  font-size: 16px;
+  cursor: pointer;
+  list-style: none;
+}
+.header-menu-btn::-webkit-details-marker {
+  display: none;
+}
+.header-menu-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.header-menu-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 170px;
+  background: #fff;
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 20;
+}
+.header-menu-panel a,
+.header-menu-panel button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: none;
+  padding: 9px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.header-menu-panel a:hover,
+.header-menu-panel button:hover {
+  background: var(--primary-soft);
+  color: var(--text);
+}
+.header-menu-panel a.active {
+  color: var(--primary);
+}
+
 .header-avatar {
   width: 36px;
   height: 36px;
@@ -1131,37 +1205,35 @@ details.counter form {
   }
 }
 
-/* En dessous de ~600px (téléphones réels), le header ne tient plus sur une
-   seule ligne avec le logo complet, le badge et les 3 liens de nav : on
-   réduit chaque bloc plutôt que d'en masquer un qui serait fonctionnel
-   (Connexion/Déconnexion restent toujours visibles, cf. .header-action). */
-@media (max-width: 600px) {
+/* Repli progressif du header dans le picto ☰ : plutôt qu'un seuil unique,
+   on replie d'abord le poste le moins prioritaire (Connexion/Déconnexion),
+   puis la nav elle-même si l'espace continue de manquer. Le panneau du
+   menu contient toujours les deux (cf. layout.tsx), seule leur copie
+   inline est masquée palier par palier. */
+@media (max-width: 640px) {
   .site-header {
     padding: 0 12px;
-    gap: 2px;
+    gap: 8px;
   }
-  .brand {
-    gap: 6px;
-  }
-  .brand-wordmark-prefix {
+  .header-action-inline {
     display: none;
   }
-  .brand-wordmark {
-    font-size: 14px;
+  .header-menu {
+    display: block;
+  }
+}
+
+/* En dessous de ~440px, la nav elle-même rejoint le menu replié : il ne
+   reste inline que le logo, l'avatar (si connecté) et le picto ☰. */
+@media (max-width: 440px) {
+  .nav-inline {
+    display: none;
   }
   .env-badge {
     display: none;
   }
-  .main-nav a {
-    padding: 0 4px;
-    font-size: 12px;
-  }
-  .header-right {
-    gap: 6px;
-  }
-  .header-action {
-    padding: 5px 8px;
-    font-size: 12px;
+  .brand-wordmark-prefix {
+    display: none;
   }
 }
 
@@ -1171,13 +1243,5 @@ details.counter form {
 @media (max-width: 360px) {
   .brand-wordmark {
     display: none;
-  }
-  .main-nav a {
-    padding: 0 3px;
-    font-size: 11px;
-  }
-  .header-action {
-    padding: 4px 7px;
-    font-size: 11px;
   }
 }
