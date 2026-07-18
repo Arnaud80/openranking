@@ -29,9 +29,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const isProduction = process.env.VERCEL_ENV === "production";
 
   const supabase = createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  let user = null;
+  try {
+    const {
+      data: { user: fetchedUser },
+    } = await supabase.auth.getUser();
+    user = fetchedUser;
+  } catch {
+    // Session invalide/expirée non rafraîchissable ici (cf. middleware.ts) —
+    // on dégrade en "non connecté" plutôt que de planter toute la page.
+  }
 
   let nomJoueur: string | null = null;
   if (user) {

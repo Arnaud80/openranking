@@ -30,9 +30,16 @@ function sparklinePoints(values: number[]): string {
 
 export default async function HomePage() {
   const supabase = createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  let user = null;
+  try {
+    const {
+      data: { user: fetchedUser },
+    } = await supabase.auth.getUser();
+    user = fetchedUser;
+  } catch {
+    // Session invalide/expirée non rafraîchissable ici (cf. middleware.ts) —
+    // on dégrade en "non connecté" plutôt que de planter toute la page.
+  }
 
   const { lignes, tous, hasHistory } = await getClassement(10);
 
