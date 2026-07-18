@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { Archivo } from "next/font/google";
 import { createClient } from "@/lib/supabase/server";
 import { HeaderNav } from "@/components/header-nav";
+import { HeaderMenu } from "@/components/header-menu";
 import { initiales, nomAffiche } from "@/lib/format";
 import "./globals.css";
 
@@ -88,7 +89,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 </Link>
               )}
             </span>
-            <details className="header-menu">
+            <HeaderMenu>
               <summary className="header-menu-btn" aria-label="Menu">
                 ☰
               </summary>
@@ -102,7 +103,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                   <Link href="/login">Connexion</Link>
                 )}
               </div>
-            </details>
+            </HeaderMenu>
           </div>
         </header>
         <main>{children}</main>
