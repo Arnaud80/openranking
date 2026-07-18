@@ -58,7 +58,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <Link href="/" className="brand-link">
               <span className="brand-ball" aria-hidden="true" />
               <span className="brand-wordmark">
-                OPEN<span>RANKING</span>
+                <span className="brand-wordmark-prefix">OPEN</span>
+                <span>RANKING</span>
               </span>
             </Link>
             {!isProduction && <span className="env-badge">PRÉPROD</span>}
@@ -75,13 +76,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                   {initiales(nomJoueur)}
                 </Link>
                 <form action={seDeconnecter}>
-                  <button type="submit" className="sport-chip" style={{ cursor: "pointer" }}>
+                  <button type="submit" className="header-action" style={{ cursor: "pointer" }}>
                     Déconnexion
                   </button>
                 </form>
               </>
             ) : (
-              <Link href="/login" className="sport-chip">
+              <Link href="/login" className="header-action">
                 Connexion
               </Link>
             )}
