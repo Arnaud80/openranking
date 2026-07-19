@@ -1,76 +1,458 @@
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
-import { awardTrophies } from "@/lib/trophies";
+import { revalidatePath } from "next/cache";
+import {
+  cancelEmailInvite,
+  confirmRegistration,
+  declineInvite,
+  generateMatches,
+  joinOpenTournament,
+  removeParticipant,
+  unregisterSelf,
+  updateMaxParticipants,
+} from "@/lib/tournaments";
+import type { BracketResult, Pool } from "@/lib/tournament-seeding";
+import { formatPeriode, initiales, nomAffiche } from "@/lib/format";
+import { getPublicProfiles } from "@/lib/public-profiles";
+import { TournamentPools } from "@/components/tournament-pools";
+import { TournamentBracket } from "@/components/tournament-bracket";
+import { TournamentGeneratePanel } from "@/components/tournament-generate-panel";
 
-async function sinscrire(formData: FormData) {
+async function rejoindreOuvert(formData: FormData) {
   "use server";
   const supabase = createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return;
-
   const tournamentId = String(formData.get("tournament_id"));
-  await supabase.from("tournament_participants").upsert({
-    tournament_id: tournamentId,
-    user_id: user.id,
-  });
-  await awardTrophies(user.id);
+  await joinOpenTournament(tournamentId, user.id);
+  revalidatePath(`/tournaments/${tournamentId}`);
 }
 
-export default async function TournamentDetailPage({ params }: { params: { id: string } }) {
+async function validerInscription(formData: FormData) {
+  "use server";
   const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+  const tournamentId = String(formData.get("tournament_id"));
+  await confirmRegistration(tournamentId, user.id);
+  revalidatePath(`/tournaments/${tournamentId}`);
+}
+
+async function declinerInvitation(formData: FormData) {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+  const tournamentId = String(formData.get("tournament_id"));
+  await declineInvite(tournamentId, user.id);
+  revalidatePath(`/tournaments/${tournamentId}`);
+}
+
+async function seDesinscrire(formData: FormData) {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+  const tournamentId = String(formData.get("tournament_id"));
+  await unregisterSelf(tournamentId, user.id);
+  revalidatePath(`/tournaments/${tournamentId}`);
+}
+
+async function retirerParticipant(formData: FormData) {
+  "use server";
+  const tournamentId = String(formData.get("tournament_id"));
+  const userId = String(formData.get("user_id"));
+  await removeParticipant(tournamentId, userId);
+  revalidatePath(`/tournaments/${tournamentId}`);
+}
+
+async function annulerInvitationEmail(formData: FormData) {
+  "use server";
+  const tournamentId = String(formData.get("tournament_id"));
+  const inviteId = String(formData.get("invite_id"));
+  await cancelEmailInvite(inviteId);
+  revalidatePath(`/tournaments/${tournamentId}`);
+}
+
+async function modifierMaxParticipants(formData: FormData) {
+  "use server";
+  const tournamentId = String(formData.get("tournament_id"));
+  const raw = String(formData.get("max_participants") || "");
+  await updateMaxParticipants(tournamentId, raw ? Number(raw) : null);
+  revalidatePath(`/tournaments/${tournamentId}`);
+}
+
+async function genererMatchs(formData: FormData) {
+  "use server";
+  const tournamentId = String(formData.get("tournament_id"));
+  const format = String(formData.get("format")) as "poule" | "elimination_directe";
+  const poolsRaw = formData.get("pools");
+  const bracketRaw = formData.get("bracket");
+  const pools = poolsRaw ? (JSON.parse(String(poolsRaw)) as Pool[]) : undefined;
+  const bracket = bracketRaw ? (JSON.parse(String(bracketRaw)) as BracketResult) : undefined;
+  await generateMatches(tournamentId, format, pools, bracket);
+  revalidatePath(`/tournaments/${tournamentId}`);
+}
+
+export default async function TournamentDetailPage({
+  params,
+  searchParams,
+}: {
+  params: { id: string };
+  searchParams: { edit?: string; invite_echecs?: string; created?: string };
+}) {
+  const supabase = createClient();
+  let user = null;
+  try {
+    const {
+      data: { user: fetchedUser },
+    } = await supabase.auth.getUser();
+    user = fetchedUser;
+  } catch {
+    // Session invalide/expirée non rafraîchissable ici — dégrade en "non connecté".
+  }
 
   const { data: tournoi } = await supabase
     .from("tournaments")
-    .select("*, organisateur:organisateur_id(pseudo)")
+    .select("*")
     .eq("id", params.id)
     .single();
 
   if (!tournoi) redirect("/tournaments");
 
-  const { data: participants } = await supabase
+  const { data: participantsData } = await supabase
     .from("tournament_participants")
-    .select("*, users(pseudo)")
+    .select("user_id, statut, pool_id, bracket_position, tete_de_serie")
     .eq("tournament_id", params.id);
+  const participants = participantsData ?? [];
+  const participantsActifs = participants.filter((p: any) => p.statut !== "retire");
 
-  const { data: matchs } = await supabase
+  const userIds = participantsActifs.map((p: any) => p.user_id);
+  const { data: profilsData } =
+    userIds.length > 0
+      ? await supabase.from("sport_profiles").select("user_id, elo_rating").eq("sport", "tennis").in("user_id", userIds)
+      : { data: [] as { user_id: string; elo_rating: number }[] };
+  const eloParUserId = new Map((profilsData ?? []).map((p: any) => [p.user_id, Number(p.elo_rating)]));
+
+  const { data: invitesEnAttente } = await supabase
+    .from("tournament_invites")
+    .select("id, channel, invited_email, invited_user_id")
+    .eq("tournament_id", params.id)
+    .eq("statut", "en_attente");
+
+  const { data: poolsData } = await supabase
+    .from("tournament_pools")
+    .select("id, nom, ordre")
+    .eq("tournament_id", params.id)
+    .order("ordre", { ascending: true });
+
+  const { data: matchsData } = await supabase
     .from("matches")
-    .select("*, joueur1:joueur1_id(pseudo), joueur2:joueur2_id(pseudo)")
+    .select("id, pool_id, round, bracket_position, statut, score_propose, vainqueur_id, joueur1_id, joueur2_id")
     .eq("tournament_id", params.id);
+  const matchs = matchsData ?? [];
+
+  // Lecture publique du pseudo/nom (organisateur, participants, invités,
+  // adversaires) via get_public_profiles : une jointure imbriquée classique
+  // sur public.users renvoie null pour quiconque n'est pas soi-même (RLS
+  // self-only), cf. supabase/schema.sql.
+  const profils = await getPublicProfiles([
+    tournoi.organisateur_id,
+    ...participantsActifs.map((p: any) => p.user_id),
+    ...(invitesEnAttente ?? []).map((inv: any) => inv.invited_user_id),
+    ...matchs.flatMap((m: any) => [m.joueur1_id, m.joueur2_id]),
+  ]);
+
+  const isOrganisateur = user != null && tournoi.organisateur_id === user.id;
+  const isEditMode = isOrganisateur && searchParams.edit === "1";
+  const hasMatches = matchs.length > 0;
+
+  const moi = user ? participants.find((p: any) => p.user_id === user.id) : undefined;
+  const estInvite = moi?.statut === "invite";
+
+  const confirmedForDraw = participantsActifs
+    .filter((p: any) => p.statut === "inscrit")
+    .map((p: any) => ({
+      userId: p.user_id,
+      nom: nomAffiche(profils.get(p.user_id)),
+      elo: eloParUserId.get(p.user_id) ?? 1200,
+    }));
+
+  const seuilGeneration = tournoi.format === "poule" ? tournoi.pool_size ?? 4 : 2;
+
+  const matchsJoues = matchs.filter((m: any) => m.statut === "valide" || m.statut === "valide_auto");
+  const matchsAVenir = matchs.filter((m: any) => m.statut !== "valide" && m.statut !== "valide_auto" && m.statut !== "annule");
+
+  const estInscrit = moi?.statut === "inscrit";
+  const aDejaJoue =
+    user != null && matchsJoues.some((m: any) => m.joueur1_id === user.id || m.joueur2_id === user.id);
+  const peutSeDesinscrire = estInscrit && !aDejaJoue;
+
+  const poolsAffichage = (poolsData ?? []).map((pool: any) => ({
+    id: pool.id,
+    nom: pool.nom,
+    participants: participantsActifs
+      .filter((p: any) => p.pool_id === pool.id)
+      .map((p: any) => ({ userId: p.user_id, nom: nomAffiche(profils.get(p.user_id)) })),
+  }));
+  const poolMatchesAffichage = matchs
+    .filter((m: any) => m.pool_id !== null)
+    .map((m: any) => ({
+      id: m.id,
+      poolId: m.pool_id,
+      joueur1Id: m.joueur1_id,
+      joueur2Id: m.joueur2_id,
+      statut: m.statut,
+      vainqueurId: m.vainqueur_id,
+    }));
+
+  const bracketEntries = participantsActifs
+    .filter((p: any) => p.bracket_position !== null)
+    .map((p: any) => ({
+      userId: p.user_id,
+      nom: nomAffiche(profils.get(p.user_id)),
+      bracketPosition: p.bracket_position,
+      teteDeSerie: p.tete_de_serie,
+    }));
+  const bracketMatches = matchs
+    .filter((m: any) => m.round !== null)
+    .map((m: any) => ({
+      id: m.id,
+      round: m.round,
+      bracketPosition: m.bracket_position,
+      joueur1Id: m.joueur1_id,
+      joueur2Id: m.joueur2_id,
+      joueur1Nom: nomAffiche(profils.get(m.joueur1_id)),
+      joueur2Nom: nomAffiche(profils.get(m.joueur2_id)),
+      statut: m.statut,
+      vainqueurId: m.vainqueur_id,
+      scorePropose: m.score_propose,
+    }));
 
   return (
-    <div>
-      <h1>{tournoi.nom}</h1>
-      <p>
-        Organisé par {tournoi.organisateur?.pseudo} — {tournoi.type} — format {tournoi.format}
-      </p>
-      <p>
-        Du {tournoi.date_debut ?? "?"} au {tournoi.date_fin ?? "?"}
-        {tournoi.max_participants ? ` — max ${tournoi.max_participants} joueurs` : ""}
-      </p>
+    <div className="page page--narrow">
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">{tournoi.nom}</h1>
+          <div className="page-head-meta">
+            Organisé par {nomAffiche(profils.get(tournoi.organisateur_id))} ·{" "}
+            {tournoi.format === "poule" ? "Poule" : "Élimination directe"} ·{" "}
+            {tournoi.type === "ouvert" ? "Ouvert" : "Privé"}
+            {formatPeriode(tournoi.date_debut, tournoi.date_fin) && ` · ${formatPeriode(tournoi.date_debut, tournoi.date_fin)}`}
+          </div>
+        </div>
+        <div style={{ display: "flex", gap: 8 }}>
+          <Link href="/" className="pill pill--outline pill--sm">
+            ← Accueil
+          </Link>
+          {isOrganisateur && (
+            <Link href={isEditMode ? `/tournaments/${tournoi.id}` : `/tournaments/${tournoi.id}?edit=1`} className="pill pill--outline">
+              {isEditMode ? "Terminer" : "Modifier"}
+            </Link>
+          )}
+        </div>
+      </div>
 
-      {tournoi.inscriptions_ouvertes && (
-        <form action={sinscrire}>
+      {searchParams.created === "1" && (
+        <div className="card card--soft" style={{ marginBottom: 20 }}>
+          <div className="list-heading">Tournoi créé avec succès !</div>
+          <p className="text-note">Il ne reste plus qu&apos;à attendre que les joueurs confirment leur inscription.</p>
+        </div>
+      )}
+
+      {searchParams.invite_echecs && (
+        <div className="card" style={{ marginBottom: 20, borderColor: "var(--down)" }}>
+          <div className="list-heading">Certaines invitations n&apos;ont pas pu être envoyées</div>
+          <p className="text-note">
+            {searchParams.invite_echecs.split(",").join(", ")} — vérifiez l&apos;adresse ou réessayez depuis le mode
+            édition.
+          </p>
+        </div>
+      )}
+
+      {estInvite && (
+        <div className="card card--soft" style={{ marginBottom: 20 }}>
+          <div className="list-heading">Vous êtes invité à ce tournoi</div>
+          <div style={{ display: "flex", gap: 10, marginTop: 8 }}>
+            <form action={validerInscription}>
+              <input type="hidden" name="tournament_id" value={tournoi.id} />
+              <button className="pill pill--primary" type="submit">
+                Valider mon inscription
+              </button>
+            </form>
+            <form action={declinerInvitation}>
+              <input type="hidden" name="tournament_id" value={tournoi.id} />
+              <button className="pill pill--outline" type="submit">
+                Décliner
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {!user && tournoi.type === "ouvert" && (
+        <Link href={`/login?next=${encodeURIComponent(`/tournaments/${tournoi.id}`)}`} className="cta cta--primary" style={{ marginBottom: 20 }}>
+          Se connecter pour rejoindre
+        </Link>
+      )}
+      {user && tournoi.type === "ouvert" && !moi && tournoi.inscriptions_ouvertes && (
+        <form action={rejoindreOuvert} style={{ marginBottom: 20 }}>
           <input type="hidden" name="tournament_id" value={tournoi.id} />
-          <button className="btn-primary" type="submit">
-            S&apos;inscrire
+          <button className="cta cta--primary" type="submit">
+            Rejoindre le tournoi
           </button>
         </form>
       )}
 
-      <h2>Joueurs inscrits ({participants?.length ?? 0})</h2>
-      <ul>{participants?.map((p: any) => <li key={p.user_id}>{p.users?.pseudo}</li>)}</ul>
+      {peutSeDesinscrire && (
+        <form action={seDesinscrire} style={{ marginBottom: 20 }}>
+          <input type="hidden" name="tournament_id" value={tournoi.id} />
+          <button className="pill pill--outline" type="submit">
+            Se désinscrire
+          </button>
+        </form>
+      )}
 
-      <h2>Rencontres</h2>
-      <ul>
-        {matchs?.map((m: any) => (
-          <li key={m.id}>
-            {m.joueur1?.pseudo} vs {m.joueur2?.pseudo} — {m.score_propose ?? "à jouer"} (
-            {m.statut})
-          </li>
-        ))}
-      </ul>
+      <div className="card" style={{ marginBottom: 20 }}>
+        <div className="card-head-row">
+          <div className="list-heading">
+            Participants ({participantsActifs.length}
+            {tournoi.max_participants ? `/${tournoi.max_participants}` : ""})
+          </div>
+        </div>
+        <div className="participant-list">
+          {participantsActifs.map((p: any) => (
+            <div key={p.user_id} className="participant-row">
+              <span className="avatar avatar--30">{initiales(nomAffiche(profils.get(p.user_id)))}</span>
+              <span>{nomAffiche(profils.get(p.user_id))}</span>
+              {p.statut === "invite" && <span className="badge badge--gray">Invité</span>}
+              {p.tete_de_serie && <span className="badge badge--soft">TS</span>}
+              {isEditMode && !hasMatches && p.user_id !== tournoi.organisateur_id && (
+                <form action={retirerParticipant}>
+                  <input type="hidden" name="tournament_id" value={tournoi.id} />
+                  <input type="hidden" name="user_id" value={p.user_id} />
+                  <button type="submit" className="pill pill--outline pill--sm">
+                    Retirer
+                  </button>
+                </form>
+              )}
+            </div>
+          ))}
+          {participantsActifs.length === 0 && <p className="text-note">Aucun participant pour le moment.</p>}
+        </div>
+      </div>
+
+      {isEditMode && (
+        <div className="card" style={{ marginBottom: 20 }}>
+          <div className="list-heading">Édition</div>
+          {hasMatches ? (
+            <p className="text-note">
+              Le tableau/les poules ont déjà été générés — les inscriptions sont verrouillées.
+            </p>
+          ) : (
+            <>
+              <form action={modifierMaxParticipants} className="field-row" style={{ marginTop: 8 }}>
+                <input type="hidden" name="tournament_id" value={tournoi.id} />
+                <label className="field">
+                  <span>Nombre maximum d&apos;inscrits</span>
+                  <input type="number" name="max_participants" min={2} defaultValue={tournoi.max_participants ?? ""} />
+                </label>
+                <button type="submit" className="pill pill--outline pill--sm">
+                  Mettre à jour
+                </button>
+              </form>
+
+              {(invitesEnAttente ?? []).length > 0 && (
+                <div style={{ marginTop: 16 }}>
+                  <div className="list-heading">Invitations en attente</div>
+                  {(invitesEnAttente ?? []).map((inv: any) => (
+                    <div key={inv.id} className="participant-row">
+                      <span>
+                        {inv.channel === "email" ? inv.invited_email : nomAffiche(profils.get(inv.invited_user_id))}
+                      </span>
+                      <span className="badge badge--gray">{inv.channel === "email" ? "Email" : "Joueur"}</span>
+                      {inv.channel === "email" && (
+                        <form action={annulerInvitationEmail}>
+                          <input type="hidden" name="tournament_id" value={tournoi.id} />
+                          <input type="hidden" name="invite_id" value={inv.id} />
+                          <button type="submit" className="pill pill--outline pill--sm">
+                            Annuler
+                          </button>
+                        </form>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {confirmedForDraw.length >= seuilGeneration && (
+                <div style={{ marginTop: 16 }}>
+                  <TournamentGeneratePanel
+                    tournamentId={tournoi.id}
+                    format={tournoi.format}
+                    poolSize={tournoi.pool_size}
+                    participants={confirmedForDraw}
+                    generateAction={genererMatchs}
+                  />
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {tournoi.format === "poule" && poolsAffichage.length > 0 && (
+        <div className="card" style={{ marginBottom: 20 }}>
+          <div className="list-heading">Poules</div>
+          <TournamentPools pools={poolsAffichage} matches={poolMatchesAffichage} />
+        </div>
+      )}
+
+      {tournoi.format === "elimination_directe" && bracketEntries.length > 0 && (
+        <div className="card" style={{ marginBottom: 20 }}>
+          <div className="list-heading">Tableau</div>
+          <TournamentBracket entries={bracketEntries} matches={bracketMatches} />
+        </div>
+      )}
+
+      <div className="card" style={{ marginBottom: 20 }}>
+        <div className="list-heading">Matchs à venir</div>
+        <div className="pool-rows">
+          {matchsAVenir.length === 0 && <p className="text-note">Aucun match à venir.</p>}
+          {matchsAVenir.map((m: any) => (
+            <div key={m.id} className="pool-row pool-row--tbd">
+              <span>
+                {nomAffiche(profils.get(m.joueur1_id))} vs {nomAffiche(profils.get(m.joueur2_id))}
+              </span>
+              <span className="when">à planifier</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="list-heading">Matchs joués</div>
+        <div className="pool-rows">
+          {matchsJoues.length === 0 && <p className="text-note">Aucun match joué pour le moment.</p>}
+          {matchsJoues.map((m: any) => (
+            <div key={m.id} className="pool-row">
+              <span>
+                {nomAffiche(profils.get(m.joueur1_id))} vs {nomAffiche(profils.get(m.joueur2_id))}
+              </span>
+              <span className="when">{m.score_propose}</span>
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

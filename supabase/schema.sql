@@ -110,18 +110,59 @@ create table public.tournaments (
   date_debut date,
   date_fin date,
   max_participants integer,
-  lien_invitation text unique default uuid_generate_v4()::text,
+  pool_size integer check (pool_size is null or pool_size between 3 and 5), -- taille de poule choisie (format 'poule' uniquement)
+  lien_invitation text unique default uuid_generate_v4()::text, -- token du lien d'inscription partageable (/tournaments/join/[token])
   inscriptions_ouvertes boolean not null default true,
   created_at timestamptz not null default now()
+);
+
+-- Poules d'un tournoi au format 'poule' — une ligne par poule, référencée par
+-- tournament_participants.pool_id et matches.pool_id.
+create table public.tournament_pools (
+  id uuid primary key default uuid_generate_v4(),
+  tournament_id uuid not null references public.tournaments(id) on delete cascade,
+  nom text not null,
+  ordre integer not null default 0
 );
 
 create table public.tournament_participants (
   tournament_id uuid not null references public.tournaments(id) on delete cascade,
   user_id uuid not null references public.users(id) on delete cascade,
-  statut text not null default 'inscrit' check (statut in ('inscrit', 'retire')),
+  statut text not null default 'inscrit' check (statut in ('invite', 'inscrit', 'retire')),
+  pool_id uuid references public.tournament_pools(id) on delete set null,
+  bracket_position integer, -- position dans le tableau à élimination directe (0-indexée, échelle de la dimension du tableau)
+  tete_de_serie boolean not null default false,
   joined_at timestamptz not null default now(),
   primary key (tournament_id, user_id)
 );
+
+-- Invitations à un tournoi privé : par sélection d'un joueur déjà inscrit sur
+-- openRanking, par email (joueur non encore inscrit, invité via l'API admin
+-- Supabase Auth), ou par lien partageable (tournaments.lien_invitation — pas
+-- de ligne créée à l'avance pour ce canal, rien à cibler tant que personne ne
+-- l'a utilisé).
+create table public.tournament_invites (
+  id uuid primary key default uuid_generate_v4(),
+  tournament_id uuid not null references public.tournaments(id) on delete cascade,
+  invited_by_id uuid not null references public.users(id) on delete cascade,
+  channel text not null check (channel in ('joueur', 'email', 'lien')),
+  invited_user_id uuid references public.users(id) on delete cascade,
+  invited_email text,
+  statut text not null default 'en_attente'
+    check (statut in ('en_attente', 'acceptee', 'refusee', 'annulee', 'expiree')),
+  created_at timestamptz not null default now(),
+  responded_at timestamptz,
+  constraint invite_target_by_channel check (
+    (channel = 'joueur' and invited_user_id is not null and invited_email is null) or
+    (channel = 'email' and invited_email is not null) or
+    (channel = 'lien')
+  )
+);
+
+create unique index tournament_invites_unique_user on public.tournament_invites
+  (tournament_id, invited_user_id) where channel = 'joueur' and invited_user_id is not null;
+create unique index tournament_invites_unique_email on public.tournament_invites
+  (tournament_id, invited_email) where channel = 'email';
 
 -- ============================================================
 -- MATCHES (défis directs et matchs de tournoi)
@@ -130,6 +171,9 @@ create table public.matches (
   id uuid primary key default uuid_generate_v4(),
   tournament_id uuid references public.tournaments(id) on delete set null,
   challenge_id uuid references public.challenges(id) on delete set null,
+  pool_id uuid references public.tournament_pools(id) on delete set null,
+  round integer, -- tour du tableau à élimination directe (1, 2, 3...) ; null pour un match de poule ou hors tournoi
+  bracket_position integer, -- position du match au sein de son tour (0-indexée)
   joueur1_id uuid not null references public.users(id) on delete cascade,
   joueur2_id uuid not null references public.users(id) on delete cascade,
   score_propose text, -- ex: "6-4 3-6 10-7"
@@ -220,6 +264,8 @@ alter table public.sport_profiles enable row level security;
 alter table public.challenges enable row level security;
 alter table public.tournaments enable row level security;
 alter table public.tournament_participants enable row level security;
+alter table public.tournament_pools enable row level security;
+alter table public.tournament_invites enable row level security;
 alter table public.matches enable row level security;
 alter table public.user_trophies enable row level security;
 
@@ -274,6 +320,63 @@ create policy "Un utilisateur modifie sa propre inscription"
   on public.tournament_participants for update
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
+  -- Note : inviter un tiers, le retirer, ou générer les poules/le tableau
+  -- passe par des fonctions security definer (cf. plus bas) — la policy
+  -- self-service ci-dessus ne permet d'agir que sur sa propre ligne.
+
+create policy "Poules lisibles publiquement"
+  on public.tournament_pools for select using (true);
+  -- Pas de policy insert/update/delete : écriture réservée à
+  -- generate_tournament_matches() (security definer, cf. plus bas), même
+  -- logique que elo_history/trophies.
+
+-- Un invité par email n'a pas encore invited_user_id renseigné tant qu'il n'a
+-- pas de compte openRanking (cf. confirmRegistration dans
+-- src/lib/tournaments.ts, qui doit pouvoir LIRE puis RÉCLAMER cette ligne dès
+-- sa première connexion) — d'où la clause supplémentaire de correspondance
+-- par email, qui ne s'applique qu'aux invitations non encore réclamées.
+create policy "L'organisateur et l'invité voient l'invitation"
+  on public.tournament_invites for select
+  using (
+    auth.uid() = invited_by_id
+    or auth.uid() = invited_user_id
+    or exists (select 1 from public.tournaments t where t.id = tournament_id and t.organisateur_id = auth.uid())
+    or (
+      channel = 'email' and invited_user_id is null
+      and invited_email = (select u.email from public.users u where u.id = auth.uid())
+    )
+  );
+
+create policy "L'organisateur crée des invitations pour son tournoi"
+  on public.tournament_invites for insert
+  with check (
+    exists (select 1 from public.tournaments t where t.id = tournament_id and t.organisateur_id = auth.uid())
+  );
+
+create policy "L'organisateur ou l'invité met à jour le statut de l'invitation"
+  on public.tournament_invites for update
+  using (
+    auth.uid() = invited_user_id
+    or exists (select 1 from public.tournaments t where t.id = tournament_id and t.organisateur_id = auth.uid())
+    or (
+      channel = 'email' and invited_user_id is null
+      and invited_email = (select u.email from public.users u where u.id = auth.uid())
+    )
+  )
+  with check (
+    auth.uid() = invited_user_id
+    or exists (select 1 from public.tournaments t where t.id = tournament_id and t.organisateur_id = auth.uid())
+    or (
+      channel = 'email'
+      and invited_email = (select u.email from public.users u where u.id = auth.uid())
+    )
+  );
+
+create policy "L'organisateur supprime une invitation de son tournoi"
+  on public.tournament_invites for delete
+  using (
+    exists (select 1 from public.tournaments t where t.id = tournament_id and t.organisateur_id = auth.uid())
+  );
 
 create policy "Rencontres lisibles publiquement"
   on public.matches for select
@@ -435,6 +538,29 @@ as $$
 $$;
 
 -- ============================================================
+-- LECTURE PUBLIQUE DU PSEUDO/NOM (classement, tournois, défis, matchs...)
+-- ============================================================
+-- Même contrainte que ci-dessus : public.users n'est lisible que par son
+-- propriétaire, donc toute jointure imbriquée `users(pseudo, prenom, nom)`
+-- sur un AUTRE utilisateur renvoie null (organisateur/participants d'un
+-- tournoi vus par un tiers, classement public, adversaires de défis/matchs...).
+-- Plutôt que d'ouvrir toute la table en lecture publique (ce qui exposerait
+-- email/téléphone/numéro de licence, RLS étant le seul rempart réel côté
+-- client), cette RPC ne retourne QUE les colonnes déjà affichées partout
+-- publiquement dans l'app.
+create or replace function public.get_public_profiles(p_user_ids uuid[])
+returns table (id uuid, pseudo text, prenom text, nom text, club text)
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select u.id, u.pseudo, u.prenom, u.nom, u.club
+  from public.users u
+  where u.id = any(p_user_ids);
+$$;
+
+-- ============================================================
 -- GAMIFICATION — CALCUL ET ATTRIBUTION DES TROPHÉES
 -- ============================================================
 -- Recalcule les compteurs d'un joueur (défis relevés, victoires, tournois
@@ -495,5 +621,284 @@ begin
        or (tr.categorie = 'participation_tournoi' and tr.seuil <= coalesce(v_nb_participations, 0))
        or (tr.categorie = 'distance' and tr.seuil <= coalesce(v_distance_max, 0))
   on conflict (user_id, trophy_id) do nothing;
+end;
+$$;
+
+-- ============================================================
+-- GESTION DES TOURNOIS — INVITATIONS, POULES, TABLEAU À ÉLIMINATION DIRECTE
+-- ============================================================
+
+-- L'organisateur invite un joueur déjà inscrit sur openRanking. security
+-- definer car la policy self-service de tournament_participants
+-- (auth.uid() = user_id) empêche l'organisateur d'insérer une ligne pour un
+-- tiers — même motif que apply_elo_update ci-dessus.
+create or replace function public.invite_existing_player(p_tournament_id uuid, p_user_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_tournament public.tournaments;
+  v_nb_actifs integer;
+begin
+  select * into v_tournament from public.tournaments where id = p_tournament_id;
+  if v_tournament is null then
+    raise exception 'Tournoi introuvable';
+  end if;
+  if auth.uid() <> v_tournament.organisateur_id then
+    raise exception 'Non autorisé';
+  end if;
+
+  select count(*) into v_nb_actifs from public.tournament_participants
+    where tournament_id = p_tournament_id and statut <> 'retire';
+  if v_tournament.max_participants is not null and v_nb_actifs >= v_tournament.max_participants then
+    raise exception 'Tournoi complet';
+  end if;
+
+  if exists (
+    select 1 from public.tournament_participants
+    where tournament_id = p_tournament_id and user_id = p_user_id and statut <> 'retire'
+  ) then
+    raise exception 'Ce joueur est déjà inscrit ou invité';
+  end if;
+
+  insert into public.tournament_invites (tournament_id, invited_by_id, channel, invited_user_id, statut)
+    values (p_tournament_id, auth.uid(), 'joueur', p_user_id, 'en_attente')
+  on conflict (tournament_id, invited_user_id) where channel = 'joueur' and invited_user_id is not null
+    do update set statut = 'en_attente', responded_at = null;
+
+  insert into public.tournament_participants (tournament_id, user_id, statut)
+    values (p_tournament_id, p_user_id, 'invite')
+  on conflict (tournament_id, user_id) do update set statut = 'invite';
+end;
+$$;
+
+-- Retrait par l'organisateur (invité ou déjà inscrit). Verrou total dès que
+-- des matchs existent pour ce tournoi : un tableau/des poules publiés ne se
+-- modifient pas (cf. méthode FFT — un retrait après tirage est un forfait,
+-- hors scope de cette itération), garanti ici et pas seulement côté UI.
+create or replace function public.remove_tournament_participant(p_tournament_id uuid, p_user_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_tournament public.tournaments;
+begin
+  select * into v_tournament from public.tournaments where id = p_tournament_id;
+  if v_tournament is null then
+    raise exception 'Tournoi introuvable';
+  end if;
+  if auth.uid() <> v_tournament.organisateur_id then
+    raise exception 'Non autorisé';
+  end if;
+  if exists (select 1 from public.matches where tournament_id = p_tournament_id) then
+    raise exception 'Le tableau/les poules ont déjà été générés : les inscriptions sont verrouillées';
+  end if;
+
+  update public.tournament_participants set statut = 'retire'
+    where tournament_id = p_tournament_id and user_id = p_user_id;
+
+  update public.tournament_invites set statut = 'annulee', responded_at = now()
+    where tournament_id = p_tournament_id and invited_user_id = p_user_id and statut = 'en_attente';
+end;
+$$;
+
+-- Persiste en une fois le tirage calculé côté client (seedPools / seedBracket
+-- dans src/lib/tournaments.ts — calcul pur, refait confiance aux données
+-- envoyées mais revérifie que chaque joueur cité est bien inscrit/invité à
+-- CE tournoi avant d'écrire quoi que ce soit). Refuse si des matchs existent
+-- déjà (appelée une seule fois, au moment où l'organisateur verrouille les
+-- inscriptions).
+--
+-- p_pools (format 'poule') : [{ "nom": text, "ordre": int?, "participant_user_ids": uuid[] }, ...]
+-- p_bracket (format 'elimination_directe') : {
+--   "entries": [{ "userId": uuid, "bracketPosition": int, "teteDeSerie": bool }, ...],
+--   "matches": [{ "round": int, "bracketPosition": int, "joueur1UserId": uuid, "joueur2UserId": uuid }, ...]
+-- }
+create or replace function public.generate_tournament_matches(
+  p_tournament_id uuid,
+  p_pools jsonb default null,
+  p_bracket jsonb default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_tournament public.tournaments;
+  v_pool jsonb;
+  v_pool_id uuid;
+  v_user_ids uuid[];
+  v_i integer;
+  v_j integer;
+  v_entry jsonb;
+  v_match jsonb;
+begin
+  select * into v_tournament from public.tournaments where id = p_tournament_id;
+  if v_tournament is null then
+    raise exception 'Tournoi introuvable';
+  end if;
+  if auth.uid() <> v_tournament.organisateur_id then
+    raise exception 'Non autorisé';
+  end if;
+  if exists (select 1 from public.matches where tournament_id = p_tournament_id) then
+    raise exception 'Les matchs ont déjà été générés pour ce tournoi';
+  end if;
+
+  if v_tournament.format = 'poule' then
+    if p_pools is null then
+      raise exception 'Paramètre p_pools requis pour un tournoi en poule';
+    end if;
+
+    for v_pool in select * from jsonb_array_elements(p_pools)
+    loop
+      select array_agg(value::uuid) into v_user_ids
+        from jsonb_array_elements_text(v_pool->'participant_user_ids') as value;
+
+      if v_user_ids is null or exists (
+        select 1 from unnest(v_user_ids) as uid
+        where not exists (
+          select 1 from public.tournament_participants tp
+          where tp.tournament_id = p_tournament_id and tp.user_id = uid and tp.statut in ('invite', 'inscrit')
+        )
+      ) then
+        raise exception 'Un participant de la poule "%" n''est pas inscrit à ce tournoi', v_pool->>'nom';
+      end if;
+
+      insert into public.tournament_pools (tournament_id, nom, ordre)
+        values (p_tournament_id, v_pool->>'nom', coalesce((v_pool->>'ordre')::integer, 0))
+        returning id into v_pool_id;
+
+      update public.tournament_participants
+        set pool_id = v_pool_id
+        where tournament_id = p_tournament_id and user_id = any(v_user_ids);
+
+      for v_i in 1 .. array_length(v_user_ids, 1) loop
+        for v_j in (v_i + 1) .. array_length(v_user_ids, 1) loop
+          insert into public.matches (tournament_id, pool_id, joueur1_id, joueur2_id, statut)
+            values (p_tournament_id, v_pool_id, v_user_ids[v_i], v_user_ids[v_j], 'en_attente');
+        end loop;
+      end loop;
+    end loop;
+
+  elsif v_tournament.format = 'elimination_directe' then
+    if p_bracket is null then
+      raise exception 'Paramètre p_bracket requis pour un tournoi à élimination directe';
+    end if;
+
+    if exists (
+      select 1 from jsonb_array_elements(p_bracket->'entries') e
+      where not exists (
+        select 1 from public.tournament_participants tp
+        where tp.tournament_id = p_tournament_id
+          and tp.user_id = (e->>'userId')::uuid
+          and tp.statut in ('invite', 'inscrit')
+      )
+    ) then
+      raise exception 'Un joueur du tableau n''est pas inscrit à ce tournoi';
+    end if;
+
+    for v_entry in select * from jsonb_array_elements(p_bracket->'entries')
+    loop
+      update public.tournament_participants
+        set bracket_position = (v_entry->>'bracketPosition')::integer,
+            tete_de_serie = coalesce((v_entry->>'teteDeSerie')::boolean, false)
+        where tournament_id = p_tournament_id and user_id = (v_entry->>'userId')::uuid;
+    end loop;
+
+    for v_match in select * from jsonb_array_elements(p_bracket->'matches')
+    loop
+      insert into public.matches (tournament_id, round, bracket_position, joueur1_id, joueur2_id, statut)
+        values (
+          p_tournament_id,
+          (v_match->>'round')::integer,
+          (v_match->>'bracketPosition')::integer,
+          (v_match->>'joueur1UserId')::uuid,
+          (v_match->>'joueur2UserId')::uuid,
+          'en_attente'
+        );
+    end loop;
+  end if;
+end;
+$$;
+
+-- Appelée automatiquement par applyEloAndClose() (src/lib/matches.ts) chaque
+-- fois qu'un match de tableau à élimination directe (round is not null) est
+-- validé. Fait apparaître le match du tour suivant dès que ses deux
+-- occupants sont connus : soit le vainqueur du match jumeau du même tour
+-- (déjà validé), soit — uniquement possible à la transition tour 1 -> tour 2
+-- — un exempt sans ligne de match au tour 1, retrouvé via
+-- tournament_participants.bracket_position. Idempotente (ne recrée jamais un
+-- match déjà existant pour ce tour/cette position).
+create or replace function public.advance_tournament_bracket(p_match_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_match public.matches;
+  v_next_round integer;
+  v_next_position integer;
+  v_sibling_position integer;
+  v_partner_id uuid;
+  v_sibling_match public.matches;
+  v_exists integer;
+begin
+  select * into v_match from public.matches where id = p_match_id;
+  if v_match is null or v_match.tournament_id is null or v_match.round is null then
+    return; -- pas un match de tableau à élimination directe : rien à faire
+  end if;
+  if v_match.statut not in ('valide', 'valide_auto') or v_match.vainqueur_id is null then
+    return;
+  end if;
+
+  v_next_round := v_match.round + 1;
+  v_next_position := v_match.bracket_position / 2;
+  v_sibling_position := case when v_match.bracket_position % 2 = 0
+    then v_match.bracket_position + 1 else v_match.bracket_position - 1 end;
+
+  select count(*) into v_exists from public.matches
+    where tournament_id = v_match.tournament_id and round = v_next_round and bracket_position = v_next_position;
+  if v_exists > 0 then
+    return; -- déjà créé
+  end if;
+
+  if v_match.round = 1 then
+    select * into v_sibling_match from public.matches
+      where tournament_id = v_match.tournament_id and round = 1 and bracket_position = v_sibling_position;
+    if v_sibling_match is not null then
+      if v_sibling_match.statut not in ('valide', 'valide_auto') or v_sibling_match.vainqueur_id is null then
+        return; -- le match jumeau n'a pas encore de résultat
+      end if;
+      v_partner_id := v_sibling_match.vainqueur_id;
+    else
+      -- pas de ligne de match au tour 1 pour cette position : c'est un exempt
+      select user_id into v_partner_id from public.tournament_participants
+        where tournament_id = v_match.tournament_id
+          and bracket_position in (v_sibling_position * 2, v_sibling_position * 2 + 1)
+          and statut in ('invite', 'inscrit')
+        limit 1;
+      if v_partner_id is null then
+        return;
+      end if;
+    end if;
+  else
+    select * into v_sibling_match from public.matches
+      where tournament_id = v_match.tournament_id and round = v_match.round and bracket_position = v_sibling_position;
+    if v_sibling_match is null
+       or v_sibling_match.statut not in ('valide', 'valide_auto')
+       or v_sibling_match.vainqueur_id is null then
+      return;
+    end if;
+    v_partner_id := v_sibling_match.vainqueur_id;
+  end if;
+
+  insert into public.matches (tournament_id, round, bracket_position, joueur1_id, joueur2_id, statut)
+    values (v_match.tournament_id, v_next_round, v_next_position, v_match.vainqueur_id, v_partner_id, 'en_attente');
 end;
 $$;
