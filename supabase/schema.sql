@@ -538,6 +538,29 @@ as $$
 $$;
 
 -- ============================================================
+-- LECTURE PUBLIQUE DU PSEUDO/NOM (classement, tournois, défis, matchs...)
+-- ============================================================
+-- Même contrainte que ci-dessus : public.users n'est lisible que par son
+-- propriétaire, donc toute jointure imbriquée `users(pseudo, prenom, nom)`
+-- sur un AUTRE utilisateur renvoie null (organisateur/participants d'un
+-- tournoi vus par un tiers, classement public, adversaires de défis/matchs...).
+-- Plutôt que d'ouvrir toute la table en lecture publique (ce qui exposerait
+-- email/téléphone/numéro de licence, RLS étant le seul rempart réel côté
+-- client), cette RPC ne retourne QUE les colonnes déjà affichées partout
+-- publiquement dans l'app.
+create or replace function public.get_public_profiles(p_user_ids uuid[])
+returns table (id uuid, pseudo text, prenom text, nom text)
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select u.id, u.pseudo, u.prenom, u.nom
+  from public.users u
+  where u.id = any(p_user_ids);
+$$;
+
+-- ============================================================
 -- GAMIFICATION — CALCUL ET ATTRIBUTION DES TROPHÉES
 -- ============================================================
 -- Recalcule les compteurs d'un joueur (défis relevés, victoires, tournois

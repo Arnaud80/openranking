@@ -14,6 +14,7 @@ import {
 } from "@/lib/tournaments";
 import type { BracketResult, Pool } from "@/lib/tournament-seeding";
 import { formatPeriode, initiales, nomAffiche } from "@/lib/format";
+import { getPublicProfiles } from "@/lib/public-profiles";
 import { TournamentPools } from "@/components/tournament-pools";
 import { TournamentBracket } from "@/components/tournament-bracket";
 import { TournamentGeneratePanel } from "@/components/tournament-generate-panel";
@@ -122,7 +123,7 @@ export default async function TournamentDetailPage({
 
   const { data: tournoi } = await supabase
     .from("tournaments")
-    .select("*, organisateur:organisateur_id(pseudo, prenom, nom)")
+    .select("*")
     .eq("id", params.id)
     .single();
 
@@ -130,7 +131,7 @@ export default async function TournamentDetailPage({
 
   const { data: participantsData } = await supabase
     .from("tournament_participants")
-    .select("user_id, statut, pool_id, bracket_position, tete_de_serie, users(pseudo, prenom, nom)")
+    .select("user_id, statut, pool_id, bracket_position, tete_de_serie")
     .eq("tournament_id", params.id);
   const participants = participantsData ?? [];
   const participantsActifs = participants.filter((p: any) => p.statut !== "retire");
@@ -144,7 +145,7 @@ export default async function TournamentDetailPage({
 
   const { data: invitesEnAttente } = await supabase
     .from("tournament_invites")
-    .select("id, channel, invited_email, invited_user_id, users:invited_user_id(pseudo, prenom, nom)")
+    .select("id, channel, invited_email, invited_user_id")
     .eq("tournament_id", params.id)
     .eq("statut", "en_attente");
 
@@ -156,11 +157,20 @@ export default async function TournamentDetailPage({
 
   const { data: matchsData } = await supabase
     .from("matches")
-    .select(
-      "id, pool_id, round, bracket_position, statut, score_propose, vainqueur_id, joueur1_id, joueur2_id, joueur1:joueur1_id(pseudo, prenom, nom), joueur2:joueur2_id(pseudo, prenom, nom)"
-    )
+    .select("id, pool_id, round, bracket_position, statut, score_propose, vainqueur_id, joueur1_id, joueur2_id")
     .eq("tournament_id", params.id);
   const matchs = matchsData ?? [];
+
+  // Lecture publique du pseudo/nom (organisateur, participants, invités,
+  // adversaires) via get_public_profiles : une jointure imbriquée classique
+  // sur public.users renvoie null pour quiconque n'est pas soi-même (RLS
+  // self-only), cf. supabase/schema.sql.
+  const profils = await getPublicProfiles([
+    tournoi.organisateur_id,
+    ...participantsActifs.map((p: any) => p.user_id),
+    ...(invitesEnAttente ?? []).map((inv: any) => inv.invited_user_id),
+    ...matchs.flatMap((m: any) => [m.joueur1_id, m.joueur2_id]),
+  ]);
 
   const isOrganisateur = user != null && tournoi.organisateur_id === user.id;
   const isEditMode = isOrganisateur && searchParams.edit === "1";
@@ -171,7 +181,11 @@ export default async function TournamentDetailPage({
 
   const confirmedForDraw = participantsActifs
     .filter((p: any) => p.statut === "inscrit")
-    .map((p: any) => ({ userId: p.user_id, nom: nomAffiche(p.users), elo: eloParUserId.get(p.user_id) ?? 1200 }));
+    .map((p: any) => ({
+      userId: p.user_id,
+      nom: nomAffiche(profils.get(p.user_id)),
+      elo: eloParUserId.get(p.user_id) ?? 1200,
+    }));
 
   const seuilGeneration = tournoi.format === "poule" ? tournoi.pool_size ?? 4 : 2;
 
@@ -188,7 +202,7 @@ export default async function TournamentDetailPage({
     nom: pool.nom,
     participants: participantsActifs
       .filter((p: any) => p.pool_id === pool.id)
-      .map((p: any) => ({ userId: p.user_id, nom: nomAffiche(p.users) })),
+      .map((p: any) => ({ userId: p.user_id, nom: nomAffiche(profils.get(p.user_id)) })),
   }));
   const poolMatchesAffichage = matchs
     .filter((m: any) => m.pool_id !== null)
@@ -205,7 +219,7 @@ export default async function TournamentDetailPage({
     .filter((p: any) => p.bracket_position !== null)
     .map((p: any) => ({
       userId: p.user_id,
-      nom: nomAffiche(p.users),
+      nom: nomAffiche(profils.get(p.user_id)),
       bracketPosition: p.bracket_position,
       teteDeSerie: p.tete_de_serie,
     }));
@@ -217,8 +231,8 @@ export default async function TournamentDetailPage({
       bracketPosition: m.bracket_position,
       joueur1Id: m.joueur1_id,
       joueur2Id: m.joueur2_id,
-      joueur1Nom: nomAffiche(m.joueur1),
-      joueur2Nom: nomAffiche(m.joueur2),
+      joueur1Nom: nomAffiche(profils.get(m.joueur1_id)),
+      joueur2Nom: nomAffiche(profils.get(m.joueur2_id)),
       statut: m.statut,
       vainqueurId: m.vainqueur_id,
       scorePropose: m.score_propose,
@@ -230,7 +244,7 @@ export default async function TournamentDetailPage({
         <div>
           <h1 className="page-title">{tournoi.nom}</h1>
           <div className="page-head-meta">
-            Organisé par {nomAffiche(tournoi.organisateur)} ·{" "}
+            Organisé par {nomAffiche(profils.get(tournoi.organisateur_id))} ·{" "}
             {tournoi.format === "poule" ? "Poule" : "Élimination directe"} ·{" "}
             {tournoi.type === "ouvert" ? "Ouvert" : "Privé"}
             {formatPeriode(tournoi.date_debut, tournoi.date_fin) && ` · ${formatPeriode(tournoi.date_debut, tournoi.date_fin)}`}
@@ -318,8 +332,8 @@ export default async function TournamentDetailPage({
         <div className="participant-list">
           {participantsActifs.map((p: any) => (
             <div key={p.user_id} className="participant-row">
-              <span className="avatar avatar--30">{initiales(nomAffiche(p.users))}</span>
-              <span>{nomAffiche(p.users)}</span>
+              <span className="avatar avatar--30">{initiales(nomAffiche(profils.get(p.user_id)))}</span>
+              <span>{nomAffiche(profils.get(p.user_id))}</span>
               {p.statut === "invite" && <span className="badge badge--gray">Invité</span>}
               {p.tete_de_serie && <span className="badge badge--soft">TS</span>}
               {isEditMode && !hasMatches && p.user_id !== tournoi.organisateur_id && (
@@ -362,7 +376,9 @@ export default async function TournamentDetailPage({
                   <div className="list-heading">Invitations en attente</div>
                   {(invitesEnAttente ?? []).map((inv: any) => (
                     <div key={inv.id} className="participant-row">
-                      <span>{inv.channel === "email" ? inv.invited_email : nomAffiche(inv.users)}</span>
+                      <span>
+                        {inv.channel === "email" ? inv.invited_email : nomAffiche(profils.get(inv.invited_user_id))}
+                      </span>
                       <span className="badge badge--gray">{inv.channel === "email" ? "Email" : "Joueur"}</span>
                       {inv.channel === "email" && (
                         <form action={annulerInvitationEmail}>
@@ -415,7 +431,7 @@ export default async function TournamentDetailPage({
           {matchsAVenir.map((m: any) => (
             <div key={m.id} className="pool-row pool-row--tbd">
               <span>
-                {nomAffiche(m.joueur1)} vs {nomAffiche(m.joueur2)}
+                {nomAffiche(profils.get(m.joueur1_id))} vs {nomAffiche(profils.get(m.joueur2_id))}
               </span>
               <span className="when">à planifier</span>
             </div>
@@ -430,7 +446,7 @@ export default async function TournamentDetailPage({
           {matchsJoues.map((m: any) => (
             <div key={m.id} className="pool-row">
               <span>
-                {nomAffiche(m.joueur1)} vs {nomAffiche(m.joueur2)}
+                {nomAffiche(profils.get(m.joueur1_id))} vs {nomAffiche(profils.get(m.joueur2_id))}
               </span>
               <span className="when">{m.score_propose}</span>
             </div>
