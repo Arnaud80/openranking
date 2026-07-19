@@ -549,13 +549,13 @@ $$;
 -- client), cette RPC ne retourne QUE les colonnes déjà affichées partout
 -- publiquement dans l'app.
 create or replace function public.get_public_profiles(p_user_ids uuid[])
-returns table (id uuid, pseudo text, prenom text, nom text)
+returns table (id uuid, pseudo text, prenom text, nom text, club text)
 language sql
 security definer
 set search_path = public
 stable
 as $$
-  select u.id, u.pseudo, u.prenom, u.nom
+  select u.id, u.pseudo, u.prenom, u.nom, u.club
   from public.users u
   where u.id = any(p_user_ids);
 $$;

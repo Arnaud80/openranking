@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { nomAffiche } from "@/lib/format";
+import { getPublicProfiles } from "@/lib/public-profiles";
 
 export type LigneClassement = {
   profileId: string;
@@ -32,13 +33,18 @@ export async function getClassement(afficher: number): Promise<Classement> {
 
   const { data } = await supabase
     .from("sport_profiles")
-    .select("id, user_id, elo_rating, elo_k_factor, nb_matchs_joues, users(pseudo, prenom, nom, club)")
+    .select("id, user_id, elo_rating, elo_k_factor, nb_matchs_joues")
     .eq("sport", "tennis")
     .order("elo_rating", { ascending: false })
     .limit(50);
 
   const rows = (data ?? []) as any[];
   const shown = rows.slice(0, afficher);
+
+  // Lecture publique du pseudo/nom/club via get_public_profiles : une
+  // jointure imbriquée classique sur public.users renvoie null pour
+  // quiconque n'est pas soi-même (RLS self-only), cf. supabase/schema.sql.
+  const profils = await getPublicProfiles(shown.map((r) => r.user_id));
 
   let histo: any[] = [];
   if (shown.length > 0) {
@@ -63,12 +69,13 @@ export async function getClassement(afficher: number): Promise<Classement> {
   const lignes: LigneClassement[] = shown.map((r, i) => {
     const serie = parProfil.get(r.id);
     const delta = serie && serie.length >= 2 ? serie[serie.length - 1] - serie[serie.length - 2] : null;
+    const profil = profils.get(r.user_id);
     return {
       profileId: r.id,
       userId: r.user_id,
       rang: i + 1,
-      nom: nomAffiche(r.users),
-      club: r.users?.club ?? null,
+      nom: nomAffiche(profil),
+      club: profil?.club ?? null,
       elo: Number(r.elo_rating),
       k: Number(r.elo_k_factor),
       matchs: r.nb_matchs_joues,
