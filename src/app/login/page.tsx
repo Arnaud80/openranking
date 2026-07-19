@@ -27,6 +27,14 @@ function CallbackError() {
   return <p style={{ color: "var(--down)" }}>La confirmation a échoué, réessayez.</p>;
 }
 
+/** Lu directement depuis window.location (plutôt que useSearchParams) pour
+ * ne pas exiger de boundary Suspense supplémentaire sur toute la page —
+ * uniquement utilisé dans des handlers déclenchés côté client. */
+function lireNext(): string {
+  if (typeof window === "undefined") return "/";
+  return new URLSearchParams(window.location.search).get("next") ?? "/";
+}
+
 export default function LoginPage() {
   const supabase = createClient();
   const router = useRouter();
@@ -39,7 +47,7 @@ export default function LoginPage() {
     await supabase.auth.signInWithOAuth({
       provider,
       options: {
-        redirectTo: `${window.location.origin}/auth/callback`,
+        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(lireNext())}`,
       },
     });
   }
@@ -54,7 +62,7 @@ export default function LoginPage() {
         setError(traduireErreurSupabase(signInError.message));
         return;
       }
-      router.push("/");
+      router.push(lireNext());
       router.refresh();
     } finally {
       setLoading(false);

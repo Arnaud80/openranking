@@ -1,6 +1,10 @@
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { awardTrophies } from "@/lib/trophies";
+import { createTournament, inviteByEmail, inviteExistingPlayer } from "@/lib/tournaments";
+import { getPublicProfiles } from "@/lib/public-profiles";
+import { TournamentWizard } from "@/components/tournament-wizard";
 
 async function creerTournoi(formData: FormData) {
   "use server";
@@ -11,67 +15,89 @@ async function creerTournoi(formData: FormData) {
   if (!user) return;
 
   const nom = String(formData.get("nom"));
-  const dateDebut = String(formData.get("date_debut") || "");
-  const dateFin = String(formData.get("date_fin") || "");
+  const type = String(formData.get("type") || "prive") as "prive" | "ouvert";
+  const dateDebut = String(formData.get("date_debut") || "") || null;
+  const dateFin = String(formData.get("date_fin") || "") || null;
   const maxParticipants = Number(formData.get("max_participants") || 0) || null;
-  const type = String(formData.get("type") || "prive");
+  const format = String(formData.get("format") || "poule") as "poule" | "elimination_directe";
+  const poolSize = Number(formData.get("pool_size") || 4) || null;
+  const lienInvitation = String(formData.get("lien_invitation") || "") || undefined;
 
-  const { data: tournoi, error } = await supabase
-    .from("tournaments")
-    .insert({
-      nom,
-      organisateur_id: user.id,
-      sport: "tennis",
-      type,
-      format: "poule", // seul le mode poule est disponible au MVP
-      date_debut: dateDebut || null,
-      date_fin: dateFin || null,
-      max_participants: maxParticipants,
-    })
-    .select()
-    .single();
+  const tournoi = await createTournament({
+    organisateurId: user.id,
+    nom,
+    type,
+    format,
+    poolSize: format === "poule" ? poolSize : null,
+    dateDebut,
+    dateFin,
+    maxParticipants,
+    lienInvitation,
+  });
 
-  if (error) throw error;
+  // Le tournoi est déjà créé à ce stade — une invitation individuelle qui
+  // échoue (email invalide/déjà utilisé, joueur déjà invité...) ne doit pas
+  // faire échouer toute l'action et laisser l'organisateur sur une page
+  // blanche : on capture les échecs et on les remonte via l'URL plutôt que
+  // de laisser une erreur non gérée interrompre la redirection.
+  const echecsInvitations: string[] = [];
+  if (type === "prive") {
+    const inviteUserIds = formData.getAll("invite_user_id").map(String).filter(Boolean);
+    const inviteEmails = formData.getAll("invite_email").map(String).filter(Boolean);
+
+    for (const userId of inviteUserIds) {
+      try {
+        await inviteExistingPlayer(tournoi.id, userId);
+      } catch {
+        echecsInvitations.push(userId);
+      }
+    }
+    for (const email of inviteEmails) {
+      try {
+        await inviteByEmail(tournoi.id, user.id, email, `/tournaments/${tournoi.id}`);
+      } catch {
+        echecsInvitations.push(email);
+      }
+    }
+  }
+
   await awardTrophies(user.id);
-  redirect(`/tournaments/${tournoi.id}`);
+  const params = new URLSearchParams({ created: "1" });
+  if (echecsInvitations.length > 0) params.set("invite_echecs", echecsInvitations.join(","));
+  redirect(`/tournaments/${tournoi.id}?${params.toString()}`);
 }
 
 export default async function NewTournamentPage() {
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
+  const { data: joueursData } = await supabase
+    .from("sport_profiles")
+    .select("user_id, elo_rating")
+    .eq("sport", "tennis")
+    .neq("user_id", user.id)
+    .order("elo_rating", { ascending: false })
+    .limit(50);
+
+  const profils = await getPublicProfiles((joueursData ?? []).map((j) => j.user_id));
+  const joueurs = (joueursData ?? []).map((j: any) => ({
+    userId: j.user_id,
+    pseudo: profils.get(j.user_id)?.pseudo ?? "Joueur",
+    elo: Number(j.elo_rating),
+  }));
+
   return (
-    <div>
-      <h1>Créer un tournoi</h1>
-      <p>
-        Le MVP ne propose que le mode <strong>poule</strong> (rencontres tous contre tous). Le
-        mode élimination directe arrive en V2.
-      </p>
-      <form action={creerTournoi} style={{ display: "flex", flexDirection: "column", gap: "0.6rem", maxWidth: 400 }}>
-        <label>
-          Nom du tournoi
-          <input type="text" name="nom" required />
-        </label>
-        <label>
-          Type
-          <select name="type">
-            <option value="prive">Privé (sur invitation)</option>
-            <option value="ouvert">Ouvert</option>
-          </select>
-        </label>
-        <label>
-          Date de début
-          <input type="date" name="date_debut" />
-        </label>
-        <label>
-          Date de fin
-          <input type="date" name="date_fin" />
-        </label>
-        <label>
-          Nombre maximum d&apos;inscrits
-          <input type="number" name="max_participants" min={2} />
-        </label>
-        <button className="btn-primary" type="submit">
-          Créer
-        </button>
-      </form>
+    <div className="page page--narrow">
+      <div className="page-head">
+        <h1 className="page-title">Créer un tournoi</h1>
+        <Link href="/" className="pill pill--outline pill--sm">
+          ← Accueil
+        </Link>
+      </div>
+      <TournamentWizard action={creerTournoi} joueurs={joueurs} />
     </div>
   );
 }

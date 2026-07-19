@@ -896,6 +896,12 @@ main > div:not(.page) {
 .mini-tournoi .name {
   font-weight: 800;
   font-size: 14px;
+  color: inherit;
+  text-decoration: none;
+}
+.mini-tournoi .name:hover {
+  color: var(--primary);
+  text-decoration: underline;
 }
 .mini-meta {
   font-size: 12.5px;
@@ -1243,5 +1249,335 @@ details.counter form {
 @media (max-width: 360px) {
   .brand-wordmark {
     display: none;
+  }
+}
+
+/* ============================================================
+   Gestion des tournois — assistant de création, édition, poules,
+   tableau à élimination directe
+   ============================================================ */
+
+/* ---------- Champs de formulaire génériques ---------- */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-2);
+  flex: 1;
+}
+.field input,
+.field select {
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
+  background: #fff;
+  border: 1.5px solid var(--card-border);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.field input:focus,
+.field select:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+.field-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+.field-row input {
+  font-family: inherit;
+  font-size: 14px;
+  color: var(--text);
+  background: #fff;
+  border: 1.5px solid var(--card-border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  flex: 1;
+  min-width: 160px;
+}
+.field-error {
+  color: var(--down);
+}
+.pill-toggle {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ---------- Assistant de création ---------- */
+
+.wizard {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.wizard-steps {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.wizard-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.slots-dot {
+  width: 22px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--card-border);
+  display: inline-block;
+}
+.slots-dot.used {
+  background: var(--primary);
+}
+.wizard-step-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-3);
+}
+.wizard-step[aria-current="true"] .wizard-step-label {
+  color: var(--text);
+}
+.wizard-card {
+  animation: rise 0.2s ease both;
+}
+.wizard-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.wizard-actions .pill--primary {
+  margin-left: auto;
+}
+
+.format-tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.format-tile {
+  text-align: left;
+  background: #fff;
+  border: 1.5px solid var(--card-border);
+  border-radius: 14px;
+  padding: 16px;
+  cursor: pointer;
+}
+.format-tile--selected {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.format-tile-title {
+  font-weight: 800;
+  font-size: 15px;
+  margin-bottom: 4px;
+}
+
+.player-pick-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+.player-pick-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 4px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.player-pick-row:hover {
+  background: var(--row-border);
+}
+.player-pick-name {
+  flex: 1;
+  font-weight: 600;
+  font-size: 13.5px;
+}
+
+.email-chip-list {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0;
+  margin: 10px 0 0;
+}
+.email-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  border-radius: 999px;
+  padding: 5px 6px 5px 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.email-chip button {
+  background: none;
+  border: none;
+  color: inherit;
+  font-size: 15px;
+  line-height: 1;
+  padding: 2px 4px;
+}
+
+.recap-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13.5px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--row-border);
+}
+.recap-row:last-child {
+  border-bottom: none;
+}
+
+/* ---------- Écran détail tournoi : participants, édition ---------- */
+
+.participant-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+.participant-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+}
+.participant-row form {
+  margin-left: auto;
+}
+
+/* ---------- Panneau de génération (aperçu du tirage) ---------- */
+
+.generate-panel {
+  border: 1.5px dashed var(--btn-border);
+}
+.generate-preview {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 12px;
+}
+.generate-preview-pool ul,
+.generate-panel ul {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0 0;
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+/* ---------- Poules ---------- */
+
+.pools-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 14px;
+  margin-top: 10px;
+}
+.pool-card {
+  padding: 16px 18px;
+}
+.pool-standings {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pool-standings-row {
+  display: grid;
+  grid-template-columns: 1fr 28px 28px;
+  gap: 8px;
+  font-size: 13px;
+}
+.pool-standings-row--head {
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* ---------- Tableau à élimination directe ---------- */
+
+.bracket-scroll {
+  overflow-x: auto;
+  margin-top: 10px;
+}
+.bracket-grid {
+  display: flex;
+  gap: 28px;
+  min-width: max-content;
+  padding-bottom: 8px;
+}
+.bracket-round {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  justify-content: space-around;
+  min-width: 170px;
+}
+.bracket-round-title {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  text-align: center;
+}
+.bracket-match {
+  padding: 10px 12px;
+  border-radius: 12px;
+}
+.bracket-match--bye {
+  opacity: 0.75;
+}
+.bracket-match--tbd {
+  border-style: dashed;
+  text-align: center;
+  color: var(--text-3);
+}
+.bracket-player {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 2px 0;
+}
+.bracket-player--winner {
+  font-weight: 800;
+  color: var(--primary);
+}
+.bracket-score {
+  font-size: 11.5px;
+  color: var(--text-2);
+  margin-top: 4px;
+}
+.bracket-ts {
+  font-size: 9px;
+  padding: 2px 6px;
+}
+
+@media (max-width: 640px) {
+  .format-tiles {
+    grid-template-columns: 1fr;
   }
 }
