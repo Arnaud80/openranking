@@ -92,6 +92,15 @@ adding a password) does need explicit support: the "Mot de passe" section on `/p
 (`src/components/change-password-form.tsx`) calls `supabase.auth.updateUser({ password })`, which
 works regardless of how the user originally signed in.
 
+**Auth email delivery (SMTP)**: Supabase Auth's default mailer caps out at 2 emails/hour (signup
+confirmations, password resets, magic links combined), which is too low for real usage. Both
+Supabase projects (the shared preprod/dev project and the separate production project) have Custom
+SMTP configured to route through Resend instead — see README.md "Emails d'authentification (SMTP)"
+for the DNS/dashboard setup. This is dashboard-only configuration (Supabase Project Settings >
+Authentication > SMTP Settings + Resend account), nothing in the app code or `.env` files reflects
+it — if a user reports auth emails not arriving, check the Resend dashboard/logs first, not the
+Supabase default mailer.
+
 **ELO engine** (`src/lib/elo.ts`): pure functions only (`expectedScore`, `kFactorFor`,
 `computeNewRatings`), unit-tested in `src/lib/elo.test.ts`. The K-factor is deliberately public and
 transparent per the product requirements: 32 below 20 matches played, 16 above (also documented

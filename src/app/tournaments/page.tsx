@@ -2,6 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import { formatPeriode, initiales, nomAffiche } from "@/lib/format";
+import { getPublicProfiles } from "@/lib/public-profiles";
 
 async function rejoindre(formData: FormData) {
   "use server";
@@ -24,25 +25,55 @@ export default async function TournamentsPage() {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const { data: tournois } = await supabase
+  // Un tournoi privé n'est visible que pour son organisateur ou un
+  // participant (inscrit ou invité) — même règle que l'écran d'accueil
+  // (src/app/page.tsx).
+  let tournoisQuery = supabase
     .from("tournaments")
-    .select(
-      "*, organisateur:organisateur_id(pseudo, prenom, nom), tournament_participants(user_id, statut, users(pseudo, prenom, nom))"
-    )
+    .select("*, tournament_participants(user_id, statut)")
     .eq("sport", "tennis")
     .order("created_at", { ascending: false });
+
+  if (user) {
+    const { data: mesParticipations } = await supabase
+      .from("tournament_participants")
+      .select("tournament_id")
+      .eq("user_id", user.id)
+      .neq("statut", "retire");
+    const mesTournoiIds = (mesParticipations ?? []).map((p) => p.tournament_id);
+    tournoisQuery = tournoisQuery.or(
+      `type.eq.ouvert,organisateur_id.eq.${user.id}${
+        mesTournoiIds.length ? `,id.in.(${mesTournoiIds.join(",")})` : ""
+      }`
+    );
+  } else {
+    tournoisQuery = tournoisQuery.eq("type", "ouvert");
+  }
+
+  const { data: tournois } = await tournoisQuery;
 
   let mesMatchs: any[] = [];
   if (user) {
     const { data } = await supabase
       .from("matches")
-      .select(
-        "id, tournament_id, statut, score_propose, joueur1_id, joueur2_id, joueur1:joueur1_id(pseudo, prenom, nom), joueur2:joueur2_id(pseudo, prenom, nom)"
-      )
+      .select("id, tournament_id, statut, score_propose, joueur1_id, joueur2_id")
       .not("tournament_id", "is", null)
       .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`);
     mesMatchs = data ?? [];
   }
+
+  // Lecture publique du pseudo/nom (organisateurs, participants, adversaires)
+  // via get_public_profiles : une jointure imbriquée classique sur
+  // public.users renvoie null pour quiconque n'est pas soi-même (RLS
+  // self-only), cf. supabase/schema.sql.
+  const profileIds = [
+    ...(tournois ?? []).flatMap((t: any) => [
+      t.organisateur_id,
+      ...(t.tournament_participants ?? []).map((p: any) => p.user_id),
+    ]),
+    ...mesMatchs.flatMap((m) => [m.joueur1_id, m.joueur2_id]),
+  ];
+  const profils = await getPublicProfiles(profileIds);
 
   return (
     <div className="page page--narrow">
@@ -67,7 +98,7 @@ export default async function TournamentsPage() {
             t.format === "poule" ? "Poule" : "Élimination directe",
             ouvert ? "Ouvert" : "Privé",
             formatPeriode(t.date_debut, t.date_fin),
-            t.organisateur ? `organisé par ${nomAffiche(t.organisateur)}` : null,
+            `organisé par ${nomAffiche(profils.get(t.organisateur_id))}`,
           ]
             .filter(Boolean)
             .join(" · ");
@@ -91,7 +122,7 @@ export default async function TournamentsPage() {
                 <div className="stack">
                   {visibles.map((p: any) => (
                     <span key={p.user_id} className="avatar">
-                      {initiales(nomAffiche(p.users))}
+                      {initiales(nomAffiche(profils.get(p.user_id)))}
                     </span>
                   ))}
                   {reste > 0 && <span className="avatar avatar--more">+{reste}</span>}
@@ -108,7 +139,8 @@ export default async function TournamentsPage() {
                   <div className="pool-title">Mes matchs</div>
                   <div className="pool-rows">
                     {matchsPoule.map((m: any) => {
-                      const adversaire = m.joueur1_id === user!.id ? m.joueur2 : m.joueur1;
+                      const adversaireId = m.joueur1_id === user!.id ? m.joueur2_id : m.joueur1_id;
+                      const adversaire = profils.get(adversaireId);
                       const joue = m.statut === "valide" || m.statut === "valide_auto";
                       return (
                         <div key={m.id} className={`pool-row${joue ? "" : " pool-row--tbd"}`}>
