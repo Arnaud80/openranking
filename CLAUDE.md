@@ -118,6 +118,13 @@ auto-validation) rather than hardcoding them:
   and calls the `apply_elo_update` Postgres RPC. **Invariant: a match in `litige` (dispute) status
   must never reach `applyEloAndClose`** — disputed matches are excluded from the ELO calculation
   entirely (PRD), they are not just paused.
+- `tournaments.ts` — covers both formats (`format` column: `poule` | `elimination_directe`).
+  Invitations go through three paths: `inviteExistingPlayer` (RPC, organizer writes on behalf of an
+  already-registered player), `inviteByEmail` (Supabase Auth Admin `inviteUserByEmail` for a player
+  with no account yet, requires `SUPABASE_SERVICE_ROLE_KEY`), and a regenerable shareable link
+  (`getInvitationLink` / `regenerateInvitationLink`). `generateMatches` calls the
+  `generate_tournament_matches` security-definer RPC, which locks registrations once a bracket/pools
+  have been published — matching the poule-vs-elimination branch server-side (`schema.sql`).
 
 None of the time-based mechanics are scheduled yet: the 72h auto-refuse of pending challenges, the
 score-validation reminders, and the auto-validate-after-N-reminders logic all exist as functions
@@ -131,7 +138,17 @@ before writing either profile — don't bypass it with direct table updates from
 **RLS shape**: `sport_profiles`, `tournaments`, and `matches` are publicly readable (public ranking
 + public tournament browsing) but writes are scoped to the owning user(s). `elo_history`,
 `trophies`, and `admin_settings` are read-only from the client entirely; the only writer is the
-security-definer RPC / future back-office.
+security-definer RPC / future back-office. **`public.users` itself is NOT publicly readable** —
+only `auth.uid() = id` can select their own row. A nested PostgREST join like
+`users(pseudo, prenom, nom)` on another user silently returns null under RLS (no error), which bit
+this codebase twice already: tournament organizer/participant names and the public ranking both
+silently fell back to the generic "Joueur" display before being fixed. The sanctioned workaround is
+`src/lib/public-profiles.ts`, which calls the `get_public_profiles(p_user_ids uuid[])`
+security-definer RPC (`supabase/migrations/005_*.sql`,
+`006_*.sql`) and returns only the columns already shown publicly elsewhere in the app (pseudo,
+prenom, nom, club) — used by `classement.ts` and the tournament pages together with `nomAffiche()`
+(`src/lib/format.ts`) to render player names. Extend that RPC (bump the migration) rather than
+opening `public.users` to public reads, since it also holds email/téléphone/numéro de licence.
 
 **Schema application**: `supabase/schema.sql` is the full schema, applied manually by pasting into
 the Supabase SQL editor — there is no `supabase db push` pipeline yet. `supabase/migrations/`
@@ -150,6 +167,14 @@ the ranking/UI, not for auth testing.
 
 ## Conventions & known gotchas
 
+- **Keep README.md, this file, and `openranking-prd.md` in sync with what's actually shipped.**
+  This has already drifted once: tournament elimination-mode + the full invitation system
+  (existing player / email / shareable link) and the `SUPABASE_SERVICE_ROLE_KEY` Vercel secret were
+  fully implemented and in production, but README's "Périmètre"/"Prochaines itérations", this file's
+  Architecture section, and the PRD's sections 8/10 still described them as absent or future (caught
+  and fixed 2026-07-20). When a change ships a feature, adds/renames an env var, or changes an
+  architectural pattern (RPC, RLS shape, business rule in `src/lib`), update the relevant doc(s) in
+  the same change — don't leave it for a later audit.
 - **Server Actions live inline in `page.tsx`**, not in separate `actions.ts` files (see
   `src/app/challenges/page.tsx`, `src/app/tournaments/page.tsx`) — this is the established pattern,
   don't extract them unprompted.

@@ -28,8 +28,9 @@ Le schéma complet (tables, RLS, données de référence) est dans `supabase/sch
 manuellement en collant son contenu dans l'éditeur SQL du dashboard Supabase (Supabase > SQL
 Editor) — il n'y a pas encore de `supabase db push` automatisé. Le dossier `supabase/migrations/`
 contient les évolutions incrémentales appliquées après coup sur une base déjà provisionnée (ex.
-`002_gamification_trophies.sql`, `003_email_password_auth.sql`), à exécuter dans le même éditeur,
-sur chaque environnement (préprod puis prod) une fois validées.
+`002_gamification_trophies.sql`, `003_email_password_auth.sql`, `004_tournament_management.sql`,
+`005_public_profile_lookup.sql`, `006_public_profile_lookup_club.sql`), à exécuter dans le même
+éditeur, sur chaque environnement (préprod puis prod) une fois validées.
 
 ## Emails d'authentification (SMTP)
 
@@ -83,8 +84,15 @@ uniquement pour que `npm run build` réussisse pendant la CI :
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 
-**Vercel** (Project Settings > Environment Variables, dans le dashboard Vercel) — les mêmes
-variables, à renseigner pour les environnements Preview et Production.
+**Vercel** (Project Settings > Environment Variables, dans le dashboard Vercel), pour les
+environnements Preview et Production :
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY` — contourne toute RLS, ne jamais préfixer `NEXT_PUBLIC_`. Requis en
+  runtime (pas au build) pour l'invitation par email d'un joueur non encore inscrit à un tournoi
+  (`src/lib/supabase/admin.ts`, Supabase Auth Admin `inviteUserByEmail`) ; absent, cette invitation
+  échoue en production (le build passe quand même, la variable n'étant lue qu'à l'exécution).
+- `NEXT_PUBLIC_SITE_URL` — optionnel, sinon déduit de l'en-tête `Host` de la requête.
 
 Les migrations DB automatisées en CI/CD (`SUPABASE_DB_URL`) ne sont pas encore en place : le schéma
 reste appliqué manuellement (cf. section Base de données ci-dessus).
@@ -98,7 +106,9 @@ reste appliqué manuellement (cf. section Base de données ci-dessus).
 - Classement ELO public avec K-factor transparent (page d'accueil)
 - Défis directs (limite de 3 simultanés, annulation croisée, délai de 72h)
 - Validation des scores avec logique rappels / contre-proposition / litige
-- Tournois en mode poule (création, inscription, affichage des rencontres)
+- Tournois en mode poule ou élimination directe (création, invitations par joueur déjà inscrit /
+  email / lien partageable, inscription, génération et affichage du tableau ou des poules,
+  désinscription)
 - Trophées et gamification (paliers défis/victoires/tournois créés/participations/distance,
   attribués automatiquement après chaque action concernée, affichés sur `/profile`)
 - Back-office minimal via la table `admin_settings` (interface d'administration graphique prévue
@@ -108,6 +118,5 @@ reste appliqué manuellement (cf. section Base de données ci-dessus).
 
 - Interface d'administration graphique (actuellement configurable uniquement via la table `admin_settings`)
 - Notifications (rappels de défis, rappels de validation de score)
-- Mode élimination directe pour les tournois
 - Monétisation (don "payer un café", Google Ads)
 - Extension badminton / ping-pong (V2), sponsors et nouvelles disciplines (V3)

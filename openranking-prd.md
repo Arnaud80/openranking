@@ -139,11 +139,12 @@
 
 ### V2
 - Ajout badminton et ping-pong, thématisation dynamique de l'UI par sport
-- Mode élimination directe + génération de tableau
 - Monétisation (dons + Google Ads)
 
 ✅ Livré en avance sur le plan initial (déjà en production) : trophées complets, incl. distance
-(section 4.6), et authentification Facebook/X (section 4.1).
+(section 4.6), authentification Facebook/X (section 4.1), et tournois en mode élimination directe
+avec génération de tableau + invitations par joueur déjà inscrit / email / lien partageable
+(section 4.4).
 
 ### V3 / Vision long terme
 - Récupération automatique du classement fédéral
@@ -193,10 +194,16 @@ Fait :
    obligatoire, politique de mot de passe moderne. Vérifiée de bout en bout sur le projet préprod
    réel (inscription, confirmation, connexion, rejets pseudo dupliqué/mot de passe faible/identifiants
    invalides).
+6. ✅ Gestion complète des tournois (section 4.4) : mode élimination directe en plus du mode poule
+   (génération de tableau), invitations (joueur déjà inscrit, email à un joueur non inscrit via
+   Supabase Auth Admin, lien partageable régénérable), désinscription, verrouillage des inscriptions
+   une fois le tableau/les poules publiés — livré en avance sur le plan V2 initial (section 8).
+7. ✅ SMTP tiers (Resend) configuré sur les deux projets Supabase pour lever la limite de 2 emails
+   d'authentification/heure du mailer par défaut — cf. README, section "Emails d'authentification
+   (SMTP)".
 
 Prochaines étapes (cf. README, section "Prochaines itérations prévues") :
 - Automatiser les mécanismes qui reposent aujourd'hui sur des fonctions appelées manuellement plutôt
   que sur un scheduler : refus auto d'un défi à 72h, envoi effectif des rappels de validation de
   score, rappels quotidiens de tournoi.
-- Interface d'administration graphique, notifications, mode élimination directe, monétisation
-  (V2/V3 selon la section 8).
+- Interface d'administration graphique, notifications, monétisation (V2/V3 selon la section 8).
