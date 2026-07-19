@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { awardTrophies } from "@/lib/trophies";
 import { createTournament, inviteByEmail, inviteExistingPlayer } from "@/lib/tournaments";
+import { getPublicProfiles } from "@/lib/public-profiles";
 import { TournamentWizard } from "@/components/tournament-wizard";
 
 async function creerTournoi(formData: FormData) {
@@ -75,15 +76,16 @@ export default async function NewTournamentPage() {
 
   const { data: joueursData } = await supabase
     .from("sport_profiles")
-    .select("user_id, elo_rating, users(pseudo)")
+    .select("user_id, elo_rating")
     .eq("sport", "tennis")
     .neq("user_id", user.id)
     .order("elo_rating", { ascending: false })
     .limit(50);
 
+  const profils = await getPublicProfiles((joueursData ?? []).map((j) => j.user_id));
   const joueurs = (joueursData ?? []).map((j: any) => ({
     userId: j.user_id,
-    pseudo: j.users?.pseudo ?? "Joueur",
+    pseudo: profils.get(j.user_id)?.pseudo ?? "Joueur",
     elo: Number(j.elo_rating),
   }));
 

@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { resolveInvitationToken } from "@/lib/tournaments";
 import { nomAffiche } from "@/lib/format";
+import { getPublicProfiles } from "@/lib/public-profiles";
 
 async function rejoindreViaLien(formData: FormData) {
   "use server";
@@ -49,11 +50,13 @@ export default async function JoinTournamentPage({ params }: { params: { token: 
 
   const { data: tournoi } = await supabase
     .from("tournaments")
-    .select("id, nom, type, format, organisateur:organisateur_id(pseudo, prenom, nom)")
+    .select("id, nom, type, format, organisateur_id")
     .eq("id", resolved.tournamentId)
     .single();
 
   if (!tournoi) redirect("/tournaments");
+
+  const profils = await getPublicProfiles([tournoi.organisateur_id]);
 
   if (user) {
     const { data: participation } = await supabase
@@ -78,7 +81,7 @@ export default async function JoinTournamentPage({ params }: { params: { token: 
       <div className="card wizard-card">
         <div className="tournament-name">{tournoi.nom}</div>
         <p className="text-note">
-          Organisé par {nomAffiche(tournoi.organisateur as any)} ·{" "}
+          Organisé par {nomAffiche(profils.get(tournoi.organisateur_id))} ·{" "}
           {tournoi.format === "poule" ? "Poule" : "Élimination directe"}
         </p>
         {user ? (
