@@ -325,11 +325,17 @@ export function TournamentWizard({
           </button>
         )}
         {currentStep !== "recap" ? (
-          <button type="button" className="pill pill--primary" onClick={goNext} disabled={currentStep === "infos" && nom.trim() === ""}>
+          <button
+            key="next"
+            type="button"
+            className="pill pill--primary"
+            onClick={goNext}
+            disabled={currentStep === "infos" && nom.trim() === ""}
+          >
             Suivant
           </button>
         ) : (
-          <button type="submit" className="cta cta--primary">
+          <button key="submit" type="submit" className="cta cta--primary">
             Créer le tournoi
           </button>
         )}
