@@ -33,3 +33,6 @@ next-env.d.ts
 
 # claude code (local/personal settings only — launch.json is shared)
 .claude/settings.local.json
+
+# comptes de test QA (préprod) — jamais commités
+qa-accounts.local.md

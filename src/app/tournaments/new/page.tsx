@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { awardTrophies } from "@/lib/trophies";
@@ -60,8 +61,9 @@ async function creerTournoi(formData: FormData) {
   }
 
   await awardTrophies(user.id);
-  const suffix = echecsInvitations.length > 0 ? `?invite_echecs=${encodeURIComponent(echecsInvitations.join(","))}` : "";
-  redirect(`/tournaments/${tournoi.id}${suffix}`);
+  const params = new URLSearchParams({ created: "1" });
+  if (echecsInvitations.length > 0) params.set("invite_echecs", echecsInvitations.join(","));
+  redirect(`/tournaments/${tournoi.id}?${params.toString()}`);
 }
 
 export default async function NewTournamentPage() {
@@ -89,6 +91,9 @@ export default async function NewTournamentPage() {
     <div className="page page--narrow">
       <div className="page-head">
         <h1 className="page-title">Créer un tournoi</h1>
+        <Link href="/" className="pill pill--outline pill--sm">
+          ← Accueil
+        </Link>
       </div>
       <TournamentWizard action={creerTournoi} joueurs={joueurs} />
     </div>

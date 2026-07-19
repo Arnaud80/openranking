@@ -24,13 +24,34 @@ export default async function TournamentsPage() {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const { data: tournois } = await supabase
+  // Un tournoi privé n'est visible que pour son organisateur ou un
+  // participant (inscrit ou invité) — même règle que l'écran d'accueil
+  // (src/app/page.tsx).
+  let tournoisQuery = supabase
     .from("tournaments")
     .select(
       "*, organisateur:organisateur_id(pseudo, prenom, nom), tournament_participants(user_id, statut, users(pseudo, prenom, nom))"
     )
     .eq("sport", "tennis")
     .order("created_at", { ascending: false });
+
+  if (user) {
+    const { data: mesParticipations } = await supabase
+      .from("tournament_participants")
+      .select("tournament_id")
+      .eq("user_id", user.id)
+      .neq("statut", "retire");
+    const mesTournoiIds = (mesParticipations ?? []).map((p) => p.tournament_id);
+    tournoisQuery = tournoisQuery.or(
+      `type.eq.ouvert,organisateur_id.eq.${user.id}${
+        mesTournoiIds.length ? `,id.in.(${mesTournoiIds.join(",")})` : ""
+      }`
+    );
+  } else {
+    tournoisQuery = tournoisQuery.eq("type", "ouvert");
+  }
+
+  const { data: tournois } = await tournoisQuery;
 
   let mesMatchs: any[] = [];
   if (user) {

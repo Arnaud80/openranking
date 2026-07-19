@@ -228,6 +228,42 @@ export async function joinOpenTournament(tournamentId: string, userId: string) {
   if (error) throw error;
 }
 
+/** Désinscription volontaire — self-service, autorisée uniquement si le
+ * joueur n'a encore joué aucun match validé dans ce tournoi (contrairement
+ * au retrait par l'organisateur, verrouillé dès qu'un match existe, cf.
+ * remove_tournament_participant : ici on tolère le retrait tant qu'aucun
+ * résultat n'a été enregistré, un match assigné mais pas encore joué est
+ * annulé au passage). Purement self-service : les deux écritures (sa propre
+ * ligne tournament_participants, ses propres matchs) sont déjà couvertes par
+ * les policies existantes, pas besoin de RPC. */
+export async function unregisterSelf(tournamentId: string, userId: string) {
+  const supabase = createClient();
+
+  const { data: mesMatches } = await supabase
+    .from("matches")
+    .select("id, statut")
+    .eq("tournament_id", tournamentId)
+    .or(`joueur1_id.eq.${userId},joueur2_id.eq.${userId}`);
+
+  const aDejaJoue = (mesMatches ?? []).some((m) => m.statut === "valide" || m.statut === "valide_auto");
+  if (aDejaJoue) {
+    throw new Error("Vous avez déjà joué un match dans ce tournoi — désinscription impossible.");
+  }
+
+  for (const m of mesMatches ?? []) {
+    if (m.statut !== "annule") {
+      await supabase.from("matches").update({ statut: "annule" }).eq("id", m.id);
+    }
+  }
+
+  const { error } = await supabase
+    .from("tournament_participants")
+    .update({ statut: "retire" })
+    .eq("tournament_id", tournamentId)
+    .eq("user_id", userId);
+  if (error) throw error;
+}
+
 /** Retrait par l'organisateur — via la RPC security definer (verrouillée dès
  * que le tableau/les poules existent, cf. supabase/schema.sql). */
 export async function removeParticipant(tournamentId: string, userId: string) {

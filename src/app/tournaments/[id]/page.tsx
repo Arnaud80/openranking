@@ -9,6 +9,7 @@ import {
   generateMatches,
   joinOpenTournament,
   removeParticipant,
+  unregisterSelf,
   updateMaxParticipants,
 } from "@/lib/tournaments";
 import type { BracketResult, Pool } from "@/lib/tournament-seeding";
@@ -53,6 +54,18 @@ async function declinerInvitation(formData: FormData) {
   revalidatePath(`/tournaments/${tournamentId}`);
 }
 
+async function seDesinscrire(formData: FormData) {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+  const tournamentId = String(formData.get("tournament_id"));
+  await unregisterSelf(tournamentId, user.id);
+  revalidatePath(`/tournaments/${tournamentId}`);
+}
+
 async function retirerParticipant(formData: FormData) {
   "use server";
   const tournamentId = String(formData.get("tournament_id"));
@@ -94,7 +107,7 @@ export default async function TournamentDetailPage({
   searchParams,
 }: {
   params: { id: string };
-  searchParams: { edit?: string; invite_echecs?: string };
+  searchParams: { edit?: string; invite_echecs?: string; created?: string };
 }) {
   const supabase = createClient();
   let user = null;
@@ -165,6 +178,11 @@ export default async function TournamentDetailPage({
   const matchsJoues = matchs.filter((m: any) => m.statut === "valide" || m.statut === "valide_auto");
   const matchsAVenir = matchs.filter((m: any) => m.statut !== "valide" && m.statut !== "valide_auto" && m.statut !== "annule");
 
+  const estInscrit = moi?.statut === "inscrit";
+  const aDejaJoue =
+    user != null && matchsJoues.some((m: any) => m.joueur1_id === user.id || m.joueur2_id === user.id);
+  const peutSeDesinscrire = estInscrit && !aDejaJoue;
+
   const poolsAffichage = (poolsData ?? []).map((pool: any) => ({
     id: pool.id,
     nom: pool.nom,
@@ -218,12 +236,24 @@ export default async function TournamentDetailPage({
             {formatPeriode(tournoi.date_debut, tournoi.date_fin) && ` · ${formatPeriode(tournoi.date_debut, tournoi.date_fin)}`}
           </div>
         </div>
-        {isOrganisateur && (
-          <Link href={isEditMode ? `/tournaments/${tournoi.id}` : `/tournaments/${tournoi.id}?edit=1`} className="pill pill--outline">
-            {isEditMode ? "Terminer" : "Modifier"}
+        <div style={{ display: "flex", gap: 8 }}>
+          <Link href="/" className="pill pill--outline pill--sm">
+            ← Accueil
           </Link>
-        )}
+          {isOrganisateur && (
+            <Link href={isEditMode ? `/tournaments/${tournoi.id}` : `/tournaments/${tournoi.id}?edit=1`} className="pill pill--outline">
+              {isEditMode ? "Terminer" : "Modifier"}
+            </Link>
+          )}
+        </div>
       </div>
+
+      {searchParams.created === "1" && (
+        <div className="card card--soft" style={{ marginBottom: 20 }}>
+          <div className="list-heading">Tournoi créé avec succès !</div>
+          <p className="text-note">Il ne reste plus qu&apos;à attendre que les joueurs confirment leur inscription.</p>
+        </div>
+      )}
 
       {searchParams.invite_echecs && (
         <div className="card" style={{ marginBottom: 20, borderColor: "var(--down)" }}>
@@ -265,6 +295,15 @@ export default async function TournamentDetailPage({
           <input type="hidden" name="tournament_id" value={tournoi.id} />
           <button className="cta cta--primary" type="submit">
             Rejoindre le tournoi
+          </button>
+        </form>
+      )}
+
+      {peutSeDesinscrire && (
+        <form action={seDesinscrire} style={{ marginBottom: 20 }}>
+          <input type="hidden" name="tournament_id" value={tournoi.id} />
+          <button className="pill pill--outline" type="submit">
+            Se désinscrire
           </button>
         </form>
       )}
