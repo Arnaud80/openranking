@@ -31,6 +31,33 @@ contient les évolutions incrémentales appliquées après coup sur une base dé
 `002_gamification_trophies.sql`, `003_email_password_auth.sql`), à exécuter dans le même éditeur,
 sur chaque environnement (préprod puis prod) une fois validées.
 
+## Emails d'authentification (SMTP)
+
+Le service d'email intégré de Supabase (offre gratuite) est limité à 2 emails d'authentification
+par heure (inscriptions, réinitialisations de mot de passe et magic links confondus) — largement
+insuffisant en usage réel. Un SMTP tiers (Resend) est donc configuré à la place, **sur les deux
+projets Supabase** (le projet preprod/dev partagé et le projet production séparé) — cette
+configuration se fait uniquement dans les dashboards, rien dans le code ou les fichiers `.env` n'y
+fait référence.
+
+**DNS (OVH)** — un sous-domaine dédié `send.openranking.fr` est utilisé pour l'envoi, séparé de la
+racine `openranking.fr` (qui reste sur Google Workspace pour la réception/envoi des emails
+classiques, sans conflit) :
+
+| Subdomain | Type | Target |
+|---|---|---|
+| `send` | MX | `10 feedback-smtp.eu-west-1.amazonses.com.` |
+| `send` | TXT | `v=spf1 include:amazonses.com ~all` |
+| `resend._domainkey` | TXT | clé publique DKIM fournie par Resend (placée à la racine, pas sous `send`) |
+| `_dmarc` | TXT | `v=DMARC1; p=none;` (optionnel, policy monitoring) |
+
+**Resend** — domaine `openranking.fr` vérifié, clé API scopée en "Sending access" uniquement
+(pas "Full access") et restreinte à ce domaine.
+
+**Supabase** — Dashboard > Project Settings > Authentication > SMTP Settings, sur chaque projet :
+- Host `smtp.resend.com`, Port `587`, User `resend`, Password = clé API Resend
+- Sender email `no-reply@openranking.fr` (ou équivalent `@openranking.fr`), Sender name `OpenRanking`
+
 ## Stratégie de branches et environnements
 
 | Branche | Environnement | Déploiement |
