@@ -122,17 +122,38 @@ export default async function HomePage() {
   const monDelta =
     monHisto.length >= 2 ? monHisto[monHisto.length - 1] - monHisto[monHisto.length - 2] : null;
 
-  // Tournois en cours (colonne droite)
+  // Tournois en cours (colonne droite) — un tournoi privé n'est visible que
+  // pour son organisateur ou un participant (inscrit ou invité) ; un joueur
+  // invité par email sans compte n'a de toute façon aucun user_id à filtrer
+  // ici, son seul chemin d'entrée est le lien reçu par email.
   const today = new Date().toISOString().slice(0, 10);
-  const { data: tournois } = await supabase
+  let tournoisQuery = supabase
     .from("tournaments")
     .select(
-      "id, nom, format, date_debut, date_fin, max_participants, tournament_participants(count)"
+      "id, nom, format, type, organisateur_id, date_debut, date_fin, max_participants, tournament_participants(count)"
     )
     .eq("sport", "tennis")
     .or(`date_fin.gte.${today},inscriptions_ouvertes.eq.true`)
     .order("created_at", { ascending: false })
     .limit(3);
+
+  if (user) {
+    const { data: mesParticipations } = await supabase
+      .from("tournament_participants")
+      .select("tournament_id")
+      .eq("user_id", user.id)
+      .neq("statut", "retire");
+    const mesTournoiIds = (mesParticipations ?? []).map((p) => p.tournament_id);
+    tournoisQuery = tournoisQuery.or(
+      `type.eq.ouvert,organisateur_id.eq.${user.id}${
+        mesTournoiIds.length ? `,id.in.(${mesTournoiIds.join(",")})` : ""
+      }`
+    );
+  } else {
+    tournoisQuery = tournoisQuery.eq("type", "ouvert");
+  }
+
+  const { data: tournois } = await tournoisQuery;
 
   const annee = new Date().getFullYear();
 
@@ -294,7 +315,9 @@ export default async function HomePage() {
               return (
                 <div key={t.id} className="mini-tournoi">
                   <div className="card-head-row">
-                    <div className="name">{t.nom}</div>
+                    <Link href={`/tournaments/${t.id}`} className="name">
+                      {t.nom}
+                    </Link>
                     <span className="badge badge--soft">
                       {t.format === "poule" ? "Poule" : "Élimination"}
                     </span>

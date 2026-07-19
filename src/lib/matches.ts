@@ -147,6 +147,19 @@ async function applyEloAndClose(
 
   await supabase.from("matches").update({ statut: statutFinal, vainqueur_id: vainqueurId }).eq("id", matchId);
 
+  // Si ce match appartient à un tableau à élimination directe (round non
+  // nul), fait apparaître le match du tour suivant dès que ses deux
+  // occupants sont connus (cf. advance_tournament_bracket, security definer,
+  // supabase/schema.sql) — pas d'action requise de l'organisateur.
+  const { data: matchTermine } = await supabase
+    .from("matches")
+    .select("tournament_id, round")
+    .eq("id", matchId)
+    .single();
+  if (matchTermine?.tournament_id && matchTermine.round !== null) {
+    await supabase.rpc("advance_tournament_bracket", { p_match_id: matchId });
+  }
+
   await awardTrophies(joueur1Id);
   await awardTrophies(joueur2Id);
 }
