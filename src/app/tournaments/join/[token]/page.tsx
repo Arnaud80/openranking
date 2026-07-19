@@ -31,6 +31,9 @@ export default async function JoinTournamentPage({ params }: { params: { token: 
       <div className="page page--narrow">
         <div className="page-head">
           <h1 className="page-title">Lien invalide</h1>
+          <Link href="/" className="pill pill--outline pill--sm">
+            ← Accueil
+          </Link>
         </div>
         <p className="text-note">
           Ce lien d&apos;inscription n&apos;est plus valide. <Link href="/tournaments">Voir les tournois</Link>
@@ -68,6 +71,9 @@ export default async function JoinTournamentPage({ params }: { params: { token: 
     <div className="page page--narrow">
       <div className="page-head">
         <h1 className="page-title">Invitation à un tournoi</h1>
+        <Link href="/" className="pill pill--outline pill--sm">
+          ← Accueil
+        </Link>
       </div>
       <div className="card wizard-card">
         <div className="tournament-name">{tournoi.nom}</div>
