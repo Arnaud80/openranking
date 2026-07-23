@@ -155,6 +155,32 @@ export default async function HomePage() {
 
   const { data: tournois } = await tournoisQuery;
 
+  // Compteurs globaux (bande "OpenRanking en chiffres") — comptes agrégés,
+  // aucune identité de tournoi/défi exposée, donc pas de filtrage RLS
+  // supplémentaire à faire ici (contrairement à la liste de tournois
+  // ci-dessus, qui expose des tournois individuels).
+  const [
+    { count: joueursCount },
+    { count: defisRealisesCount },
+    { count: defisEnCoursCount },
+    { count: tournoisPublicsCount },
+    { count: tournoisPrivesCount },
+  ] = await Promise.all([
+    supabase.from("sport_profiles").select("id", { count: "exact", head: true }).eq("sport", "tennis"),
+    supabase
+      .from("challenges")
+      .select("id", { count: "exact", head: true })
+      .eq("sport", "tennis")
+      .eq("statut", "accepted"),
+    supabase
+      .from("challenges")
+      .select("id", { count: "exact", head: true })
+      .eq("sport", "tennis")
+      .eq("statut", "pending"),
+    supabase.from("tournaments").select("id", { count: "exact", head: true }).eq("sport", "tennis").eq("type", "ouvert"),
+    supabase.from("tournaments").select("id", { count: "exact", head: true }).eq("sport", "tennis").eq("type", "prive"),
+  ]);
+
   const annee = new Date().getFullYear();
 
   return (
@@ -162,6 +188,29 @@ export default async function HomePage() {
       <div className="page-head">
         <h1 className="page-title">{user ? `Bonjour, ${prenom}` : "Bienvenue"}</h1>
         <div className="page-head-meta">Saison {annee} · Tennis</div>
+      </div>
+
+      <div className="stats-grid">
+        <div className="stat-tile">
+          <div className="stat-value">{joueursCount ?? 0}</div>
+          <div className="eyebrow stat-label">Joueurs OpenRanking</div>
+        </div>
+        <div className="stat-tile">
+          <div className="stat-value">{defisRealisesCount ?? 0}</div>
+          <div className="eyebrow stat-label">Défis réalisés</div>
+        </div>
+        <div className="stat-tile">
+          <div className="stat-value">{defisEnCoursCount ?? 0}</div>
+          <div className="eyebrow stat-label">Défis en cours</div>
+        </div>
+        <div className="stat-tile">
+          <div className="stat-value">{tournoisPublicsCount ?? 0}</div>
+          <div className="eyebrow stat-label">Tournois publics</div>
+        </div>
+        <div className="stat-tile">
+          <div className="stat-value">{tournoisPrivesCount ?? 0}</div>
+          <div className="eyebrow stat-label">Tournois privés</div>
+        </div>
       </div>
 
       {user && (
