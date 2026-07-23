@@ -60,6 +60,28 @@ long-lived branch that just served as a PR head from a disposable one. It was re
 `main` was already a strict superset of `develop` at that moment. Double-check the branch name
 before any delete, and never bulk-delete without reviewing the list first.
 
+## Versioning
+
+`package.json` `version` is the source of truth; the footer (`src/app/layout.tsx`) imports it
+directly (`import { version } from "../../package.json"`) and displays "Openranking v{version} —
+…" — bumping `package.json` is what changes the number shown in production, nothing else to wire.
+
+Scheme, as defined by the user 2026-07-23: `v[Major].[Minor].[Patch]`, starting at `v0.x.x`.
+
+- **Stay on major `0`** until the user explicitly says the production URL is being made public —
+  don't bump to `1.0.0` on your own judgment even for a large change.
+- **Bug fix** (no behavior change beyond restoring intended behavior) → bump **patch**.
+- **New feature with no breaking change** → bump **minor**.
+- **Breaking change** → would bump major, but see the major-0 rule above; treat these as needing
+  explicit user sign-off before shipping rather than just a version bump. Breaking = a major new
+  feature, a significant user-journey change that needs its own communication to users, or a
+  database schema change.
+- Bump `package.json` **and** `package-lock.json`'s two `version` fields together — a manual edit to
+  only one leaves them out of sync. `npm --no-git-tag-version version <patch|minor>` updates both in
+  one step and is the safer option over hand-editing.
+- Bump the version as part of the same commit/PR as the change it describes, not as an afterthought
+  audit later — same principle as the doc-sync rule below.
+
 ## Architecture
 
 **Stack**: Next.js 14 (App Router, TypeScript), Supabase (Postgres + Auth + Row Level Security),

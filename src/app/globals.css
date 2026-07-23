@@ -635,6 +635,27 @@ main > div:not(.page) {
   color: var(--text-2);
 }
 
+/* ---------- Accueil : compteurs globaux ---------- */
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 14px;
+  margin-bottom: 36px;
+}
+.stat-tile {
+  text-align: center;
+}
+.stat-value {
+  font-size: 32px;
+  font-weight: 900;
+  line-height: 1;
+  font-feature-settings: "tnum";
+}
+.stat-label {
+  margin-top: 6px;
+}
+
 /* ---------- Accueil : rangée héros ---------- */
 
 .hero-grid {
@@ -1198,6 +1219,9 @@ details.counter form {
   .sent-grid,
   .tournament-grid {
     grid-template-columns: 1fr;
+  }
+  .stats-grid {
+    grid-template-columns: repeat(2, 1fr);
   }
   .ranking-cols,
   .ranking-row {

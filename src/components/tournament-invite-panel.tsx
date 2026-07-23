@@ -1,9 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { initiales } from "@/lib/format";
-
-type Joueur = { userId: string; pseudo: string; elo: number };
+import { PlayerSearchPicker, type SearchableJoueur } from "@/components/player-search-picker";
 
 function isEmailValide(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -15,17 +13,13 @@ export function TournamentInvitePanel({
   inviteAction,
 }: {
   tournamentId: string;
-  joueurs: Joueur[];
+  joueurs: SearchableJoueur[];
   inviteAction: (formData: FormData) => void;
 }) {
   const [selectedPlayers, setSelectedPlayers] = useState<string[]>([]);
   const [emails, setEmails] = useState<string[]>([]);
   const [emailInput, setEmailInput] = useState("");
   const [emailError, setEmailError] = useState<string | null>(null);
-
-  function togglePlayer(userId: string) {
-    setSelectedPlayers((prev) => (prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId]));
-  }
 
   function addEmail() {
     const email = emailInput.trim();
@@ -60,21 +54,11 @@ export function TournamentInvitePanel({
 
       <div>
         <div className="list-heading">Joueurs OpenRanking</div>
-        <div className="player-pick-list">
-          {joueurs.length === 0 && <p className="text-note">Aucun autre joueur disponible à inviter.</p>}
-          {joueurs.map((j) => (
-            <label key={j.userId} className="player-pick-row">
-              <input
-                type="checkbox"
-                checked={selectedPlayers.includes(j.userId)}
-                onChange={() => togglePlayer(j.userId)}
-              />
-              <span className="avatar avatar--30">{initiales(j.pseudo)}</span>
-              <span className="player-pick-name">{j.pseudo}</span>
-              <span className="text-note">ELO {Math.round(j.elo)}</span>
-            </label>
-          ))}
-        </div>
+        {joueurs.length === 0 ? (
+          <p className="text-note">Aucun autre joueur disponible à inviter.</p>
+        ) : (
+          <PlayerSearchPicker joueurs={joueurs} selected={selectedPlayers} onChange={setSelectedPlayers} />
+        )}
       </div>
 
       <div>
