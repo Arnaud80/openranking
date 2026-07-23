@@ -7,6 +7,8 @@ import {
   confirmRegistration,
   declineInvite,
   generateMatches,
+  inviteByEmail,
+  inviteExistingPlayer,
   joinOpenTournament,
   removeParticipant,
   unregisterSelf,
@@ -18,6 +20,7 @@ import { getPublicProfiles } from "@/lib/public-profiles";
 import { TournamentPools } from "@/components/tournament-pools";
 import { TournamentBracket } from "@/components/tournament-bracket";
 import { TournamentGeneratePanel } from "@/components/tournament-generate-panel";
+import { TournamentInvitePanel } from "@/components/tournament-invite-panel";
 
 async function rejoindreOuvert(formData: FormData) {
   "use server";
@@ -73,6 +76,42 @@ async function retirerParticipant(formData: FormData) {
   const userId = String(formData.get("user_id"));
   await removeParticipant(tournamentId, userId);
   revalidatePath(`/tournaments/${tournamentId}`);
+}
+
+async function inviterJoueurs(formData: FormData) {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+  const tournamentId = String(formData.get("tournament_id"));
+
+  // Même logique fail-soft qu'à la création (cf. tournaments/new/page.tsx) :
+  // une invitation individuelle qui échoue ne doit pas bloquer les autres.
+  const echecsInvitations: string[] = [];
+  const inviteUserIds = formData.getAll("invite_user_id").map(String).filter(Boolean);
+  const inviteEmails = formData.getAll("invite_email").map(String).filter(Boolean);
+
+  for (const userId of inviteUserIds) {
+    try {
+      await inviteExistingPlayer(tournamentId, userId);
+    } catch {
+      echecsInvitations.push(userId);
+    }
+  }
+  for (const email of inviteEmails) {
+    try {
+      await inviteByEmail(tournamentId, user.id, email, `/tournaments/${tournamentId}`);
+    } catch {
+      echecsInvitations.push(email);
+    }
+  }
+
+  revalidatePath(`/tournaments/${tournamentId}`);
+  const params = new URLSearchParams({ edit: "1" });
+  if (echecsInvitations.length > 0) params.set("invite_echecs", echecsInvitations.join(","));
+  redirect(`/tournaments/${tournamentId}?${params.toString()}`);
 }
 
 async function annulerInvitationEmail(formData: FormData) {
@@ -161,20 +200,44 @@ export default async function TournamentDetailPage({
     .eq("tournament_id", params.id);
   const matchs = matchsData ?? [];
 
+  const isOrganisateur = user != null && tournoi.organisateur_id === user.id;
+  const isEditMode = isOrganisateur && searchParams.edit === "1";
+  const hasMatches = matchs.length > 0;
+
+  // Joueurs OpenRanking pouvant encore être invités (ni déjà participant, ni
+  // organisateur) — uniquement chargé quand le panneau d'invitation est
+  // affiché (tournoi privé, en édition, inscriptions non verrouillées).
+  const peutInviter = isOrganisateur && isEditMode && !hasMatches && tournoi.type === "prive";
+  const participantUserIds = new Set(participantsActifs.map((p: any) => p.user_id));
+  const { data: eligibleData } = peutInviter
+    ? await supabase
+        .from("sport_profiles")
+        .select("user_id, elo_rating")
+        .eq("sport", "tennis")
+        .order("elo_rating", { ascending: false })
+        .limit(100)
+    : { data: [] as { user_id: string; elo_rating: number }[] };
+  const eligibleData_ = (eligibleData ?? []).filter(
+    (j: any) => j.user_id !== user!.id && !participantUserIds.has(j.user_id)
+  );
+
   // Lecture publique du pseudo/nom (organisateur, participants, invités,
-  // adversaires) via get_public_profiles : une jointure imbriquée classique
-  // sur public.users renvoie null pour quiconque n'est pas soi-même (RLS
-  // self-only), cf. supabase/schema.sql.
+  // adversaires, joueurs invitables) via get_public_profiles : une jointure
+  // imbriquée classique sur public.users renvoie null pour quiconque n'est
+  // pas soi-même (RLS self-only), cf. supabase/schema.sql.
   const profils = await getPublicProfiles([
     tournoi.organisateur_id,
     ...participantsActifs.map((p: any) => p.user_id),
     ...(invitesEnAttente ?? []).map((inv: any) => inv.invited_user_id),
     ...matchs.flatMap((m: any) => [m.joueur1_id, m.joueur2_id]),
+    ...eligibleData_.map((j: any) => j.user_id),
   ]);
 
-  const isOrganisateur = user != null && tournoi.organisateur_id === user.id;
-  const isEditMode = isOrganisateur && searchParams.edit === "1";
-  const hasMatches = matchs.length > 0;
+  const eligibleJoueurs = eligibleData_.map((j: any) => ({
+    userId: j.user_id,
+    pseudo: profils.get(j.user_id)?.pseudo ?? "Joueur",
+    elo: Number(j.elo_rating),
+  }));
 
   const moi = user ? participants.find((p: any) => p.user_id === user.id) : undefined;
   const estInvite = moi?.statut === "invite";
@@ -391,6 +454,17 @@ export default async function TournamentDetailPage({
                       )}
                     </div>
                   ))}
+                </div>
+              )}
+
+              {tournoi.type === "prive" && (
+                <div style={{ marginTop: 16 }}>
+                  <div className="list-heading">Inviter des joueurs</div>
+                  <TournamentInvitePanel
+                    tournamentId={tournoi.id}
+                    joueurs={eligibleJoueurs}
+                    inviteAction={inviterJoueurs}
+                  />
                 </div>
               )}
 
