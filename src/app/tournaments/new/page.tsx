@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { awardTrophies } from "@/lib/trophies";
 import { createTournament, inviteByEmail, inviteExistingPlayer } from "@/lib/tournaments";
 import { getPublicProfiles } from "@/lib/public-profiles";
+import { nomAffiche } from "@/lib/format";
 import { TournamentWizard } from "@/components/tournament-wizard";
 
 async function creerTournoi(formData: FormData) {
@@ -85,7 +86,7 @@ export default async function NewTournamentPage() {
   const profils = await getPublicProfiles((joueursData ?? []).map((j) => j.user_id));
   const joueurs = (joueursData ?? []).map((j: any) => ({
     userId: j.user_id,
-    pseudo: profils.get(j.user_id)?.pseudo ?? "Joueur",
+    nom: nomAffiche(profils.get(j.user_id)),
     elo: Number(j.elo_rating),
   }));
 

@@ -7,6 +7,7 @@ import {
   confirmRegistration,
   declineInvite,
   generateMatches,
+  getInvitationLink,
   inviteByEmail,
   inviteExistingPlayer,
   joinOpenTournament,
@@ -21,6 +22,7 @@ import { TournamentPools } from "@/components/tournament-pools";
 import { TournamentBracket } from "@/components/tournament-bracket";
 import { TournamentGeneratePanel } from "@/components/tournament-generate-panel";
 import { TournamentInvitePanel } from "@/components/tournament-invite-panel";
+import { InvitationLinkBox } from "@/components/invitation-link-box";
 
 async function rejoindreOuvert(formData: FormData) {
   "use server";
@@ -204,6 +206,12 @@ export default async function TournamentDetailPage({
   const isEditMode = isOrganisateur && searchParams.edit === "1";
   const hasMatches = matchs.length > 0;
 
+  // Lien d'inscription partageable : visible par n'importe qui pour un
+  // tournoi ouvert (l'inscription libre existe déjà de toute façon), mais
+  // réservé à l'organisateur pour un tournoi privé.
+  const peutVoirLienInvitation = tournoi.type === "ouvert" || (tournoi.type === "prive" && isOrganisateur);
+  const lienInvitation = peutVoirLienInvitation ? await getInvitationLink(tournoi.id) : null;
+
   // Joueurs OpenRanking pouvant encore être invités (ni déjà participant, ni
   // organisateur) — uniquement chargé quand le panneau d'invitation est
   // affiché (tournoi privé, en édition, inscriptions non verrouillées).
@@ -235,7 +243,7 @@ export default async function TournamentDetailPage({
 
   const eligibleJoueurs = eligibleData_.map((j: any) => ({
     userId: j.user_id,
-    pseudo: profils.get(j.user_id)?.pseudo ?? "Joueur",
+    nom: nomAffiche(profils.get(j.user_id)),
     elo: Number(j.elo_rating),
   }));
 
@@ -385,6 +393,14 @@ export default async function TournamentDetailPage({
         </form>
       )}
 
+      {lienInvitation && (
+        <div className="card" style={{ marginBottom: 20 }}>
+          <div className="list-heading">Lien d&apos;inscription</div>
+          <InvitationLinkBox link={lienInvitation} />
+          <p className="text-note">À envoyer vous-même par le canal de votre choix.</p>
+        </div>
+      )}
+
       <div className="card" style={{ marginBottom: 20 }}>
         <div className="card-head-row">
           <div className="list-heading">
@@ -461,6 +477,7 @@ export default async function TournamentDetailPage({
                 <div style={{ marginTop: 16 }}>
                   <div className="list-heading">Inviter des joueurs</div>
                   <TournamentInvitePanel
+                    key={`${participantsActifs.length}-${(invitesEnAttente ?? []).length}`}
                     tournamentId={tournoi.id}
                     joueurs={eligibleJoueurs}
                     inviteAction={inviterJoueurs}
