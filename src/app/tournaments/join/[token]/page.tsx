@@ -2,7 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { resolveInvitationToken } from "@/lib/tournaments";
-import { nomAffiche } from "@/lib/format";
+import { formatPeriode, nomAffiche } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
 
 async function rejoindreViaLien(formData: FormData) {
@@ -14,12 +14,15 @@ async function rejoindreViaLien(formData: FormData) {
   if (!user) return;
 
   const tournamentId = String(formData.get("tournament_id"));
-  const type = String(formData.get("type"));
 
+  // Cliquer sur ce bouton EST l'acceptation — contrairement aux invitations
+  // envoyées par l'organisateur (canal "joueur"/"email"), le canal "lien" ne
+  // passe jamais par un statut "invite" intermédiaire, sinon la page tournoi
+  // redemande une validation ("Vous êtes invité") juste après avoir rejoint.
   await supabase.from("tournament_participants").upsert({
     tournament_id: tournamentId,
     user_id: user.id,
-    statut: type === "ouvert" ? "inscrit" : "invite",
+    statut: "inscrit",
   });
 
   redirect(`/tournaments/${tournamentId}`);
@@ -50,11 +53,17 @@ export default async function JoinTournamentPage({ params }: { params: { token: 
 
   const { data: tournoi } = await supabase
     .from("tournaments")
-    .select("id, nom, type, format, organisateur_id")
+    .select("id, nom, type, format, organisateur_id, date_debut, date_fin, max_participants")
     .eq("id", resolved.tournamentId)
     .single();
 
   if (!tournoi) redirect("/tournaments");
+
+  const { count: participantsCount } = await supabase
+    .from("tournament_participants")
+    .select("user_id", { count: "exact", head: true })
+    .eq("tournament_id", tournoi.id)
+    .neq("statut", "retire");
 
   const profils = await getPublicProfiles([tournoi.organisateur_id]);
 
@@ -81,13 +90,21 @@ export default async function JoinTournamentPage({ params }: { params: { token: 
       <div className="card wizard-card">
         <div className="tournament-name">{tournoi.nom}</div>
         <p className="text-note">
-          Organisé par {nomAffiche(profils.get(tournoi.organisateur_id))} ·{" "}
-          {tournoi.format === "poule" ? "Poule" : "Élimination directe"}
+          {[
+            tournoi.format === "poule" ? "Poule" : "Élimination directe",
+            tournoi.type === "ouvert" ? "Ouvert" : "Privé",
+            formatPeriode(tournoi.date_debut, tournoi.date_fin),
+            `organisé par ${nomAffiche(profils.get(tournoi.organisateur_id))}`,
+            tournoi.max_participants
+              ? `${participantsCount ?? 0}/${tournoi.max_participants} inscrits`
+              : `${participantsCount ?? 0} inscrit${(participantsCount ?? 0) > 1 ? "s" : ""}`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </p>
         {user ? (
           <form action={rejoindreViaLien} style={{ marginTop: 16 }}>
             <input type="hidden" name="tournament_id" value={tournoi.id} />
-            <input type="hidden" name="type" value={tournoi.type} />
             <button className="cta cta--primary" type="submit">
               Rejoindre le tournoi
             </button>
