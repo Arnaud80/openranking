@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { HeaderNav } from "@/components/header-nav";
 import { HeaderMenu } from "@/components/header-menu";
 import { initiales, nomAffiche } from "@/lib/format";
+import packageJson from "../../package.json";
 import "./globals.css";
 
 async function seDeconnecter() {
@@ -108,7 +109,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         </header>
         <main>{children}</main>
         <footer className="site-footer">
-          <span>Openranking — classement ELO communautaire, gratuit et transparent.</span>
+          <span>Openranking v{packageJson.version} — classement ELO communautaire, gratuit et transparent.</span>
           <a href="#">☕ Payer un café</a>
         </footer>
       </body>
