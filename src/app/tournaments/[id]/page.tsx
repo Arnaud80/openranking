@@ -36,6 +36,30 @@ async function rejoindreOuvert(formData: FormData) {
   revalidatePath(`/tournaments/${tournamentId}`);
 }
 
+/** Rejoindre via un lien d'invitation valide (canal "lien") — cliquer sur ce
+ * bouton EST l'acceptation, contrairement aux invitations envoyées par
+ * l'organisateur (canal "joueur"/"email") qui passent par un statut "invite"
+ * intermédiaire à confirmer ensuite. Fonctionne aussi bien pour un tournoi
+ * privé (pas de self-join sinon) que pour un tournoi ouvert (alternative à
+ * rejoindreOuvert, même résultat). La validité du lien a déjà été vérifiée
+ * par la page (comparaison avec tournaments.lien_invitation) avant d'afficher
+ * ce bouton — ne pas refaire confiance à un `join` non vérifié ici.
+ */
+async function rejoindreViaLien(formData: FormData) {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+  const tournamentId = String(formData.get("tournament_id"));
+  await supabase
+    .from("tournament_participants")
+    .upsert({ tournament_id: tournamentId, user_id: user.id, statut: "inscrit" });
+  revalidatePath(`/tournaments/${tournamentId}`);
+  redirect(`/tournaments/${tournamentId}`);
+}
+
 async function validerInscription(formData: FormData) {
   "use server";
   const supabase = createClient();
@@ -149,7 +173,7 @@ export default async function TournamentDetailPage({
   searchParams,
 }: {
   params: { id: string };
-  searchParams: { edit?: string; invite_echecs?: string; created?: string };
+  searchParams: { edit?: string; invite_echecs?: string; created?: string; join?: string };
 }) {
   const supabase = createClient();
   let user = null;
@@ -249,6 +273,13 @@ export default async function TournamentDetailPage({
 
   const moi = user ? participants.find((p: any) => p.user_id === user.id) : undefined;
   const estInvite = moi?.statut === "invite";
+
+  // Un visiteur arrivé via /tournaments/join/[token] est redirigé ici avec
+  // ?join=<token> (cf. tournaments/join/[token]/page.tsx) : on revérifie le
+  // token contre la colonne actuelle plutôt que de faire confiance au
+  // paramètre d'URL, pour couvrir le cas d'un lien déjà régénéré entre-temps.
+  const viaLienValide = Boolean(searchParams.join) && searchParams.join === tournoi.lien_invitation;
+  const peutRejoindreViaLien = viaLienValide && (!moi || moi.statut === "retire");
 
   const confirmedForDraw = participantsActifs
     .filter((p: any) => p.statut === "inscrit")
@@ -370,12 +401,26 @@ export default async function TournamentDetailPage({
         </div>
       )}
 
-      {!user && tournoi.type === "ouvert" && (
-        <Link href={`/login?next=${encodeURIComponent(`/tournaments/${tournoi.id}`)}`} className="cta cta--primary" style={{ marginBottom: 20 }}>
+      {!user && (tournoi.type === "ouvert" || viaLienValide) && (
+        <Link
+          href={`/login?next=${encodeURIComponent(
+            `/tournaments/${tournoi.id}${viaLienValide ? `?join=${searchParams.join}` : ""}`
+          )}`}
+          className="cta cta--primary"
+          style={{ marginBottom: 20 }}
+        >
           Se connecter pour rejoindre
         </Link>
       )}
-      {user && tournoi.type === "ouvert" && !moi && tournoi.inscriptions_ouvertes && (
+      {user && peutRejoindreViaLien && (
+        <form action={rejoindreViaLien} style={{ marginBottom: 20 }}>
+          <input type="hidden" name="tournament_id" value={tournoi.id} />
+          <button className="cta cta--primary" type="submit">
+            Rejoindre le tournoi
+          </button>
+        </form>
+      )}
+      {user && !peutRejoindreViaLien && tournoi.type === "ouvert" && !moi && tournoi.inscriptions_ouvertes && (
         <form action={rejoindreOuvert} style={{ marginBottom: 20 }}>
           <input type="hidden" name="tournament_id" value={tournoi.id} />
           <button className="cta cta--primary" type="submit">
