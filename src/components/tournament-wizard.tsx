@@ -28,6 +28,7 @@ export function TournamentWizard({
   const [type, setType] = useState<"prive" | "ouvert">("prive");
   const [dateDebut, setDateDebut] = useState("");
   const [dateFin, setDateFin] = useState("");
+  const [dateLimiteInscription, setDateLimiteInscription] = useState("");
   const [maxParticipants, setMaxParticipants] = useState("");
   const [format, setFormat] = useState<"poule" | "elimination_directe">("poule");
   const [poolSize, setPoolSize] = useState(4);
@@ -139,6 +140,18 @@ export function TournamentWizard({
                 onChange={(e) => setMaxParticipants(e.target.value)}
                 placeholder="Illimité si vide"
               />
+            </label>
+
+            <label className="field">
+              <span>Date limite d&apos;inscription</span>
+              <input
+                type="date"
+                value={dateLimiteInscription}
+                onChange={(e) => setDateLimiteInscription(e.target.value)}
+              />
+              <p className="text-note">
+                Passé ce jour, le tirage (poules ou tableau) et les premiers matchs sont générés automatiquement.
+              </p>
             </label>
           </div>
         )}
@@ -270,6 +283,10 @@ export function TournamentWizard({
               <strong>{maxParticipants || "Illimité"}</strong>
             </div>
             <div className="recap-row">
+              <span>Date limite d&apos;inscription</span>
+              <strong>{dateLimiteInscription || "Aucune"}</strong>
+            </div>
+            <div className="recap-row">
               <span>Format</span>
               <strong>
                 {format === "poule" ? `Poule (${poolSize} joueurs/poule)` : "Élimination directe"}
@@ -296,6 +313,7 @@ export function TournamentWizard({
       <input type="hidden" name="type" value={type} />
       <input type="hidden" name="date_debut" value={dateDebut} />
       <input type="hidden" name="date_fin" value={dateFin} />
+      <input type="hidden" name="date_limite_inscription" value={dateLimiteInscription} />
       <input type="hidden" name="max_participants" value={maxParticipants} />
       <input type="hidden" name="format" value={format} />
       <input type="hidden" name="pool_size" value={poolSize} />

@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import {
+  autoGenerateIfDeadlinePassed,
   cancelEmailInvite,
   confirmRegistration,
   declineInvite,
@@ -11,12 +12,14 @@ import {
   inviteByEmail,
   inviteExistingPlayer,
   joinOpenTournament,
+  registerOrganizer,
   removeParticipant,
   unregisterSelf,
+  updateDateLimiteInscription,
   updateMaxParticipants,
 } from "@/lib/tournaments";
 import type { BracketResult, Pool } from "@/lib/tournament-seeding";
-import { formatPeriode, initiales, nomAffiche } from "@/lib/format";
+import { formatDate, formatPeriode, initiales, nomAffiche } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { TournamentPools } from "@/components/tournament-pools";
 import { TournamentBracket } from "@/components/tournament-bracket";
@@ -93,6 +96,29 @@ async function seDesinscrire(formData: FormData) {
   if (!user) return;
   const tournamentId = String(formData.get("tournament_id"));
   await unregisterSelf(tournamentId, user.id);
+  revalidatePath(`/tournaments/${tournamentId}`);
+}
+
+/** L'organisateur s'inscrit à son propre tournoi — jusqu'ici impossible
+ * (exclu du panneau d'invitation, pas d'auto-inscription pour un tournoi
+ * privé). Statut "inscrit" direct, cf. registerOrganizer. */
+async function inscrireOrganisateur(formData: FormData) {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+  const tournamentId = String(formData.get("tournament_id"));
+  await registerOrganizer(tournamentId, user.id);
+  revalidatePath(`/tournaments/${tournamentId}`);
+}
+
+async function modifierDateLimiteInscription(formData: FormData) {
+  "use server";
+  const tournamentId = String(formData.get("tournament_id"));
+  const raw = String(formData.get("date_limite_inscription") || "");
+  await updateDateLimiteInscription(tournamentId, raw || null);
   revalidatePath(`/tournaments/${tournamentId}`);
 }
 
@@ -193,6 +219,12 @@ export default async function TournamentDetailPage({
     .single();
 
   if (!tournoi) redirect("/tournaments");
+
+  // Best-effort : ne fait rien tant que la date limite n'est pas dépassée,
+  // que le tirage existe déjà, ou que le visiteur courant n'est pas
+  // l'organisateur (seul autorisé par generate_tournament_matches) — cf.
+  // src/lib/tournaments.ts pour le détail de ces conditions.
+  await autoGenerateIfDeadlinePassed(tournoi.id);
 
   const { data: participantsData } = await supabase
     .from("tournament_participants")
@@ -350,6 +382,9 @@ export default async function TournamentDetailPage({
             {tournoi.format === "poule" ? "Poule" : "Élimination directe"} ·{" "}
             {tournoi.type === "ouvert" ? "Ouvert" : "Privé"}
             {formatPeriode(tournoi.date_debut, tournoi.date_fin) && ` · ${formatPeriode(tournoi.date_debut, tournoi.date_fin)}`}
+            {!hasMatches &&
+              tournoi.date_limite_inscription &&
+              ` · Inscriptions jusqu'au ${formatDate(tournoi.date_limite_inscription)}`}
           </div>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
@@ -429,6 +464,15 @@ export default async function TournamentDetailPage({
         </form>
       )}
 
+      {isOrganisateur && !peutRejoindreViaLien && (!moi || moi.statut === "retire") && !hasMatches && (
+        <form action={inscrireOrganisateur} style={{ marginBottom: 20 }}>
+          <input type="hidden" name="tournament_id" value={tournoi.id} />
+          <button className="cta cta--primary" type="submit">
+            S&apos;inscrire à mon tournoi
+          </button>
+        </form>
+      )}
+
       {peutSeDesinscrire && (
         <form action={seDesinscrire} style={{ marginBottom: 20 }}>
           <input type="hidden" name="tournament_id" value={tournoi.id} />
@@ -494,6 +538,24 @@ export default async function TournamentDetailPage({
                   Mettre à jour
                 </button>
               </form>
+
+              <form action={modifierDateLimiteInscription} className="field-row" style={{ marginTop: 8 }}>
+                <input type="hidden" name="tournament_id" value={tournoi.id} />
+                <label className="field">
+                  <span>Date limite d&apos;inscription</span>
+                  <input
+                    type="date"
+                    name="date_limite_inscription"
+                    defaultValue={tournoi.date_limite_inscription ?? ""}
+                  />
+                </label>
+                <button type="submit" className="pill pill--outline pill--sm">
+                  Mettre à jour
+                </button>
+              </form>
+              <p className="text-note">
+                Passé ce jour, le tirage (poules ou tableau) et les premiers matchs sont générés automatiquement.
+              </p>
 
               {(invitesEnAttente ?? []).length > 0 && (
                 <div style={{ marginTop: 16 }}>
