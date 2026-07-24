@@ -3,8 +3,9 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { acceptChallenge } from "@/lib/challenges";
-import { contreProposer, mettreEnLitige, validerScore } from "@/lib/matches";
+import { contreProposer, mettreEnLitige, proposerScore, validerScore } from "@/lib/matches";
 import { formatElo, heuresRestantes, initiales, nomAffiche } from "@/lib/format";
+import { getPublicProfiles } from "@/lib/public-profiles";
 
 async function accepter(formData: FormData) {
   "use server";
@@ -25,6 +26,23 @@ async function refuser(formData: FormData) {
     .update({ statut: "refused" })
     .eq("id", String(formData.get("challenge_id")))
     .eq("opponent_id", user.id);
+  revalidatePath("/challenges");
+}
+
+/** Premier joueur à saisir un score pour ce match — convention déjà en place
+ * côté validation (cf. valider() ci-dessous : vainqueur_id = propose_par_id),
+ * donc celui qui saisit se déclare vainqueur ; l'adversaire valide, conteste
+ * ou met en litige depuis "Score à valider". */
+async function proposer(formData: FormData) {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+  const score = String(formData.get("score") ?? "").trim();
+  if (!score) return;
+  await proposerScore(String(formData.get("match_id")), user.id, score);
   revalidatePath("/challenges");
 }
 
@@ -53,14 +71,6 @@ async function litige(formData: FormData) {
   revalidatePath("/challenges");
 }
 
-function eloDe(joueur: any): number | null {
-  const profils = joueur?.sport_profiles;
-  const profil = Array.isArray(profils)
-    ? profils.find((p: any) => p.sport === "tennis") ?? profils[0]
-    : profils;
-  return profil ? Number(profil.elo_rating) : null;
-}
-
 export default async function ChallengesPage() {
   const supabase = createClient();
   const {
@@ -70,31 +80,61 @@ export default async function ChallengesPage() {
 
   const { data: recus } = await supabase
     .from("challenges")
-    .select(
-      "id, expires_at, distance_km, challenger:challenger_id(pseudo, prenom, nom, club, sport_profiles(elo_rating, sport))"
-    )
+    .select("id, expires_at, distance_km, challenger_id")
     .eq("opponent_id", user.id)
     .eq("statut", "pending")
     .order("expires_at", { ascending: true });
 
   const { data: envoyes } = await supabase
     .from("challenges")
-    .select(
-      "id, statut, expires_at, opponent:opponent_id(pseudo, prenom, nom, sport_profiles(elo_rating, sport))"
-    )
+    .select("id, statut, expires_at, opponent_id, match_id")
     .eq("challenger_id", user.id)
     .in("statut", ["pending", "accepted"])
     .order("created_at", { ascending: false });
 
+  // challenges.match_id n'est pas une vraie foreign key (colonne texte libre,
+  // remplie une fois le match créé) : pas d'embed PostgREST possible, requête
+  // séparée + Map comme pour les autres lookups de cette page.
+  const matchIds = (envoyes ?? []).map((c: any) => c.match_id).filter(Boolean);
+  const { data: matchesData } =
+    matchIds.length > 0
+      ? await supabase.from("matches").select("id, statut, score_propose, vainqueur_id").in("id", matchIds)
+      : { data: [] as { id: string; statut: string; score_propose: string | null; vainqueur_id: string | null }[] };
+  const matchParId = new Map((matchesData ?? []).map((m: any) => [m.id, m]));
+
   const { data: aValider } = await supabase
     .from("matches")
-    .select(
-      "id, score_propose, nb_rappels_envoyes, propose_par_id, joueur1_id, joueur2_id, proposant:propose_par_id(pseudo, prenom, nom)"
-    )
+    .select("id, score_propose, nb_rappels_envoyes, propose_par_id, joueur1_id, joueur2_id")
     .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
     .in("statut", ["en_attente", "contre_proposition"])
     .not("score_propose", "is", null)
     .neq("propose_par_id", user.id);
+
+  const { data: aJouer } = await supabase
+    .from("matches")
+    .select("id, joueur1_id, joueur2_id, tournament:tournament_id(nom)")
+    .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
+    .eq("statut", "en_attente")
+    .is("score_propose", null);
+
+  // Lecture publique du pseudo/nom/club (challengers, adversaires, joueurs
+  // ayant proposé un score) via get_public_profiles : une jointure imbriquée
+  // classique sur public.users renvoie null pour quiconque n'est pas
+  // soi-même (RLS self-only), cf. supabase/schema.sql.
+  const profilIds = [
+    ...(recus ?? []).map((c: any) => c.challenger_id),
+    ...(envoyes ?? []).map((c: any) => c.opponent_id),
+    ...(aValider ?? []).map((m: any) => m.propose_par_id),
+    ...(aJouer ?? []).flatMap((m: any) => [m.joueur1_id, m.joueur2_id]),
+  ];
+  const profils = await getPublicProfiles(profilIds);
+
+  const eloIds = [...(recus ?? []).map((c: any) => c.challenger_id), ...(envoyes ?? []).map((c: any) => c.opponent_id)];
+  const { data: eloData } =
+    eloIds.length > 0
+      ? await supabase.from("sport_profiles").select("user_id, elo_rating").eq("sport", "tennis").in("user_id", eloIds)
+      : { data: [] as { user_id: string; elo_rating: number }[] };
+  const eloParUserId = new Map((eloData ?? []).map((p: any) => [p.user_id, Number(p.elo_rating)]));
 
   const envoyesEnAttente = (envoyes ?? []).filter((c: any) => c.statut === "pending").length;
 
@@ -124,11 +164,12 @@ export default async function ChallengesPage() {
       <div className="section-gap">
         {(recus ?? []).length === 0 && <p className="text-note">Aucun défi reçu pour le moment.</p>}
         {(recus ?? []).map((c: any) => {
-          const nom = nomAffiche(c.challenger);
-          const elo = eloDe(c.challenger);
+          const challenger = profils.get(c.challenger_id);
+          const nom = nomAffiche(challenger);
+          const elo = eloParUserId.get(c.challenger_id) ?? null;
           const sub = [
             elo !== null ? `ELO ${formatElo(elo)}` : null,
-            c.challenger?.club ?? null,
+            challenger?.club ?? null,
             c.distance_km != null ? `${Math.round(c.distance_km)} km` : null,
           ].filter(Boolean);
           return (
@@ -164,23 +205,63 @@ export default async function ChallengesPage() {
       <div className="sent-grid section-gap">
         {(envoyes ?? []).length === 0 && <p className="text-note">Aucun défi envoyé en cours.</p>}
         {(envoyes ?? []).map((c: any) => {
-          const elo = eloDe(c.opponent);
+          const elo = eloParUserId.get(c.opponent_id) ?? null;
           const accepte = c.statut === "accepted";
-          const meta = [
-            elo !== null ? `ELO ${formatElo(elo)}` : null,
-            accepte ? "Match à planifier" : `Réponse attendue sous ${heuresRestantes(c.expires_at)} h`,
-          ]
-            .filter(Boolean)
-            .join(" · ");
+          const match = c.match_id ? matchParId.get(c.match_id) : undefined;
+          const matchJoue = match?.statut === "valide" || match?.statut === "valide_auto";
+          const jaiGagne = matchJoue && match?.vainqueur_id === user.id;
+
+          let statutLabel: string;
+          let statutBadge: string;
+          let meta: string;
+          if (matchJoue) {
+            statutLabel = jaiGagne ? "Victoire" : "Défaite";
+            statutBadge = jaiGagne ? "badge--accent" : "badge--gray";
+            meta = [elo !== null ? `ELO ${formatElo(elo)}` : null, match?.score_propose]
+              .filter(Boolean)
+              .join(" · ");
+          } else if (accepte) {
+            statutLabel = "Accepté";
+            statutBadge = "badge--accent";
+            meta = [elo !== null ? `ELO ${formatElo(elo)}` : null, "Match à planifier"].filter(Boolean).join(" · ");
+          } else {
+            statutLabel = "En attente";
+            statutBadge = "badge--gray";
+            meta = [elo !== null ? `ELO ${formatElo(elo)}` : null, `Réponse attendue sous ${heuresRestantes(c.expires_at)} h`]
+              .filter(Boolean)
+              .join(" · ");
+          }
+
           return (
             <div key={c.id} className="card sent-card">
               <div className="card-head-row">
-                <div className="sent-name">{nomAffiche(c.opponent)}</div>
-                <span className={`badge ${accepte ? "badge--accent" : "badge--gray"}`}>
-                  {accepte ? "Accepté" : "En attente"}
-                </span>
+                <div className="sent-name">{nomAffiche(profils.get(c.opponent_id))}</div>
+                <span className={`badge ${statutBadge}`}>{statutLabel}</span>
               </div>
               <div className="sent-meta">{meta}</div>
+            </div>
+          );
+        })}
+      </div>
+
+      <h2 className="list-heading">Mes matchs à jouer</h2>
+      <div className="section-gap">
+        {(aJouer ?? []).length === 0 && <p className="text-note">Aucun match à jouer pour le moment.</p>}
+        {(aJouer ?? []).map((m: any) => {
+          const adversaireId = m.joueur1_id === user.id ? m.joueur2_id : m.joueur1_id;
+          return (
+            <div key={m.id} className="card" style={{ marginBottom: 14 }}>
+              <div className="card-head-row">
+                <div className="score-title">vs {nomAffiche(profils.get(adversaireId))}</div>
+                {m.tournament && <span className="badge badge--gray">{m.tournament.nom}</span>}
+              </div>
+              <form action={proposer} className="field-row" style={{ marginTop: 10 }}>
+                <input type="hidden" name="match_id" value={m.id} />
+                <input name="score" placeholder="ex. 6-4 3-6 7-5" required />
+                <button className="pill pill--primary" type="submit">
+                  Saisir mon score (victoire)
+                </button>
+              </form>
             </div>
           );
         })}
@@ -192,7 +273,7 @@ export default async function ChallengesPage() {
         <div key={m.id} className="card card--primary score-card">
           <div className="score-row">
             <div>
-              <div className="score-title">{nomAffiche(m.proposant)} a saisi un score</div>
+              <div className="score-title">{nomAffiche(profils.get(m.propose_par_id))} a saisi un score</div>
               <div className="score-value">
                 {m.score_propose} <span className="sub">en sa faveur</span>
               </div>
