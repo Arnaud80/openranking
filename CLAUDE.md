@@ -134,12 +134,27 @@ the `admin_settings` table (max simultaneous pending challenges, response delay,
 auto-validation) rather than hardcoding them:
 - `challenges.ts` — `createChallenge` enforces the max-simultaneous-pending-challenges rule;
   `acceptChallenge` cancels the challenger's other pending challenges (first accepted wins) and
-  creates the associated `matches` row.
+  creates the associated `matches` row. **`challenges.match_id` is a plain `uuid` column, not a
+  foreign key** (no `references public.matches(id)` in `schema.sql`) — a PostgREST embed like
+  `match:match_id(...)` fails with `PGRST200` (relationship not found in schema cache) and silently
+  nulls the whole query result unless you check the `error`. `src/app/challenges/page.tsx` looks up
+  match status via a separate `.in("id", matchIds)` query + a `Map`, same pattern as the
+  `get_public_profiles` lookups on the same page — don't reach for the embed shorthand here.
 - `matches.ts` — score lifecycle: propose → validate / counter-propose / dispute, plus
   reminder-then-auto-validate after N reminders. `applyEloAndClose` (private) computes new ratings
   and calls the `apply_elo_update` Postgres RPC. **Invariant: a match in `litige` (dispute) status
   must never reach `applyEloAndClose`** — disputed matches are excluded from the ELO calculation
-  entirely (PRD), they are not just paused.
+  entirely (PRD), they are not just paused. `proposerScore` (the *first* score submission for a
+  match, before anyone can validate/counter/dispute) existed as a function since the initial
+  implementation but had no caller anywhere in the app until 2026-07-24 — `applyEloAndClose`/
+  `validerScore`/`contreProposer`/`mettreEnLitige` were all wired to `/challenges` ("Score à
+  valider"), but nothing let the first player enter a score at all. Fixed by adding "Mes matchs à
+  jouer" to `/challenges` (`src/app/challenges/page.tsx`): lists the current user's matches with
+  `statut = 'en_attente' AND score_propose IS NULL` (covers both challenge-born and tournament-born
+  matches, same shared `matches` table) with a form calling `proposerScore` — whoever submits is
+  assumed the winner, matching the existing validate-flow convention of `vainqueur_id =
+  propose_par_id`. While there, fixed the same nested-`users`-join RLS bug (see below) that was
+  already silently breaking challenger/opponent/proposer name display on that whole page.
 - `tournaments.ts` — covers both formats (`format` column: `poule` | `elimination_directe`).
   Invitations go through three paths: `inviteExistingPlayer` (RPC, organizer writes on behalf of an
   already-registered player), `inviteByEmail` (Supabase Auth Admin `inviteUserByEmail` for a player
@@ -177,8 +192,10 @@ before writing either profile — don't bypass it with direct table updates from
 security-definer RPC / future back-office. **`public.users` itself is NOT publicly readable** —
 only `auth.uid() = id` can select their own row. A nested PostgREST join like
 `users(pseudo, prenom, nom)` on another user silently returns null under RLS (no error), which bit
-this codebase twice already: tournament organizer/participant names and the public ranking both
-silently fell back to the generic "Joueur" display before being fixed. The sanctioned workaround is
+this codebase repeatedly: tournament organizer/participant names, the public ranking, and the whole
+`/challenges` page (challenger/opponent/proposer names) and `/challenges/new` (opponent dropdown —
+every option showed a blank name) all silently fell back to "Joueur" or `undefined` before being
+fixed (last one caught 2026-07-24). The sanctioned workaround is
 `src/lib/public-profiles.ts`, which calls the `get_public_profiles(p_user_ids uuid[])`
 security-definer RPC (`supabase/migrations/005_*.sql`,
 `006_*.sql`) and returns only the columns already shown publicly elsewhere in the app (pseudo,
