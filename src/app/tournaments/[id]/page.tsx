@@ -323,6 +323,33 @@ export default async function TournamentDetailPage({
 
   const seuilGeneration = tournoi.format === "poule" ? tournoi.pool_size ?? 4 : 2;
 
+  // Message affiché à la place du tableau/des poules tant qu'aucun tirage
+  // n'a été généré — sans ça, la section disparaît purement et simplement
+  // (bracketEntries/poolsAffichage vides), ce qui ne dit à personne pourquoi
+  // ni ce qu'il faut attendre. Accord différent selon le format ("le tableau"
+  // masculin singulier vs "les poules" féminin pluriel).
+  const tirageMessage = (() => {
+    const [sujet, futur, present, participe] =
+      tournoi.format === "poule"
+        ? ["Les poules", "seront générées", "sont générées", "n'ont pas encore été générées"]
+        : ["Le tableau", "sera généré", "est généré", "n'a pas encore été généré"];
+
+    if (confirmedForDraw.length < seuilGeneration) {
+      return `${sujet} ${futur} une fois au moins ${seuilGeneration} participants confirmés (${confirmedForDraw.length} pour l'instant).`;
+    }
+    if (tournoi.date_limite_inscription) {
+      const aujourdhui = new Date().toISOString().slice(0, 10);
+      if (aujourdhui > tournoi.date_limite_inscription) {
+        return `${sujet} ${present} automatiquement — la date limite d'inscription est passée, il ne reste qu'à attendre la prochaine visite de l'organisateur sur cette page.`;
+      }
+      return `${sujet} ${futur} automatiquement après le ${formatDate(tournoi.date_limite_inscription)} (date limite d'inscription).`;
+    }
+    if (isOrganisateur) {
+      return `Assez de participants confirmés pour lancer le tirage — passez en mode édition pour le générer.`;
+    }
+    return `${sujet} ${participe} par l'organisateur.`;
+  })();
+
   const matchsJoues = matchs.filter((m: any) => m.statut === "valide" || m.statut === "valide_auto");
   const matchsAVenir = matchs.filter((m: any) => m.statut !== "valide" && m.statut !== "valide_auto" && m.statut !== "annule");
 
@@ -608,17 +635,25 @@ export default async function TournamentDetailPage({
         </div>
       )}
 
-      {tournoi.format === "poule" && poolsAffichage.length > 0 && (
+      {tournoi.format === "poule" && (
         <div className="card" style={{ marginBottom: 20 }}>
           <div className="list-heading">Poules</div>
-          <TournamentPools pools={poolsAffichage} matches={poolMatchesAffichage} />
+          {poolsAffichage.length > 0 ? (
+            <TournamentPools pools={poolsAffichage} matches={poolMatchesAffichage} />
+          ) : (
+            <p className="text-note">{tirageMessage}</p>
+          )}
         </div>
       )}
 
-      {tournoi.format === "elimination_directe" && bracketEntries.length > 0 && (
+      {tournoi.format === "elimination_directe" && (
         <div className="card" style={{ marginBottom: 20 }}>
           <div className="list-heading">Tableau</div>
-          <TournamentBracket entries={bracketEntries} matches={bracketMatches} />
+          {bracketEntries.length > 0 ? (
+            <TournamentBracket entries={bracketEntries} matches={bracketMatches} />
+          ) : (
+            <p className="text-note">{tirageMessage}</p>
+          )}
         </div>
       )}
 
