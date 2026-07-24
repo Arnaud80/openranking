@@ -147,10 +147,24 @@ auto-validation) rather than hardcoding them:
   (`getInvitationLink` / `regenerateInvitationLink`). `generateMatches` calls the
   `generate_tournament_matches` security-definer RPC, which locks registrations once a bracket/pools
   have been published — matching the poule-vs-elimination branch server-side (`schema.sql`).
+  `registerOrganizer` lets the organizer join their own tournament (self-service upsert, same RLS
+  policy as `joinOpenTournament`) — previously impossible for a `prive` tournament since the invite
+  panel deliberately excludes the organizer and there's no other self-join path for that type.
+  `tournaments.date_limite_inscription` (nullable `date`, migration `007_registration_deadline.sql`)
+  is an optional registration deadline set at creation or from the edit panel; `autoGenerateIfDeadlinePassed`
+  calls it a day passed if `today > date_limite_inscription`.
 
-None of the time-based mechanics are scheduled yet: the 72h auto-refuse of pending challenges, the
-score-validation reminders, and the auto-validate-after-N-reminders logic all exist as functions
-only — nothing currently invokes them on a timer/cron. Don't assume a scheduled job is calling them.
+None of the time-based mechanics are truly scheduled (no cron/job runner in this project yet): the
+72h auto-refuse of pending challenges, the score-validation reminders, and the
+auto-validate-after-N-reminders logic all exist as functions only — nothing currently invokes them
+on a timer. `autoGenerateIfDeadlinePassed` (tournament draw + first matches, once the registration
+deadline passes) is the closest thing to an exception — it *does* run automatically, but only as a
+best-effort side effect of `/tournaments/[id]/page.tsx` rendering, and only takes effect on the
+**organizer's own visit** to the page: `generate_tournament_matches` requires `auth.uid() =
+organisateur_id`, so a participant or anonymous visitor loading the page after the deadline does not
+trigger it. Don't assume a scheduled job is calling any of these, and don't assume the tournament
+draw happens for every visitor the instant the deadline passes — it needs the organizer to load the
+page at least once after that date.
 
 **Why `apply_elo_update` is a security-definer RPC**: a single match update must touch *both*
 players' `sport_profiles` rows, but only one player's session is active when the action runs. The
@@ -221,3 +235,12 @@ the ranking/UI, not for auth testing.
   GitHub's side doesn't necessarily self-heal the connection immediately: an empty
   `chore: trigger CI/Vercel rebuild` commit pushed after the incident clears may be needed to force
   a fresh webhook delivery.
+- **Vercel Deployment Protection (SSO) gates `preprod.openranking.fr` and Vercel preview URLs by
+  design** — confirmed by the user 2026-07-23. An anonymous visitor (no Vercel session cookie —
+  e.g. a real invitee opening a tournament invite link, or anyone testing in a private/incognito
+  window) hits a Vercel login wall (`vercel.com/login?next=%2Fsso-api%3F...`) before reaching the
+  app at all, for any URL on those domains. This is Project Settings → Deployment Protection in the
+  Vercel dashboard, not an app bug — only `openranking.fr` (production) is meant to be reachable by
+  real external users without a Vercel login. Don't propose "fixing" this when verifying invite
+  links or other externally-shared flows on preprod; a logged-into-Vercel browser session bypasses
+  it silently, which is why it's easy to miss during normal testing.

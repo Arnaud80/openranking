@@ -19,6 +19,7 @@ async function creerTournoi(formData: FormData) {
   const type = String(formData.get("type") || "prive") as "prive" | "ouvert";
   const dateDebut = String(formData.get("date_debut") || "") || null;
   const dateFin = String(formData.get("date_fin") || "") || null;
+  const dateLimiteInscription = String(formData.get("date_limite_inscription") || "") || null;
   const maxParticipants = Number(formData.get("max_participants") || 0) || null;
   const format = String(formData.get("format") || "poule") as "poule" | "elimination_directe";
   const poolSize = Number(formData.get("pool_size") || 4) || null;
@@ -32,6 +33,7 @@ async function creerTournoi(formData: FormData) {
     poolSize: format === "poule" ? poolSize : null,
     dateDebut,
     dateFin,
+    dateLimiteInscription,
     maxParticipants,
     lienInvitation,
   });
