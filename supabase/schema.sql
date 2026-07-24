@@ -109,6 +109,7 @@ create table public.tournaments (
   format text not null default 'poule' check (format in ('poule', 'elimination_directe')),
   date_debut date,
   date_fin date,
+  date_limite_inscription date, -- dernier jour où les inscriptions sont prises en compte (inclus) ; passé cette date, le tirage (poules/tableau) est généré automatiquement, cf. autoGenerateIfDeadlinePassed dans src/lib/tournaments.ts
   max_participants integer,
   pool_size integer check (pool_size is null or pool_size between 3 and 5), -- taille de poule choisie (format 'poule' uniquement)
   lien_invitation text unique default uuid_generate_v4()::text, -- token du lien d'inscription partageable (/tournaments/join/[token])
