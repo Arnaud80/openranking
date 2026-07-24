@@ -2,7 +2,7 @@ import { randomUUID } from "crypto";
 import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import type { BracketResult, Pool } from "@/lib/tournament-seeding";
+import { seedBracket, seedPools, type BracketResult, type Pool, type SeedablePlayer } from "@/lib/tournament-seeding";
 
 export * from "@/lib/tournament-seeding";
 
@@ -24,6 +24,7 @@ export async function createTournament(params: {
   poolSize: number | null;
   dateDebut: string | null;
   dateFin: string | null;
+  dateLimiteInscription: string | null;
   maxParticipants: number | null;
   lienInvitation?: string;
 }) {
@@ -39,6 +40,7 @@ export async function createTournament(params: {
       pool_size: params.format === "poule" ? params.poolSize : null,
       date_debut: params.dateDebut,
       date_fin: params.dateFin,
+      date_limite_inscription: params.dateLimiteInscription,
       max_participants: params.maxParticipants,
       ...(params.lienInvitation ? { lien_invitation: params.lienInvitation } : {}),
     })
@@ -298,6 +300,30 @@ export async function updateMaxParticipants(tournamentId: string, maxParticipant
   if (error) throw error;
 }
 
+export async function updateDateLimiteInscription(tournamentId: string, dateLimite: string | null) {
+  const supabase = createClient();
+  const { error } = await supabase
+    .from("tournaments")
+    .update({ date_limite_inscription: dateLimite })
+    .eq("id", tournamentId);
+  if (error) throw error;
+}
+
+/** L'organisateur s'inscrit à son propre tournoi — jusqu'ici impossible : le
+ * panneau d'invitation l'exclut volontairement (src/app/tournaments/[id]/page.tsx),
+ * et il n'y a pas d'auto-inscription pour un tournoi privé. Statut "inscrit"
+ * direct (pas d'étape "invite" à confirmer, il est déjà organisateur),
+ * fonctionne pour les deux types de tournoi — même écriture self-service que
+ * joinOpenTournament/rejoindreViaLien (policy "Un utilisateur s'inscrit
+ * lui-même à un tournoi"). */
+export async function registerOrganizer(tournamentId: string, organizerId: string) {
+  const supabase = createClient();
+  const { error } = await supabase
+    .from("tournament_participants")
+    .upsert({ tournament_id: tournamentId, user_id: organizerId, statut: "inscrit" });
+  if (error) throw error;
+}
+
 /** Persiste le tirage calculé (seedPools ou seedBracket, cf.
  * src/lib/tournament-seeding.ts) via la RPC security definer
  * generate_tournament_matches. */
@@ -321,4 +347,67 @@ export async function generateMatches(
     p_bracket: format === "elimination_directe" ? bracket : null,
   });
   if (error) throw error;
+}
+
+/** Génère automatiquement le tirage (poules/tableau) et les premiers matchs
+ * une fois la date limite d'inscription dépassée (jour inclus) — appelée en
+ * best-effort à chaque chargement de la page tournoi plutôt que sur un vrai
+ * cron : ce projet n'a pas encore d'infra de tâches planifiées (cf. la note
+ * équivalente dans CLAUDE.md pour le refus auto à 72h et les rappels de
+ * score). generate_tournament_matches (RPC security definer, 004) exige déjà
+ * auth.uid() = organisateur_id — cette fonction ne s'exécute donc
+ * effectivement que si l'ORGANISATEUR revisite la page après la date limite,
+ * pas à la visite d'un participant ou d'un tiers. Volontairement silencieuse
+ * dans tous les cas où il n'y a rien à faire (pas encore dû, déjà généré, pas
+ * assez de participants, appelant non autorisé...) — ne doit jamais faire
+ * échouer le rendu de la page tournoi. */
+export async function autoGenerateIfDeadlinePassed(tournamentId: string): Promise<void> {
+  const supabase = createClient();
+
+  const { data: tournoi } = await supabase
+    .from("tournaments")
+    .select("format, pool_size, date_limite_inscription")
+    .eq("id", tournamentId)
+    .maybeSingle();
+  if (!tournoi?.date_limite_inscription) return;
+
+  const aujourdhui = new Date().toISOString().slice(0, 10);
+  if (aujourdhui <= tournoi.date_limite_inscription) return;
+
+  const { count: nbMatchs } = await supabase
+    .from("matches")
+    .select("id", { count: "exact", head: true })
+    .eq("tournament_id", tournamentId);
+  if ((nbMatchs ?? 0) > 0) return;
+
+  const { data: participantsData } = await supabase
+    .from("tournament_participants")
+    .select("user_id")
+    .eq("tournament_id", tournamentId)
+    .eq("statut", "inscrit");
+  const userIds = (participantsData ?? []).map((p) => p.user_id);
+  if (userIds.length === 0) return;
+
+  const { data: eloData } = await supabase
+    .from("sport_profiles")
+    .select("user_id, elo_rating")
+    .eq("sport", "tennis")
+    .in("user_id", userIds);
+  const eloParUserId = new Map((eloData ?? []).map((p: any) => [p.user_id, Number(p.elo_rating)]));
+  const joueurs: SeedablePlayer[] = userIds.map((userId) => ({ userId, elo: eloParUserId.get(userId) ?? 1200 }));
+
+  const seuil = tournoi.format === "poule" ? tournoi.pool_size ?? 4 : 2;
+  if (joueurs.length < seuil) return;
+
+  try {
+    if (tournoi.format === "poule") {
+      await generateMatches(tournamentId, "poule", seedPools(joueurs, tournoi.pool_size ?? 4));
+    } else {
+      await generateMatches(tournamentId, "elimination_directe", undefined, seedBracket(joueurs));
+    }
+  } catch {
+    // Appelant non organisateur (RLS/RPC le bloque), ou matchs déjà générés
+    // entre-temps par un appel concurrent — rien à faire, l'organisateur
+    // relancera silencieusement à sa prochaine visite.
+  }
 }
