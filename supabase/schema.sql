@@ -387,10 +387,16 @@ create policy "Les deux joueurs d'un match peuvent le créer"
   on public.matches for insert
   with check (auth.uid() = joueur1_id or auth.uid() = joueur2_id);
 
-create policy "Les deux joueurs d'un match gèrent le score et le statut"
+create policy "Les deux joueurs ou l'organisateur du tournoi gèrent le score et le statut"
   on public.matches for update
-  using (auth.uid() = joueur1_id or auth.uid() = joueur2_id)
-  with check (auth.uid() = joueur1_id or auth.uid() = joueur2_id);
+  using (
+    auth.uid() = joueur1_id or auth.uid() = joueur2_id
+    or exists (select 1 from public.tournaments t where t.id = matches.tournament_id and t.organisateur_id = auth.uid())
+  )
+  with check (
+    auth.uid() = joueur1_id or auth.uid() = joueur2_id
+    or exists (select 1 from public.tournaments t where t.id = matches.tournament_id and t.organisateur_id = auth.uid())
+  );
 
 create policy "Un utilisateur crée son propre profil sportif"
   on public.sport_profiles for insert
@@ -476,9 +482,11 @@ create trigger on_auth_user_created
 -- ============================================================
 -- Appelée deux fois (une par joueur) par applyEloAndClose() dans
 -- src/lib/matches.ts. security definer car la session active n'est que celle
--- d'UN des deux joueurs, alors que les DEUX profils sportifs doivent être mis
--- à jour ; la fonction vérifie elle-même que l'appelant fait bien partie du
--- match et que le profil sportif ciblé appartient à l'un des deux joueurs.
+-- d'UN des deux joueurs (ou de l'organisateur du tournoi, cf. saisirScoreOrganisateur
+-- — aucun des deux joueurs), alors que les DEUX profils sportifs doivent être
+-- mis à jour ; la fonction vérifie elle-même que l'appelant fait bien partie
+-- du match (ou est l'organisateur du tournoi auquel il appartient) et que le
+-- profil sportif ciblé appartient à l'un des deux joueurs.
 create or replace function public.apply_elo_update(
   p_match_id uuid,
   p_sport_profile_id uuid,
@@ -499,7 +507,13 @@ begin
     raise exception 'Match introuvable';
   end if;
 
-  if auth.uid() <> v_match.joueur1_id and auth.uid() <> v_match.joueur2_id then
+  if auth.uid() <> v_match.joueur1_id
+     and auth.uid() <> v_match.joueur2_id
+     and not exists (
+       select 1 from public.tournaments t
+       where t.id = v_match.tournament_id and t.organisateur_id = auth.uid()
+     )
+  then
     raise exception 'Non autorisé';
   end if;
 
