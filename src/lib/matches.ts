@@ -83,6 +83,30 @@ export async function contreProposer(matchId: string, proposePar: string, score:
 }
 
 /**
+ * L'organisateur saisit et valide directement le score d'un match de son
+ * tournoi — aucune confirmation des joueurs n'est requise, contrairement au
+ * parcours propose/valide standard (autorité de l'organisateur sur le
+ * résultat de son propre tournoi). Réutilise applyEloAndClose telle quelle ;
+ * la RLS sur matches et apply_elo_update autorisent désormais l'organisateur
+ * du tournoi en plus des deux joueurs (cf. migration
+ * 009_organizer_score_entry.sql).
+ */
+export async function saisirScoreOrganisateur(matchId: string, score: string, vainqueurId: string) {
+  const supabase = createClient();
+
+  const { data: match, error } = await supabase.from("matches").select("*").eq("id", matchId).single();
+  if (error || !match) throw error ?? new Error("Match introuvable");
+
+  const { error: scoreError } = await supabase
+    .from("matches")
+    .update({ score_propose: score, propose_par_id: vainqueurId })
+    .eq("id", matchId);
+  if (scoreError) throw scoreError;
+
+  await applyEloAndClose(matchId, match.joueur1_id, match.joueur2_id, vainqueurId, "valide");
+}
+
+/**
  * Un joueur met la rencontre en litige : le match est annulé et exclu
  * du calcul du classement ELO.
  */

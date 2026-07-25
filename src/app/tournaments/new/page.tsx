@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { awardTrophies } from "@/lib/trophies";
 import { createTournament, inviteByEmail, inviteExistingPlayer } from "@/lib/tournaments";
 import { getPublicProfiles } from "@/lib/public-profiles";
+import { nomAffiche } from "@/lib/format";
 import { TournamentWizard } from "@/components/tournament-wizard";
 
 async function creerTournoi(formData: FormData) {
@@ -18,6 +19,7 @@ async function creerTournoi(formData: FormData) {
   const type = String(formData.get("type") || "prive") as "prive" | "ouvert";
   const dateDebut = String(formData.get("date_debut") || "") || null;
   const dateFin = String(formData.get("date_fin") || "") || null;
+  const dateLimiteInscription = String(formData.get("date_limite_inscription") || "") || null;
   const maxParticipants = Number(formData.get("max_participants") || 0) || null;
   const format = String(formData.get("format") || "poule") as "poule" | "elimination_directe";
   const poolSize = Number(formData.get("pool_size") || 4) || null;
@@ -31,6 +33,7 @@ async function creerTournoi(formData: FormData) {
     poolSize: format === "poule" ? poolSize : null,
     dateDebut,
     dateFin,
+    dateLimiteInscription,
     maxParticipants,
     lienInvitation,
   });
@@ -85,8 +88,9 @@ export default async function NewTournamentPage() {
   const profils = await getPublicProfiles((joueursData ?? []).map((j) => j.user_id));
   const joueurs = (joueursData ?? []).map((j: any) => ({
     userId: j.user_id,
-    pseudo: profils.get(j.user_id)?.pseudo ?? "Joueur",
+    nom: nomAffiche(profils.get(j.user_id)),
     elo: Number(j.elo_rating),
+    classementFederal: profils.get(j.user_id)?.classement_federal ?? null,
   }));
 
   return (

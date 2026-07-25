@@ -635,6 +635,27 @@ main > div:not(.page) {
   color: var(--text-2);
 }
 
+/* ---------- Accueil : compteurs globaux ---------- */
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 14px;
+  margin-bottom: 36px;
+}
+.stat-tile {
+  text-align: center;
+}
+.stat-value {
+  font-size: 32px;
+  font-weight: 900;
+  line-height: 1;
+  font-feature-settings: "tnum";
+}
+.stat-label {
+  margin-top: 6px;
+}
+
 /* ---------- Accueil : rangée héros ---------- */
 
 .hero-grid {
@@ -1199,6 +1220,9 @@ details.counter form {
   .tournament-grid {
     grid-template-columns: 1fr;
   }
+  .stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
   .ranking-cols,
   .ranking-row {
     min-width: 620px;
@@ -1308,6 +1332,55 @@ details.counter form {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+/* ---------- Saisie de score : bulle d'aide + popup de confirmation ---------- */
+
+.help-bubble {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  margin-left: 5px;
+  border-radius: 50%;
+  background: var(--card-border);
+  color: var(--text-2);
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 800;
+  cursor: help;
+  vertical-align: middle;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(22, 33, 27, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 100;
+}
+.modal-card {
+  background: #fff;
+  border-radius: 18px;
+  padding: 24px;
+  max-width: 420px;
+  width: 100%;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+}
+.modal-title {
+  font-weight: 900;
+  font-size: 17px;
+  margin: 0 0 10px;
+}
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
 }
 
 /* ---------- Assistant de création ---------- */
@@ -1553,6 +1626,18 @@ details.counter form {
   border-style: dashed;
   text-align: center;
   color: var(--text-3);
+}
+.bracket-player-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.bracket-elo {
+  font-size: 11px;
+  color: var(--text-3);
+  font-feature-settings: "tnum";
+  white-space: nowrap;
 }
 .bracket-player {
   display: flex;

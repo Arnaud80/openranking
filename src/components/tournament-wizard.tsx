@@ -1,9 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { initiales } from "@/lib/format";
+import { PlayerSearchPicker, type SearchableJoueur } from "@/components/player-search-picker";
 
-type Joueur = { userId: string; pseudo: string; elo: number };
 type StepKey = "infos" | "format" | "invitations" | "recap";
 
 const STEP_LABELS: Record<StepKey, string> = {
@@ -22,13 +21,14 @@ export function TournamentWizard({
   joueurs,
 }: {
   action: (formData: FormData) => void;
-  joueurs: Joueur[];
+  joueurs: SearchableJoueur[];
 }) {
   const [stepIndex, setStepIndex] = useState(0);
   const [nom, setNom] = useState("");
   const [type, setType] = useState<"prive" | "ouvert">("prive");
   const [dateDebut, setDateDebut] = useState("");
   const [dateFin, setDateFin] = useState("");
+  const [dateLimiteInscription, setDateLimiteInscription] = useState("");
   const [maxParticipants, setMaxParticipants] = useState("");
   const [format, setFormat] = useState<"poule" | "elimination_directe">("poule");
   const [poolSize, setPoolSize] = useState(4);
@@ -54,10 +54,6 @@ export function TournamentWizard({
 
   function goBack() {
     setStepIndex((i) => Math.max(i - 1, 0));
-  }
-
-  function togglePlayer(userId: string) {
-    setSelectedPlayers((prev) => (prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId]));
   }
 
   function addEmail() {
@@ -145,6 +141,18 @@ export function TournamentWizard({
                 placeholder="Illimité si vide"
               />
             </label>
+
+            <label className="field">
+              <span>Date limite d&apos;inscription</span>
+              <input
+                type="date"
+                value={dateLimiteInscription}
+                onChange={(e) => setDateLimiteInscription(e.target.value)}
+              />
+              <p className="text-note">
+                Passé ce jour, le tirage (poules ou tableau) et les premiers matchs sont générés automatiquement.
+              </p>
+            </label>
           </div>
         )}
 
@@ -199,21 +207,11 @@ export function TournamentWizard({
           <div className="stack-col">
             <div>
               <div className="list-heading">Joueurs OpenRanking</div>
-              <div className="player-pick-list">
-                {joueurs.length === 0 && <p className="text-note">Aucun autre joueur inscrit pour le moment.</p>}
-                {joueurs.map((j) => (
-                  <label key={j.userId} className="player-pick-row">
-                    <input
-                      type="checkbox"
-                      checked={selectedPlayers.includes(j.userId)}
-                      onChange={() => togglePlayer(j.userId)}
-                    />
-                    <span className="avatar avatar--30">{initiales(j.pseudo)}</span>
-                    <span className="player-pick-name">{j.pseudo}</span>
-                    <span className="text-note">ELO {Math.round(j.elo)}</span>
-                  </label>
-                ))}
-              </div>
+              {joueurs.length === 0 ? (
+                <p className="text-note">Aucun autre joueur inscrit pour le moment.</p>
+              ) : (
+                <PlayerSearchPicker joueurs={joueurs} selected={selectedPlayers} onChange={setSelectedPlayers} />
+              )}
             </div>
 
             <div>
@@ -285,6 +283,10 @@ export function TournamentWizard({
               <strong>{maxParticipants || "Illimité"}</strong>
             </div>
             <div className="recap-row">
+              <span>Date limite d&apos;inscription</span>
+              <strong>{dateLimiteInscription || "Aucune"}</strong>
+            </div>
+            <div className="recap-row">
               <span>Format</span>
               <strong>
                 {format === "poule" ? `Poule (${poolSize} joueurs/poule)` : "Élimination directe"}
@@ -311,6 +313,7 @@ export function TournamentWizard({
       <input type="hidden" name="type" value={type} />
       <input type="hidden" name="date_debut" value={dateDebut} />
       <input type="hidden" name="date_fin" value={dateFin} />
+      <input type="hidden" name="date_limite_inscription" value={dateLimiteInscription} />
       <input type="hidden" name="max_participants" value={maxParticipants} />
       <input type="hidden" name="format" value={format} />
       <input type="hidden" name="pool_size" value={poolSize} />

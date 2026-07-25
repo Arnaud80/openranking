@@ -60,6 +60,28 @@ long-lived branch that just served as a PR head from a disposable one. It was re
 `main` was already a strict superset of `develop` at that moment. Double-check the branch name
 before any delete, and never bulk-delete without reviewing the list first.
 
+## Versioning
+
+`package.json` `version` is the source of truth; the footer (`src/app/layout.tsx`) imports it
+directly (`import { version } from "../../package.json"`) and displays "Openranking v{version} —
+…" — bumping `package.json` is what changes the number shown in production, nothing else to wire.
+
+Scheme, as defined by the user 2026-07-23: `v[Major].[Minor].[Patch]`, starting at `v0.x.x`.
+
+- **Stay on major `0`** until the user explicitly says the production URL is being made public —
+  don't bump to `1.0.0` on your own judgment even for a large change.
+- **Bug fix** (no behavior change beyond restoring intended behavior) → bump **patch**.
+- **New feature with no breaking change** → bump **minor**.
+- **Breaking change** → would bump major, but see the major-0 rule above; treat these as needing
+  explicit user sign-off before shipping rather than just a version bump. Breaking = a major new
+  feature, a significant user-journey change that needs its own communication to users, or a
+  database schema change.
+- Bump `package.json` **and** `package-lock.json`'s two `version` fields together — a manual edit to
+  only one leaves them out of sync. `npm --no-git-tag-version version <patch|minor>` updates both in
+  one step and is the safer option over hand-editing.
+- Bump the version as part of the same commit/PR as the change it describes, not as an afterthought
+  audit later — same principle as the doc-sync rule below.
+
 ## Architecture
 
 **Stack**: Next.js 14 (App Router, TypeScript), Supabase (Postgres + Auth + Row Level Security),
@@ -112,12 +134,32 @@ the `admin_settings` table (max simultaneous pending challenges, response delay,
 auto-validation) rather than hardcoding them:
 - `challenges.ts` — `createChallenge` enforces the max-simultaneous-pending-challenges rule;
   `acceptChallenge` cancels the challenger's other pending challenges (first accepted wins) and
-  creates the associated `matches` row.
+  creates the associated `matches` row. **`challenges.match_id` is a plain `uuid` column, not a
+  foreign key** (no `references public.matches(id)` in `schema.sql`) — a PostgREST embed like
+  `match:match_id(...)` fails with `PGRST200` (relationship not found in schema cache) and silently
+  nulls the whole query result unless you check the `error`. `src/app/challenges/page.tsx` looks up
+  match status via a separate `.in("id", matchIds)` query + a `Map`, same pattern as the
+  `get_public_profiles` lookups on the same page — don't reach for the embed shorthand here.
 - `matches.ts` — score lifecycle: propose → validate / counter-propose / dispute, plus
   reminder-then-auto-validate after N reminders. `applyEloAndClose` (private) computes new ratings
   and calls the `apply_elo_update` Postgres RPC. **Invariant: a match in `litige` (dispute) status
   must never reach `applyEloAndClose`** — disputed matches are excluded from the ELO calculation
-  entirely (PRD), they are not just paused.
+  entirely (PRD), they are not just paused. `proposerScore` (the *first* score submission for a
+  match, before anyone can validate/counter/dispute) existed as a function since the initial
+  implementation but had no caller anywhere in the app until 2026-07-24 — `applyEloAndClose`/
+  `validerScore`/`contreProposer`/`mettreEnLitige` were all wired to `/challenges` ("Score à
+  valider"), but nothing let the first player enter a score at all. Fixed by adding "Mes matchs à
+  jouer" to `/challenges` (`src/app/challenges/page.tsx`): lists the current user's matches with
+  `statut = 'en_attente' AND score_propose IS NULL` (covers both challenge-born and tournament-born
+  matches, same shared `matches` table) with a form calling `proposerScore` — whoever submits is
+  assumed the winner, matching the existing validate-flow convention of `vainqueur_id =
+  propose_par_id`. While there, fixed the same nested-`users`-join RLS bug (see below) that was
+  already silently breaking challenger/opponent/proposer name display on that whole page.
+  `saisirScoreOrganisateur` (added 2026-07-25) lets a tournament organizer enter and immediately
+  close a match result on `/tournaments/[id]` — no player validation step, unlike every other path
+  through this file. It writes `score_propose`/`propose_par_id` then calls `applyEloAndClose`
+  directly (skipping propose→validate entirely), relying on the organizer having been granted write
+  access by migration `009_organizer_score_entry.sql` (see below).
 - `tournaments.ts` — covers both formats (`format` column: `poule` | `elimination_directe`).
   Invitations go through three paths: `inviteExistingPlayer` (RPC, organizer writes on behalf of an
   already-registered player), `inviteByEmail` (Supabase Auth Admin `inviteUserByEmail` for a player
@@ -125,30 +167,84 @@ auto-validation) rather than hardcoding them:
   (`getInvitationLink` / `regenerateInvitationLink`). `generateMatches` calls the
   `generate_tournament_matches` security-definer RPC, which locks registrations once a bracket/pools
   have been published — matching the poule-vs-elimination branch server-side (`schema.sql`).
+  `registerOrganizer` lets the organizer join their own tournament (self-service upsert, same RLS
+  policy as `joinOpenTournament`) — previously impossible for a `prive` tournament since the invite
+  panel deliberately excludes the organizer and there's no other self-join path for that type.
+  `tournaments.date_limite_inscription` (nullable `date`, migration `007_registration_deadline.sql`)
+  is an optional registration deadline set at creation or from the edit panel; `autoGenerateIfDeadlinePassed`
+  calls it a day passed if `today > date_limite_inscription`.
 
-None of the time-based mechanics are scheduled yet: the 72h auto-refuse of pending challenges, the
-score-validation reminders, and the auto-validate-after-N-reminders logic all exist as functions
-only — nothing currently invokes them on a timer/cron. Don't assume a scheduled job is calling them.
+None of the time-based mechanics are truly scheduled (no cron/job runner in this project yet): the
+72h auto-refuse of pending challenges, the score-validation reminders, and the
+auto-validate-after-N-reminders logic all exist as functions only — nothing currently invokes them
+on a timer. `autoGenerateIfDeadlinePassed` (tournament draw + first matches, once the registration
+deadline passes) is the closest thing to an exception — it *does* run automatically, but only as a
+best-effort side effect of `/tournaments/[id]/page.tsx` rendering, and only takes effect on the
+**organizer's own visit** to the page: `generate_tournament_matches` requires `auth.uid() =
+organisateur_id`, so a participant or anonymous visitor loading the page after the deadline does not
+trigger it. Don't assume a scheduled job is calling any of these, and don't assume the tournament
+draw happens for every visitor the instant the deadline passes — it needs the organizer to load the
+page at least once after that date.
 
 **Why `apply_elo_update` is a security-definer RPC**: a single match update must touch *both*
 players' `sport_profiles` rows, but only one player's session is active when the action runs. The
-RPC (defined in `supabase/schema.sql`) verifies the caller is one of the two match participants
-before writing either profile — don't bypass it with direct table updates from application code.
+RPC (defined in `supabase/schema.sql`) verifies the caller is one of the two match participants, **or
+the organizer of the match's tournament** (extended by migration `009_organizer_score_entry.sql`,
+2026-07-25, for organizer-entered scores — see `saisirScoreOrganisateur` above), before writing
+either profile — don't bypass it with direct table updates from application code. The `matches`
+table's UPDATE RLS policy was extended with the same `OR exists(... tournaments.organisateur_id =
+auth.uid() ...)` clause in the same migration, scoped to `matches.tournament_id` so plain
+challenge-born matches (no tournament) are unaffected.
 
 **RLS shape**: `sport_profiles`, `tournaments`, and `matches` are publicly readable (public ranking
-+ public tournament browsing) but writes are scoped to the owning user(s). `elo_history`,
++ public tournament browsing) but writes are scoped to the owning user(s) — for `matches`, the two
+players **or the organizer of the match's tournament** (see `apply_elo_update` above). `elo_history`,
 `trophies`, and `admin_settings` are read-only from the client entirely; the only writer is the
 security-definer RPC / future back-office. **`public.users` itself is NOT publicly readable** —
 only `auth.uid() = id` can select their own row. A nested PostgREST join like
 `users(pseudo, prenom, nom)` on another user silently returns null under RLS (no error), which bit
-this codebase twice already: tournament organizer/participant names and the public ranking both
-silently fell back to the generic "Joueur" display before being fixed. The sanctioned workaround is
+this codebase repeatedly: tournament organizer/participant names, the public ranking, and the whole
+`/challenges` page (challenger/opponent/proposer names) and `/challenges/new` (opponent dropdown —
+every option showed a blank name) all silently fell back to "Joueur" or `undefined` before being
+fixed (last one caught 2026-07-24). The sanctioned workaround is
 `src/lib/public-profiles.ts`, which calls the `get_public_profiles(p_user_ids uuid[])`
-security-definer RPC (`supabase/migrations/005_*.sql`,
-`006_*.sql`) and returns only the columns already shown publicly elsewhere in the app (pseudo,
-prenom, nom, club) — used by `classement.ts` and the tournament pages together with `nomAffiche()`
+security-definer RPC (`supabase/migrations/005_*.sql`, `006_*.sql`, `008_*.sql`) and returns only
+the columns already shown publicly elsewhere in the app (pseudo, prenom, nom, club,
+classement_federal) — used by `classement.ts` and the tournament pages together with `nomAffiche()`
 (`src/lib/format.ts`) to render player names. Extend that RPC (bump the migration) rather than
 opening `public.users` to public reads, since it also holds email/téléphone/numéro de licence.
+
+**Convention: every ELO display gets a `classement_federal` hover tooltip** (established
+2026-07-25) — a plain `title={classementFederal ? \`Classement fédéral : ${classementFederal}\` :
+undefined}` on the element showing `formatElo(...)`, `undefined` (not an empty string) when not
+declared so no empty tooltip appears. Applied everywhere ELO is rendered: homepage hero card (own
+profile, fetched directly since it's self — RLS allows it — not via `get_public_profiles`),
+`RankingTable`/`classement.ts` (public ranking, home + `/classement`), tournament participant list,
+`TournamentBracket`/`TournamentPools` (via `BracketEntry`/`PoolParticipant`, both extended with
+`elo`/`classementFederal`), `PlayerSearchPicker`'s `SearchableJoueur` (invite panel + creation
+wizard), `/challenges/new`'s opponent `<select>` (as `title` on `<option>` — native `<select>`
+tooltip support is inconsistent across browsers, accepted as a graceful-degradation exception), and
+`/challenges`' "Défis reçus"/"Défis envoyés" cards. When adding a new ELO display, follow this
+pattern rather than leaving it bare.
+
+**Convention: every score-entry surface goes through `ScoreEntryForm`** (established 2026-07-25) —
+`src/components/score-entry-form.tsx` is the shared client component behind self-entry ("Mes matchs
+à jouer" on `/challenges`), counter-proposal ("Contre-proposer"), and organizer entry
+(`/tournaments/[id]`, via `saisirScoreOrganisateur`). It centralizes three things the PRD requires on
+every screen: format validation against `isScoreValide` (`src/lib/score.ts`, a pure regex-based
+function unit-tested in `score.test.ts` on the `elo.ts`/`elo.test.ts` model — accepts up to 5
+space-separated `jeux-jeux` sets with optional tie-break parens, e.g. `6-4 3-6 7-5` / `7-6(4) 6-3`),
+a `?` help bubble (`.help-bubble` in `globals.css`) showing `SCORE_FORMAT_HELP`, and a confirmation
+popup naming the winner explicitly ("Victoire de X sur Y 6-4 6-3") before anything is submitted —
+never a silent submit. A `vainqueurFixe` prop hides the winner picker for self-entry/counter-propose
+(the submitter is always the winner, matching the `vainqueur_id = propose_par_id` convention above);
+organizer entry omits it since the organizer isn't a player and must pick explicitly. **The
+confirmation modal is rendered via `createPortal(..., document.body)`, not in place** — `.page`'s
+`rise` CSS animation (`globals.css`) leaves a non-`"none"` computed `transform` behind even after it
+finishes (fill-mode `both`), which per spec makes `.page` a containing block for `position: fixed`
+descendants and silently breaks viewport-relative modal positioning; the portal is the scoped fix,
+don't try to fix it by removing the animation instead. Extend this component (not a bespoke form)
+when adding another score-entry surface.
 
 **Schema application**: `supabase/schema.sql` is the full schema, applied manually by pasting into
 the Supabase SQL editor — there is no `supabase db push` pipeline yet. `supabase/migrations/`
@@ -199,3 +295,12 @@ the ranking/UI, not for auth testing.
   GitHub's side doesn't necessarily self-heal the connection immediately: an empty
   `chore: trigger CI/Vercel rebuild` commit pushed after the incident clears may be needed to force
   a fresh webhook delivery.
+- **Vercel Deployment Protection (SSO) gates `preprod.openranking.fr` and Vercel preview URLs by
+  design** — confirmed by the user 2026-07-23. An anonymous visitor (no Vercel session cookie —
+  e.g. a real invitee opening a tournament invite link, or anyone testing in a private/incognito
+  window) hits a Vercel login wall (`vercel.com/login?next=%2Fsso-api%3F...`) before reaching the
+  app at all, for any URL on those domains. This is Project Settings → Deployment Protection in the
+  Vercel dashboard, not an app bug — only `openranking.fr` (production) is meant to be reachable by
+  real external users without a Vercel login. Don't propose "fixing" this when verifying invite
+  links or other externally-shared flows on preprod; a logged-into-Vercel browser session bypasses
+  it silently, which is why it's easy to miss during normal testing.
