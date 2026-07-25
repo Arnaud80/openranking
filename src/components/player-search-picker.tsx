@@ -1,9 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { initiales } from "@/lib/format";
+import { formatElo, initiales } from "@/lib/format";
 
-export type SearchableJoueur = { userId: string; nom: string; elo: number };
+export type SearchableJoueur = {
+  userId: string;
+  nom: string;
+  elo: number;
+  classementFederal: string | null;
+};
 
 /** Recherche + sélection de joueurs par nom, avec puces pour la sélection en
  * cours — remplace une liste à cases à cocher qui ne passait pas à l'échelle
@@ -51,7 +56,12 @@ export function PlayerSearchPicker({
             <div key={j.userId} className="player-pick-row" onClick={() => ajouter(j.userId)}>
               <span className="avatar avatar--30">{initiales(j.nom)}</span>
               <span className="player-pick-name">{j.nom}</span>
-              <span className="text-note">ELO {Math.round(j.elo)}</span>
+              <span
+                className="text-note"
+                title={j.classementFederal ? `Classement fédéral : ${j.classementFederal}` : undefined}
+              >
+                ELO {formatElo(j.elo)}
+              </span>
             </div>
           ))}
         </div>

@@ -52,13 +52,15 @@ export default async function HomePage() {
   let defiRecu: any = null;
   let rencontres: any[] = [];
 
+  let monClassementFederal: string | null = null;
   if (user) {
     const { data: moi } = await supabase
       .from("users")
-      .select("pseudo, prenom")
+      .select("pseudo, prenom, classement_federal")
       .eq("id", user.id)
       .maybeSingle();
     prenom = moi?.prenom ?? moi?.pseudo ?? "joueur";
+    monClassementFederal = moi?.classement_federal ?? null;
 
     const idx = tous.findIndex((r) => r.userId === user.id);
     if (idx >= 0) {
@@ -222,7 +224,12 @@ export default async function HomePage() {
             {monProfil ? (
               <>
                 <div className="elo-value-row">
-                  <span className="elo-value">{formatElo(monProfil.elo)}</span>
+                  <span
+                    className="elo-value"
+                    title={monClassementFederal ? `Classement fédéral : ${monClassementFederal}` : undefined}
+                  >
+                    {formatElo(monProfil.elo)}
+                  </span>
                   {monDelta !== null && monDelta !== 0 && (
                     <span className="elo-delta">{formatDelta(monDelta)}</span>
                   )}

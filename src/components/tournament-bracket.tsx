@@ -1,6 +1,10 @@
+import { formatElo } from "@/lib/format";
+
 export interface BracketEntry {
   userId: string;
   nom: string;
+  elo: number;
+  classementFederal: string | null;
   bracketPosition: number;
   teteDeSerie: boolean;
 }
@@ -31,6 +35,17 @@ function roundLabel(round: number, totalRounds: number): string {
   return `Tour ${round}`;
 }
 
+function EloBadge({ elo, classementFederal }: { elo: number; classementFederal: string | null }) {
+  return (
+    <span
+      className="bracket-elo"
+      title={classementFederal ? `Classement fédéral : ${classementFederal}` : undefined}
+    >
+      ELO {formatElo(elo)}
+    </span>
+  );
+}
+
 /**
  * Tableau à élimination directe : une colonne par tour, une case par match.
  * Le tableau complet (dimension = puissance de 2 la plus proche de
@@ -46,6 +61,7 @@ export function TournamentBracket({ entries, matches }: { entries: BracketEntry[
 
   const dimension = nextPowerOfTwo(n);
   const totalRounds = Math.round(Math.log2(dimension));
+  const infoParUserId = new Map(entries.map((e) => [e.userId, e]));
 
   return (
     <div className="bracket-scroll">
@@ -60,21 +76,29 @@ export function TournamentBracket({ entries, matches }: { entries: BracketEntry[
 
                 if (match) {
                   const joue = match.statut === "valide" || match.statut === "valide_auto";
+                  const infoJ1 = infoParUserId.get(match.joueur1Id);
+                  const infoJ2 = infoParUserId.get(match.joueur2Id);
                   return (
                     <div key={slot} className="card card--soft bracket-match">
-                      <div
-                        className={`bracket-player${
-                          match.vainqueurId === match.joueur1Id ? " bracket-player--winner" : ""
-                        }`}
-                      >
-                        {match.joueur1Nom}
+                      <div className="bracket-player-row">
+                        <div
+                          className={`bracket-player${
+                            match.vainqueurId === match.joueur1Id ? " bracket-player--winner" : ""
+                          }`}
+                        >
+                          {match.joueur1Nom}
+                        </div>
+                        {infoJ1 && <EloBadge elo={infoJ1.elo} classementFederal={infoJ1.classementFederal} />}
                       </div>
-                      <div
-                        className={`bracket-player${
-                          match.vainqueurId === match.joueur2Id ? " bracket-player--winner" : ""
-                        }`}
-                      >
-                        {match.joueur2Nom}
+                      <div className="bracket-player-row">
+                        <div
+                          className={`bracket-player${
+                            match.vainqueurId === match.joueur2Id ? " bracket-player--winner" : ""
+                          }`}
+                        >
+                          {match.joueur2Nom}
+                        </div>
+                        {infoJ2 && <EloBadge elo={infoJ2.elo} classementFederal={infoJ2.classementFederal} />}
                       </div>
                       <div className="bracket-score">{joue ? match.scorePropose ?? "—" : "à jouer"}</div>
                     </div>
@@ -86,9 +110,12 @@ export function TournamentBracket({ entries, matches }: { entries: BracketEntry[
                   if (bye) {
                     return (
                       <div key={slot} className="card bracket-match bracket-match--bye">
-                        <div className="bracket-player">
-                          {bye.nom}
-                          {bye.teteDeSerie && <span className="badge badge--soft bracket-ts">TS</span>}
+                        <div className="bracket-player-row">
+                          <div className="bracket-player">
+                            {bye.nom}
+                            {bye.teteDeSerie && <span className="badge badge--soft bracket-ts">TS</span>}
+                          </div>
+                          <EloBadge elo={bye.elo} classementFederal={bye.classementFederal} />
                         </div>
                         <div className="bracket-score">Exempt</div>
                       </div>
