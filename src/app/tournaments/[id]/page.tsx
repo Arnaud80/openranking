@@ -301,6 +301,7 @@ export default async function TournamentDetailPage({
     userId: j.user_id,
     nom: nomAffiche(profils.get(j.user_id)),
     elo: Number(j.elo_rating),
+    classementFederal: profils.get(j.user_id)?.classement_federal ?? null,
   }));
 
   const moi = user ? participants.find((p: any) => p.user_id === user.id) : undefined;
@@ -374,7 +375,12 @@ export default async function TournamentDetailPage({
     nom: pool.nom,
     participants: participantsActifs
       .filter((p: any) => p.pool_id === pool.id)
-      .map((p: any) => ({ userId: p.user_id, nom: nomAffiche(profils.get(p.user_id)) })),
+      .map((p: any) => ({
+        userId: p.user_id,
+        nom: nomAffiche(profils.get(p.user_id)),
+        elo: eloParUserId.get(p.user_id) ?? 1200,
+        classementFederal: profils.get(p.user_id)?.classement_federal ?? null,
+      })),
   }));
   const poolMatchesAffichage = matchs
     .filter((m: any) => m.pool_id !== null)
@@ -392,6 +398,8 @@ export default async function TournamentDetailPage({
     .map((p: any) => ({
       userId: p.user_id,
       nom: nomAffiche(profils.get(p.user_id)),
+      elo: eloParUserId.get(p.user_id) ?? 1200,
+      classementFederal: profils.get(p.user_id)?.classement_federal ?? null,
       bracketPosition: p.bracket_position,
       teteDeSerie: p.tete_de_serie,
     }));

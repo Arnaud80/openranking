@@ -167,8 +167,7 @@ export default async function ChallengesPage() {
           const challenger = profils.get(c.challenger_id);
           const nom = nomAffiche(challenger);
           const elo = eloParUserId.get(c.challenger_id) ?? null;
-          const sub = [
-            elo !== null ? `ELO ${formatElo(elo)}` : null,
+          const autresInfos = [
             challenger?.club ?? null,
             c.distance_km != null ? `${Math.round(c.distance_km)} km` : null,
           ].filter(Boolean);
@@ -178,7 +177,20 @@ export default async function ChallengesPage() {
               <div className="cr-body">
                 <div className="cr-name">
                   {nom}
-                  {sub.length > 0 && <span className="sub"> · {sub.join(" · ")}</span>}
+                  {(elo !== null || autresInfos.length > 0) && (
+                    <span className="sub">
+                      {" · "}
+                      {elo !== null && (
+                        <span
+                          title={challenger?.classement_federal ? `Classement fédéral : ${challenger.classement_federal}` : undefined}
+                        >
+                          ELO {formatElo(elo)}
+                        </span>
+                      )}
+                      {elo !== null && autresInfos.length > 0 && " · "}
+                      {autresInfos.join(" · ")}
+                    </span>
+                  )}
                 </div>
                 <div className="countdown">⏱ Expire dans {heuresRestantes(c.expires_at)} h</div>
               </div>
@@ -205,6 +217,7 @@ export default async function ChallengesPage() {
       <div className="sent-grid section-gap">
         {(envoyes ?? []).length === 0 && <p className="text-note">Aucun défi envoyé en cours.</p>}
         {(envoyes ?? []).map((c: any) => {
+          const opponent = profils.get(c.opponent_id);
           const elo = eloParUserId.get(c.opponent_id) ?? null;
           const accepte = c.statut === "accepted";
           const match = c.match_id ? matchParId.get(c.match_id) : undefined;
@@ -213,32 +226,36 @@ export default async function ChallengesPage() {
 
           let statutLabel: string;
           let statutBadge: string;
-          let meta: string;
+          let autreInfo: string;
           if (matchJoue) {
             statutLabel = jaiGagne ? "Victoire" : "Défaite";
             statutBadge = jaiGagne ? "badge--accent" : "badge--gray";
-            meta = [elo !== null ? `ELO ${formatElo(elo)}` : null, match?.score_propose]
-              .filter(Boolean)
-              .join(" · ");
+            autreInfo = match?.score_propose ?? "";
           } else if (accepte) {
             statutLabel = "Accepté";
             statutBadge = "badge--accent";
-            meta = [elo !== null ? `ELO ${formatElo(elo)}` : null, "Match à planifier"].filter(Boolean).join(" · ");
+            autreInfo = "Match à planifier";
           } else {
             statutLabel = "En attente";
             statutBadge = "badge--gray";
-            meta = [elo !== null ? `ELO ${formatElo(elo)}` : null, `Réponse attendue sous ${heuresRestantes(c.expires_at)} h`]
-              .filter(Boolean)
-              .join(" · ");
+            autreInfo = `Réponse attendue sous ${heuresRestantes(c.expires_at)} h`;
           }
 
           return (
             <div key={c.id} className="card sent-card">
               <div className="card-head-row">
-                <div className="sent-name">{nomAffiche(profils.get(c.opponent_id))}</div>
+                <div className="sent-name">{nomAffiche(opponent)}</div>
                 <span className={`badge ${statutBadge}`}>{statutLabel}</span>
               </div>
-              <div className="sent-meta">{meta}</div>
+              <div className="sent-meta">
+                {elo !== null && (
+                  <span title={opponent?.classement_federal ? `Classement fédéral : ${opponent.classement_federal}` : undefined}>
+                    ELO {formatElo(elo)}
+                  </span>
+                )}
+                {elo !== null && autreInfo && " · "}
+                {autreInfo}
+              </div>
             </div>
           );
         })}
