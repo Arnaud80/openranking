@@ -42,6 +42,7 @@ export default async function NewChallengePage() {
     userId: j.user_id,
     nom: nomAffiche(profils.get(j.user_id)),
     elo: Number(j.elo_rating),
+    classementFederal: profils.get(j.user_id)?.classement_federal ?? null,
   }));
 
   return (
@@ -62,7 +63,11 @@ export default async function NewChallengePage() {
               </option>
               {joueurs.length === 0 && <option disabled>Aucun autre joueur disponible</option>}
               {joueurs.map((j) => (
-                <option key={j.userId} value={j.userId}>
+                <option
+                  key={j.userId}
+                  value={j.userId}
+                  title={j.classementFederal ? `Classement fédéral : ${j.classementFederal}` : undefined}
+                >
                   {j.nom} — ELO {formatElo(j.elo)}
                 </option>
               ))}

@@ -1578,6 +1578,18 @@ details.counter form {
   text-align: center;
   color: var(--text-3);
 }
+.bracket-player-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.bracket-elo {
+  font-size: 11px;
+  color: var(--text-3);
+  font-feature-settings: "tnum";
+  white-space: nowrap;
+}
 .bracket-player {
   display: flex;
   align-items: center;

@@ -46,7 +46,12 @@ export function RankingTable({
                 {l.club && <span className="player-club">{l.club}</span>}
               </span>
             </span>
-            <span className="elo-cell ta-r">{formatElo(l.elo)}</span>
+            <span
+              className="elo-cell ta-r"
+              title={l.classementFederal ? `Classement fédéral : ${l.classementFederal}` : undefined}
+            >
+              {formatElo(l.elo)}
+            </span>
             {hasHistory && (
               <span className={`delta-cell ta-r delta-cell--${dir}`}>
                 {l.delta === null ? "—" : formatDelta(l.delta)}
