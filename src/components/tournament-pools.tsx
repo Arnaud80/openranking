@@ -1,6 +1,10 @@
+import { formatElo } from "@/lib/format";
+
 export interface PoolParticipant {
   userId: string;
   nom: string;
+  elo: number;
+  classementFederal: string | null;
 }
 
 export interface PoolData {
@@ -51,7 +55,16 @@ export function TournamentPools({ pools, matches }: { pools: PoolData[]; matches
               </div>
               {standings.map((p) => (
                 <div key={p.userId} className="pool-standings-row">
-                  <span>{p.nom}</span>
+                  <span>
+                    {p.nom}
+                    <span
+                      className="text-note"
+                      title={p.classementFederal ? `Classement fédéral : ${p.classementFederal}` : undefined}
+                    >
+                      {" "}
+                      · ELO {formatElo(p.elo)}
+                    </span>
+                  </span>
                   <span className="ta-r">{p.victoires}</span>
                   <span className="ta-r">{p.defaites}</span>
                 </div>

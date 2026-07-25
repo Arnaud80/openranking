@@ -200,10 +200,21 @@ fixed (last one caught 2026-07-24). The sanctioned workaround is
 security-definer RPC (`supabase/migrations/005_*.sql`, `006_*.sql`, `008_*.sql`) and returns only
 the columns already shown publicly elsewhere in the app (pseudo, prenom, nom, club,
 classement_federal) — used by `classement.ts` and the tournament pages together with `nomAffiche()`
-(`src/lib/format.ts`) to render player names, and by the tournament participants list (ELO shown
-inline, `classement_federal` in a `title` hover tooltip when declared) since 2026-07-25. Extend that
-RPC (bump the migration) rather than opening `public.users` to public reads, since it also holds
-email/téléphone/numéro de licence.
+(`src/lib/format.ts`) to render player names. Extend that RPC (bump the migration) rather than
+opening `public.users` to public reads, since it also holds email/téléphone/numéro de licence.
+
+**Convention: every ELO display gets a `classement_federal` hover tooltip** (established
+2026-07-25) — a plain `title={classementFederal ? \`Classement fédéral : ${classementFederal}\` :
+undefined}` on the element showing `formatElo(...)`, `undefined` (not an empty string) when not
+declared so no empty tooltip appears. Applied everywhere ELO is rendered: homepage hero card (own
+profile, fetched directly since it's self — RLS allows it — not via `get_public_profiles`),
+`RankingTable`/`classement.ts` (public ranking, home + `/classement`), tournament participant list,
+`TournamentBracket`/`TournamentPools` (via `BracketEntry`/`PoolParticipant`, both extended with
+`elo`/`classementFederal`), `PlayerSearchPicker`'s `SearchableJoueur` (invite panel + creation
+wizard), `/challenges/new`'s opponent `<select>` (as `title` on `<option>` — native `<select>`
+tooltip support is inconsistent across browsers, accepted as a graceful-degradation exception), and
+`/challenges`' "Défis reçus"/"Défis envoyés" cards. When adding a new ELO display, follow this
+pattern rather than leaving it bare.
 
 **Schema application**: `supabase/schema.sql` is the full schema, applied manually by pasting into
 the Supabase SQL editor — there is no `supabase db push` pipeline yet. `supabase/migrations/`

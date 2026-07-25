@@ -90,6 +90,7 @@ export default async function NewTournamentPage() {
     userId: j.user_id,
     nom: nomAffiche(profils.get(j.user_id)),
     elo: Number(j.elo_rating),
+    classementFederal: profils.get(j.user_id)?.classement_federal ?? null,
   }));
 
   return (
