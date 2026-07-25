@@ -155,6 +155,11 @@ auto-validation) rather than hardcoding them:
   assumed the winner, matching the existing validate-flow convention of `vainqueur_id =
   propose_par_id`. While there, fixed the same nested-`users`-join RLS bug (see below) that was
   already silently breaking challenger/opponent/proposer name display on that whole page.
+  `saisirScoreOrganisateur` (added 2026-07-25) lets a tournament organizer enter and immediately
+  close a match result on `/tournaments/[id]` — no player validation step, unlike every other path
+  through this file. It writes `score_propose`/`propose_par_id` then calls `applyEloAndClose`
+  directly (skipping propose→validate entirely), relying on the organizer having been granted write
+  access by migration `009_organizer_score_entry.sql` (see below).
 - `tournaments.ts` — covers both formats (`format` column: `poule` | `elimination_directe`).
   Invitations go through three paths: `inviteExistingPlayer` (RPC, organizer writes on behalf of an
   already-registered player), `inviteByEmail` (Supabase Auth Admin `inviteUserByEmail` for a player
@@ -183,11 +188,17 @@ page at least once after that date.
 
 **Why `apply_elo_update` is a security-definer RPC**: a single match update must touch *both*
 players' `sport_profiles` rows, but only one player's session is active when the action runs. The
-RPC (defined in `supabase/schema.sql`) verifies the caller is one of the two match participants
-before writing either profile — don't bypass it with direct table updates from application code.
+RPC (defined in `supabase/schema.sql`) verifies the caller is one of the two match participants, **or
+the organizer of the match's tournament** (extended by migration `009_organizer_score_entry.sql`,
+2026-07-25, for organizer-entered scores — see `saisirScoreOrganisateur` above), before writing
+either profile — don't bypass it with direct table updates from application code. The `matches`
+table's UPDATE RLS policy was extended with the same `OR exists(... tournaments.organisateur_id =
+auth.uid() ...)` clause in the same migration, scoped to `matches.tournament_id` so plain
+challenge-born matches (no tournament) are unaffected.
 
 **RLS shape**: `sport_profiles`, `tournaments`, and `matches` are publicly readable (public ranking
-+ public tournament browsing) but writes are scoped to the owning user(s). `elo_history`,
++ public tournament browsing) but writes are scoped to the owning user(s) — for `matches`, the two
+players **or the organizer of the match's tournament** (see `apply_elo_update` above). `elo_history`,
 `trophies`, and `admin_settings` are read-only from the client entirely; the only writer is the
 security-definer RPC / future back-office. **`public.users` itself is NOT publicly readable** —
 only `auth.uid() = id` can select their own row. A nested PostgREST join like
@@ -215,6 +226,25 @@ wizard), `/challenges/new`'s opponent `<select>` (as `title` on `<option>` — n
 tooltip support is inconsistent across browsers, accepted as a graceful-degradation exception), and
 `/challenges`' "Défis reçus"/"Défis envoyés" cards. When adding a new ELO display, follow this
 pattern rather than leaving it bare.
+
+**Convention: every score-entry surface goes through `ScoreEntryForm`** (established 2026-07-25) —
+`src/components/score-entry-form.tsx` is the shared client component behind self-entry ("Mes matchs
+à jouer" on `/challenges`), counter-proposal ("Contre-proposer"), and organizer entry
+(`/tournaments/[id]`, via `saisirScoreOrganisateur`). It centralizes three things the PRD requires on
+every screen: format validation against `isScoreValide` (`src/lib/score.ts`, a pure regex-based
+function unit-tested in `score.test.ts` on the `elo.ts`/`elo.test.ts` model — accepts up to 5
+space-separated `jeux-jeux` sets with optional tie-break parens, e.g. `6-4 3-6 7-5` / `7-6(4) 6-3`),
+a `?` help bubble (`.help-bubble` in `globals.css`) showing `SCORE_FORMAT_HELP`, and a confirmation
+popup naming the winner explicitly ("Victoire de X sur Y 6-4 6-3") before anything is submitted —
+never a silent submit. A `vainqueurFixe` prop hides the winner picker for self-entry/counter-propose
+(the submitter is always the winner, matching the `vainqueur_id = propose_par_id` convention above);
+organizer entry omits it since the organizer isn't a player and must pick explicitly. **The
+confirmation modal is rendered via `createPortal(..., document.body)`, not in place** — `.page`'s
+`rise` CSS animation (`globals.css`) leaves a non-`"none"` computed `transform` behind even after it
+finishes (fill-mode `both`), which per spec makes `.page` a containing block for `position: fixed`
+descendants and silently breaks viewport-relative modal positioning; the portal is the scoped fix,
+don't try to fix it by removing the animation instead. Extend this component (not a bespoke form)
+when adding another score-entry surface.
 
 **Schema application**: `supabase/schema.sql` is the full schema, applied manually by pasting into
 the Supabase SQL editor — there is no `supabase db push` pipeline yet. `supabase/migrations/`

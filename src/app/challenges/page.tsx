@@ -6,6 +6,7 @@ import { acceptChallenge } from "@/lib/challenges";
 import { contreProposer, mettreEnLitige, proposerScore, validerScore } from "@/lib/matches";
 import { formatElo, heuresRestantes, initiales, nomAffiche } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
+import { ScoreEntryForm } from "@/components/score-entry-form";
 
 async function accepter(formData: FormData) {
   "use server";
@@ -124,7 +125,7 @@ export default async function ChallengesPage() {
   const profilIds = [
     ...(recus ?? []).map((c: any) => c.challenger_id),
     ...(envoyes ?? []).map((c: any) => c.opponent_id),
-    ...(aValider ?? []).map((m: any) => m.propose_par_id),
+    ...(aValider ?? []).flatMap((m: any) => [m.propose_par_id, m.joueur1_id, m.joueur2_id]),
     ...(aJouer ?? []).flatMap((m: any) => [m.joueur1_id, m.joueur2_id]),
   ];
   const profils = await getPublicProfiles(profilIds);
@@ -272,13 +273,16 @@ export default async function ChallengesPage() {
                 <div className="score-title">vs {nomAffiche(profils.get(adversaireId))}</div>
                 {m.tournament && <span className="badge badge--gray">{m.tournament.nom}</span>}
               </div>
-              <form action={proposer} className="field-row" style={{ marginTop: 10 }}>
-                <input type="hidden" name="match_id" value={m.id} />
-                <input name="score" placeholder="ex. 6-4 3-6 7-5" required />
-                <button className="pill pill--primary" type="submit">
-                  Saisir mon score (victoire)
-                </button>
-              </form>
+              <div style={{ marginTop: 10 }}>
+                <ScoreEntryForm
+                  matchId={m.id}
+                  action={proposer}
+                  joueur1={{ id: m.joueur1_id, nom: nomAffiche(profils.get(m.joueur1_id)) }}
+                  joueur2={{ id: m.joueur2_id, nom: nomAffiche(profils.get(m.joueur2_id)) }}
+                  vainqueurFixe={user.id}
+                  submitLabel="Saisir mon score (victoire)"
+                />
+              </div>
             </div>
           );
         })}
@@ -310,18 +314,15 @@ export default async function ChallengesPage() {
               </form>
               <details className="counter">
                 <summary className="pill pill--glass">Contre-proposer</summary>
-                <form action={contreProposerAction}>
-                  <input type="hidden" name="match_id" value={m.id} />
-                  <input
-                    className="score-input"
-                    name="score"
-                    placeholder="ex. 6-4 3-6 7-5"
-                    required
-                  />
-                  <button className="pill pill--glass" type="submit">
-                    Envoyer
-                  </button>
-                </form>
+                <ScoreEntryForm
+                  matchId={m.id}
+                  action={contreProposerAction}
+                  joueur1={{ id: m.joueur1_id, nom: nomAffiche(profils.get(m.joueur1_id)) }}
+                  joueur2={{ id: m.joueur2_id, nom: nomAffiche(profils.get(m.joueur2_id)) }}
+                  vainqueurFixe={user.id}
+                  submitLabel="Envoyer"
+                  buttonClassName="pill pill--glass"
+                />
               </details>
               <form action={litige} className="form-inline">
                 <input type="hidden" name="match_id" value={m.id} />
