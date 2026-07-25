@@ -197,11 +197,13 @@ this codebase repeatedly: tournament organizer/participant names, the public ran
 every option showed a blank name) all silently fell back to "Joueur" or `undefined` before being
 fixed (last one caught 2026-07-24). The sanctioned workaround is
 `src/lib/public-profiles.ts`, which calls the `get_public_profiles(p_user_ids uuid[])`
-security-definer RPC (`supabase/migrations/005_*.sql`,
-`006_*.sql`) and returns only the columns already shown publicly elsewhere in the app (pseudo,
-prenom, nom, club) — used by `classement.ts` and the tournament pages together with `nomAffiche()`
-(`src/lib/format.ts`) to render player names. Extend that RPC (bump the migration) rather than
-opening `public.users` to public reads, since it also holds email/téléphone/numéro de licence.
+security-definer RPC (`supabase/migrations/005_*.sql`, `006_*.sql`, `008_*.sql`) and returns only
+the columns already shown publicly elsewhere in the app (pseudo, prenom, nom, club,
+classement_federal) — used by `classement.ts` and the tournament pages together with `nomAffiche()`
+(`src/lib/format.ts`) to render player names, and by the tournament participants list (ELO shown
+inline, `classement_federal` in a `title` hover tooltip when declared) since 2026-07-25. Extend that
+RPC (bump the migration) rather than opening `public.users` to public reads, since it also holds
+email/téléphone/numéro de licence.
 
 **Schema application**: `supabase/schema.sql` is the full schema, applied manually by pasting into
 the Supabase SQL editor — there is no `supabase db push` pipeline yet. `supabase/migrations/`
