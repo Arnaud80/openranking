@@ -26,6 +26,8 @@ import { TournamentBracket } from "@/components/tournament-bracket";
 import { TournamentGeneratePanel } from "@/components/tournament-generate-panel";
 import { TournamentInvitePanel } from "@/components/tournament-invite-panel";
 import { InvitationLinkBox } from "@/components/invitation-link-box";
+import { ScoreEntryForm } from "@/components/score-entry-form";
+import { saisirScoreOrganisateur } from "@/lib/matches";
 
 async function rejoindreOuvert(formData: FormData) {
   "use server";
@@ -191,6 +193,24 @@ async function genererMatchs(formData: FormData) {
   const pools = poolsRaw ? (JSON.parse(String(poolsRaw)) as Pool[]) : undefined;
   const bracket = bracketRaw ? (JSON.parse(String(bracketRaw)) as BracketResult) : undefined;
   await generateMatches(tournamentId, format, pools, bracket);
+  revalidatePath(`/tournaments/${tournamentId}`);
+}
+
+/** L'organisateur saisit directement le résultat d'un match de son tournoi
+ * — aucune validation par les joueurs n'est nécessaire dans ce cas (cf.
+ * saisirScoreOrganisateur, autorisé par la RLS/RPC étendues à l'organisateur
+ * du tournoi, migration 009_organizer_score_entry.sql). L'appelant n'est
+ * volontairement pas revérifié ici : la RLS/RPC ferait de toute façon
+ * échouer l'action pour quiconque n'est ni un des deux joueurs ni
+ * l'organisateur du tournoi. */
+async function saisirScoreOrganisateurAction(formData: FormData) {
+  "use server";
+  const tournamentId = String(formData.get("tournament_id"));
+  const matchId = String(formData.get("match_id"));
+  const score = String(formData.get("score") ?? "").trim();
+  const vainqueurId = String(formData.get("vainqueur_id") ?? "");
+  if (!score || !vainqueurId) return;
+  await saisirScoreOrganisateur(matchId, score, vainqueurId);
   revalidatePath(`/tournaments/${tournamentId}`);
 }
 
@@ -712,14 +732,32 @@ export default async function TournamentDetailPage({
         <div className="list-heading">Matchs à venir</div>
         <div className="pool-rows">
           {matchsAVenir.length === 0 && <p className="text-note">Aucun match à venir.</p>}
-          {matchsAVenir.map((m: any) => (
-            <div key={m.id} className="pool-row pool-row--tbd">
-              <span>
-                {nomAffiche(profils.get(m.joueur1_id))} vs {nomAffiche(profils.get(m.joueur2_id))}
-              </span>
-              <span className="when">à planifier</span>
-            </div>
-          ))}
+          {matchsAVenir.map((m: any) => {
+            const nom1 = nomAffiche(profils.get(m.joueur1_id));
+            const nom2 = nomAffiche(profils.get(m.joueur2_id));
+            return (
+              <div key={m.id} className="pool-row pool-row--tbd" style={{ flexDirection: "column", alignItems: "stretch" }}>
+                <div className="card-head-row">
+                  <span>
+                    {nom1} vs {nom2}
+                  </span>
+                  <span className="when">à planifier</span>
+                </div>
+                {isOrganisateur && (
+                  <div style={{ marginTop: 10 }}>
+                    <ScoreEntryForm
+                      matchId={m.id}
+                      action={saisirScoreOrganisateurAction}
+                      joueur1={{ id: m.joueur1_id, nom: nom1 }}
+                      joueur2={{ id: m.joueur2_id, nom: nom2 }}
+                      submitLabel="Saisir le score"
+                      hiddenFields={{ tournament_id: tournoi.id }}
+                    />
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
 
