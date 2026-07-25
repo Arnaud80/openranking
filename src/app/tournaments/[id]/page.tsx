@@ -19,7 +19,7 @@ import {
   updateMaxParticipants,
 } from "@/lib/tournaments";
 import type { BracketResult, Pool } from "@/lib/tournament-seeding";
-import { formatDate, formatPeriode, initiales, nomAffiche } from "@/lib/format";
+import { formatDate, formatElo, formatPeriode, initiales, nomAffiche } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { TournamentPools } from "@/components/tournament-pools";
 import { TournamentBracket } from "@/components/tournament-bracket";
@@ -540,6 +540,16 @@ export default async function TournamentDetailPage({
             <div key={p.user_id} className="participant-row">
               <span className="avatar avatar--30">{initiales(nomAffiche(profils.get(p.user_id)))}</span>
               <span>{nomAffiche(profils.get(p.user_id))}</span>
+              <span
+                className="text-note"
+                title={
+                  profils.get(p.user_id)?.classement_federal
+                    ? `Classement fédéral : ${profils.get(p.user_id)?.classement_federal}`
+                    : undefined
+                }
+              >
+                ELO {formatElo(eloParUserId.get(p.user_id) ?? 1200)}
+              </span>
               {p.statut === "invite" && <span className="badge badge--gray">Invité</span>}
               {p.tete_de_serie && <span className="badge badge--soft">TS</span>}
               {isEditMode && !hasMatches && p.user_id !== tournoi.organisateur_id && (
