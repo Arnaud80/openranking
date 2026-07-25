@@ -58,6 +58,14 @@ export function formatPeriode(
   return jourMois.format((d ?? f) as Date);
 }
 
+/** Date unique « 20 juillet 2026 » (création, date limite d'inscription...). */
+export function formatDate(dateIso: string | null | undefined): string | null {
+  if (!dateIso) return null;
+  return new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric" }).format(
+    new Date(dateIso)
+  );
+}
+
 /** Jour abrégé pour les blocs date : « sam ». */
 export function jourAbrege(date: Date): string {
   return new Intl.DateTimeFormat("fr-FR", { weekday: "short" }).format(date).replace(".", "");

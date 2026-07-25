@@ -3,21 +3,31 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import {
+  autoGenerateIfDeadlinePassed,
   cancelEmailInvite,
   confirmRegistration,
   declineInvite,
   generateMatches,
+  getInvitationLink,
+  inviteByEmail,
+  inviteExistingPlayer,
   joinOpenTournament,
+  registerOrganizer,
   removeParticipant,
   unregisterSelf,
+  updateDateLimiteInscription,
   updateMaxParticipants,
 } from "@/lib/tournaments";
 import type { BracketResult, Pool } from "@/lib/tournament-seeding";
-import { formatPeriode, initiales, nomAffiche } from "@/lib/format";
+import { formatDate, formatElo, formatPeriode, initiales, nomAffiche } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { TournamentPools } from "@/components/tournament-pools";
 import { TournamentBracket } from "@/components/tournament-bracket";
 import { TournamentGeneratePanel } from "@/components/tournament-generate-panel";
+import { TournamentInvitePanel } from "@/components/tournament-invite-panel";
+import { InvitationLinkBox } from "@/components/invitation-link-box";
+import { ScoreEntryForm } from "@/components/score-entry-form";
+import { saisirScoreOrganisateur } from "@/lib/matches";
 
 async function rejoindreOuvert(formData: FormData) {
   "use server";
@@ -29,6 +39,30 @@ async function rejoindreOuvert(formData: FormData) {
   const tournamentId = String(formData.get("tournament_id"));
   await joinOpenTournament(tournamentId, user.id);
   revalidatePath(`/tournaments/${tournamentId}`);
+}
+
+/** Rejoindre via un lien d'invitation valide (canal "lien") — cliquer sur ce
+ * bouton EST l'acceptation, contrairement aux invitations envoyées par
+ * l'organisateur (canal "joueur"/"email") qui passent par un statut "invite"
+ * intermédiaire à confirmer ensuite. Fonctionne aussi bien pour un tournoi
+ * privé (pas de self-join sinon) que pour un tournoi ouvert (alternative à
+ * rejoindreOuvert, même résultat). La validité du lien a déjà été vérifiée
+ * par la page (comparaison avec tournaments.lien_invitation) avant d'afficher
+ * ce bouton — ne pas refaire confiance à un `join` non vérifié ici.
+ */
+async function rejoindreViaLien(formData: FormData) {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+  const tournamentId = String(formData.get("tournament_id"));
+  await supabase
+    .from("tournament_participants")
+    .upsert({ tournament_id: tournamentId, user_id: user.id, statut: "inscrit" });
+  revalidatePath(`/tournaments/${tournamentId}`);
+  redirect(`/tournaments/${tournamentId}`);
 }
 
 async function validerInscription(formData: FormData) {
@@ -67,12 +101,71 @@ async function seDesinscrire(formData: FormData) {
   revalidatePath(`/tournaments/${tournamentId}`);
 }
 
+/** L'organisateur s'inscrit à son propre tournoi — jusqu'ici impossible
+ * (exclu du panneau d'invitation, pas d'auto-inscription pour un tournoi
+ * privé). Statut "inscrit" direct, cf. registerOrganizer. */
+async function inscrireOrganisateur(formData: FormData) {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+  const tournamentId = String(formData.get("tournament_id"));
+  await registerOrganizer(tournamentId, user.id);
+  revalidatePath(`/tournaments/${tournamentId}`);
+}
+
+async function modifierDateLimiteInscription(formData: FormData) {
+  "use server";
+  const tournamentId = String(formData.get("tournament_id"));
+  const raw = String(formData.get("date_limite_inscription") || "");
+  await updateDateLimiteInscription(tournamentId, raw || null);
+  revalidatePath(`/tournaments/${tournamentId}`);
+}
+
 async function retirerParticipant(formData: FormData) {
   "use server";
   const tournamentId = String(formData.get("tournament_id"));
   const userId = String(formData.get("user_id"));
   await removeParticipant(tournamentId, userId);
   revalidatePath(`/tournaments/${tournamentId}`);
+}
+
+async function inviterJoueurs(formData: FormData) {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+  const tournamentId = String(formData.get("tournament_id"));
+
+  // Même logique fail-soft qu'à la création (cf. tournaments/new/page.tsx) :
+  // une invitation individuelle qui échoue ne doit pas bloquer les autres.
+  const echecsInvitations: string[] = [];
+  const inviteUserIds = formData.getAll("invite_user_id").map(String).filter(Boolean);
+  const inviteEmails = formData.getAll("invite_email").map(String).filter(Boolean);
+
+  for (const userId of inviteUserIds) {
+    try {
+      await inviteExistingPlayer(tournamentId, userId);
+    } catch {
+      echecsInvitations.push(userId);
+    }
+  }
+  for (const email of inviteEmails) {
+    try {
+      await inviteByEmail(tournamentId, user.id, email, `/tournaments/${tournamentId}`);
+    } catch {
+      echecsInvitations.push(email);
+    }
+  }
+
+  revalidatePath(`/tournaments/${tournamentId}`);
+  const params = new URLSearchParams({ edit: "1" });
+  if (echecsInvitations.length > 0) params.set("invite_echecs", echecsInvitations.join(","));
+  redirect(`/tournaments/${tournamentId}?${params.toString()}`);
 }
 
 async function annulerInvitationEmail(formData: FormData) {
@@ -103,12 +196,30 @@ async function genererMatchs(formData: FormData) {
   revalidatePath(`/tournaments/${tournamentId}`);
 }
 
+/** L'organisateur saisit directement le résultat d'un match de son tournoi
+ * — aucune validation par les joueurs n'est nécessaire dans ce cas (cf.
+ * saisirScoreOrganisateur, autorisé par la RLS/RPC étendues à l'organisateur
+ * du tournoi, migration 009_organizer_score_entry.sql). L'appelant n'est
+ * volontairement pas revérifié ici : la RLS/RPC ferait de toute façon
+ * échouer l'action pour quiconque n'est ni un des deux joueurs ni
+ * l'organisateur du tournoi. */
+async function saisirScoreOrganisateurAction(formData: FormData) {
+  "use server";
+  const tournamentId = String(formData.get("tournament_id"));
+  const matchId = String(formData.get("match_id"));
+  const score = String(formData.get("score") ?? "").trim();
+  const vainqueurId = String(formData.get("vainqueur_id") ?? "");
+  if (!score || !vainqueurId) return;
+  await saisirScoreOrganisateur(matchId, score, vainqueurId);
+  revalidatePath(`/tournaments/${tournamentId}`);
+}
+
 export default async function TournamentDetailPage({
   params,
   searchParams,
 }: {
   params: { id: string };
-  searchParams: { edit?: string; invite_echecs?: string; created?: string };
+  searchParams: { edit?: string; invite_echecs?: string; created?: string; join?: string };
 }) {
   const supabase = createClient();
   let user = null;
@@ -128,6 +239,12 @@ export default async function TournamentDetailPage({
     .single();
 
   if (!tournoi) redirect("/tournaments");
+
+  // Best-effort : ne fait rien tant que la date limite n'est pas dépassée,
+  // que le tirage existe déjà, ou que le visiteur courant n'est pas
+  // l'organisateur (seul autorisé par generate_tournament_matches) — cf.
+  // src/lib/tournaments.ts pour le détail de ces conditions.
+  await autoGenerateIfDeadlinePassed(tournoi.id);
 
   const { data: participantsData } = await supabase
     .from("tournament_participants")
@@ -161,23 +278,61 @@ export default async function TournamentDetailPage({
     .eq("tournament_id", params.id);
   const matchs = matchsData ?? [];
 
+  const isOrganisateur = user != null && tournoi.organisateur_id === user.id;
+  const isEditMode = isOrganisateur && searchParams.edit === "1";
+  const hasMatches = matchs.length > 0;
+
+  // Lien d'inscription partageable : visible par n'importe qui pour un
+  // tournoi ouvert (l'inscription libre existe déjà de toute façon), mais
+  // réservé à l'organisateur pour un tournoi privé.
+  const peutVoirLienInvitation = tournoi.type === "ouvert" || (tournoi.type === "prive" && isOrganisateur);
+  const lienInvitation = peutVoirLienInvitation ? await getInvitationLink(tournoi.id) : null;
+
+  // Joueurs OpenRanking pouvant encore être invités (ni déjà participant, ni
+  // organisateur) — uniquement chargé quand le panneau d'invitation est
+  // affiché (tournoi privé, en édition, inscriptions non verrouillées).
+  const peutInviter = isOrganisateur && isEditMode && !hasMatches && tournoi.type === "prive";
+  const participantUserIds = new Set(participantsActifs.map((p: any) => p.user_id));
+  const { data: eligibleData } = peutInviter
+    ? await supabase
+        .from("sport_profiles")
+        .select("user_id, elo_rating")
+        .eq("sport", "tennis")
+        .order("elo_rating", { ascending: false })
+        .limit(100)
+    : { data: [] as { user_id: string; elo_rating: number }[] };
+  const eligibleData_ = (eligibleData ?? []).filter(
+    (j: any) => j.user_id !== user!.id && !participantUserIds.has(j.user_id)
+  );
+
   // Lecture publique du pseudo/nom (organisateur, participants, invités,
-  // adversaires) via get_public_profiles : une jointure imbriquée classique
-  // sur public.users renvoie null pour quiconque n'est pas soi-même (RLS
-  // self-only), cf. supabase/schema.sql.
+  // adversaires, joueurs invitables) via get_public_profiles : une jointure
+  // imbriquée classique sur public.users renvoie null pour quiconque n'est
+  // pas soi-même (RLS self-only), cf. supabase/schema.sql.
   const profils = await getPublicProfiles([
     tournoi.organisateur_id,
     ...participantsActifs.map((p: any) => p.user_id),
     ...(invitesEnAttente ?? []).map((inv: any) => inv.invited_user_id),
     ...matchs.flatMap((m: any) => [m.joueur1_id, m.joueur2_id]),
+    ...eligibleData_.map((j: any) => j.user_id),
   ]);
 
-  const isOrganisateur = user != null && tournoi.organisateur_id === user.id;
-  const isEditMode = isOrganisateur && searchParams.edit === "1";
-  const hasMatches = matchs.length > 0;
+  const eligibleJoueurs = eligibleData_.map((j: any) => ({
+    userId: j.user_id,
+    nom: nomAffiche(profils.get(j.user_id)),
+    elo: Number(j.elo_rating),
+    classementFederal: profils.get(j.user_id)?.classement_federal ?? null,
+  }));
 
   const moi = user ? participants.find((p: any) => p.user_id === user.id) : undefined;
   const estInvite = moi?.statut === "invite";
+
+  // Un visiteur arrivé via /tournaments/join/[token] est redirigé ici avec
+  // ?join=<token> (cf. tournaments/join/[token]/page.tsx) : on revérifie le
+  // token contre la colonne actuelle plutôt que de faire confiance au
+  // paramètre d'URL, pour couvrir le cas d'un lien déjà régénéré entre-temps.
+  const viaLienValide = Boolean(searchParams.join) && searchParams.join === tournoi.lien_invitation;
+  const peutRejoindreViaLien = viaLienValide && (!moi || moi.statut === "retire");
 
   const confirmedForDraw = participantsActifs
     .filter((p: any) => p.statut === "inscrit")
@@ -188,6 +343,44 @@ export default async function TournamentDetailPage({
     }));
 
   const seuilGeneration = tournoi.format === "poule" ? tournoi.pool_size ?? 4 : 2;
+
+  // Message + bouton affichés à la place du tableau/des poules tant qu'aucun
+  // tirage n'a été généré — sans ça, la section disparaît purement et
+  // simplement (bracketEntries/poolsAffichage vides), ce qui ne dit à
+  // personne pourquoi ni ce qu'il faut attendre. Accord différent selon le
+  // format ("le tableau" masculin singulier vs "les poules" féminin
+  // pluriel).
+  const assezDeParticipants = confirmedForDraw.length >= seuilGeneration;
+  // Le panneau de génération (TournamentGeneratePanel, plus bas) n'est
+  // conditionné qu'au seuil de participants, jamais à la date limite —
+  // l'organisateur peut donc toujours lancer le tirage à la main dès que le
+  // seuil est atteint, même si une date limite est configurée mais pas
+  // encore passée.
+  const peutGenererMaintenant = isOrganisateur && !isEditMode && !hasMatches && assezDeParticipants;
+
+  const tirageMessage = (() => {
+    const [sujet, futur, present, participe] =
+      tournoi.format === "poule"
+        ? ["Les poules", "seront générées", "sont générées", "n'ont pas encore été générées"]
+        : ["Le tableau", "sera généré", "est généré", "n'a pas encore été généré"];
+
+    if (!assezDeParticipants) {
+      return `${sujet} ${futur} une fois au moins ${seuilGeneration} participants confirmés (${confirmedForDraw.length} pour l'instant).`;
+    }
+    if (tournoi.date_limite_inscription) {
+      const aujourdhui = new Date().toISOString().slice(0, 10);
+      if (aujourdhui > tournoi.date_limite_inscription) {
+        return `${sujet} ${present} automatiquement — la date limite d'inscription est passée, il ne reste qu'à attendre la prochaine visite de l'organisateur sur cette page.`;
+      }
+      return isOrganisateur
+        ? `${sujet} ${futur} automatiquement après le ${formatDate(tournoi.date_limite_inscription)} (date limite d'inscription), ou vous pouvez le lancer dès maintenant :`
+        : `${sujet} ${futur} automatiquement après le ${formatDate(tournoi.date_limite_inscription)} (date limite d'inscription).`;
+    }
+    if (isOrganisateur) return null;
+    return `${sujet} ${participe} par l'organisateur.`;
+  })();
+
+  const tirageBoutonLabel = tournoi.format === "poule" ? "Générer les poules" : "Générer le tableau";
 
   const matchsJoues = matchs.filter((m: any) => m.statut === "valide" || m.statut === "valide_auto");
   const matchsAVenir = matchs.filter((m: any) => m.statut !== "valide" && m.statut !== "valide_auto" && m.statut !== "annule");
@@ -202,7 +395,12 @@ export default async function TournamentDetailPage({
     nom: pool.nom,
     participants: participantsActifs
       .filter((p: any) => p.pool_id === pool.id)
-      .map((p: any) => ({ userId: p.user_id, nom: nomAffiche(profils.get(p.user_id)) })),
+      .map((p: any) => ({
+        userId: p.user_id,
+        nom: nomAffiche(profils.get(p.user_id)),
+        elo: eloParUserId.get(p.user_id) ?? 1200,
+        classementFederal: profils.get(p.user_id)?.classement_federal ?? null,
+      })),
   }));
   const poolMatchesAffichage = matchs
     .filter((m: any) => m.pool_id !== null)
@@ -220,6 +418,8 @@ export default async function TournamentDetailPage({
     .map((p: any) => ({
       userId: p.user_id,
       nom: nomAffiche(profils.get(p.user_id)),
+      elo: eloParUserId.get(p.user_id) ?? 1200,
+      classementFederal: profils.get(p.user_id)?.classement_federal ?? null,
       bracketPosition: p.bracket_position,
       teteDeSerie: p.tete_de_serie,
     }));
@@ -248,6 +448,9 @@ export default async function TournamentDetailPage({
             {tournoi.format === "poule" ? "Poule" : "Élimination directe"} ·{" "}
             {tournoi.type === "ouvert" ? "Ouvert" : "Privé"}
             {formatPeriode(tournoi.date_debut, tournoi.date_fin) && ` · ${formatPeriode(tournoi.date_debut, tournoi.date_fin)}`}
+            {!hasMatches &&
+              tournoi.date_limite_inscription &&
+              ` · Inscriptions jusqu'au ${formatDate(tournoi.date_limite_inscription)}`}
           </div>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
@@ -299,16 +502,39 @@ export default async function TournamentDetailPage({
         </div>
       )}
 
-      {!user && tournoi.type === "ouvert" && (
-        <Link href={`/login?next=${encodeURIComponent(`/tournaments/${tournoi.id}`)}`} className="cta cta--primary" style={{ marginBottom: 20 }}>
+      {!user && (tournoi.type === "ouvert" || viaLienValide) && (
+        <Link
+          href={`/login?next=${encodeURIComponent(
+            `/tournaments/${tournoi.id}${viaLienValide ? `?join=${searchParams.join}` : ""}`
+          )}`}
+          className="cta cta--primary"
+          style={{ marginBottom: 20 }}
+        >
           Se connecter pour rejoindre
         </Link>
       )}
-      {user && tournoi.type === "ouvert" && !moi && tournoi.inscriptions_ouvertes && (
+      {user && peutRejoindreViaLien && (
+        <form action={rejoindreViaLien} style={{ marginBottom: 20 }}>
+          <input type="hidden" name="tournament_id" value={tournoi.id} />
+          <button className="cta cta--primary" type="submit">
+            Rejoindre le tournoi
+          </button>
+        </form>
+      )}
+      {user && !peutRejoindreViaLien && tournoi.type === "ouvert" && !moi && tournoi.inscriptions_ouvertes && (
         <form action={rejoindreOuvert} style={{ marginBottom: 20 }}>
           <input type="hidden" name="tournament_id" value={tournoi.id} />
           <button className="cta cta--primary" type="submit">
             Rejoindre le tournoi
+          </button>
+        </form>
+      )}
+
+      {isOrganisateur && !peutRejoindreViaLien && (!moi || moi.statut === "retire") && !hasMatches && (
+        <form action={inscrireOrganisateur} style={{ marginBottom: 20 }}>
+          <input type="hidden" name="tournament_id" value={tournoi.id} />
+          <button className="cta cta--primary" type="submit">
+            S&apos;inscrire à mon tournoi
           </button>
         </form>
       )}
@@ -320,6 +546,14 @@ export default async function TournamentDetailPage({
             Se désinscrire
           </button>
         </form>
+      )}
+
+      {lienInvitation && (
+        <div className="card" style={{ marginBottom: 20 }}>
+          <div className="list-heading">Lien d&apos;inscription</div>
+          <InvitationLinkBox link={lienInvitation} />
+          <p className="text-note">À envoyer vous-même par le canal de votre choix.</p>
+        </div>
       )}
 
       <div className="card" style={{ marginBottom: 20 }}>
@@ -334,6 +568,16 @@ export default async function TournamentDetailPage({
             <div key={p.user_id} className="participant-row">
               <span className="avatar avatar--30">{initiales(nomAffiche(profils.get(p.user_id)))}</span>
               <span>{nomAffiche(profils.get(p.user_id))}</span>
+              <span
+                className="text-note"
+                title={
+                  profils.get(p.user_id)?.classement_federal
+                    ? `Classement fédéral : ${profils.get(p.user_id)?.classement_federal}`
+                    : undefined
+                }
+              >
+                ELO {formatElo(eloParUserId.get(p.user_id) ?? 1200)}
+              </span>
               {p.statut === "invite" && <span className="badge badge--gray">Invité</span>}
               {p.tete_de_serie && <span className="badge badge--soft">TS</span>}
               {isEditMode && !hasMatches && p.user_id !== tournoi.organisateur_id && (
@@ -371,6 +615,24 @@ export default async function TournamentDetailPage({
                 </button>
               </form>
 
+              <form action={modifierDateLimiteInscription} className="field-row" style={{ marginTop: 8 }}>
+                <input type="hidden" name="tournament_id" value={tournoi.id} />
+                <label className="field">
+                  <span>Date limite d&apos;inscription</span>
+                  <input
+                    type="date"
+                    name="date_limite_inscription"
+                    defaultValue={tournoi.date_limite_inscription ?? ""}
+                  />
+                </label>
+                <button type="submit" className="pill pill--outline pill--sm">
+                  Mettre à jour
+                </button>
+              </form>
+              <p className="text-note">
+                Passé ce jour, le tirage (poules ou tableau) et les premiers matchs sont générés automatiquement.
+              </p>
+
               {(invitesEnAttente ?? []).length > 0 && (
                 <div style={{ marginTop: 16 }}>
                   <div className="list-heading">Invitations en attente</div>
@@ -394,8 +656,20 @@ export default async function TournamentDetailPage({
                 </div>
               )}
 
-              {confirmedForDraw.length >= seuilGeneration && (
+              {tournoi.type === "prive" && (
                 <div style={{ marginTop: 16 }}>
+                  <div className="list-heading">Inviter des joueurs</div>
+                  <TournamentInvitePanel
+                    key={`${participantsActifs.length}-${(invitesEnAttente ?? []).length}`}
+                    tournamentId={tournoi.id}
+                    joueurs={eligibleJoueurs}
+                    inviteAction={inviterJoueurs}
+                  />
+                </div>
+              )}
+
+              {confirmedForDraw.length >= seuilGeneration && (
+                <div id="generation" style={{ marginTop: 16 }}>
                   <TournamentGeneratePanel
                     tournamentId={tournoi.id}
                     format={tournoi.format}
@@ -410,17 +684,47 @@ export default async function TournamentDetailPage({
         </div>
       )}
 
-      {tournoi.format === "poule" && poolsAffichage.length > 0 && (
+      {tournoi.format === "poule" && (
         <div className="card" style={{ marginBottom: 20 }}>
           <div className="list-heading">Poules</div>
-          <TournamentPools pools={poolsAffichage} matches={poolMatchesAffichage} />
+          {poolsAffichage.length > 0 ? (
+            <TournamentPools pools={poolsAffichage} matches={poolMatchesAffichage} />
+          ) : (
+            <>
+              {tirageMessage && <p className="text-note">{tirageMessage}</p>}
+              {peutGenererMaintenant && (
+                <Link
+                  href={`/tournaments/${tournoi.id}?edit=1#generation`}
+                  className="pill pill--primary"
+                  style={{ marginTop: 8 }}
+                >
+                  {tirageBoutonLabel}
+                </Link>
+              )}
+            </>
+          )}
         </div>
       )}
 
-      {tournoi.format === "elimination_directe" && bracketEntries.length > 0 && (
+      {tournoi.format === "elimination_directe" && (
         <div className="card" style={{ marginBottom: 20 }}>
           <div className="list-heading">Tableau</div>
-          <TournamentBracket entries={bracketEntries} matches={bracketMatches} />
+          {bracketEntries.length > 0 ? (
+            <TournamentBracket entries={bracketEntries} matches={bracketMatches} />
+          ) : (
+            <>
+              {tirageMessage && <p className="text-note">{tirageMessage}</p>}
+              {peutGenererMaintenant && (
+                <Link
+                  href={`/tournaments/${tournoi.id}?edit=1#generation`}
+                  className="pill pill--primary"
+                  style={{ marginTop: 8 }}
+                >
+                  {tirageBoutonLabel}
+                </Link>
+              )}
+            </>
+          )}
         </div>
       )}
 
@@ -428,14 +732,32 @@ export default async function TournamentDetailPage({
         <div className="list-heading">Matchs à venir</div>
         <div className="pool-rows">
           {matchsAVenir.length === 0 && <p className="text-note">Aucun match à venir.</p>}
-          {matchsAVenir.map((m: any) => (
-            <div key={m.id} className="pool-row pool-row--tbd">
-              <span>
-                {nomAffiche(profils.get(m.joueur1_id))} vs {nomAffiche(profils.get(m.joueur2_id))}
-              </span>
-              <span className="when">à planifier</span>
-            </div>
-          ))}
+          {matchsAVenir.map((m: any) => {
+            const nom1 = nomAffiche(profils.get(m.joueur1_id));
+            const nom2 = nomAffiche(profils.get(m.joueur2_id));
+            return (
+              <div key={m.id} className="pool-row pool-row--tbd" style={{ flexDirection: "column", alignItems: "stretch" }}>
+                <div className="card-head-row">
+                  <span>
+                    {nom1} vs {nom2}
+                  </span>
+                  <span className="when">à planifier</span>
+                </div>
+                {isOrganisateur && (
+                  <div style={{ marginTop: 10 }}>
+                    <ScoreEntryForm
+                      matchId={m.id}
+                      action={saisirScoreOrganisateurAction}
+                      joueur1={{ id: m.joueur1_id, nom: nom1 }}
+                      joueur2={{ id: m.joueur2_id, nom: nom2 }}
+                      submitLabel="Saisir le score"
+                      hiddenFields={{ tournament_id: tournoi.id }}
+                    />
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
 

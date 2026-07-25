@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
-import { formatPeriode, initiales, nomAffiche } from "@/lib/format";
+import { formatDate, formatPeriode, initiales, nomAffiche } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
 
 async function rejoindre(formData: FormData) {
@@ -99,6 +99,7 @@ export default async function TournamentsPage() {
             ouvert ? "Ouvert" : "Privé",
             formatPeriode(t.date_debut, t.date_fin),
             `organisé par ${nomAffiche(profils.get(t.organisateur_id))}`,
+            `créé le ${formatDate(t.created_at)}`,
           ]
             .filter(Boolean)
             .join(" · ");
