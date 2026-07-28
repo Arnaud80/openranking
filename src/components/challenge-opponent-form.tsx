@@ -20,7 +20,6 @@ export function ChallengeOpponentForm({
         <span>Choisir un adversaire</span>
         <PlayerSearchPicker joueurs={joueurs} selected={selected} onChange={setSelected} single />
       </label>
-      {adversaire && <p className="text-note">Défier {adversaire.nom}</p>}
       <button className="cta cta--primary" type="submit" disabled={selected.length === 0}>
         {adversaire ? `Envoyer le défi à ${adversaire.nom}` : "Envoyer le défi"}
       </button>
