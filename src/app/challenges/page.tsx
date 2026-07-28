@@ -327,32 +327,6 @@ export default async function ChallengesPage({
         })}
       </div>
 
-      <h2 className="list-heading">Mes matchs à jouer</h2>
-      <div className="section-gap">
-        {(aJouer ?? []).length === 0 && <p className="text-note">Aucun match à jouer pour le moment.</p>}
-        {(aJouer ?? []).map((m: any) => {
-          const adversaireId = m.joueur1_id === user.id ? m.joueur2_id : m.joueur1_id;
-          return (
-            <div key={m.id} className="card" style={{ marginBottom: 14 }}>
-              <div className="card-head-row">
-                <div className="score-title">vs {nomAffiche(profils.get(adversaireId))}</div>
-                {m.tournament && <span className="badge badge--gray">{m.tournament.nom}</span>}
-              </div>
-              <div style={{ marginTop: 10 }}>
-                <ScoreEntryForm
-                  matchId={m.id}
-                  action={proposer}
-                  joueur1={{ id: m.joueur1_id, nom: nomAffiche(profils.get(m.joueur1_id)) }}
-                  joueur2={{ id: m.joueur2_id, nom: nomAffiche(profils.get(m.joueur2_id)) }}
-                  vainqueurFixe={user.id}
-                  submitLabel="Saisir mon score (victoire)"
-                />
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
       <h2 className="list-heading">Score à valider</h2>
       {(aValider ?? []).length === 0 && <p className="text-note">Aucun score en attente de validation.</p>}
       {(aValider ?? []).map((m: any) => (
@@ -399,6 +373,32 @@ export default async function ChallengesPage({
           </div>
         </div>
       ))}
+
+      <h2 className="list-heading">Mes matchs à jouer</h2>
+      <div className="section-gap">
+        {(aJouer ?? []).length === 0 && <p className="text-note">Aucun match à jouer pour le moment.</p>}
+        {(aJouer ?? []).map((m: any) => {
+          const adversaireId = m.joueur1_id === user.id ? m.joueur2_id : m.joueur1_id;
+          return (
+            <div key={m.id} className="card" style={{ marginBottom: 14 }}>
+              <div className="card-head-row">
+                <div className="score-title">vs {nomAffiche(profils.get(adversaireId))}</div>
+                {m.tournament && <span className="badge badge--gray">{m.tournament.nom}</span>}
+              </div>
+              <div style={{ marginTop: 10 }}>
+                <ScoreEntryForm
+                  matchId={m.id}
+                  action={proposer}
+                  joueur1={{ id: m.joueur1_id, nom: nomAffiche(profils.get(m.joueur1_id)) }}
+                  joueur2={{ id: m.joueur2_id, nom: nomAffiche(profils.get(m.joueur2_id)) }}
+                  vainqueurFixe={user.id}
+                  submitLabel="Saisir mon score (victoire)"
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
