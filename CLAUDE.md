@@ -355,6 +355,16 @@ the ranking/UI, not for auth testing.
   and fixed 2026-07-20). When a change ships a feature, adds/renames an env var, or changes an
   architectural pattern (RPC, RLS shape, business rule in `src/lib`), update the relevant doc(s) in
   the same change — don't leave it for a later audit.
+- **Protected pages must redirect to `/login?next=<encoded path>`, never bare `/login`.** The login
+  page (`src/app/login/page.tsx`) reads `next` (via `lireNext()`, client-side) and sends the user
+  there after password sign-in; OAuth carries it through `redirectTo`'s own `next` query param to
+  `/auth/callback`, which reads it server-side and redirects there after exchanging the code. Without
+  `next`, both paths silently fall back to `/`, so an unauthenticated visit — most commonly someone
+  clicking an email notification link (`src/lib/email.ts` CTAs point at pages like `/challenges`) —
+  drops the user on the homepage after login with no way to tell they were headed anywhere else (bug
+  found and fixed 2026-07-28 across `/challenges`, `/challenges/new`, `/profile`,
+  `/tournaments/new` — the only four pages gating on `if (!user) redirect(...)`). Follow the same
+  pattern (`redirect(\`/login?next=${encodeURIComponent(path)}\`)`) on any new protected page.
 - **Server Actions live inline in `page.tsx`**, not in separate `actions.ts` files (see
   `src/app/challenges/page.tsx`, `src/app/tournaments/page.tsx`) — this is the established pattern,
   don't extract them unprompted.

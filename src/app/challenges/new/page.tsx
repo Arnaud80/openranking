@@ -36,7 +36,7 @@ export default async function NewChallengePage({
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  if (!user) redirect("/login?next=%2Fchallenges%2Fnew");
 
   // Vérifié en amont pour ne pas afficher le formulaire quand la limite est
   // déjà atteinte (cf. getChallengeSlotsInfo) — createChallenge revérifie
