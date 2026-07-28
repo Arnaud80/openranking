@@ -296,8 +296,8 @@ export default async function ChallengesPage() {
               </div>
               <div className="score-note">
                 {m.nb_rappels_envoyes > 0
-                  ? `Rappel ${m.nb_rappels_envoyes}/3 envoyé — sans réaction après 3 rappels, le score sera validé automatiquement.`
-                  : "Sans réaction après 3 rappels, le score sera validé automatiquement."}
+                  ? "Rappel envoyé — sans réaction sous 72h, le score sera validé automatiquement."
+                  : "Sans réaction sous 72h, le score sera validé automatiquement."}
               </div>
             </div>
             <div className="actions">
