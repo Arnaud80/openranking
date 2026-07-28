@@ -11,6 +11,7 @@ export function ChallengeOpponentForm({
   envoyerDefi: (formData: FormData) => void;
 }) {
   const [selected, setSelected] = useState<string[]>([]);
+  const adversaire = joueurs.find((j) => j.userId === selected[0]);
 
   return (
     <form action={envoyerDefi} className="stack-col">
@@ -19,8 +20,9 @@ export function ChallengeOpponentForm({
         <span>Choisir un adversaire</span>
         <PlayerSearchPicker joueurs={joueurs} selected={selected} onChange={setSelected} single />
       </label>
+      {adversaire && <p className="text-note">Défier {adversaire.nom}</p>}
       <button className="cta cta--primary" type="submit" disabled={selected.length === 0}>
-        Envoyer le défi
+        {adversaire ? `Envoyer le défi à ${adversaire.nom}` : "Envoyer le défi"}
       </button>
     </form>
   );
