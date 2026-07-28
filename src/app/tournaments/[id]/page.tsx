@@ -320,6 +320,7 @@ export default async function TournamentDetailPage({
   const eligibleJoueurs = eligibleData_.map((j: any) => ({
     userId: j.user_id,
     nom: nomAffiche(profils.get(j.user_id)),
+    pseudo: profils.get(j.user_id)?.pseudo ?? "",
     elo: Number(j.elo_rating),
     classementFederal: profils.get(j.user_id)?.classement_federal ?? null,
   }));
