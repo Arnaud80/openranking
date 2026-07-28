@@ -53,7 +53,15 @@
 ### 4.3 Défis (matchmaking direct)
 - Un joueur peut défier un autre joueur visible dans le classement public.
 - Recherche par : classement ELO proche, proximité géographique.
-- Maximum de 3 défis simultanés envoyés ; le premier accepté annule les 2 autres.
+- Deux plafonds indépendants, tous deux fixés à 3 par défaut (configurable en back-office) :
+  maximum de défis **envoyés en attente de réponse**, et maximum de **matchs de défi en attente de
+  résultat** (score pas encore validé). Accepter un défi n'annule plus les autres défis en attente du
+  même challenger (règle « le premier accepté annule les autres » retirée) : un joueur peut gérer
+  jusqu'à 3 défis et 3 matchs en parallèle, chacun de son côté devant rester sous son propre plafond
+  de matchs actifs pour qu'une acceptation soit possible.
+- Un joueur ne peut pas avoir plus d'un défi/match actif à la fois avec la même personne (pas de
+  double invitation tant que le premier n'est pas résolu).
+- Le challenger peut annuler lui-même un défi envoyé tant qu'il est encore en attente de réponse.
 - Délai de réponse : 72h, refus automatique passé ce délai.
 - Saisie du score après le match, validation par les deux joueurs. Logique de validation :
   1. Un joueur saisit le score ; l'adversaire est notifié.
@@ -62,9 +70,15 @@
   4. Si un joueur met la rencontre **en litige**, celle-ci est marquée **annulée** et n'est pas prise en compte dans le calcul du classement ELO.
 
 ### 4.4 Tournois
-- Création : nom, type (privé/ouvert), invitation par liste de contacts ou lien partageable, dates début/fin, nombre max d'inscrits.
+- Création : nom, type (privé/ouvert), invitation par liste de contacts ou lien partageable, dates début/fin, nombre max d'inscrits, date limite d'inscription optionnelle.
 - Deux formats : poule (round-robin) et élimination directe.
 - Pour l'élimination directe : clôture des inscriptions par l'organisateur, génération du tableau selon classement fédéral puis ELO Openranking en fallback.
+- Si une date limite d'inscription est définie, le tirage (tableau ou poules) et les premiers matchs
+  sont générés automatiquement une fois cette date dépassée (au prochain chargement de la page par
+  l'organisateur — pas encore un job planifié, cf. section 10).
+- L'organisateur peut saisir et clôturer directement le résultat d'un match de son tournoi, sans
+  passer par la validation à deux joueurs (utile en cas d'arbitrage sur place).
+- L'organisateur peut s'inscrire à son propre tournoi.
 - Rappels quotidiens automatiques aux joueurs ayant un match à jouer.
 - Page tournoi : liste des joueurs, tableau/poules, résultats.
 
@@ -89,14 +103,23 @@
 - Style sportif, moderne, épuré.
 - Thématisation dynamique de l'UI selon le sport sélectionné (couleurs, iconographie).
 
+### 4.10 Notifications par email
+- Un email est envoyé à l'action pour les principaux événements du cycle de vie d'un défi, d'un
+  match ou d'un tournoi : nouveau défi reçu, défi accepté / refusé / annulé par le challenger, score
+  proposé / validé / contesté, résultat saisi par l'organisateur, invitation à un tournoi.
+- Distinct des emails d'authentification (Supabase Auth) : ceux-ci partent directement depuis le
+  code applicatif via l'API Resend.
+- Ne concerne pas encore les mécanismes différés (rappels avant expiration/validation auto), qui
+  dépendent d'un ordonnanceur pas encore en place (cf. section 10).
+
 ---
 
 ## 5. Modèle de données (entités principales)
 
 - **User** : id, nom, prénom, pseudo, email, téléphone, provider(s) OAuth, club, licence, préférences de confidentialité.
 - **SportProfile** : user_id, sport, elo_rating, elo_history, club, licence, classement_federal.
-- **Challenge** : challenger_id, opponent_id, sport, statut (pending/accepted/refused/expired/completed), date_creation, date_limite_reponse, score, distance_km.
-- **Tournament** : id, nom, organisateur_id, type (privé/ouvert), format (poule/élimination), date_debut, date_fin, max_participants, lien_invitation.
+- **Challenge** : challenger_id, opponent_id, sport, statut (pending/accepted/refused/expired/cancelled), date_creation, date_limite_reponse, score, distance_km, match_id.
+- **Tournament** : id, nom, organisateur_id, type (privé/ouvert), format (poule/élimination), date_debut, date_fin, date_limite_inscription (optionnelle), max_participants, lien_invitation.
 - **TournamentParticipant** : tournament_id, user_id, statut.
 - **Match** : tournament_id (nullable si défi direct), joueur1_id, joueur2_id, score_propose, propose_par_id, statut (en_attente/validé_auto/validé/contre-proposition/litige/annulé), nb_rappels_envoyes.
 - **Trophy** / **UserTrophy** : catalogue de trophées + trophées débloqués par utilisateur.
@@ -197,13 +220,26 @@ Fait :
 6. ✅ Gestion complète des tournois (section 4.4) : mode élimination directe en plus du mode poule
    (génération de tableau), invitations (joueur déjà inscrit, email à un joueur non inscrit via
    Supabase Auth Admin, lien partageable régénérable), désinscription, verrouillage des inscriptions
-   une fois le tableau/les poules publiés — livré en avance sur le plan V2 initial (section 8).
+   une fois le tableau/les poules publiés, date limite d'inscription optionnelle avec génération
+   automatique du tirage une fois dépassée, auto-inscription de l'organisateur à son propre tournoi,
+   saisie du résultat par l'organisateur sans validation à deux joueurs — livré en avance sur le plan
+   V2 initial (section 8).
 7. ✅ SMTP tiers (Resend) configuré sur les deux projets Supabase pour lever la limite de 2 emails
    d'authentification/heure du mailer par défaut — cf. README, section "Emails d'authentification
    (SMTP)".
+8. ✅ Notifications par email applicatives (section 4.10) : nouveau défi, défi accepté/refusé, score
+   proposé/validé/contesté, résultat saisi par l'organisateur, invitation à un tournoi — cf. README,
+   section "Emails applicatifs (défis, matchs, tournois)".
+9. ✅ Annulation d'un défi envoyé par le challenger, tant qu'il est encore en attente de réponse
+   (section 4.3), avec notification email à l'adversaire.
+
+En cours (implémenté, pas encore vérifié en préprod) :
+- Refonte des plafonds de défis (section 4.3) : suppression de la règle « premier défi accepté
+  annule les autres », ajout d'un plafond indépendant sur les matchs en attente de résultat, et
+  blocage d'une double invitation à la même personne.
 
 Prochaines étapes (cf. README, section "Prochaines itérations prévues") :
 - Automatiser les mécanismes qui reposent aujourd'hui sur des fonctions appelées manuellement plutôt
   que sur un scheduler : refus auto d'un défi à 72h, envoi effectif des rappels de validation de
   score, rappels quotidiens de tournoi.
-- Interface d'administration graphique, notifications, monétisation (V2/V3 selon la section 8).
+- Interface d'administration graphique, monétisation (V2/V3 selon la section 8).

@@ -58,17 +58,43 @@ export default async function NewChallengePage({
         .order("elo_rating", { ascending: false })
         .limit(30);
 
+  // Pas plus d'un défi/match actif à la fois avec la même personne (cf.
+  // createChallenge, qui bloque quand même l'envoi côté serveur) : on
+  // retire ces adversaires-là de la liste plutôt que de laisser l'utilisateur
+  // tomber sur l'erreur après coup.
+  const [{ data: defisEnCours }, { data: matchsActifs }] = limiteAtteinte
+    ? [{ data: [] as { challenger_id: string; opponent_id: string }[] }, { data: [] as { joueur1_id: string; joueur2_id: string }[] }]
+    : await Promise.all([
+        supabase
+          .from("challenges")
+          .select("challenger_id, opponent_id")
+          .eq("statut", "pending")
+          .or(`challenger_id.eq.${user.id},opponent_id.eq.${user.id}`),
+        supabase
+          .from("matches")
+          .select("joueur1_id, joueur2_id")
+          .not("challenge_id", "is", null)
+          .in("statut", ["en_attente", "contre_proposition", "litige"])
+          .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`),
+      ]);
+  const adversairesDejaEngages = new Set([
+    ...(defisEnCours ?? []).map((c) => (c.challenger_id === user.id ? c.opponent_id : c.challenger_id)),
+    ...(matchsActifs ?? []).map((m) => (m.joueur1_id === user.id ? m.joueur2_id : m.joueur1_id)),
+  ]);
+
   // Lecture publique du pseudo/nom via get_public_profiles : une jointure
   // imbriquée classique sur public.users renvoie null pour quiconque n'est
   // pas soi-même (RLS self-only), cf. supabase/schema.sql.
   const profils = await getPublicProfiles((joueursData ?? []).map((j) => j.user_id));
-  const joueurs = (joueursData ?? []).map((j: any) => ({
-    userId: j.user_id,
-    nom: nomAffiche(profils.get(j.user_id)),
-    pseudo: profils.get(j.user_id)?.pseudo ?? "",
-    elo: Number(j.elo_rating),
-    classementFederal: profils.get(j.user_id)?.classement_federal ?? null,
-  }));
+  const joueurs = (joueursData ?? [])
+    .filter((j) => !adversairesDejaEngages.has(j.user_id))
+    .map((j: any) => ({
+      userId: j.user_id,
+      nom: nomAffiche(profils.get(j.user_id)),
+      pseudo: profils.get(j.user_id)?.pseudo ?? "",
+      elo: Number(j.elo_rating),
+      classementFederal: profils.get(j.user_id)?.classement_federal ?? null,
+    }));
 
   return (
     <div className="page page--narrow">
