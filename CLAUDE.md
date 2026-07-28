@@ -21,6 +21,22 @@ CI (`.github/workflows/ci.yml`) pins `node-version: 26`. `package.json` has no `
 nothing enforces this locally — if lint/build behave differently locally vs in CI, check your Node
 version first.
 
+## Local testing — auth and email
+
+- **Ask the user to handle sign-in themselves** whenever verifying a flow locally (e.g. via the
+  Browser pane) requires an authenticated session. Don't try to work around this with seeded
+  accounts — `supabase/seed_preprod.sql` accounts have no real OAuth identity behind them and can't
+  actually log in (see Seed data below) — and don't attempt any other login workaround. Ask in chat
+  and wait for the user to complete sign-in before continuing the verification.
+- **Never let a local test send a real email.** Both Supabase projects (preprod/dev and prod) have
+  `RESEND_API_KEY` configured — see "Application notification emails" below — so any flow that goes
+  through `createChallenge`/`acceptChallenge`/`refuseChallenge`/`cancelChallenge`, the score-lifecycle
+  functions in `matches.ts`, or `inviteExistingPlayer` will actually send if the key is present.
+  Before exercising one of these flows locally, confirm `RESEND_API_KEY` is **not** set in
+  `.env.local` (the `sendEmail()` fail-soft fallback then just `console.warn`s instead of sending —
+  expected, not a bug). If it is set and a real send would be triggered, ask the user first rather
+  than proceeding.
+
 ## Git workflow — do not target `main` directly
 
 Branching strategy (documented in README.md, restated here because it must never be skipped):
@@ -138,10 +154,13 @@ bypass-RLS pattern as `inviteByEmail` below) since that table isn't publicly rea
 another user's email any other way. `src/lib/site.ts` holds the shared `siteOrigin()` helper (used
 to build the CTA links in these emails) — it used to be a private copy inside `tournaments.ts`
 only, now shared since `challenges.ts`/`matches.ts` need it too. Wired into: `createChallenge`/
-`acceptChallenge`/`refuseChallenge` (`challenges.ts`), `proposerScore`/`validerScore`/
-`contreProposer`/`mettreEnLitige`/`saisirScoreOrganisateur` (`matches.ts`), and
+`acceptChallenge`/`refuseChallenge`/`cancelChallenge` (`challenges.ts`), `proposerScore`/
+`validerScore`/`contreProposer`/`mettreEnLitige`/`saisirScoreOrganisateur` (`matches.ts`), and
 `inviteExistingPlayer` (`tournaments.ts` — the existing-player invite path had no email at all
-before, unlike `inviteByEmail`'s new-player path which already emailed via Supabase Auth).
+before, unlike `inviteByEmail`'s new-player path which already emailed via Supabase Auth). **When
+adding a new status-changing action to `challenges.ts`/`matches.ts`/`tournaments.ts` that the other
+party should be notified about, wire in an email the same way** — it's the established convention
+across every such action in this list, not something to add only when asked.
 Deliberately **not** wired into `relancerOuValiderAuto` (reminders) or the 72h auto-refuse: per the
 scheduling note below, nothing currently calls those, so an email there would never fire — don't
 add one until a scheduler actually exists.
@@ -155,13 +174,20 @@ declared French federal ranking via the `federal_ranking_elo_mapping` table.
 **Business rules live in `src/lib`, not inline in pages**, and read their tunable thresholds from
 the `admin_settings` table (max simultaneous pending challenges, challenge response delay, score
 validation delay) rather than hardcoding them:
-- `challenges.ts` — `createChallenge` enforces the max-simultaneous-pending-challenges rule;
+- `challenges.ts` — `createChallenge` enforces the max-simultaneous-pending-challenges rule via
+  `getChallengeSlotsInfo` (returns `{ max, count }`, read from `admin_settings`); the same helper is
+  called by `/challenges/new` to pre-check the limit and hide the send form (with an explanatory
+  message) before the user ever fills it in, rather than only surfacing the error after submission —
+  `createChallenge` still re-checks and throws on insert regardless, as the actual guard against a
+  concurrent submission (two tabs, network retry) racing between the page render and the form post.
   `acceptChallenge` cancels the challenger's other pending challenges (first accepted wins) and
-  creates the associated `matches` row. **`challenges.match_id` is a plain `uuid` column, not a
-  foreign key** (no `references public.matches(id)` in `schema.sql`) — a PostgREST embed like
-  `match:match_id(...)` fails with `PGRST200` (relationship not found in schema cache) and silently
-  nulls the whole query result unless you check the `error`. `src/app/challenges/page.tsx` looks up
-  match status via a separate `.in("id", matchIds)` query + a `Map`, same pattern as the
+  creates the associated `matches` row. `cancelChallenge` lets the challenger withdraw their own
+  still-`pending` challenge (guarded by `challenger_id` + `statut = 'pending'` in the query, on top
+  of RLS) — wired into "Défis envoyés" on `/challenges`. **`challenges.match_id` is a plain `uuid`
+  column, not a foreign key** (no `references public.matches(id)` in `schema.sql`) — a PostgREST
+  embed like `match:match_id(...)` fails with `PGRST200` (relationship not found in schema cache)
+  and silently nulls the whole query result unless you check the `error`. `src/app/challenges/page.tsx`
+  looks up match status via a separate `.in("id", matchIds)` query + a `Map`, same pattern as the
   `get_public_profiles` lookups on the same page — don't reach for the embed shorthand here.
 - `matches.ts` — score lifecycle: propose → validate / counter-propose / dispute, plus
   reminder-then-auto-validate after a time delay (`admin_settings.delai_validation_score_heures`,
