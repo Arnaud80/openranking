@@ -7,20 +7,22 @@ import { emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
 import { siteOrigin } from "@/lib/site";
 
 /** Notifie l'adversaire (l'autre joueur du match) d'un évènement lié au
- * score, avec le lien "Défis" comme CTA — pattern partagé par
- * proposerScore/contreProposer/mettreEnLitige/validerScore. */
+ * score — pattern partagé par proposerScore/contreProposer/mettreEnLitige/
+ * validerScore. CTA "Voir le match" vers /challenges par défaut,
+ * surchageable (ex. validerScore renvoie plutôt vers le classement). */
 async function notifierAdversaire(
   destinataireId: string,
   auteurId: string,
   sujet: (nomAuteur: string) => string,
-  message: (nomAuteur: string) => string
+  message: (nomAuteur: string) => string,
+  cta: { href: string; label: string } = { href: `${siteOrigin()}/challenges`, label: "Voir le match" }
 ) {
   const [profils, email] = await Promise.all([getPublicProfiles([auteurId]), getUserEmail(destinataireId)]);
   const nomAuteur = nomAffiche(profils.get(auteurId));
   await sendEmail(
     email,
     sujet(nomAuteur),
-    emailTemplate(sujet(nomAuteur), message(nomAuteur), `${siteOrigin()}/challenges`, "Voir le match")
+    emailTemplate(sujet(nomAuteur), message(nomAuteur), cta.href, cta.label)
   );
 }
 
@@ -49,8 +51,8 @@ export async function proposerScore(matchId: string, proposePar: string, score: 
   await notifierAdversaire(
     adversaireId,
     proposePar,
-    (nom) => `${nom} a saisi un score`,
-    (nom) => `<strong>${nom}</strong> a saisi le score <strong>${score}</strong> en sa faveur. Validez, contre-proposez ou signalez un litige.`
+    (nom) => `Victoire de ${nom}`,
+    (nom) => `Victoire de <strong>${nom}</strong> sur le score de <strong>${score}</strong>. Validez, contre-proposez ou signalez un litige.`
   );
 }
 
@@ -71,7 +73,8 @@ export async function validerScore(matchId: string, vainqueurId: string) {
     match.propose_par_id,
     validateurId,
     (nom) => `${nom} a validé le score`,
-    (nom) => `<strong>${nom}</strong> a validé le score <strong>${match.score_propose}</strong>. Le classement ELO a été mis à jour.`
+    (nom) => `<strong>${nom}</strong> a validé le score <strong>${match.score_propose}</strong>. Le classement ELO a été mis à jour.`,
+    { href: `${siteOrigin()}/classement`, label: "Voir mon classement" }
   );
 }
 
@@ -135,7 +138,7 @@ export async function contreProposer(matchId: string, proposePar: string, score:
     matchAvant.propose_par_id,
     proposePar,
     (nom) => `${nom} a fait une contre-proposition`,
-    (nom) => `<strong>${nom}</strong> a contesté le score et propose <strong>${score}</strong> à la place. À vous de répondre.`
+    (nom) => `<strong>${nom}</strong> a contesté le score et propose <strong>${score}</strong> à la place. Validez, contre-proposez ou signalez un litige.`
   );
 }
 
@@ -166,20 +169,18 @@ export async function saisirScoreOrganisateur(matchId: string, score: string, va
     ? (await supabase.from("tournaments").select("nom").eq("id", match.tournament_id).single()).data?.nom
     : null;
   const profils = await getPublicProfiles([match.joueur1_id, match.joueur2_id]);
+  const vainqueurNom = nomAffiche(profils.get(vainqueurId));
+  const sujet = `Résultat enregistré${tournamentNom ? ` — ${tournamentNom}` : ""}`;
+  const message = `L'organisateur${tournamentNom ? ` du tournoi <strong>${tournamentNom}</strong>` : ""} a déclaré : Victoire de <strong>${vainqueurNom}</strong> sur le score de <strong>${score}</strong>.`;
+  const lienResultat = `${siteOrigin()}${match.tournament_id ? `/tournaments/${match.tournament_id}` : "/challenges"}`;
+
   await Promise.all(
     [match.joueur1_id, match.joueur2_id].map(async (joueurId) => {
       const email = await getUserEmail(joueurId);
-      const gagne = joueurId === vainqueurId;
-      const adversaireNom = nomAffiche(profils.get(joueurId === match.joueur1_id ? match.joueur2_id : match.joueur1_id));
       await sendEmail(
         email,
-        `Résultat enregistré${tournamentNom ? ` — ${tournamentNom}` : ""}`,
-        emailTemplate(
-          "Résultat de match enregistré",
-          `L'organisateur${tournamentNom ? ` du tournoi <strong>${tournamentNom}</strong>` : ""} a enregistré le score <strong>${score}</strong> face à <strong>${adversaireNom}</strong> — ${gagne ? "victoire" : "défaite"}. Le classement ELO a été mis à jour.`,
-          `${siteOrigin()}${match.tournament_id ? `/tournaments/${match.tournament_id}` : "/challenges"}`,
-          "Voir le résultat"
-        )
+        sujet,
+        emailTemplate("Résultat de match enregistré", message, lienResultat, "Voir le résultat")
       );
     })
   );
