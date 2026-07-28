@@ -62,7 +62,7 @@ classiques, sans conflit) :
 ## Emails applicatifs (défis, matchs, tournois)
 
 Distinct du SMTP ci-dessus : les notifications par email sur les défis/matchs/tournois (nouveau
-défi, défi accepté/refusé, score proposé/validé/contesté, résultat saisi par l'organisateur,
+défi, défi accepté/refusé/annulé, score proposé/validé/contesté, résultat saisi par l'organisateur,
 invitation à un tournoi) sont envoyées par le code applicatif lui-même (`src/lib/email.ts`), via un
 appel direct à l'API Resend — pas via Supabase Auth. Nécessite la variable d'env `RESEND_API_KEY`
 (voir `.env.example`), qui peut être la même clé API Resend que celle utilisée comme mot de passe
@@ -116,7 +116,8 @@ reste appliqué manuellement (cf. section Base de données ci-dessus).
   majuscule/minuscule/chiffre/caractère spécial)
 - Profil utilisateur + déclaration du classement fédéral tennis (calcul de l'ELO initial)
 - Classement ELO public avec K-factor transparent (page d'accueil)
-- Défis directs (limite de 3 simultanés, annulation croisée, délai de 72h)
+- Défis directs (limite de 3 défis en attente + 3 matchs en cours en parallèle, annulation par le
+  challenger, pas de double invitation à la même personne, délai de réponse 72h)
 - Validation des scores avec logique rappels / contre-proposition / litige
 - Tournois en mode poule ou élimination directe (création, invitations par joueur déjà inscrit /
   email / lien partageable, inscription, génération et affichage du tableau ou des poules,
