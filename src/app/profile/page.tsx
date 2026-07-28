@@ -50,7 +50,7 @@ export default async function ProfilePage() {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) redirect("/login");
+  if (!user) redirect("/login?next=%2Fprofile");
 
   const { data: profil } = await supabase.from("users").select("*").eq("id", user.id).single();
   const { data: sportProfile } = await supabase

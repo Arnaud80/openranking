@@ -1,17 +1,11 @@
 import { randomUUID } from "crypto";
-import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { seedBracket, seedPools, type BracketResult, type Pool, type SeedablePlayer } from "@/lib/tournament-seeding";
+import { siteOrigin } from "@/lib/site";
+import { emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
 
 export * from "@/lib/tournament-seeding";
-
-function siteOrigin(): string {
-  if (process.env.NEXT_PUBLIC_SITE_URL) return process.env.NEXT_PUBLIC_SITE_URL;
-  const host = headers().get("host") ?? "localhost:3000";
-  const proto = host.startsWith("localhost") ? "http" : "https";
-  return `${proto}://${host}`;
-}
 
 /** Crée un tournoi. `lienInvitation`, si fourni, est le token pré-généré côté
  * assistant de création (étape "Invitations") plutôt que de laisser la
@@ -53,7 +47,10 @@ export async function createTournament(params: {
 
 /** Invite un joueur déjà inscrit sur openRanking — via la RPC security
  * definer invite_existing_player (l'organisateur écrit pour le compte d'un
- * tiers, hors de portée de la policy self-service). */
+ * tiers, hors de portée de la policy self-service). Contrairement à
+ * inviteByEmail (nouveau joueur, email géré par Supabase Auth), cette
+ * invitation-là n'était jusqu'ici visible qu'en interface — on notifie
+ * désormais aussi le joueur invité par email. */
 export async function inviteExistingPlayer(tournamentId: string, userId: string) {
   const supabase = createClient();
   const { error } = await supabase.rpc("invite_existing_player", {
@@ -61,6 +58,19 @@ export async function inviteExistingPlayer(tournamentId: string, userId: string)
     p_user_id: userId,
   });
   if (error) throw error;
+
+  const { data: tournoi } = await supabase.from("tournaments").select("nom").eq("id", tournamentId).single();
+  const email = await getUserEmail(userId);
+  await sendEmail(
+    email,
+    `Invitation au tournoi ${tournoi?.nom ?? ""}`.trim(),
+    emailTemplate(
+      "Invitation à un tournoi",
+      `Vous avez été invité(e) à participer au tournoi <strong>${tournoi?.nom ?? ""}</strong> sur Openranking.`,
+      `${siteOrigin()}/tournaments/${tournamentId}`,
+      "Voir le tournoi"
+    )
+  );
 }
 
 /** Invite par email un joueur non encore inscrit : enregistre l'invitation

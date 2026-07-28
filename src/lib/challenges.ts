@@ -1,15 +1,18 @@
 import { createClient } from "@/lib/supabase/server";
+import { getPublicProfiles } from "@/lib/public-profiles";
+import { formatDate, nomAffiche } from "@/lib/format";
+import { emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
+import { siteOrigin } from "@/lib/site";
 
 /**
- * Crée un défi en respectant la règle métier :
- * - un joueur ne peut avoir plus de N défis "pending" envoyés simultanément
- *   (N défini dans admin_settings, 3 par défaut pour le tennis).
+ * Nombre de défis "pending" déjà envoyés par ce joueur / limite autorisée
+ * (`admin_settings.max_defis_simultanes_tennis`, 3 par défaut pour le
+ * tennis). Exportée séparément de `createChallenge` pour permettre à
+ * `/challenges/new` de vérifier la règle *avant* d'afficher le formulaire
+ * (cf. `createChallenge` ci-dessous pour pourquoi la vérification est aussi
+ * refaite côté serveur au moment de l'insertion).
  */
-export async function createChallenge(params: {
-  challengerId: string;
-  opponentId: string;
-  sport: string;
-}) {
+export async function getChallengeSlotsInfo(challengerId: string) {
   const supabase = createClient();
 
   const { data: settingRow } = await supabase
@@ -18,18 +21,107 @@ export async function createChallenge(params: {
     .eq("cle", "max_defis_simultanes_tennis")
     .single();
 
-  const maxSimultane = (settingRow?.valeur as number) ?? 3;
+  const max = (settingRow?.valeur as number) ?? 3;
 
   const { count } = await supabase
     .from("challenges")
     .select("id", { count: "exact", head: true })
-    .eq("challenger_id", params.challengerId)
+    .eq("challenger_id", challengerId)
     .eq("statut", "pending");
 
-  if ((count ?? 0) >= maxSimultane) {
+  return { max, count: count ?? 0 };
+}
+
+/**
+ * Nombre de matchs nés d'un défi ("challenge_id" non nul) encore "en attente
+ * de résultat" pour ce joueur (statut ni "valide"/"valide_auto" ni "annule")
+ * / limite autorisée (même réglage `admin_settings.max_defis_simultanes_tennis`
+ * que `getChallengeSlotsInfo` : c'est le même nombre "3" côté produit, pas de
+ * clé séparée). Distincte de `getChallengeSlotsInfo` : celle-ci compte les
+ * invitations encore "pending" (pas encore acceptées), celle-là compte les
+ * matchs déjà lancés (acceptés) dont le score n'est pas encore validé —
+ * cf. `acceptChallenge`, qui vérifie cette limite pour le challenger et
+ * l'adversaire avant de créer le match.
+ */
+export async function getActiveChallengeMatchesInfo(userId: string) {
+  const supabase = createClient();
+
+  const { data: settingRow } = await supabase
+    .from("admin_settings")
+    .select("valeur")
+    .eq("cle", "max_defis_simultanes_tennis")
+    .single();
+
+  const max = (settingRow?.valeur as number) ?? 3;
+
+  const { count } = await supabase
+    .from("matches")
+    .select("id", { count: "exact", head: true })
+    .not("challenge_id", "is", null)
+    .in("statut", ["en_attente", "contre_proposition", "litige"])
+    .or(`joueur1_id.eq.${userId},joueur2_id.eq.${userId}`);
+
+  return { max, count: count ?? 0 };
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Crée un défi en respectant les règles métier :
+ * - un joueur ne peut avoir plus de N défis "pending" envoyés simultanément
+ *   (N défini dans admin_settings, 3 par défaut pour le tennis) ;
+ * - un joueur ne peut pas avoir plus d'un défi/match actif à la fois avec la
+ *   même personne (dans un sens comme dans l'autre) — pas de double
+ *   invitation tant que le premier défi n'est pas résolu (accepté, refusé,
+ *   expiré ou annulé) et, s'il a été accepté, tant que le match qui en est
+ *   né n'est pas terminé.
+ *
+ * `/challenges/new` fait déjà la vérification du nombre de défis en amont via
+ * `getChallengeSlotsInfo` pour ne pas afficher le formulaire d'envoi quand la
+ * limite est atteinte, mais le contrôle est refait ici (et reste bloquant) :
+ * c'est la seule garantie contre une double soumission concurrente (deux
+ * onglets, retry réseau) entre le rendu de la page et la soumission.
+ */
+export async function createChallenge(params: {
+  challengerId: string;
+  opponentId: string;
+  sport: string;
+}) {
+  if (!UUID_RE.test(params.opponentId)) {
+    throw new Error("Adversaire invalide.");
+  }
+
+  const supabase = createClient();
+
+  const { max: maxSimultane, count } = await getChallengeSlotsInfo(params.challengerId);
+
+  if (count >= maxSimultane) {
     throw new Error(
       `Vous avez déjà ${maxSimultane} défis en attente. Attendez une réponse avant d'en envoyer un nouveau.`
     );
+  }
+
+  const { count: defiEnCoursAvecCetAdversaire } = await supabase
+    .from("challenges")
+    .select("id", { count: "exact", head: true })
+    .eq("statut", "pending")
+    .or(
+      `and(challenger_id.eq.${params.challengerId},opponent_id.eq.${params.opponentId}),and(challenger_id.eq.${params.opponentId},opponent_id.eq.${params.challengerId})`
+    );
+  if ((defiEnCoursAvecCetAdversaire ?? 0) > 0) {
+    throw new Error("Vous avez déjà un défi en attente avec ce joueur.");
+  }
+
+  const { count: matchActifAvecCetAdversaire } = await supabase
+    .from("matches")
+    .select("id", { count: "exact", head: true })
+    .not("challenge_id", "is", null)
+    .in("statut", ["en_attente", "contre_proposition", "litige"])
+    .or(
+      `and(joueur1_id.eq.${params.challengerId},joueur2_id.eq.${params.opponentId}),and(joueur1_id.eq.${params.opponentId},joueur2_id.eq.${params.challengerId})`
+    );
+  if ((matchActifAvecCetAdversaire ?? 0) > 0) {
+    throw new Error("Vous avez déjà un match de défi en cours avec ce joueur.");
   }
 
   const { data, error } = await supabase
@@ -44,13 +136,36 @@ export async function createChallenge(params: {
     .single();
 
   if (error) throw error;
+
+  const [profils, opponentEmail] = await Promise.all([
+    getPublicProfiles([params.challengerId]),
+    getUserEmail(params.opponentId),
+  ]);
+  const challengerNom = nomAffiche(profils.get(params.challengerId));
+  const echeance = formatDate(data.expires_at);
+  await sendEmail(
+    opponentEmail,
+    `Nouveau défi de ${challengerNom}`,
+    emailTemplate(
+      "Vous avez reçu un défi",
+      `<strong>${challengerNom}</strong> vous a défié sur Openranking. ${echeance ? `Répondez avant le ${echeance}.` : "Répondez avant l'expiration du défi."}`,
+      `${siteOrigin()}/challenges`,
+      "Voir le défi"
+    )
+  );
+
   return data;
 }
 
 /**
- * Accepte un défi : le défi accepté passe à "accepted", et tous les
- * autres défis "pending" envoyés par le même challenger sont annulés
- * (règle : le premier défi validé annule les 2 autres).
+ * Accepte un défi : le défi accepté passe à "accepted" et un match est créé.
+ * Un joueur peut gérer jusqu'à 3 défis simultanément : accepter l'un d'eux
+ * n'annule plus les autres défis en attente du même challenger (l'ancienne
+ * règle "le premier accepté annule les autres" a été retirée). En
+ * contrepartie, ni le challenger ni l'adversaire ne peuvent avoir plus de 3
+ * matchs de défi en attente de résultat en même temps — cf.
+ * `getActiveChallengeMatchesInfo` — donc l'acceptation est bloquée tant que
+ * l'un des deux n'en a pas terminé un.
  */
 export async function acceptChallenge(challengeId: string) {
   const supabase = createClient();
@@ -63,20 +178,22 @@ export async function acceptChallenge(challengeId: string) {
 
   if (fetchError || !challenge) throw fetchError ?? new Error("Défi introuvable");
 
+  const [challengerActifs, opponentActifs] = await Promise.all([
+    getActiveChallengeMatchesInfo(challenge.challenger_id),
+    getActiveChallengeMatchesInfo(challenge.opponent_id),
+  ]);
+  if (challengerActifs.count >= challengerActifs.max || opponentActifs.count >= opponentActifs.max) {
+    throw new Error(
+      `Un des deux joueurs a déjà ${challengerActifs.max} matchs de défi en attente de résultat. Il doit d'abord en terminer un avant de pouvoir accepter ce défi.`
+    );
+  }
+
   const { error: acceptError } = await supabase
     .from("challenges")
     .update({ statut: "accepted" })
     .eq("id", challengeId);
 
   if (acceptError) throw acceptError;
-
-  // Annule les autres défis en attente du même challenger
-  await supabase
-    .from("challenges")
-    .update({ statut: "cancelled" })
-    .eq("challenger_id", challenge.challenger_id)
-    .eq("statut", "pending")
-    .neq("id", challengeId);
 
   // Création du match associé
   const { data: match, error: matchError } = await supabase
@@ -94,5 +211,104 @@ export async function acceptChallenge(challengeId: string) {
 
   await supabase.from("challenges").update({ match_id: match.id }).eq("id", challengeId);
 
+  const [profils, challengerEmail] = await Promise.all([
+    getPublicProfiles([challenge.opponent_id]),
+    getUserEmail(challenge.challenger_id),
+  ]);
+  const opponentNom = nomAffiche(profils.get(challenge.opponent_id));
+  await sendEmail(
+    challengerEmail,
+    `${opponentNom} a accepté votre défi`,
+    emailTemplate(
+      "Défi accepté",
+      `<strong>${opponentNom}</strong> a accepté votre défi. Le match est lancé, à vous de jouer !`,
+      `${siteOrigin()}/challenges`,
+      "Voir le match"
+    )
+  );
+
   return match;
+}
+
+/**
+ * Annule un défi envoyé : réservé au challenger (le `.eq("challenger_id", ...)`
+ * agit comme garde-fou, même si la RLS l'empêcherait déjà), et seulement tant
+ * que le défi est encore "pending" — une fois accepté/refusé/expiré, il n'y a
+ * plus rien à annuler. Notifie l'adversaire par email.
+ */
+export async function cancelChallenge(challengeId: string, challengerId: string) {
+  const supabase = createClient();
+
+  const { data: challenge, error: fetchError } = await supabase
+    .from("challenges")
+    .select("opponent_id")
+    .eq("id", challengeId)
+    .eq("challenger_id", challengerId)
+    .eq("statut", "pending")
+    .single();
+  if (fetchError || !challenge) throw fetchError ?? new Error("Défi introuvable");
+
+  const { error } = await supabase
+    .from("challenges")
+    .update({ statut: "cancelled" })
+    .eq("id", challengeId)
+    .eq("challenger_id", challengerId)
+    .eq("statut", "pending");
+  if (error) throw error;
+
+  const [profils, opponentEmail] = await Promise.all([
+    getPublicProfiles([challengerId]),
+    getUserEmail(challenge.opponent_id),
+  ]);
+  const challengerNom = nomAffiche(profils.get(challengerId));
+  await sendEmail(
+    opponentEmail,
+    `${challengerNom} a annulé son défi`,
+    emailTemplate(
+      "Défi annulé",
+      `<strong>${challengerNom}</strong> a annulé le défi qu'il vous avait envoyé.`,
+      `${siteOrigin()}/challenges`,
+      "Voir mes défis"
+    )
+  );
+}
+
+/**
+ * Refuse un défi reçu : réservé à l'adversaire (le `.eq("opponent_id", ...)`
+ * agit comme garde-fou, même si la RLS l'empêcherait déjà). Notifie le
+ * challenger par email.
+ */
+export async function refuseChallenge(challengeId: string, opponentId: string) {
+  const supabase = createClient();
+
+  const { data: challenge, error: fetchError } = await supabase
+    .from("challenges")
+    .select("challenger_id")
+    .eq("id", challengeId)
+    .eq("opponent_id", opponentId)
+    .single();
+  if (fetchError || !challenge) throw fetchError ?? new Error("Défi introuvable");
+
+  const { error } = await supabase
+    .from("challenges")
+    .update({ statut: "refused" })
+    .eq("id", challengeId)
+    .eq("opponent_id", opponentId);
+  if (error) throw error;
+
+  const [profils, challengerEmail] = await Promise.all([
+    getPublicProfiles([opponentId]),
+    getUserEmail(challenge.challenger_id),
+  ]);
+  const opponentNom = nomAffiche(profils.get(opponentId));
+  await sendEmail(
+    challengerEmail,
+    `${opponentNom} a refusé votre défi`,
+    emailTemplate(
+      "Défi refusé",
+      `<strong>${opponentNom}</strong> a refusé votre défi. Vous pouvez en lancer un autre.`,
+      `${siteOrigin()}/challenges/new`,
+      "Lancer un défi"
+    )
+  );
 }

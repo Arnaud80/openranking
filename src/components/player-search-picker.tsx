@@ -1,28 +1,42 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { formatElo, initiales } from "@/lib/format";
+
+/** Après un ajout, le bouton "Changer"/"×" peut apparaître exactement là où
+ * le doigt/curseur vient de cliquer (la liste de suggestions est remplacée
+ * en place par la vue sélectionnée) — un second évènement clic natif fantôme
+ * (observé y compris avec de vrais clics souris, ~2ms après le premier)
+ * atterrit alors dessus et annule instantanément la sélection. On ignore
+ * donc tout retrait survenant trop vite après un ajout. */
+const DELAI_ANTI_CLIC_FANTOME_MS = 400;
 
 export type SearchableJoueur = {
   userId: string;
   nom: string;
+  pseudo: string;
   elo: number;
   classementFederal: string | null;
 };
 
-/** Recherche + sélection de joueurs par nom, avec puces pour la sélection en
- * cours — remplace une liste à cases à cocher qui ne passait pas à l'échelle
- * avec beaucoup de joueurs. */
+/** Recherche + sélection de joueurs par prénom, nom ou pseudo, avec puces
+ * pour la sélection en cours — remplace une liste à cases à cocher qui ne
+ * passait pas à l'échelle avec beaucoup de joueurs. En mode `single`, une
+ * seule sélection à la fois : choisir un joueur remplace la sélection
+ * précédente et referme la recherche (combobox adversaire). */
 export function PlayerSearchPicker({
   joueurs,
   selected,
   onChange,
+  single = false,
 }: {
   joueurs: SearchableJoueur[];
   selected: string[];
   onChange: (selected: string[]) => void;
+  single?: boolean;
 }) {
   const [query, setQuery] = useState("");
+  const dernierAjoutAt = useRef(0);
 
   const selectedSet = new Set(selected);
   const nomParUserId = new Map(joueurs.map((j) => [j.userId, j.nom]));
@@ -30,16 +44,37 @@ export function PlayerSearchPicker({
   const requete = query.trim().toLowerCase();
   const suggestions =
     requete.length > 0
-      ? joueurs.filter((j) => !selectedSet.has(j.userId) && j.nom.toLowerCase().includes(requete)).slice(0, 8)
+      ? joueurs
+          .filter(
+            (j) =>
+              !selectedSet.has(j.userId) &&
+              (j.nom.toLowerCase().includes(requete) || j.pseudo.toLowerCase().includes(requete))
+          )
+          .slice(0, 8)
       : [];
 
   function ajouter(userId: string) {
-    onChange([...selected, userId]);
+    dernierAjoutAt.current = Date.now();
+    onChange(single ? [userId] : [...selected, userId]);
     setQuery("");
   }
 
   function retirer(userId: string) {
+    if (Date.now() - dernierAjoutAt.current < DELAI_ANTI_CLIC_FANTOME_MS) return;
     onChange(selected.filter((id) => id !== userId));
+  }
+
+  if (single && selected.length > 0) {
+    const id = selected[0];
+    return (
+      <div className="player-pick-row player-pick-row--selected">
+        <span className="avatar avatar--30">{initiales(nomParUserId.get(id) ?? "")}</span>
+        <span className="player-pick-name">{nomParUserId.get(id) ?? id}</span>
+        <button type="button" className="pill pill--outline pill--sm" onClick={() => retirer(id)}>
+          Changer
+        </button>
+      </div>
+    );
   }
 
   return (
@@ -48,7 +83,7 @@ export function PlayerSearchPicker({
         type="text"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        placeholder="Rechercher un joueur (prénom, nom)"
+        placeholder="Rechercher un joueur (prénom, nom, pseudo)"
       />
       {suggestions.length > 0 && (
         <div className="player-pick-list">

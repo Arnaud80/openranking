@@ -75,7 +75,7 @@ export default async function NewTournamentPage() {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  if (!user) redirect("/login?next=%2Ftournaments%2Fnew");
 
   const { data: joueursData } = await supabase
     .from("sport_profiles")
@@ -89,6 +89,7 @@ export default async function NewTournamentPage() {
   const joueurs = (joueursData ?? []).map((j: any) => ({
     userId: j.user_id,
     nom: nomAffiche(profils.get(j.user_id)),
+    pseudo: profils.get(j.user_id)?.pseudo ?? "",
     elo: Number(j.elo_rating),
     classementFederal: profils.get(j.user_id)?.classement_federal ?? null,
   }));

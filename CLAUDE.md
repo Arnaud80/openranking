@@ -21,6 +21,22 @@ CI (`.github/workflows/ci.yml`) pins `node-version: 26`. `package.json` has no `
 nothing enforces this locally — if lint/build behave differently locally vs in CI, check your Node
 version first.
 
+## Local testing — auth and email
+
+- **Ask the user to handle sign-in themselves** whenever verifying a flow locally (e.g. via the
+  Browser pane) requires an authenticated session. Don't try to work around this with seeded
+  accounts — `supabase/seed_preprod.sql` accounts have no real OAuth identity behind them and can't
+  actually log in (see Seed data below) — and don't attempt any other login workaround. Ask in chat
+  and wait for the user to complete sign-in before continuing the verification.
+- **Never let a local test send a real email.** Both Supabase projects (preprod/dev and prod) have
+  `RESEND_API_KEY` configured — see "Application notification emails" below — so any flow that goes
+  through `createChallenge`/`acceptChallenge`/`refuseChallenge`/`cancelChallenge`, the score-lifecycle
+  functions in `matches.ts`, or `inviteExistingPlayer` will actually send if the key is present.
+  Before exercising one of these flows locally, confirm `RESEND_API_KEY` is **not** set in
+  `.env.local` (the `sendEmail()` fail-soft fallback then just `console.warn`s instead of sending —
+  expected, not a bug). If it is set and a real send would be triggered, ask the user first rather
+  than proceeding.
+
 ## Git workflow — do not target `main` directly
 
 Branching strategy (documented in README.md, restated here because it must never be skipped):
@@ -35,6 +51,14 @@ When opening a PR with `gh pr create`, always pass `--base develop` unless the u
 for a `develop` → `main` production promotion. `main` should only ever receive merges from `develop`,
 never a direct feature-branch merge.
 
+**"Pousse en préprod" means the full chain, not just opening a PR**: branch → commit → push →
+`gh pr create --base develop` → wait for CI/Vercel checks to pass → `gh pr merge --merge` →
+`git checkout develop && git pull`. Do this end-to-end without stopping to ask for merge
+confirmation each time — the user confirmed 2026-07-28 that asking is unnecessary friction; the
+request to push to preprod *is* the authorization for the whole chain, including the merge. Still
+stop and ask if a check fails or the PR isn't cleanly mergeable, since that needs a judgment call the
+user hasn't pre-authorized.
+
 **This has already happened once**: PR #7 was opened and merged straight into `main`, skipping
 `develop` entirely. It required a manual resync merge (commit `9f264f9`) to bring `develop` back in
 sync. Double-check `--base` before creating a PR — this is not a hypothetical risk.
@@ -43,6 +67,16 @@ Note: this repo is private on GitHub's free plan, so branch protection / ruleset
 configured via the API or dashboard (GitHub returns "Upgrade to GitHub Pro or make this repository
 public"). Nothing server-side currently blocks a direct push or PR to `main` — the rule above is
 enforced by convention only, so follow it deliberately.
+
+### Branch cleanup after a `develop` merge
+
+Once a `feature/xxx` PR is merged into `develop` (per the "pousse en préprod" flow above), delete
+that feature branch immediately — both local (`git branch -d <branch>`) and remote
+(`git push origin --delete <branch>`) — without asking first. Confirmed 2026-07-28: this is routine
+and doesn't need confirmation, unlike the production-promotion cleanup below (which stays gated on
+verifying the Vercel deploy, since prod is higher-stakes). Only delete the specific branch(es) that
+fed the merge just performed — don't bulk-clean other stale branches you notice while at it; that's
+a separate, explicit ask.
 
 ### Branch cleanup after a production promotion
 
@@ -123,6 +157,32 @@ Authentication > SMTP Settings + Resend account), nothing in the app code or `.e
 it — if a user reports auth emails not arriving, check the Resend dashboard/logs first, not the
 Supabase default mailer.
 
+**Application notification emails** (`src/lib/email.ts`, added 2026-07-28): distinct from the Auth
+SMTP relay above — these are custom transactional emails sent by app code (not Supabase Auth) via a
+direct call to the Resend HTTP API (`POST https://api.resend.com/emails`, no SDK dependency), gated
+by a `RESEND_API_KEY` env var (see `.env.example`). It can reuse the same Resend key already used as
+the Supabase SMTP password (same domain, same "Sending access" scope) or a separate dedicated key —
+either works, Resend doesn't care which credential sent it. `sendEmail()` is deliberately
+fail-soft: it never throws, so a Resend outage or a missing key never breaks the underlying
+business action (challenge/match write already committed by the time the email is attempted) — with
+no key configured (e.g. local dev without `RESEND_API_KEY` in `.env.local`), it just
+`console.warn`s the subject/recipient instead of sending, which is expected and not a bug.
+`getUserEmail(userId)` reads `public.users.email` via `createAdminClient()` (service-role, same
+bypass-RLS pattern as `inviteByEmail` below) since that table isn't publicly readable — never fetch
+another user's email any other way. `src/lib/site.ts` holds the shared `siteOrigin()` helper (used
+to build the CTA links in these emails) — it used to be a private copy inside `tournaments.ts`
+only, now shared since `challenges.ts`/`matches.ts` need it too. Wired into: `createChallenge`/
+`acceptChallenge`/`refuseChallenge`/`cancelChallenge` (`challenges.ts`), `proposerScore`/
+`validerScore`/`contreProposer`/`mettreEnLitige`/`saisirScoreOrganisateur` (`matches.ts`), and
+`inviteExistingPlayer` (`tournaments.ts` — the existing-player invite path had no email at all
+before, unlike `inviteByEmail`'s new-player path which already emailed via Supabase Auth). **When
+adding a new status-changing action to `challenges.ts`/`matches.ts`/`tournaments.ts` that the other
+party should be notified about, wire in an email the same way** — it's the established convention
+across every such action in this list, not something to add only when asked.
+Deliberately **not** wired into `relancerOuValiderAuto` (reminders) or the 72h auto-refuse: per the
+scheduling note below, nothing currently calls those, so an email there would never fire — don't
+add one until a scheduler actually exists.
+
 **ELO engine** (`src/lib/elo.ts`): pure functions only (`expectedScore`, `kFactorFor`,
 `computeNewRatings`), unit-tested in `src/lib/elo.test.ts`. The K-factor is deliberately public and
 transparent per the product requirements: 32 below 20 matches played, 16 above (also documented
@@ -130,18 +190,42 @@ user-facing on `/comment-ca-marche`). Initial ELO on profile creation is derived
 declared French federal ranking via the `federal_ranking_elo_mapping` table.
 
 **Business rules live in `src/lib`, not inline in pages**, and read their tunable thresholds from
-the `admin_settings` table (max simultaneous pending challenges, response delay, reminders before
-auto-validation) rather than hardcoding them:
-- `challenges.ts` — `createChallenge` enforces the max-simultaneous-pending-challenges rule;
-  `acceptChallenge` cancels the challenger's other pending challenges (first accepted wins) and
-  creates the associated `matches` row. **`challenges.match_id` is a plain `uuid` column, not a
-  foreign key** (no `references public.matches(id)` in `schema.sql`) — a PostgREST embed like
+the `admin_settings` table (max simultaneous pending challenges, challenge response delay, score
+validation delay) rather than hardcoding them:
+- `challenges.ts` — two independent "3" caps, both read from the same `admin_settings` row
+  (`max_defis_simultanes_tennis` — one product number, no separate key per cap):
+  `getChallengeSlotsInfo` counts a challenger's still-`pending` (not yet accepted/refused) sent
+  invitations, checked by `createChallenge`; `getActiveChallengeMatchesInfo` counts a player's
+  challenge-born `matches` (non-null `challenge_id`) not yet finalized (`statut` outside
+  `valide`/`valide_auto`/`annule`), checked by `acceptChallenge` for **both** the challenger and the
+  opponent before creating the match. Both helpers are called ahead of rendering their respective
+  page (`/challenges/new` for the first, `/challenges` for the second, showing which user's own count
+  is at cap) to hide/disable the action with an explanatory message before the user ever tries it,
+  rather than only surfacing the error after submission — the `src/lib` function still re-checks and
+  throws regardless, as the actual guard against a concurrent action (two tabs, network retry) racing
+  between the page render and the submission; the calling Server Action in `page.tsx` must catch that
+  throw and redirect with `?erreur=` (see `envoyerDefi`/`accepter`) rather than let it crash the
+  render. **Accepting a challenge no longer cancels the challenger's other pending challenges** — a
+  player manages up to 3 pending invitations and up to 3 active matches independently and
+  concurrently now (changed 2026-07-28; the old "first accepted wins, others auto-cancelled" rule is
+  gone). `createChallenge` also rejects a second invitation to the same opponent while a `pending`
+  challenge or an active challenge-born match already exists between the two (in either direction) —
+  a player can't be challenged by (or challenge) the same person twice at once. `cancelChallenge` lets
+  the challenger withdraw their own still-`pending` challenge (guarded by `challenger_id` +
+  `statut = 'pending'` in the query, on top of RLS) — wired into "Défis envoyés" on `/challenges`; its
+  cancel link uses the `.btn-link` CSS class (dark text), not `.btn-link-light` (near-white,
+  originally built for the dark `.score-card` — used there it was invisible on the light
+  `.sent-card`, caught 2026-07-28). **`challenges.match_id` is a plain `uuid` column, not a foreign
+  key** (no `references public.matches(id)` in `schema.sql`) — a PostgREST embed like
   `match:match_id(...)` fails with `PGRST200` (relationship not found in schema cache) and silently
   nulls the whole query result unless you check the `error`. `src/app/challenges/page.tsx` looks up
   match status via a separate `.in("id", matchIds)` query + a `Map`, same pattern as the
   `get_public_profiles` lookups on the same page — don't reach for the embed shorthand here.
 - `matches.ts` — score lifecycle: propose → validate / counter-propose / dispute, plus
-  reminder-then-auto-validate after N reminders. `applyEloAndClose` (private) computes new ratings
+  reminder-then-auto-validate after a time delay (`admin_settings.delai_validation_score_heures`,
+  72h by default, counted from `matches.updated_at` — replaced a count-of-reminders rule via
+  migration `010_score_validation_delay.sql`; `nb_rappels_envoyes` is still incremented on each
+  relance but is now purely informational, not the trigger). `applyEloAndClose` (private) computes new ratings
   and calls the `apply_elo_update` Postgres RPC. **Invariant: a match in `litige` (dispute) status
   must never reach `applyEloAndClose`** — disputed matches are excluded from the ELO calculation
   entirely (PRD), they are not just paused. `proposerScore` (the *first* score submission for a
@@ -176,7 +260,7 @@ auto-validation) rather than hardcoding them:
 
 None of the time-based mechanics are truly scheduled (no cron/job runner in this project yet): the
 72h auto-refuse of pending challenges, the score-validation reminders, and the
-auto-validate-after-N-reminders logic all exist as functions only — nothing currently invokes them
+auto-validate-after-72h logic all exist as functions only — nothing currently invokes them
 on a timer. `autoGenerateIfDeadlinePassed` (tournament draw + first matches, once the registration
 deadline passes) is the closest thing to an exception — it *does* run automatically, but only as a
 best-effort side effect of `/tournaments/[id]/page.tsx` rendering, and only takes effect on the
@@ -271,6 +355,16 @@ the ranking/UI, not for auth testing.
   and fixed 2026-07-20). When a change ships a feature, adds/renames an env var, or changes an
   architectural pattern (RPC, RLS shape, business rule in `src/lib`), update the relevant doc(s) in
   the same change — don't leave it for a later audit.
+- **Protected pages must redirect to `/login?next=<encoded path>`, never bare `/login`.** The login
+  page (`src/app/login/page.tsx`) reads `next` (via `lireNext()`, client-side) and sends the user
+  there after password sign-in; OAuth carries it through `redirectTo`'s own `next` query param to
+  `/auth/callback`, which reads it server-side and redirects there after exchanging the code. Without
+  `next`, both paths silently fall back to `/`, so an unauthenticated visit — most commonly someone
+  clicking an email notification link (`src/lib/email.ts` CTAs point at pages like `/challenges`) —
+  drops the user on the homepage after login with no way to tell they were headed anywhere else (bug
+  found and fixed 2026-07-28 across `/challenges`, `/challenges/new`, `/profile`,
+  `/tournaments/new` — the only four pages gating on `if (!user) redirect(...)`). Follow the same
+  pattern (`redirect(\`/login?next=${encodeURIComponent(path)}\`)`) on any new protected page.
 - **Server Actions live inline in `page.tsx`**, not in separate `actions.ts` files (see
   `src/app/challenges/page.tsx`, `src/app/tournaments/page.tsx`) — this is the established pattern,
   don't extract them unprompted.
