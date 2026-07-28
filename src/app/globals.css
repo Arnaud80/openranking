@@ -1471,6 +1471,13 @@ details.counter form {
 .player-pick-row:hover {
   background: var(--row-border);
 }
+.player-pick-row--selected {
+  cursor: default;
+  border: 1.5px solid var(--card-border);
+}
+.player-pick-row--selected:hover {
+  background: none;
+}
 .player-pick-name {
   flex: 1;
   font-weight: 600;
