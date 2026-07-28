@@ -2,7 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { acceptChallenge } from "@/lib/challenges";
+import { acceptChallenge, refuseChallenge } from "@/lib/challenges";
 import { contreProposer, mettreEnLitige, proposerScore, validerScore } from "@/lib/matches";
 import { formatElo, heuresRestantes, initiales, nomAffiche } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
@@ -22,11 +22,7 @@ async function refuser(formData: FormData) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return;
-  await supabase
-    .from("challenges")
-    .update({ statut: "refused" })
-    .eq("id", String(formData.get("challenge_id")))
-    .eq("opponent_id", user.id);
+  await refuseChallenge(String(formData.get("challenge_id")), user.id);
   revalidatePath("/challenges");
 }
 
@@ -300,8 +296,8 @@ export default async function ChallengesPage() {
               </div>
               <div className="score-note">
                 {m.nb_rappels_envoyes > 0
-                  ? `Rappel ${m.nb_rappels_envoyes}/3 envoyé — sans réaction après 3 rappels, le score sera validé automatiquement.`
-                  : "Sans réaction après 3 rappels, le score sera validé automatiquement."}
+                  ? "Rappel envoyé — sans réaction sous 72h, le score sera validé automatiquement."
+                  : "Sans réaction sous 72h, le score sera validé automatiquement."}
               </div>
             </div>
             <div className="actions">
