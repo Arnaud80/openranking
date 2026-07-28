@@ -6,6 +6,19 @@ import { nomAffiche } from "@/lib/format";
 import { emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
 import { siteOrigin } from "@/lib/site";
 
+/** Nombre de rappels sans réaction avant validation automatique du score
+ * (admin_settings.nb_rappels_avant_validation_auto, 3 par défaut) — utilisé
+ * à la fois par relancerOuValiderAuto et par le texte des emails de
+ * proposition de score (proposerScore/contreProposer). */
+async function seuilRappelsAvantValidationAuto(supabase: ReturnType<typeof createClient>): Promise<number> {
+  const { data: settingRow } = await supabase
+    .from("admin_settings")
+    .select("valeur")
+    .eq("cle", "nb_rappels_avant_validation_auto")
+    .single();
+  return (settingRow?.valeur as number) ?? 3;
+}
+
 /** Notifie l'adversaire (l'autre joueur du match) d'un évènement lié au
  * score — pattern partagé par proposerScore/contreProposer/mettreEnLitige/
  * validerScore. CTA "Voir le match" vers /challenges par défaut,
@@ -47,12 +60,13 @@ export async function proposerScore(matchId: string, proposePar: string, score: 
 
   if (error) throw error;
 
+  const seuil = await seuilRappelsAvantValidationAuto(supabase);
   const adversaireId = match.joueur1_id === proposePar ? match.joueur2_id : match.joueur1_id;
   await notifierAdversaire(
     adversaireId,
     proposePar,
     (nom) => `Victoire de ${nom}`,
-    (nom) => `Victoire de <strong>${nom}</strong> sur le score de <strong>${score}</strong>. Validez, contre-proposez ou signalez un litige.`
+    (nom) => `Victoire de <strong>${nom}</strong> sur le score de <strong>${score}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction après ${seuil} rappels, le score sera validé automatiquement.`
   );
 }
 
@@ -85,12 +99,7 @@ export async function validerScore(matchId: string, vainqueurId: string) {
 export async function relancerOuValiderAuto(matchId: string, vainqueurId: string) {
   const supabase = createClient();
 
-  const { data: settingRow } = await supabase
-    .from("admin_settings")
-    .select("valeur")
-    .eq("cle", "nb_rappels_avant_validation_auto")
-    .single();
-  const seuil = (settingRow?.valeur as number) ?? 3;
+  const seuil = await seuilRappelsAvantValidationAuto(supabase);
 
   const { data: match, error } = await supabase.from("matches").select("*").eq("id", matchId).single();
   if (error || !match) throw error ?? new Error("Match introuvable");
@@ -134,11 +143,12 @@ export async function contreProposer(matchId: string, proposePar: string, score:
 
   if (error) throw error;
 
+  const seuil = await seuilRappelsAvantValidationAuto(supabase);
   await notifierAdversaire(
     matchAvant.propose_par_id,
     proposePar,
     (nom) => `${nom} a fait une contre-proposition`,
-    (nom) => `<strong>${nom}</strong> a contesté le score et propose <strong>${score}</strong> à la place. Validez, contre-proposez ou signalez un litige.`
+    (nom) => `<strong>${nom}</strong> a contesté le score et propose <strong>${score}</strong> à la place. Validez, contre-proposez ou signalez un litige. Sans réaction après ${seuil} rappels, le score sera validé automatiquement.`
   );
 }
 
@@ -172,7 +182,6 @@ export async function saisirScoreOrganisateur(matchId: string, score: string, va
   const vainqueurNom = nomAffiche(profils.get(vainqueurId));
   const sujet = `Résultat enregistré${tournamentNom ? ` — ${tournamentNom}` : ""}`;
   const message = `L'organisateur${tournamentNom ? ` du tournoi <strong>${tournamentNom}</strong>` : ""} a déclaré : Victoire de <strong>${vainqueurNom}</strong> sur le score de <strong>${score}</strong>.`;
-  const lienResultat = `${siteOrigin()}${match.tournament_id ? `/tournaments/${match.tournament_id}` : "/challenges"}`;
 
   await Promise.all(
     [match.joueur1_id, match.joueur2_id].map(async (joueurId) => {
@@ -180,7 +189,7 @@ export async function saisirScoreOrganisateur(matchId: string, score: string, va
       await sendEmail(
         email,
         sujet,
-        emailTemplate("Résultat de match enregistré", message, lienResultat, "Voir le résultat")
+        emailTemplate("Résultat de match enregistré", message, `${siteOrigin()}/classement`, "Voir mon classement")
       );
     })
   );
