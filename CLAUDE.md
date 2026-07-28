@@ -51,6 +51,14 @@ When opening a PR with `gh pr create`, always pass `--base develop` unless the u
 for a `develop` → `main` production promotion. `main` should only ever receive merges from `develop`,
 never a direct feature-branch merge.
 
+**"Pousse en préprod" means the full chain, not just opening a PR**: branch → commit → push →
+`gh pr create --base develop` → wait for CI/Vercel checks to pass → `gh pr merge --merge` →
+`git checkout develop && git pull`. Do this end-to-end without stopping to ask for merge
+confirmation each time — the user confirmed 2026-07-28 that asking is unnecessary friction; the
+request to push to preprod *is* the authorization for the whole chain, including the merge. Still
+stop and ask if a check fails or the PR isn't cleanly mergeable, since that needs a judgment call the
+user hasn't pre-authorized.
+
 **This has already happened once**: PR #7 was opened and merged straight into `main`, skipping
 `develop` entirely. It required a manual resync merge (commit `9f264f9`) to bring `develop` back in
 sync. Double-check `--base` before creating a PR — this is not a hypothetical risk.
@@ -59,6 +67,16 @@ Note: this repo is private on GitHub's free plan, so branch protection / ruleset
 configured via the API or dashboard (GitHub returns "Upgrade to GitHub Pro or make this repository
 public"). Nothing server-side currently blocks a direct push or PR to `main` — the rule above is
 enforced by convention only, so follow it deliberately.
+
+### Branch cleanup after a `develop` merge
+
+Once a `feature/xxx` PR is merged into `develop` (per the "pousse en préprod" flow above), delete
+that feature branch immediately — both local (`git branch -d <branch>`) and remote
+(`git push origin --delete <branch>`) — without asking first. Confirmed 2026-07-28: this is routine
+and doesn't need confirmation, unlike the production-promotion cleanup below (which stays gated on
+verifying the Vercel deploy, since prod is higher-stakes). Only delete the specific branch(es) that
+fed the merge just performed — don't bulk-clean other stale branches you notice while at it; that's
+a separate, explicit ask.
 
 ### Branch cleanup after a production promotion
 
