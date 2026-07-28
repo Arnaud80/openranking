@@ -59,6 +59,18 @@ classiques, sans conflit) :
 - Host `smtp.resend.com`, Port `587`, User `resend`, Password = clé API Resend
 - Sender email `no-reply@openranking.fr` (ou équivalent `@openranking.fr`), Sender name `OpenRanking`
 
+## Emails applicatifs (défis, matchs, tournois)
+
+Distinct du SMTP ci-dessus : les notifications par email sur les défis/matchs/tournois (nouveau
+défi, défi accepté/refusé, score proposé/validé/contesté, résultat saisi par l'organisateur,
+invitation à un tournoi) sont envoyées par le code applicatif lui-même (`src/lib/email.ts`), via un
+appel direct à l'API Resend — pas via Supabase Auth. Nécessite la variable d'env `RESEND_API_KEY`
+(voir `.env.example`), qui peut être la même clé API Resend que celle utilisée comme mot de passe
+SMTP ci-dessus (même domaine `openranking.fr`, même scope "Sending access") ou une clé dédiée
+séparée. Sans cette variable, ces emails sont simplement loggés au lieu d'être envoyés — pratique en
+dev local, mais à bien renseigner sur Vercel (Preview **et** Production, cf. note sur le scope des
+variables d'env plus bas) pour qu'ils partent réellement en préprod/prod.
+
 ## Stratégie de branches et environnements
 
 | Branche | Environnement | Déploiement |

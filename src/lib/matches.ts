@@ -1,14 +1,36 @@
 import { createClient } from "@/lib/supabase/server";
 import { computeNewRatings } from "@/lib/elo";
 import { awardTrophies } from "@/lib/trophies";
+import { getPublicProfiles } from "@/lib/public-profiles";
+import { nomAffiche } from "@/lib/format";
+import { emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
+import { siteOrigin } from "@/lib/site";
+
+/** Notifie l'adversaire (l'autre joueur du match) d'un évènement lié au
+ * score, avec le lien "Défis" comme CTA — pattern partagé par
+ * proposerScore/contreProposer/mettreEnLitige/validerScore. */
+async function notifierAdversaire(
+  destinataireId: string,
+  auteurId: string,
+  sujet: (nomAuteur: string) => string,
+  message: (nomAuteur: string) => string
+) {
+  const [profils, email] = await Promise.all([getPublicProfiles([auteurId]), getUserEmail(destinataireId)]);
+  const nomAuteur = nomAffiche(profils.get(auteurId));
+  await sendEmail(
+    email,
+    sujet(nomAuteur),
+    emailTemplate(sujet(nomAuteur), message(nomAuteur), `${siteOrigin()}/challenges`, "Voir le match")
+  );
+}
 
 /**
- * Un joueur propose un score. L'adversaire est notifié (notification à
- * implémenter en itération suivante — e-mail/push).
+ * Un joueur propose un score : l'adversaire est notifié qu'il doit valider,
+ * contre-proposer ou mettre en litige.
  */
 export async function proposerScore(matchId: string, proposePar: string, score: string) {
   const supabase = createClient();
-  const { error } = await supabase
+  const { data: match, error } = await supabase
     .from("matches")
     .update({
       score_propose: score,
@@ -17,9 +39,19 @@ export async function proposerScore(matchId: string, proposePar: string, score: 
       nb_rappels_envoyes: 0,
       updated_at: new Date().toISOString(),
     })
-    .eq("id", matchId);
+    .eq("id", matchId)
+    .select("joueur1_id, joueur2_id")
+    .single();
 
   if (error) throw error;
+
+  const adversaireId = match.joueur1_id === proposePar ? match.joueur2_id : match.joueur1_id;
+  await notifierAdversaire(
+    adversaireId,
+    proposePar,
+    (nom) => `${nom} a saisi un score`,
+    (nom) => `<strong>${nom}</strong> a saisi le score <strong>${score}</strong> en sa faveur. Validez, contre-proposez ou signalez un litige.`
+  );
 }
 
 /**
@@ -33,6 +65,14 @@ export async function validerScore(matchId: string, vainqueurId: string) {
   if (error || !match) throw error ?? new Error("Match introuvable");
 
   await applyEloAndClose(matchId, match.joueur1_id, match.joueur2_id, vainqueurId, "valide");
+
+  const validateurId = match.joueur1_id === match.propose_par_id ? match.joueur2_id : match.joueur1_id;
+  await notifierAdversaire(
+    match.propose_par_id,
+    validateurId,
+    (nom) => `${nom} a validé le score`,
+    (nom) => `<strong>${nom}</strong> a validé le score <strong>${match.score_propose}</strong>. Le classement ELO a été mis à jour.`
+  );
 }
 
 /**
@@ -68,6 +108,16 @@ export async function relancerOuValiderAuto(matchId: string, vainqueurId: string
  */
 export async function contreProposer(matchId: string, proposePar: string, score: string) {
   const supabase = createClient();
+
+  // Le propose_par_id d'AVANT l'update est le destinataire de la
+  // notification (celui dont le score initial est contesté).
+  const { data: matchAvant, error: fetchError } = await supabase
+    .from("matches")
+    .select("propose_par_id")
+    .eq("id", matchId)
+    .single();
+  if (fetchError || !matchAvant) throw fetchError ?? new Error("Match introuvable");
+
   const { error } = await supabase
     .from("matches")
     .update({
@@ -80,6 +130,13 @@ export async function contreProposer(matchId: string, proposePar: string, score:
     .eq("id", matchId);
 
   if (error) throw error;
+
+  await notifierAdversaire(
+    matchAvant.propose_par_id,
+    proposePar,
+    (nom) => `${nom} a fait une contre-proposition`,
+    (nom) => `<strong>${nom}</strong> a contesté le score et propose <strong>${score}</strong> à la place. À vous de répondre.`
+  );
 }
 
 /**
@@ -104,6 +161,28 @@ export async function saisirScoreOrganisateur(matchId: string, score: string, va
   if (scoreError) throw scoreError;
 
   await applyEloAndClose(matchId, match.joueur1_id, match.joueur2_id, vainqueurId, "valide");
+
+  const tournamentNom = match.tournament_id
+    ? (await supabase.from("tournaments").select("nom").eq("id", match.tournament_id).single()).data?.nom
+    : null;
+  const profils = await getPublicProfiles([match.joueur1_id, match.joueur2_id]);
+  await Promise.all(
+    [match.joueur1_id, match.joueur2_id].map(async (joueurId) => {
+      const email = await getUserEmail(joueurId);
+      const gagne = joueurId === vainqueurId;
+      const adversaireNom = nomAffiche(profils.get(joueurId === match.joueur1_id ? match.joueur2_id : match.joueur1_id));
+      await sendEmail(
+        email,
+        `Résultat enregistré${tournamentNom ? ` — ${tournamentNom}` : ""}`,
+        emailTemplate(
+          "Résultat de match enregistré",
+          `L'organisateur${tournamentNom ? ` du tournoi <strong>${tournamentNom}</strong>` : ""} a enregistré le score <strong>${score}</strong> face à <strong>${adversaireNom}</strong> — ${gagne ? "victoire" : "défaite"}. Le classement ELO a été mis à jour.`,
+          `${siteOrigin()}${match.tournament_id ? `/tournaments/${match.tournament_id}` : "/challenges"}`,
+          "Voir le résultat"
+        )
+      );
+    })
+  );
 }
 
 /**
@@ -112,8 +191,24 @@ export async function saisirScoreOrganisateur(matchId: string, score: string, va
  */
 export async function mettreEnLitige(matchId: string) {
   const supabase = createClient();
+
+  const { data: match, error: fetchError } = await supabase
+    .from("matches")
+    .select("joueur1_id, joueur2_id, propose_par_id")
+    .eq("id", matchId)
+    .single();
+  if (fetchError || !match) throw fetchError ?? new Error("Match introuvable");
+
   const { error } = await supabase.from("matches").update({ statut: "annule" }).eq("id", matchId);
   if (error) throw error;
+
+  const contestataireId = match.joueur1_id === match.propose_par_id ? match.joueur2_id : match.joueur1_id;
+  await notifierAdversaire(
+    match.propose_par_id,
+    contestataireId,
+    (nom) => `${nom} a mis le match en litige`,
+    (nom) => `<strong>${nom}</strong> conteste le score et a mis le match en litige. Il est annulé et exclu du classement ELO.`
+  );
 }
 
 async function applyEloAndClose(
