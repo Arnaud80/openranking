@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { getPublicProfiles } from "@/lib/public-profiles";
-import { nomAffiche } from "@/lib/format";
+import { formatDate, nomAffiche } from "@/lib/format";
 import { emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
 import { siteOrigin } from "@/lib/site";
 
@@ -54,12 +54,13 @@ export async function createChallenge(params: {
     getUserEmail(params.opponentId),
   ]);
   const challengerNom = nomAffiche(profils.get(params.challengerId));
+  const echeance = formatDate(data.expires_at);
   await sendEmail(
     opponentEmail,
     `Nouveau défi de ${challengerNom}`,
     emailTemplate(
       "Vous avez reçu un défi",
-      `<strong>${challengerNom}</strong> vous a défié sur Openranking. Répondez avant l'expiration du défi.`,
+      `<strong>${challengerNom}</strong> vous a défié sur Openranking. ${echeance ? `Répondez avant le ${echeance}.` : "Répondez avant l'expiration du défi."}`,
       `${siteOrigin()}/challenges`,
       "Voir le défi"
     )
