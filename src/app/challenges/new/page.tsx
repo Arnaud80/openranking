@@ -2,8 +2,9 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { createChallenge } from "@/lib/challenges";
-import { formatElo, nomAffiche } from "@/lib/format";
+import { nomAffiche } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
+import { ChallengeOpponentForm } from "@/components/challenge-opponent-form";
 
 async function envoyerDefi(formData: FormData) {
   "use server";
@@ -41,6 +42,7 @@ export default async function NewChallengePage() {
   const joueurs = (joueursData ?? []).map((j: any) => ({
     userId: j.user_id,
     nom: nomAffiche(profils.get(j.user_id)),
+    pseudo: profils.get(j.user_id)?.pseudo ?? "",
     elo: Number(j.elo_rating),
     classementFederal: profils.get(j.user_id)?.classement_federal ?? null,
   }));
@@ -54,29 +56,11 @@ export default async function NewChallengePage() {
         </Link>
       </div>
       <div className="card wizard-card">
-        <form action={envoyerDefi} className="stack-col">
-          <label className="field">
-            <span>Choisir un adversaire (classé par ELO)</span>
-            <select name="opponent_id" required defaultValue="">
-              <option value="" disabled>
-                Sélectionner un joueur
-              </option>
-              {joueurs.length === 0 && <option disabled>Aucun autre joueur disponible</option>}
-              {joueurs.map((j) => (
-                <option
-                  key={j.userId}
-                  value={j.userId}
-                  title={j.classementFederal ? `Classement fédéral : ${j.classementFederal}` : undefined}
-                >
-                  {j.nom} — ELO {formatElo(j.elo)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button className="cta cta--primary" type="submit" disabled={joueurs.length === 0}>
-            Envoyer le défi
-          </button>
-        </form>
+        {joueurs.length === 0 ? (
+          <p className="text-note">Aucun autre joueur disponible.</p>
+        ) : (
+          <ChallengeOpponentForm joueurs={joueurs} envoyerDefi={envoyerDefi} />
+        )}
       </div>
     </div>
   );
