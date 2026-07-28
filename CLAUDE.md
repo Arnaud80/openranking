@@ -123,6 +123,29 @@ Authentication > SMTP Settings + Resend account), nothing in the app code or `.e
 it — if a user reports auth emails not arriving, check the Resend dashboard/logs first, not the
 Supabase default mailer.
 
+**Application notification emails** (`src/lib/email.ts`, added 2026-07-28): distinct from the Auth
+SMTP relay above — these are custom transactional emails sent by app code (not Supabase Auth) via a
+direct call to the Resend HTTP API (`POST https://api.resend.com/emails`, no SDK dependency), gated
+by a `RESEND_API_KEY` env var (see `.env.example`). It can reuse the same Resend key already used as
+the Supabase SMTP password (same domain, same "Sending access" scope) or a separate dedicated key —
+either works, Resend doesn't care which credential sent it. `sendEmail()` is deliberately
+fail-soft: it never throws, so a Resend outage or a missing key never breaks the underlying
+business action (challenge/match write already committed by the time the email is attempted) — with
+no key configured (e.g. local dev without `RESEND_API_KEY` in `.env.local`), it just
+`console.warn`s the subject/recipient instead of sending, which is expected and not a bug.
+`getUserEmail(userId)` reads `public.users.email` via `createAdminClient()` (service-role, same
+bypass-RLS pattern as `inviteByEmail` below) since that table isn't publicly readable — never fetch
+another user's email any other way. `src/lib/site.ts` holds the shared `siteOrigin()` helper (used
+to build the CTA links in these emails) — it used to be a private copy inside `tournaments.ts`
+only, now shared since `challenges.ts`/`matches.ts` need it too. Wired into: `createChallenge`/
+`acceptChallenge`/`refuseChallenge` (`challenges.ts`), `proposerScore`/`validerScore`/
+`contreProposer`/`mettreEnLitige`/`saisirScoreOrganisateur` (`matches.ts`), and
+`inviteExistingPlayer` (`tournaments.ts` — the existing-player invite path had no email at all
+before, unlike `inviteByEmail`'s new-player path which already emailed via Supabase Auth).
+Deliberately **not** wired into `relancerOuValiderAuto` (reminders) or the 72h auto-refuse: per the
+scheduling note below, nothing currently calls those, so an email there would never fire — don't
+add one until a scheduler actually exists.
+
 **ELO engine** (`src/lib/elo.ts`): pure functions only (`expectedScore`, `kFactorFor`,
 `computeNewRatings`), unit-tested in `src/lib/elo.test.ts`. The K-factor is deliberately public and
 transparent per the product requirements: 32 below 20 matches played, 16 above (also documented
