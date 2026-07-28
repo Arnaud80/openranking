@@ -1,7 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { formatElo, initiales } from "@/lib/format";
+
+/** Après un ajout, le bouton "Changer"/"×" peut apparaître exactement là où
+ * le doigt/curseur vient de cliquer (la liste de suggestions est remplacée
+ * en place par la vue sélectionnée) — un second évènement clic natif fantôme
+ * (observé y compris avec de vrais clics souris, ~2ms après le premier)
+ * atterrit alors dessus et annule instantanément la sélection. On ignore
+ * donc tout retrait survenant trop vite après un ajout. */
+const DELAI_ANTI_CLIC_FANTOME_MS = 400;
 
 export type SearchableJoueur = {
   userId: string;
@@ -28,6 +36,7 @@ export function PlayerSearchPicker({
   single?: boolean;
 }) {
   const [query, setQuery] = useState("");
+  const dernierAjoutAt = useRef(0);
 
   const selectedSet = new Set(selected);
   const nomParUserId = new Map(joueurs.map((j) => [j.userId, j.nom]));
@@ -45,11 +54,13 @@ export function PlayerSearchPicker({
       : [];
 
   function ajouter(userId: string) {
+    dernierAjoutAt.current = Date.now();
     onChange(single ? [userId] : [...selected, userId]);
     setQuery("");
   }
 
   function retirer(userId: string) {
+    if (Date.now() - dernierAjoutAt.current < DELAI_ANTI_CLIC_FANTOME_MS) return;
     onChange(selected.filter((id) => id !== userId));
   }
 
