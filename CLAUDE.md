@@ -174,20 +174,34 @@ declared French federal ranking via the `federal_ranking_elo_mapping` table.
 **Business rules live in `src/lib`, not inline in pages**, and read their tunable thresholds from
 the `admin_settings` table (max simultaneous pending challenges, challenge response delay, score
 validation delay) rather than hardcoding them:
-- `challenges.ts` — `createChallenge` enforces the max-simultaneous-pending-challenges rule via
-  `getChallengeSlotsInfo` (returns `{ max, count }`, read from `admin_settings`); the same helper is
-  called by `/challenges/new` to pre-check the limit and hide the send form (with an explanatory
-  message) before the user ever fills it in, rather than only surfacing the error after submission —
-  `createChallenge` still re-checks and throws on insert regardless, as the actual guard against a
-  concurrent submission (two tabs, network retry) racing between the page render and the form post.
-  `acceptChallenge` cancels the challenger's other pending challenges (first accepted wins) and
-  creates the associated `matches` row. `cancelChallenge` lets the challenger withdraw their own
-  still-`pending` challenge (guarded by `challenger_id` + `statut = 'pending'` in the query, on top
-  of RLS) — wired into "Défis envoyés" on `/challenges`. **`challenges.match_id` is a plain `uuid`
-  column, not a foreign key** (no `references public.matches(id)` in `schema.sql`) — a PostgREST
-  embed like `match:match_id(...)` fails with `PGRST200` (relationship not found in schema cache)
-  and silently nulls the whole query result unless you check the `error`. `src/app/challenges/page.tsx`
-  looks up match status via a separate `.in("id", matchIds)` query + a `Map`, same pattern as the
+- `challenges.ts` — two independent "3" caps, both read from the same `admin_settings` row
+  (`max_defis_simultanes_tennis` — one product number, no separate key per cap):
+  `getChallengeSlotsInfo` counts a challenger's still-`pending` (not yet accepted/refused) sent
+  invitations, checked by `createChallenge`; `getActiveChallengeMatchesInfo` counts a player's
+  challenge-born `matches` (non-null `challenge_id`) not yet finalized (`statut` outside
+  `valide`/`valide_auto`/`annule`), checked by `acceptChallenge` for **both** the challenger and the
+  opponent before creating the match. Both helpers are called ahead of rendering their respective
+  page (`/challenges/new` for the first, `/challenges` for the second, showing which user's own count
+  is at cap) to hide/disable the action with an explanatory message before the user ever tries it,
+  rather than only surfacing the error after submission — the `src/lib` function still re-checks and
+  throws regardless, as the actual guard against a concurrent action (two tabs, network retry) racing
+  between the page render and the submission; the calling Server Action in `page.tsx` must catch that
+  throw and redirect with `?erreur=` (see `envoyerDefi`/`accepter`) rather than let it crash the
+  render. **Accepting a challenge no longer cancels the challenger's other pending challenges** — a
+  player manages up to 3 pending invitations and up to 3 active matches independently and
+  concurrently now (changed 2026-07-28; the old "first accepted wins, others auto-cancelled" rule is
+  gone). `createChallenge` also rejects a second invitation to the same opponent while a `pending`
+  challenge or an active challenge-born match already exists between the two (in either direction) —
+  a player can't be challenged by (or challenge) the same person twice at once. `cancelChallenge` lets
+  the challenger withdraw their own still-`pending` challenge (guarded by `challenger_id` +
+  `statut = 'pending'` in the query, on top of RLS) — wired into "Défis envoyés" on `/challenges`; its
+  cancel link uses the `.btn-link` CSS class (dark text), not `.btn-link-light` (near-white,
+  originally built for the dark `.score-card` — used there it was invisible on the light
+  `.sent-card`, caught 2026-07-28). **`challenges.match_id` is a plain `uuid` column, not a foreign
+  key** (no `references public.matches(id)` in `schema.sql`) — a PostgREST embed like
+  `match:match_id(...)` fails with `PGRST200` (relationship not found in schema cache) and silently
+  nulls the whole query result unless you check the `error`. `src/app/challenges/page.tsx` looks up
+  match status via a separate `.in("id", matchIds)` query + a `Map`, same pattern as the
   `get_public_profiles` lookups on the same page — don't reach for the embed shorthand here.
 - `matches.ts` — score lifecycle: propose → validate / counter-propose / dispute, plus
   reminder-then-auto-validate after a time delay (`admin_settings.delai_validation_score_heures`,

@@ -2,7 +2,12 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { acceptChallenge, cancelChallenge, refuseChallenge } from "@/lib/challenges";
+import {
+  acceptChallenge,
+  cancelChallenge,
+  getActiveChallengeMatchesInfo,
+  refuseChallenge,
+} from "@/lib/challenges";
 import { contreProposer, mettreEnLitige, proposerScore, validerScore } from "@/lib/matches";
 import { formatElo, heuresRestantes, initiales, nomAffiche } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
@@ -11,7 +16,15 @@ import { ScoreEntryForm } from "@/components/score-entry-form";
 async function accepter(formData: FormData) {
   "use server";
   const challengeId = String(formData.get("challenge_id"));
-  await acceptChallenge(challengeId);
+  try {
+    await acceptChallenge(challengeId);
+  } catch (error) {
+    // Erreur métier attendue (ex. limite de matchs en attente de résultat
+    // atteinte) : affichée sur la page plutôt que de laisser planter le
+    // rendu du Server Action, même logique que /challenges/new.
+    const message = error instanceof Error ? error.message : "Impossible d'accepter ce défi.";
+    redirect(`/challenges?erreur=${encodeURIComponent(message)}`);
+  }
   revalidatePath("/challenges");
 }
 
@@ -26,10 +39,6 @@ async function refuser(formData: FormData) {
   revalidatePath("/challenges");
 }
 
-/** Premier joueur à saisir un score pour ce match — convention déjà en place
- * côté validation (cf. valider() ci-dessous : vainqueur_id = propose_par_id),
- * donc celui qui saisit se déclare vainqueur ; l'adversaire valide, conteste
- * ou met en litige depuis "Score à valider". */
 async function annuler(formData: FormData) {
   "use server";
   const supabase = createClient();
@@ -41,6 +50,10 @@ async function annuler(formData: FormData) {
   revalidatePath("/challenges");
 }
 
+/** Premier joueur à saisir un score pour ce match — convention déjà en place
+ * côté validation (cf. valider() ci-dessous : vainqueur_id = propose_par_id),
+ * donc celui qui saisit se déclare vainqueur ; l'adversaire valide, conteste
+ * ou met en litige depuis "Score à valider". */
 async function proposer(formData: FormData) {
   "use server";
   const supabase = createClient();
@@ -79,7 +92,11 @@ async function litige(formData: FormData) {
   revalidatePath("/challenges");
 }
 
-export default async function ChallengesPage() {
+export default async function ChallengesPage({
+  searchParams,
+}: {
+  searchParams: { erreur?: string };
+}) {
   const supabase = createClient();
   const {
     data: { user },
@@ -92,6 +109,21 @@ export default async function ChallengesPage() {
     .eq("opponent_id", user.id)
     .eq("statut", "pending")
     .order("expires_at", { ascending: true });
+
+  // Pré-vérification de la limite de 3 matchs en attente de résultat, pour
+  // désactiver "Accepter" (avec message explicatif) avant même le clic
+  // plutôt que de ne le découvrir qu'après coup — même logique que le
+  // pré-check des invitations sur /challenges/new. Le contrôle bloquant
+  // reste dans acceptChallenge (cf. CLAUDE.md), ceci n'est qu'un confort
+  // d'UI qui peut légèrement se désynchroniser entre deux requêtes.
+  const mesMatchsActifs = await getActiveChallengeMatchesInfo(user.id);
+  const challengeursActifs = new Map(
+    await Promise.all(
+      [...new Set((recus ?? []).map((c: any) => c.challenger_id))].map(
+        async (challengerId: string) => [challengerId, await getActiveChallengeMatchesInfo(challengerId)] as const
+      )
+    )
+  );
 
   const { data: envoyes } = await supabase
     .from("challenges")
@@ -164,9 +196,15 @@ export default async function ChallengesPage() {
         </div>
       </div>
       <p className="page-intro">
-        3 défis simultanés maximum — le premier accepté annule les autres. Sans réponse sous 72 h,
-        le défi est refusé automatiquement.
+        3 défis en attente et 3 matchs en cours maximum, simultanément. Sans réponse sous 72 h, le
+        défi est refusé automatiquement.
       </p>
+
+      {searchParams.erreur && (
+        <div className="card" style={{ marginBottom: 20, borderColor: "var(--down)" }}>
+          <p className="text-note">{searchParams.erreur}</p>
+        </div>
+      )}
 
       <h2 className="list-heading">{(recus ?? []).length > 1 ? "Défis reçus" : "Défi reçu"}</h2>
       <div className="section-gap">
@@ -179,6 +217,9 @@ export default async function ChallengesPage() {
             challenger?.club ?? null,
             c.distance_km != null ? `${Math.round(c.distance_km)} km` : null,
           ].filter(Boolean);
+          const challengerActifs = challengeursActifs.get(c.challenger_id);
+          const moiAtCap = mesMatchsActifs.count >= mesMatchsActifs.max;
+          const challengerAtCap = challengerActifs ? challengerActifs.count >= challengerActifs.max : false;
           return (
             <div key={c.id} className="card challenge-received">
               <span className="avatar avatar--44">{initiales(nom)}</span>
@@ -203,12 +244,21 @@ export default async function ChallengesPage() {
                 <div className="countdown">⏱ Expire dans {heuresRestantes(c.expires_at)} h</div>
               </div>
               <div className="actions">
-                <form action={accepter} className="form-inline">
-                  <input type="hidden" name="challenge_id" value={c.id} />
-                  <button className="pill pill--primary" type="submit">
-                    Accepter
-                  </button>
-                </form>
+                {moiAtCap || challengerAtCap ? (
+                  <span className="text-note" style={{ fontSize: 12.5 }}>
+                    {moiAtCap
+                      ? `Vous avez déjà ${mesMatchsActifs.max} matchs en attente de résultat.`
+                      : `${nom} a déjà ${challengerActifs!.max} matchs en attente de résultat.`}{" "}
+                    Terminez-en un pour pouvoir accepter.
+                  </span>
+                ) : (
+                  <form action={accepter} className="form-inline">
+                    <input type="hidden" name="challenge_id" value={c.id} />
+                    <button className="pill pill--primary" type="submit">
+                      Accepter
+                    </button>
+                  </form>
+                )}
                 <form action={refuser} className="form-inline">
                   <input type="hidden" name="challenge_id" value={c.id} />
                   <button className="pill pill--outline" type="submit">
@@ -267,7 +317,7 @@ export default async function ChallengesPage() {
               {c.statut === "pending" && (
                 <form action={annuler} className="form-inline">
                   <input type="hidden" name="challenge_id" value={c.id} />
-                  <button className="btn-link-light" type="submit">
+                  <button className="btn-link" type="submit">
                     Annuler le défi
                   </button>
                 </form>
