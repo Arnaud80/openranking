@@ -75,7 +75,7 @@ export default async function NewTournamentPage() {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  if (!user) redirect("/login?next=%2Ftournaments%2Fnew");
 
   const { data: joueursData } = await supabase
     .from("sport_profiles")

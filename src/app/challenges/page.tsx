@@ -101,7 +101,7 @@ export default async function ChallengesPage({
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  if (!user) redirect("/login?next=%2Fchallenges");
 
   const { data: recus } = await supabase
     .from("challenges")
