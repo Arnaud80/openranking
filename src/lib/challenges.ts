@@ -5,15 +5,14 @@ import { emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
 import { siteOrigin } from "@/lib/site";
 
 /**
- * Crée un défi en respectant la règle métier :
- * - un joueur ne peut avoir plus de N défis "pending" envoyés simultanément
- *   (N défini dans admin_settings, 3 par défaut pour le tennis).
+ * Nombre de défis "pending" déjà envoyés par ce joueur / limite autorisée
+ * (`admin_settings.max_defis_simultanes_tennis`, 3 par défaut pour le
+ * tennis). Exportée séparément de `createChallenge` pour permettre à
+ * `/challenges/new` de vérifier la règle *avant* d'afficher le formulaire
+ * (cf. `createChallenge` ci-dessous pour pourquoi la vérification est aussi
+ * refaite côté serveur au moment de l'insertion).
  */
-export async function createChallenge(params: {
-  challengerId: string;
-  opponentId: string;
-  sport: string;
-}) {
+export async function getChallengeSlotsInfo(challengerId: string) {
   const supabase = createClient();
 
   const { data: settingRow } = await supabase
@@ -22,15 +21,38 @@ export async function createChallenge(params: {
     .eq("cle", "max_defis_simultanes_tennis")
     .single();
 
-  const maxSimultane = (settingRow?.valeur as number) ?? 3;
+  const max = (settingRow?.valeur as number) ?? 3;
 
   const { count } = await supabase
     .from("challenges")
     .select("id", { count: "exact", head: true })
-    .eq("challenger_id", params.challengerId)
+    .eq("challenger_id", challengerId)
     .eq("statut", "pending");
 
-  if ((count ?? 0) >= maxSimultane) {
+  return { max, count: count ?? 0 };
+}
+
+/**
+ * Crée un défi en respectant la règle métier :
+ * - un joueur ne peut avoir plus de N défis "pending" envoyés simultanément
+ *   (N défini dans admin_settings, 3 par défaut pour le tennis).
+ *
+ * `/challenges/new` fait déjà cette vérification en amont via
+ * `getChallengeSlotsInfo` pour ne pas afficher le formulaire d'envoi quand la
+ * limite est atteinte, mais le contrôle est refait ici (et reste bloquant) :
+ * c'est la seule garantie contre une double soumission concurrente (deux
+ * onglets, retry réseau) entre le rendu de la page et la soumission.
+ */
+export async function createChallenge(params: {
+  challengerId: string;
+  opponentId: string;
+  sport: string;
+}) {
+  const supabase = createClient();
+
+  const { max: maxSimultane, count } = await getChallengeSlotsInfo(params.challengerId);
+
+  if (count >= maxSimultane) {
     throw new Error(
       `Vous avez déjà ${maxSimultane} défis en attente. Attendez une réponse avant d'en envoyer un nouveau.`
     );
@@ -133,6 +155,49 @@ export async function acceptChallenge(challengeId: string) {
   );
 
   return match;
+}
+
+/**
+ * Annule un défi envoyé : réservé au challenger (le `.eq("challenger_id", ...)`
+ * agit comme garde-fou, même si la RLS l'empêcherait déjà), et seulement tant
+ * que le défi est encore "pending" — une fois accepté/refusé/expiré, il n'y a
+ * plus rien à annuler. Notifie l'adversaire par email.
+ */
+export async function cancelChallenge(challengeId: string, challengerId: string) {
+  const supabase = createClient();
+
+  const { data: challenge, error: fetchError } = await supabase
+    .from("challenges")
+    .select("opponent_id")
+    .eq("id", challengeId)
+    .eq("challenger_id", challengerId)
+    .eq("statut", "pending")
+    .single();
+  if (fetchError || !challenge) throw fetchError ?? new Error("Défi introuvable");
+
+  const { error } = await supabase
+    .from("challenges")
+    .update({ statut: "cancelled" })
+    .eq("id", challengeId)
+    .eq("challenger_id", challengerId)
+    .eq("statut", "pending");
+  if (error) throw error;
+
+  const [profils, opponentEmail] = await Promise.all([
+    getPublicProfiles([challengerId]),
+    getUserEmail(challenge.opponent_id),
+  ]);
+  const challengerNom = nomAffiche(profils.get(challengerId));
+  await sendEmail(
+    opponentEmail,
+    `${challengerNom} a annulé son défi`,
+    emailTemplate(
+      "Défi annulé",
+      `<strong>${challengerNom}</strong> a annulé le défi qu'il vous avait envoyé.`,
+      `${siteOrigin()}/challenges`,
+      "Voir mes défis"
+    )
+  );
 }
 
 /**

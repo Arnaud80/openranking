@@ -2,7 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { acceptChallenge, refuseChallenge } from "@/lib/challenges";
+import { acceptChallenge, cancelChallenge, refuseChallenge } from "@/lib/challenges";
 import { contreProposer, mettreEnLitige, proposerScore, validerScore } from "@/lib/matches";
 import { formatElo, heuresRestantes, initiales, nomAffiche } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
@@ -30,6 +30,17 @@ async function refuser(formData: FormData) {
  * côté validation (cf. valider() ci-dessous : vainqueur_id = propose_par_id),
  * donc celui qui saisit se déclare vainqueur ; l'adversaire valide, conteste
  * ou met en litige depuis "Score à valider". */
+async function annuler(formData: FormData) {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+  await cancelChallenge(String(formData.get("challenge_id")), user.id);
+  revalidatePath("/challenges");
+}
+
 async function proposer(formData: FormData) {
   "use server";
   const supabase = createClient();
@@ -253,6 +264,14 @@ export default async function ChallengesPage() {
                 {elo !== null && autreInfo && " · "}
                 {autreInfo}
               </div>
+              {c.statut === "pending" && (
+                <form action={annuler} className="form-inline">
+                  <input type="hidden" name="challenge_id" value={c.id} />
+                  <button className="btn-link-light" type="submit">
+                    Annuler le défi
+                  </button>
+                </form>
+              )}
             </div>
           );
         })}
