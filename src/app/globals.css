@@ -476,6 +476,22 @@ main > div:not(.page) {
   color: #fff;
 }
 
+/* Même usage que .btn-link-light (lien discret sous forme de bouton), mais
+   pour une carte au fond clair — .btn-link-light (blanc à 70%) y est
+   quasi invisible. */
+.btn-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--text-2);
+  font-weight: 700;
+  font-size: 13.5px;
+  text-decoration: underline;
+}
+.btn-link:hover {
+  color: var(--down);
+}
+
 .cta {
   display: block;
   width: 100%;
