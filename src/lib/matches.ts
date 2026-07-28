@@ -6,17 +6,19 @@ import { nomAffiche } from "@/lib/format";
 import { emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
 import { siteOrigin } from "@/lib/site";
 
-/** Nombre de rappels sans réaction avant validation automatique du score
- * (admin_settings.nb_rappels_avant_validation_auto, 3 par défaut) — utilisé
- * à la fois par relancerOuValiderAuto et par le texte des emails de
- * proposition de score (proposerScore/contreProposer). */
-async function seuilRappelsAvantValidationAuto(supabase: ReturnType<typeof createClient>): Promise<number> {
+/** Délai (en heures) sans réaction avant validation automatique du score
+ * (admin_settings.delai_validation_score_heures, 72h par défaut — cf.
+ * migration 010_score_validation_delay.sql, qui remplace l'ancienne règle
+ * par nombre de rappels) — utilisé à la fois par relancerOuValiderAuto et
+ * par le texte des emails de proposition de score
+ * (proposerScore/contreProposer). */
+async function delaiValidationScoreHeures(supabase: ReturnType<typeof createClient>): Promise<number> {
   const { data: settingRow } = await supabase
     .from("admin_settings")
     .select("valeur")
-    .eq("cle", "nb_rappels_avant_validation_auto")
+    .eq("cle", "delai_validation_score_heures")
     .single();
-  return (settingRow?.valeur as number) ?? 3;
+  return (settingRow?.valeur as number) ?? 72;
 }
 
 /** Notifie l'adversaire (l'autre joueur du match) d'un évènement lié au
@@ -60,13 +62,13 @@ export async function proposerScore(matchId: string, proposePar: string, score: 
 
   if (error) throw error;
 
-  const seuil = await seuilRappelsAvantValidationAuto(supabase);
+  const delaiHeures = await delaiValidationScoreHeures(supabase);
   const adversaireId = match.joueur1_id === proposePar ? match.joueur2_id : match.joueur1_id;
   await notifierAdversaire(
     adversaireId,
     proposePar,
     (nom) => `Victoire de ${nom}`,
-    (nom) => `Victoire de <strong>${nom}</strong> sur le score de <strong>${score}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction après ${seuil} rappels, le score sera validé automatiquement.`
+    (nom) => `Victoire de <strong>${nom}</strong> sur le score de <strong>${score}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`
   );
 }
 
@@ -93,18 +95,23 @@ export async function validerScore(matchId: string, vainqueurId: string) {
 }
 
 /**
- * Après N rappels sans réaction de l'adversaire, le score est validé
- * automatiquement (N défini dans admin_settings, 3 par défaut).
+ * Après 72h sans réaction de l'adversaire (délai défini dans admin_settings,
+ * décompté depuis la dernière proposition/contre-proposition —
+ * matches.updated_at), le score est validé automatiquement. Sinon,
+ * incrémente le compteur de rappels envoyés (purement informatif désormais,
+ * cf. délai ci-dessus pour la décision elle-même).
  */
 export async function relancerOuValiderAuto(matchId: string, vainqueurId: string) {
   const supabase = createClient();
 
-  const seuil = await seuilRappelsAvantValidationAuto(supabase);
+  const delaiHeures = await delaiValidationScoreHeures(supabase);
 
   const { data: match, error } = await supabase.from("matches").select("*").eq("id", matchId).single();
   if (error || !match) throw error ?? new Error("Match introuvable");
 
-  if (match.nb_rappels_envoyes + 1 >= seuil) {
+  const heuresEcoulees = (Date.now() - new Date(match.updated_at).getTime()) / 3_600_000;
+
+  if (heuresEcoulees >= delaiHeures) {
     await applyEloAndClose(matchId, match.joueur1_id, match.joueur2_id, vainqueurId, "valide_auto");
   } else {
     await supabase
@@ -143,12 +150,12 @@ export async function contreProposer(matchId: string, proposePar: string, score:
 
   if (error) throw error;
 
-  const seuil = await seuilRappelsAvantValidationAuto(supabase);
+  const delaiHeures = await delaiValidationScoreHeures(supabase);
   await notifierAdversaire(
     matchAvant.propose_par_id,
     proposePar,
     (nom) => `${nom} a fait une contre-proposition`,
-    (nom) => `<strong>${nom}</strong> a contesté le score et propose <strong>${score}</strong> à la place. Validez, contre-proposez ou signalez un litige. Sans réaction après ${seuil} rappels, le score sera validé automatiquement.`
+    (nom) => `<strong>${nom}</strong> a contesté le score et propose <strong>${score}</strong> à la place. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`
   );
 }
 

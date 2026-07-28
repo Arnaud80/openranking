@@ -153,8 +153,8 @@ user-facing on `/comment-ca-marche`). Initial ELO on profile creation is derived
 declared French federal ranking via the `federal_ranking_elo_mapping` table.
 
 **Business rules live in `src/lib`, not inline in pages**, and read their tunable thresholds from
-the `admin_settings` table (max simultaneous pending challenges, response delay, reminders before
-auto-validation) rather than hardcoding them:
+the `admin_settings` table (max simultaneous pending challenges, challenge response delay, score
+validation delay) rather than hardcoding them:
 - `challenges.ts` — `createChallenge` enforces the max-simultaneous-pending-challenges rule;
   `acceptChallenge` cancels the challenger's other pending challenges (first accepted wins) and
   creates the associated `matches` row. **`challenges.match_id` is a plain `uuid` column, not a
@@ -164,7 +164,10 @@ auto-validation) rather than hardcoding them:
   match status via a separate `.in("id", matchIds)` query + a `Map`, same pattern as the
   `get_public_profiles` lookups on the same page — don't reach for the embed shorthand here.
 - `matches.ts` — score lifecycle: propose → validate / counter-propose / dispute, plus
-  reminder-then-auto-validate after N reminders. `applyEloAndClose` (private) computes new ratings
+  reminder-then-auto-validate after a time delay (`admin_settings.delai_validation_score_heures`,
+  72h by default, counted from `matches.updated_at` — replaced a count-of-reminders rule via
+  migration `010_score_validation_delay.sql`; `nb_rappels_envoyes` is still incremented on each
+  relance but is now purely informational, not the trigger). `applyEloAndClose` (private) computes new ratings
   and calls the `apply_elo_update` Postgres RPC. **Invariant: a match in `litige` (dispute) status
   must never reach `applyEloAndClose`** — disputed matches are excluded from the ELO calculation
   entirely (PRD), they are not just paused. `proposerScore` (the *first* score submission for a
@@ -199,7 +202,7 @@ auto-validation) rather than hardcoding them:
 
 None of the time-based mechanics are truly scheduled (no cron/job runner in this project yet): the
 72h auto-refuse of pending challenges, the score-validation reminders, and the
-auto-validate-after-N-reminders logic all exist as functions only — nothing currently invokes them
+auto-validate-after-72h logic all exist as functions only — nothing currently invokes them
 on a timer. `autoGenerateIfDeadlinePassed` (tournament draw + first matches, once the registration
 deadline passes) is the closest thing to an exception — it *does* run automatically, but only as a
 best-effort side effect of `/tournaments/[id]/page.tsx` rendering, and only takes effect on the

@@ -57,8 +57,8 @@
 - Délai de réponse : 72h, refus automatique passé ce délai.
 - Saisie du score après le match, validation par les deux joueurs. Logique de validation :
   1. Un joueur saisit le score ; l'adversaire est notifié.
-  2. Si l'adversaire ne réagit pas après 3 rappels, le score est **validé automatiquement**.
-  3. Si l'adversaire **invalide** le résultat, il doit soumettre sa propre proposition de score, que le premier joueur devra à son tour valider (même logique de rappels).
+  2. Si l'adversaire ne réagit pas sous 72h, le score est **validé automatiquement**.
+  3. Si l'adversaire **invalide** le résultat, il doit soumettre sa propre proposition de score, que le premier joueur devra à son tour valider (même délai de 72h).
   4. Si un joueur met la rencontre **en litige**, celle-ci est marquée **annulée** et n'est pas prise en compte dans le calcul du classement ELO.
 
 ### 4.4 Tournois
