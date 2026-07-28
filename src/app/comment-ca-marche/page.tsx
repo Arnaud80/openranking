@@ -52,13 +52,13 @@ export default function CommentCaMarchePage() {
       <ol>
         <li>Un des deux joueurs saisit le score du match ; l&apos;adversaire est notifié.</li>
         <li>
-          Si l&apos;adversaire ne réagit pas après 3 rappels, le score est{" "}
+          Si l&apos;adversaire ne réagit pas sous 72h, le score est{" "}
           <strong>validé automatiquement</strong>.
         </li>
         <li>
           Si l&apos;adversaire <strong>conteste</strong> le résultat, il doit soumettre sa propre
-          proposition de score, que le premier joueur devra à son tour valider (même logique de
-          rappels).
+          proposition de score, que le premier joueur devra à son tour valider (même délai de
+          72h).
         </li>
         <li>
           Si un joueur met la rencontre <strong>en litige</strong>, elle est marquée{" "}

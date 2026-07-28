@@ -2,7 +2,12 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { acceptChallenge } from "@/lib/challenges";
+import {
+  acceptChallenge,
+  cancelChallenge,
+  getActiveChallengeMatchesInfo,
+  refuseChallenge,
+} from "@/lib/challenges";
 import { contreProposer, mettreEnLitige, proposerScore, validerScore } from "@/lib/matches";
 import { formatElo, heuresRestantes, initiales, nomAffiche } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
@@ -11,7 +16,15 @@ import { ScoreEntryForm } from "@/components/score-entry-form";
 async function accepter(formData: FormData) {
   "use server";
   const challengeId = String(formData.get("challenge_id"));
-  await acceptChallenge(challengeId);
+  try {
+    await acceptChallenge(challengeId);
+  } catch (error) {
+    // Erreur métier attendue (ex. limite de matchs en attente de résultat
+    // atteinte) : affichée sur la page plutôt que de laisser planter le
+    // rendu du Server Action, même logique que /challenges/new.
+    const message = error instanceof Error ? error.message : "Impossible d'accepter ce défi.";
+    redirect(`/challenges?erreur=${encodeURIComponent(message)}`);
+  }
   revalidatePath("/challenges");
 }
 
@@ -22,11 +35,18 @@ async function refuser(formData: FormData) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return;
-  await supabase
-    .from("challenges")
-    .update({ statut: "refused" })
-    .eq("id", String(formData.get("challenge_id")))
-    .eq("opponent_id", user.id);
+  await refuseChallenge(String(formData.get("challenge_id")), user.id);
+  revalidatePath("/challenges");
+}
+
+async function annuler(formData: FormData) {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+  await cancelChallenge(String(formData.get("challenge_id")), user.id);
   revalidatePath("/challenges");
 }
 
@@ -72,12 +92,16 @@ async function litige(formData: FormData) {
   revalidatePath("/challenges");
 }
 
-export default async function ChallengesPage() {
+export default async function ChallengesPage({
+  searchParams,
+}: {
+  searchParams: { erreur?: string };
+}) {
   const supabase = createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  if (!user) redirect("/login?next=%2Fchallenges");
 
   const { data: recus } = await supabase
     .from("challenges")
@@ -85,6 +109,21 @@ export default async function ChallengesPage() {
     .eq("opponent_id", user.id)
     .eq("statut", "pending")
     .order("expires_at", { ascending: true });
+
+  // Pré-vérification de la limite de 3 matchs en attente de résultat, pour
+  // désactiver "Accepter" (avec message explicatif) avant même le clic
+  // plutôt que de ne le découvrir qu'après coup — même logique que le
+  // pré-check des invitations sur /challenges/new. Le contrôle bloquant
+  // reste dans acceptChallenge (cf. CLAUDE.md), ceci n'est qu'un confort
+  // d'UI qui peut légèrement se désynchroniser entre deux requêtes.
+  const mesMatchsActifs = await getActiveChallengeMatchesInfo(user.id);
+  const challengeursActifs = new Map(
+    await Promise.all(
+      [...new Set((recus ?? []).map((c: any) => c.challenger_id))].map(
+        async (challengerId: string) => [challengerId, await getActiveChallengeMatchesInfo(challengerId)] as const
+      )
+    )
+  );
 
   const { data: envoyes } = await supabase
     .from("challenges")
@@ -157,9 +196,15 @@ export default async function ChallengesPage() {
         </div>
       </div>
       <p className="page-intro">
-        3 défis simultanés maximum — le premier accepté annule les autres. Sans réponse sous 72 h,
-        le défi est refusé automatiquement.
+        3 défis en attente et 3 matchs en cours maximum, simultanément. Sans réponse sous 72 h, le
+        défi est refusé automatiquement.
       </p>
+
+      {searchParams.erreur && (
+        <div className="card" style={{ marginBottom: 20, borderColor: "var(--down)" }}>
+          <p className="text-note">{searchParams.erreur}</p>
+        </div>
+      )}
 
       <h2 className="list-heading">{(recus ?? []).length > 1 ? "Défis reçus" : "Défi reçu"}</h2>
       <div className="section-gap">
@@ -172,6 +217,9 @@ export default async function ChallengesPage() {
             challenger?.club ?? null,
             c.distance_km != null ? `${Math.round(c.distance_km)} km` : null,
           ].filter(Boolean);
+          const challengerActifs = challengeursActifs.get(c.challenger_id);
+          const moiAtCap = mesMatchsActifs.count >= mesMatchsActifs.max;
+          const challengerAtCap = challengerActifs ? challengerActifs.count >= challengerActifs.max : false;
           return (
             <div key={c.id} className="card challenge-received">
               <span className="avatar avatar--44">{initiales(nom)}</span>
@@ -196,12 +244,21 @@ export default async function ChallengesPage() {
                 <div className="countdown">⏱ Expire dans {heuresRestantes(c.expires_at)} h</div>
               </div>
               <div className="actions">
-                <form action={accepter} className="form-inline">
-                  <input type="hidden" name="challenge_id" value={c.id} />
-                  <button className="pill pill--primary" type="submit">
-                    Accepter
-                  </button>
-                </form>
+                {moiAtCap || challengerAtCap ? (
+                  <span className="text-note" style={{ fontSize: 12.5 }}>
+                    {moiAtCap
+                      ? `Vous avez déjà ${mesMatchsActifs.max} matchs en attente de résultat.`
+                      : `${nom} a déjà ${challengerActifs!.max} matchs en attente de résultat.`}{" "}
+                    Terminez-en un pour pouvoir accepter.
+                  </span>
+                ) : (
+                  <form action={accepter} className="form-inline">
+                    <input type="hidden" name="challenge_id" value={c.id} />
+                    <button className="pill pill--primary" type="submit">
+                      Accepter
+                    </button>
+                  </form>
+                )}
                 <form action={refuser} className="form-inline">
                   <input type="hidden" name="challenge_id" value={c.id} />
                   <button className="pill pill--outline" type="submit">
@@ -257,32 +314,14 @@ export default async function ChallengesPage() {
                 {elo !== null && autreInfo && " · "}
                 {autreInfo}
               </div>
-            </div>
-          );
-        })}
-      </div>
-
-      <h2 className="list-heading">Mes matchs à jouer</h2>
-      <div className="section-gap">
-        {(aJouer ?? []).length === 0 && <p className="text-note">Aucun match à jouer pour le moment.</p>}
-        {(aJouer ?? []).map((m: any) => {
-          const adversaireId = m.joueur1_id === user.id ? m.joueur2_id : m.joueur1_id;
-          return (
-            <div key={m.id} className="card" style={{ marginBottom: 14 }}>
-              <div className="card-head-row">
-                <div className="score-title">vs {nomAffiche(profils.get(adversaireId))}</div>
-                {m.tournament && <span className="badge badge--gray">{m.tournament.nom}</span>}
-              </div>
-              <div style={{ marginTop: 10 }}>
-                <ScoreEntryForm
-                  matchId={m.id}
-                  action={proposer}
-                  joueur1={{ id: m.joueur1_id, nom: nomAffiche(profils.get(m.joueur1_id)) }}
-                  joueur2={{ id: m.joueur2_id, nom: nomAffiche(profils.get(m.joueur2_id)) }}
-                  vainqueurFixe={user.id}
-                  submitLabel="Saisir mon score (victoire)"
-                />
-              </div>
+              {c.statut === "pending" && (
+                <form action={annuler} className="form-inline">
+                  <input type="hidden" name="challenge_id" value={c.id} />
+                  <button className="btn-link" type="submit">
+                    Annuler le défi
+                  </button>
+                </form>
+              )}
             </div>
           );
         })}
@@ -300,8 +339,8 @@ export default async function ChallengesPage() {
               </div>
               <div className="score-note">
                 {m.nb_rappels_envoyes > 0
-                  ? `Rappel ${m.nb_rappels_envoyes}/3 envoyé — sans réaction après 3 rappels, le score sera validé automatiquement.`
-                  : "Sans réaction après 3 rappels, le score sera validé automatiquement."}
+                  ? "Rappel envoyé — sans réaction sous 72h, le score sera validé automatiquement."
+                  : "Sans réaction sous 72h, le score sera validé automatiquement."}
               </div>
             </div>
             <div className="actions">
@@ -334,6 +373,32 @@ export default async function ChallengesPage() {
           </div>
         </div>
       ))}
+
+      <h2 className="list-heading">Mes matchs à jouer</h2>
+      <div className="section-gap">
+        {(aJouer ?? []).length === 0 && <p className="text-note">Aucun match à jouer pour le moment.</p>}
+        {(aJouer ?? []).map((m: any) => {
+          const adversaireId = m.joueur1_id === user.id ? m.joueur2_id : m.joueur1_id;
+          return (
+            <div key={m.id} className="card" style={{ marginBottom: 14 }}>
+              <div className="card-head-row">
+                <div className="score-title">vs {nomAffiche(profils.get(adversaireId))}</div>
+                {m.tournament && <span className="badge badge--gray">{m.tournament.nom}</span>}
+              </div>
+              <div style={{ marginTop: 10 }}>
+                <ScoreEntryForm
+                  matchId={m.id}
+                  action={proposer}
+                  joueur1={{ id: m.joueur1_id, nom: nomAffiche(profils.get(m.joueur1_id)) }}
+                  joueur2={{ id: m.joueur2_id, nom: nomAffiche(profils.get(m.joueur2_id)) }}
+                  vainqueurFixe={user.id}
+                  submitLabel="Saisir mon score (victoire)"
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

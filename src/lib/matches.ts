@@ -1,14 +1,53 @@
 import { createClient } from "@/lib/supabase/server";
 import { computeNewRatings } from "@/lib/elo";
 import { awardTrophies } from "@/lib/trophies";
+import { getPublicProfiles } from "@/lib/public-profiles";
+import { nomAffiche } from "@/lib/format";
+import { emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
+import { siteOrigin } from "@/lib/site";
+
+/** Délai (en heures) sans réaction avant validation automatique du score
+ * (admin_settings.delai_validation_score_heures, 72h par défaut — cf.
+ * migration 010_score_validation_delay.sql, qui remplace l'ancienne règle
+ * par nombre de rappels) — utilisé à la fois par relancerOuValiderAuto et
+ * par le texte des emails de proposition de score
+ * (proposerScore/contreProposer). */
+async function delaiValidationScoreHeures(supabase: ReturnType<typeof createClient>): Promise<number> {
+  const { data: settingRow } = await supabase
+    .from("admin_settings")
+    .select("valeur")
+    .eq("cle", "delai_validation_score_heures")
+    .single();
+  return (settingRow?.valeur as number) ?? 72;
+}
+
+/** Notifie l'adversaire (l'autre joueur du match) d'un évènement lié au
+ * score — pattern partagé par proposerScore/contreProposer/mettreEnLitige/
+ * validerScore. CTA "Voir le match" vers /challenges par défaut,
+ * surchageable (ex. validerScore renvoie plutôt vers le classement). */
+async function notifierAdversaire(
+  destinataireId: string,
+  auteurId: string,
+  sujet: (nomAuteur: string) => string,
+  message: (nomAuteur: string) => string,
+  cta: { href: string; label: string } = { href: `${siteOrigin()}/challenges`, label: "Voir le match" }
+) {
+  const [profils, email] = await Promise.all([getPublicProfiles([auteurId]), getUserEmail(destinataireId)]);
+  const nomAuteur = nomAffiche(profils.get(auteurId));
+  await sendEmail(
+    email,
+    sujet(nomAuteur),
+    emailTemplate(sujet(nomAuteur), message(nomAuteur), cta.href, cta.label)
+  );
+}
 
 /**
- * Un joueur propose un score. L'adversaire est notifié (notification à
- * implémenter en itération suivante — e-mail/push).
+ * Un joueur propose un score : l'adversaire est notifié qu'il doit valider,
+ * contre-proposer ou mettre en litige.
  */
 export async function proposerScore(matchId: string, proposePar: string, score: string) {
   const supabase = createClient();
-  const { error } = await supabase
+  const { data: match, error } = await supabase
     .from("matches")
     .update({
       score_propose: score,
@@ -17,9 +56,20 @@ export async function proposerScore(matchId: string, proposePar: string, score: 
       nb_rappels_envoyes: 0,
       updated_at: new Date().toISOString(),
     })
-    .eq("id", matchId);
+    .eq("id", matchId)
+    .select("joueur1_id, joueur2_id")
+    .single();
 
   if (error) throw error;
+
+  const delaiHeures = await delaiValidationScoreHeures(supabase);
+  const adversaireId = match.joueur1_id === proposePar ? match.joueur2_id : match.joueur1_id;
+  await notifierAdversaire(
+    adversaireId,
+    proposePar,
+    (nom) => `Victoire de ${nom}`,
+    (nom) => `Victoire de <strong>${nom}</strong> sur le score de <strong>${score}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`
+  );
 }
 
 /**
@@ -33,26 +83,35 @@ export async function validerScore(matchId: string, vainqueurId: string) {
   if (error || !match) throw error ?? new Error("Match introuvable");
 
   await applyEloAndClose(matchId, match.joueur1_id, match.joueur2_id, vainqueurId, "valide");
+
+  const validateurId = match.joueur1_id === match.propose_par_id ? match.joueur2_id : match.joueur1_id;
+  await notifierAdversaire(
+    match.propose_par_id,
+    validateurId,
+    (nom) => `${nom} a validé le score`,
+    (nom) => `<strong>${nom}</strong> a validé le score <strong>${match.score_propose}</strong>. Le classement ELO a été mis à jour.`,
+    { href: `${siteOrigin()}/classement`, label: "Voir mon classement" }
+  );
 }
 
 /**
- * Après N rappels sans réaction de l'adversaire, le score est validé
- * automatiquement (N défini dans admin_settings, 3 par défaut).
+ * Après 72h sans réaction de l'adversaire (délai défini dans admin_settings,
+ * décompté depuis la dernière proposition/contre-proposition —
+ * matches.updated_at), le score est validé automatiquement. Sinon,
+ * incrémente le compteur de rappels envoyés (purement informatif désormais,
+ * cf. délai ci-dessus pour la décision elle-même).
  */
 export async function relancerOuValiderAuto(matchId: string, vainqueurId: string) {
   const supabase = createClient();
 
-  const { data: settingRow } = await supabase
-    .from("admin_settings")
-    .select("valeur")
-    .eq("cle", "nb_rappels_avant_validation_auto")
-    .single();
-  const seuil = (settingRow?.valeur as number) ?? 3;
+  const delaiHeures = await delaiValidationScoreHeures(supabase);
 
   const { data: match, error } = await supabase.from("matches").select("*").eq("id", matchId).single();
   if (error || !match) throw error ?? new Error("Match introuvable");
 
-  if (match.nb_rappels_envoyes + 1 >= seuil) {
+  const heuresEcoulees = (Date.now() - new Date(match.updated_at).getTime()) / 3_600_000;
+
+  if (heuresEcoulees >= delaiHeures) {
     await applyEloAndClose(matchId, match.joueur1_id, match.joueur2_id, vainqueurId, "valide_auto");
   } else {
     await supabase
@@ -68,6 +127,16 @@ export async function relancerOuValiderAuto(matchId: string, vainqueurId: string
  */
 export async function contreProposer(matchId: string, proposePar: string, score: string) {
   const supabase = createClient();
+
+  // Le propose_par_id d'AVANT l'update est le destinataire de la
+  // notification (celui dont le score initial est contesté).
+  const { data: matchAvant, error: fetchError } = await supabase
+    .from("matches")
+    .select("propose_par_id")
+    .eq("id", matchId)
+    .single();
+  if (fetchError || !matchAvant) throw fetchError ?? new Error("Match introuvable");
+
   const { error } = await supabase
     .from("matches")
     .update({
@@ -80,6 +149,14 @@ export async function contreProposer(matchId: string, proposePar: string, score:
     .eq("id", matchId);
 
   if (error) throw error;
+
+  const delaiHeures = await delaiValidationScoreHeures(supabase);
+  await notifierAdversaire(
+    matchAvant.propose_par_id,
+    proposePar,
+    (nom) => `${nom} a fait une contre-proposition`,
+    (nom) => `<strong>${nom}</strong> a contesté le score et propose <strong>${score}</strong> à la place. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`
+  );
 }
 
 /**
@@ -104,6 +181,25 @@ export async function saisirScoreOrganisateur(matchId: string, score: string, va
   if (scoreError) throw scoreError;
 
   await applyEloAndClose(matchId, match.joueur1_id, match.joueur2_id, vainqueurId, "valide");
+
+  const tournamentNom = match.tournament_id
+    ? (await supabase.from("tournaments").select("nom").eq("id", match.tournament_id).single()).data?.nom
+    : null;
+  const profils = await getPublicProfiles([match.joueur1_id, match.joueur2_id]);
+  const vainqueurNom = nomAffiche(profils.get(vainqueurId));
+  const sujet = `Résultat enregistré${tournamentNom ? ` — ${tournamentNom}` : ""}`;
+  const message = `L'organisateur${tournamentNom ? ` du tournoi <strong>${tournamentNom}</strong>` : ""} a déclaré : Victoire de <strong>${vainqueurNom}</strong> sur le score de <strong>${score}</strong>.`;
+
+  await Promise.all(
+    [match.joueur1_id, match.joueur2_id].map(async (joueurId) => {
+      const email = await getUserEmail(joueurId);
+      await sendEmail(
+        email,
+        sujet,
+        emailTemplate("Résultat de match enregistré", message, `${siteOrigin()}/classement`, "Voir mon classement")
+      );
+    })
+  );
 }
 
 /**
@@ -112,8 +208,24 @@ export async function saisirScoreOrganisateur(matchId: string, score: string, va
  */
 export async function mettreEnLitige(matchId: string) {
   const supabase = createClient();
+
+  const { data: match, error: fetchError } = await supabase
+    .from("matches")
+    .select("joueur1_id, joueur2_id, propose_par_id")
+    .eq("id", matchId)
+    .single();
+  if (fetchError || !match) throw fetchError ?? new Error("Match introuvable");
+
   const { error } = await supabase.from("matches").update({ statut: "annule" }).eq("id", matchId);
   if (error) throw error;
+
+  const contestataireId = match.joueur1_id === match.propose_par_id ? match.joueur2_id : match.joueur1_id;
+  await notifierAdversaire(
+    match.propose_par_id,
+    contestataireId,
+    (nom) => `${nom} a mis le match en litige`,
+    (nom) => `<strong>${nom}</strong> conteste le score et a mis le match en litige. Il est annulé et exclu du classement ELO.`
+  );
 }
 
 async function applyEloAndClose(
