@@ -212,7 +212,8 @@ validation delay) rather than hardcoding them:
   challenge or an active challenge-born match already exists between the two (in either direction) —
   a player can't be challenged by (or challenge) the same person twice at once. `cancelChallenge` lets
   the challenger withdraw their own still-`pending` challenge (guarded by `challenger_id` +
-  `statut = 'pending'` in the query, on top of RLS) — wired into "Défis envoyés" on `/challenges`; its
+  `statut = 'pending'` in the query, on top of RLS) — wired into "Défis en attente de validation" on
+  `/challenges` (renamed from "Défis envoyés" 2026-07-29, see below); its
   cancel link uses the `.btn-link` CSS class (dark text), not `.btn-link-light` (near-white,
   originally built for the dark `.score-card` — used there it was invisible on the light
   `.sent-card`, caught 2026-07-28). **`challenges.match_id` is a plain `uuid` column, not a foreign
@@ -235,10 +236,9 @@ validation delay) rather than hardcoding them:
   valider"), but nothing let the first player enter a score at all. Fixed by adding "Mes matchs à
   jouer" to `/challenges` (`src/app/challenges/page.tsx`): lists the current user's matches with
   `statut = 'en_attente' AND score_propose IS NULL` (covers both challenge-born and tournament-born
-  matches, same shared `matches` table) with a form calling `proposerScore` — whoever submits is
-  assumed the winner, matching the existing validate-flow convention of `vainqueur_id =
-  propose_par_id`. While there, fixed the same nested-`users`-join RLS bug (see below) that was
-  already silently breaking challenger/opponent/proposer name display on that whole page.
+  matches, same shared `matches` table) with a form calling `proposerScore`. While there, fixed the
+  same nested-`users`-join RLS bug (see below) that was already silently breaking
+  challenger/opponent/proposer name display on that whole page.
   `saisirScoreOrganisateur` (added 2026-07-25) lets a tournament organizer enter and immediately
   close a match result on `/tournaments/[id]` — no player validation step, unlike every other path
   through this file. It writes `score_propose`/`propose_par_id` then calls `applyEloAndClose`
@@ -246,12 +246,16 @@ validation delay) rather than hardcoding them:
   access by migration `009_organizer_score_entry.sql` (see below). **"Mes derniers matchs"** (added
   2026-07-29, `/challenges`) lists the user's last 5 completed matches (`statut in ('valide',
   'valide_auto')`, ordered by `updated_at desc`) regardless of whether the user was the challenger or
-  the opponent — this exists because "Défis envoyés" only ever covered defis the user *sent*
-  (`challenges.challenger_id = user.id`); a match where the user was the challenged opponent had no
-  surface at all once finished (`challenges.statut` stays `'accepted'` forever — there's no
-  `'completed'` value — but "Défis reçus" only lists still-`pending` ones), so a validated defeat as
-  the opponent silently disappeared. The win/loss counters and % victory shown at the top of the same
-  page are computed the same way (two `count`-only queries filtered on `vainqueur_id`), not from
+  the opponent — this exists because "Défis envoyés" (now "Défis en attente de validation") only ever
+  covered defis the user *sent* (`challenges.challenger_id = user.id`); a match where the user was the
+  challenged opponent had no surface at all once finished (`challenges.statut` stays `'accepted'`
+  forever — there's no `'completed'` value — but "Défis reçus" only lists still-`pending` ones), so a
+  validated defeat as the opponent silently disappeared. **"Défis envoyés" was renamed "Défis en
+  attente de validation" the same day** and now filters out any challenge whose match already finished
+  (`.filter` on `matchParId` lookup in `page.tsx`) — showing the win/loss result there was redundant
+  with, and inconsistent in scope with, "Mes derniers matchs", which is now the single place results
+  are shown. The win/loss counters and % victory shown at the top of the same page are computed the
+  same way (two `count`-only queries filtered on `vainqueur_id`), not from
   `sport_profiles.nb_matchs_joues` (which only tracks total matches played, not the win/loss split).
 - `tournaments.ts` — covers both formats (`format` column: `poule` | `elimination_directe`).
   Invitations go through three paths: `inviteExistingPlayer` (RPC, organizer writes on behalf of an
@@ -296,10 +300,15 @@ players **or the organizer of the match's tournament** (see `apply_elo_update` a
 security-definer RPC / future back-office. **`public.users` itself is NOT publicly readable** —
 only `auth.uid() = id` can select their own row. A nested PostgREST join like
 `users(pseudo, prenom, nom)` on another user silently returns null under RLS (no error), which bit
-this codebase repeatedly: tournament organizer/participant names, the public ranking, and the whole
-`/challenges` page (challenger/opponent/proposer names) and `/challenges/new` (opponent dropdown —
-every option showed a blank name) all silently fell back to "Joueur" or `undefined` before being
-fixed (last one caught 2026-07-24). The sanctioned workaround is
+this codebase repeatedly: tournament organizer/participant names, the public ranking, the whole
+`/challenges` page (challenger/opponent/proposer names), `/challenges/new` (opponent dropdown —
+every option showed a blank name), and the homepage's "Mes défis" ("Joueur vous défie") and
+"Prochaines rencontres" ("vs Joueur") cards (`src/app/page.tsx`) all silently fell back to "Joueur"
+or `undefined` before being fixed (homepage caught and fixed 2026-07-29). While fixing the homepage,
+"Mes défis" also gained one-click **Accepter**/**Refuser** icon buttons (`accepterDepuisAccueil`/
+`refuserDepuisAccueil` in `src/app/page.tsx`, same `acceptChallenge`/`refuseChallenge` calls and
+`?erreur=` redirect pattern as `/challenges`) — previously it only linked to `/challenges` to respond.
+The sanctioned workaround is
 `src/lib/public-profiles.ts`, which calls the `get_public_profiles(p_user_ids uuid[])`
 security-definer RPC (`supabase/migrations/005_*.sql`, `006_*.sql`, `008_*.sql`) and returns only
 the columns already shown publicly elsewhere in the app (pseudo, prenom, nom, club,
@@ -317,28 +326,41 @@ profile, fetched directly since it's self — RLS allows it — not via `get_pub
 `elo`/`classementFederal`), `PlayerSearchPicker`'s `SearchableJoueur` (invite panel + creation
 wizard), `/challenges/new`'s opponent `<select>` (as `title` on `<option>` — native `<select>`
 tooltip support is inconsistent across browsers, accepted as a graceful-degradation exception), and
-`/challenges`' "Défis reçus"/"Défis envoyés" cards. When adding a new ELO display, follow this
+`/challenges`' "Défis reçus"/"Défis en attente de validation" cards. When adding a new ELO display, follow this
 pattern rather than leaving it bare.
 
 **Convention: every score-entry surface goes through `ScoreEntryForm`** (established 2026-07-25) —
 `src/components/score-entry-form.tsx` is the shared client component behind self-entry ("Mes matchs
 à jouer" on `/challenges`), counter-proposal ("Contre-proposer"), and organizer entry
 (`/tournaments/[id]`, via `saisirScoreOrganisateur`). It centralizes three things the PRD requires on
-every screen: format validation against `isScoreValide` (`src/lib/score.ts`, a pure function unit-
-tested in `score.test.ts` on the `elo.ts`/`elo.test.ts` model). **Single supported format: 2 sets
-gagnants (best of 3, no super tie-break)** — since 2026-07-29, this is real tennis-score validation,
-not just a regex on the shape: each set must be a legal tennis set score (6-0 to 6-4, 7-5, or 7-6
-with the tie-break score mandatory in parentheses, e.g. `7-6(4)`), exactly 2 or 3 sets total, and per
-the existing "winner's games first" convention (first number of each set is always the match
-winner's game count for that set, even sets they lost) the declared winner must have won exactly 2
-of the sets — a 3rd set is only valid if the first two were split 1-1 (otherwise the match would have
-ended after 2). `proposerScore`/`contreProposer`/`saisirScoreOrganisateur` (`matches.ts`) also
-re-check `isScoreValide` server-side as defense-in-depth against a bypassed client. A `?` help bubble
-(`.help-bubble` in `globals.css`) showing `SCORE_FORMAT_HELP`, and a confirmation
-popup naming the winner explicitly ("Victoire de X sur Y 6-4 6-3") before anything is submitted —
-never a silent submit. A `vainqueurFixe` prop hides the winner picker for self-entry/counter-propose
-(the submitter is always the winner, matching the `vainqueur_id = propose_par_id` convention above);
-organizer entry omits it since the organizer isn't a player and must pick explicitly. **The
+every screen: format validation, a `?` help bubble, and a confirmation popup before anything is
+submitted — never a silent submit. **Single supported format: 2 sets gagnants (best of 3, no super
+tie-break)**, real tennis-score validation via `src/lib/score.ts` (pure functions, unit-tested in
+`score.test.ts`): each set must be a legal tennis set score (6-0 to 6-4, 7-5, or 7-6 with the
+tie-break score mandatory in parentheses, e.g. `7-6(4)`), exactly 2 or 3 sets total, with a 3rd set
+only valid if the first two were split 1-1 (otherwise the match would have ended after 2).
+`scoreErreur(score)` returns the specific reason a score is rejected (wrong set count, illegal set
+score, missing tie-break, would-have-ended-after-2-sets...) rather than a generic message —
+`isScoreValide` is just `scoreErreur(score) === null`, kept for callers that only need a boolean.
+**The winner is always derived from the score itself, never presumed** (`vainqueurScore(score,
+joueurAId, joueurBId)`, also in `score.ts`) — fixed 2026-07-29, replacing a design flaw where whoever
+submitted a score (self-entry, counter-propose) or was picked via a manual winner toggle (organizer
+entry) was unconditionally written as the winner regardless of the actual score entered, making it
+impossible for a player to self-report their own loss. The score is always entered in a fixed
+positional order — joueur1's games then joueur2's games per set, matching `matches.joueur1_id` /
+`joueur2_id` exactly, **never reordered based on who is submitting** — `ScoreEntryForm` shows a
+`.score-order-hint` ("{joueur1.nom} puis {joueur2.nom}") under the field so the order is unambiguous
+regardless of DB ordering; for self-entry/counter-propose the caller relabels whichever side is the
+current user as "Vous" (`nomOuVous()` in `challenges/page.tsx`) rather than swapping positions. There
+is no more winner picker anywhere (removed with the `vainqueurFixe` prop) — `validerScore(matchId)`,
+`saisirScoreOrganisateur(matchId, score)`, and `relancerOuValiderAuto(matchId)` all dropped their
+`vainqueurId` parameter and compute it server-side from `matches.score_propose` +
+`joueur1_id`/`joueur2_id` via `vainqueurScore`, both because a client-supplied vainqueur_id was never
+trustworthy and because the assumption it encoded was wrong. `proposerScore`/`contreProposer`/
+`saisirScoreOrganisateur` (`matches.ts`) also re-check `scoreErreur` server-side as defense-in-depth
+against a bypassed client, and their notification emails describe the actual computed result
+("victoire de X") rather than assuming the author won. The confirmation popup still names the winner
+explicitly ("Victoire de X sur Y 6-4 6-3") — just computed, not asserted. **The
 confirmation modal is rendered via `createPortal(..., document.body)`, not in place** — `.page`'s
 `rise` CSS animation (`globals.css`) leaves a non-`"none"` computed `transform` behind even after it
 finishes (fill-mode `both`), which per spec makes `.page` a containing block for `position: fixed`

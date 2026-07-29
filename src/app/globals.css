@@ -792,6 +792,41 @@ main > div:not(.page) {
   color: var(--text-2);
 }
 
+.icon-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.icon-btn svg {
+  width: 16px;
+  height: 16px;
+}
+.icon-btn--accept {
+  background: var(--accent);
+  color: var(--primary);
+}
+.icon-btn--accept:hover {
+  filter: brightness(0.95);
+}
+.icon-btn--refuse {
+  background: #fff;
+  color: var(--down);
+  border: 1px solid var(--card-border);
+}
+.icon-btn--refuse:hover {
+  background: var(--primary-soft);
+}
+
 /* ---------- Accueil : rangée principale ---------- */
 
 .main-grid {
@@ -1371,6 +1406,16 @@ details.counter form {
 .field select:focus {
   outline: none;
   border-color: var(--primary);
+}
+.score-order-hint {
+  font-size: 11.5px;
+  font-weight: 600;
+  margin-top: -4px;
+  opacity: 0.75;
+}
+.score-order-hint .sub {
+  font-weight: 400;
+  text-transform: lowercase;
 }
 .field-row {
   display: flex;

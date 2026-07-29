@@ -208,9 +208,8 @@ async function saisirScoreOrganisateurAction(formData: FormData) {
   const tournamentId = String(formData.get("tournament_id"));
   const matchId = String(formData.get("match_id"));
   const score = String(formData.get("score") ?? "").trim();
-  const vainqueurId = String(formData.get("vainqueur_id") ?? "");
-  if (!score || !vainqueurId) return;
-  await saisirScoreOrganisateur(matchId, score, vainqueurId);
+  if (!score) return;
+  await saisirScoreOrganisateur(matchId, score);
   revalidatePath(`/tournaments/${tournamentId}`);
 }
 
