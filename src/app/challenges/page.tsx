@@ -157,6 +157,38 @@ export default async function ChallengesPage({
     .eq("statut", "en_attente")
     .is("score_propose", null);
 
+  // Victoires/défaites + 5 derniers matchs terminés, tous statuts confondus
+  // (défi envoyé, défi reçu, ou tournoi) — contrairement à "Défis envoyés"
+  // ci-dessus qui ne couvre que les défis lancés par l'utilisateur, ceci
+  // couvre aussi les matchs où il était l'adversaire : sans ça, un score de
+  // défaite validé en tant qu'adversaire ne s'affiche plus nulle part une
+  // fois le match terminé (challenges.statut reste "accepted" à vie, mais
+  // "Défis reçus" ne liste que les défis encore "pending").
+  const [{ count: victoiresCount }, { count: defaitesCount }, { data: derniersMatchs }] = await Promise.all([
+    supabase
+      .from("matches")
+      .select("id", { count: "exact", head: true })
+      .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
+      .in("statut", ["valide", "valide_auto"])
+      .eq("vainqueur_id", user.id),
+    supabase
+      .from("matches")
+      .select("id", { count: "exact", head: true })
+      .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
+      .in("statut", ["valide", "valide_auto"])
+      .not("vainqueur_id", "is", null)
+      .neq("vainqueur_id", user.id),
+    supabase
+      .from("matches")
+      .select("id, joueur1_id, joueur2_id, score_propose, vainqueur_id, updated_at")
+      .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
+      .in("statut", ["valide", "valide_auto"])
+      .order("updated_at", { ascending: false })
+      .limit(5),
+  ]);
+  const totalMatchsTermines = (victoiresCount ?? 0) + (defaitesCount ?? 0);
+  const pctVictoire = totalMatchsTermines > 0 ? Math.round(((victoiresCount ?? 0) / totalMatchsTermines) * 100) : 0;
+
   // Lecture publique du pseudo/nom/club (challengers, adversaires, joueurs
   // ayant proposé un score) via get_public_profiles : une jointure imbriquée
   // classique sur public.users renvoie null pour quiconque n'est pas
@@ -166,6 +198,7 @@ export default async function ChallengesPage({
     ...(envoyes ?? []).map((c: any) => c.opponent_id),
     ...(aValider ?? []).flatMap((m: any) => [m.propose_par_id, m.joueur1_id, m.joueur2_id]),
     ...(aJouer ?? []).flatMap((m: any) => [m.joueur1_id, m.joueur2_id]),
+    ...(derniersMatchs ?? []).flatMap((m: any) => [m.joueur1_id, m.joueur2_id]),
   ];
   const profils = await getPublicProfiles(profilIds);
 
@@ -205,6 +238,48 @@ export default async function ChallengesPage({
           <p className="text-note">{searchParams.erreur}</p>
         </div>
       )}
+
+      <div className="card winrate-card section-gap">
+        {totalMatchsTermines > 0 ? (
+          <>
+            <div className="winrate-ring-wrap">
+              <svg viewBox="0 0 120 120" className="winrate-ring">
+                <circle cx="60" cy="60" r="52" fill="none" stroke="var(--primary-soft)" strokeWidth="12" />
+                <circle
+                  cx="60"
+                  cy="60"
+                  r="52"
+                  fill="none"
+                  stroke="var(--accent)"
+                  strokeWidth="12"
+                  strokeLinecap="round"
+                  strokeDasharray={`${(pctVictoire / 100) * 2 * Math.PI * 52} ${2 * Math.PI * 52}`}
+                  transform="rotate(-90 60 60)"
+                />
+              </svg>
+              <div className="winrate-value">
+                {pctVictoire}%<span className="sub">victoires</span>
+              </div>
+            </div>
+            <div className="winrate-stats">
+              <div className="stat-tile">
+                <div className="stat-value" style={{ color: "var(--up)" }}>
+                  {victoiresCount ?? 0}
+                </div>
+                <div className="eyebrow stat-label">Victoire{(victoiresCount ?? 0) > 1 ? "s" : ""}</div>
+              </div>
+              <div className="stat-tile">
+                <div className="stat-value" style={{ color: "var(--down)" }}>
+                  {defaitesCount ?? 0}
+                </div>
+                <div className="eyebrow stat-label">Défaite{(defaitesCount ?? 0) > 1 ? "s" : ""}</div>
+              </div>
+            </div>
+          </>
+        ) : (
+          <p className="text-note">Aucun match terminé pour le moment.</p>
+        )}
+      </div>
 
       <h2 className="list-heading">{(recus ?? []).length > 1 ? "Défis reçus" : "Défi reçu"}</h2>
       <div className="section-gap">
@@ -328,51 +403,53 @@ export default async function ChallengesPage({
       </div>
 
       <h2 className="list-heading">Score à valider</h2>
-      {(aValider ?? []).length === 0 && <p className="text-note">Aucun score en attente de validation.</p>}
-      {(aValider ?? []).map((m: any) => (
-        <div key={m.id} className="card card--primary score-card">
-          <div className="score-row">
-            <div>
-              <div className="score-title">{nomAffiche(profils.get(m.propose_par_id))} a saisi un score</div>
-              <div className="score-value">
-                {m.score_propose} <span className="sub">en sa faveur</span>
+      <div className="section-gap">
+        {(aValider ?? []).length === 0 && <p className="text-note">Aucun score en attente de validation.</p>}
+        {(aValider ?? []).map((m: any) => (
+          <div key={m.id} className="card card--primary score-card">
+            <div className="score-row">
+              <div>
+                <div className="score-title">{nomAffiche(profils.get(m.propose_par_id))} a saisi un score</div>
+                <div className="score-value">
+                  {m.score_propose} <span className="sub">en sa faveur</span>
+                </div>
+                <div className="score-note">
+                  {m.nb_rappels_envoyes > 0
+                    ? "Rappel envoyé — sans réaction sous 72h, le score sera validé automatiquement."
+                    : "Sans réaction sous 72h, le score sera validé automatiquement."}
+                </div>
               </div>
-              <div className="score-note">
-                {m.nb_rappels_envoyes > 0
-                  ? "Rappel envoyé — sans réaction sous 72h, le score sera validé automatiquement."
-                  : "Sans réaction sous 72h, le score sera validé automatiquement."}
+              <div className="actions">
+                <form action={valider} className="form-inline">
+                  <input type="hidden" name="match_id" value={m.id} />
+                  <input type="hidden" name="vainqueur_id" value={m.propose_par_id} />
+                  <button className="pill pill--accent" type="submit">
+                    Valider
+                  </button>
+                </form>
+                <details className="counter">
+                  <summary className="pill pill--glass">Contre-proposer</summary>
+                  <ScoreEntryForm
+                    matchId={m.id}
+                    action={contreProposerAction}
+                    joueur1={{ id: m.joueur1_id, nom: nomAffiche(profils.get(m.joueur1_id)) }}
+                    joueur2={{ id: m.joueur2_id, nom: nomAffiche(profils.get(m.joueur2_id)) }}
+                    vainqueurFixe={user.id}
+                    submitLabel="Envoyer"
+                    buttonClassName="pill pill--glass"
+                  />
+                </details>
+                <form action={litige} className="form-inline">
+                  <input type="hidden" name="match_id" value={m.id} />
+                  <button className="btn-link-light" type="submit">
+                    Mettre en litige
+                  </button>
+                </form>
               </div>
-            </div>
-            <div className="actions">
-              <form action={valider} className="form-inline">
-                <input type="hidden" name="match_id" value={m.id} />
-                <input type="hidden" name="vainqueur_id" value={m.propose_par_id} />
-                <button className="pill pill--accent" type="submit">
-                  Valider
-                </button>
-              </form>
-              <details className="counter">
-                <summary className="pill pill--glass">Contre-proposer</summary>
-                <ScoreEntryForm
-                  matchId={m.id}
-                  action={contreProposerAction}
-                  joueur1={{ id: m.joueur1_id, nom: nomAffiche(profils.get(m.joueur1_id)) }}
-                  joueur2={{ id: m.joueur2_id, nom: nomAffiche(profils.get(m.joueur2_id)) }}
-                  vainqueurFixe={user.id}
-                  submitLabel="Envoyer"
-                  buttonClassName="pill pill--glass"
-                />
-              </details>
-              <form action={litige} className="form-inline">
-                <input type="hidden" name="match_id" value={m.id} />
-                <button className="btn-link-light" type="submit">
-                  Mettre en litige
-                </button>
-              </form>
             </div>
           </div>
-        </div>
-      ))}
+        ))}
+      </div>
 
       <h2 className="list-heading">Mes matchs à jouer</h2>
       <div className="section-gap">
@@ -392,9 +469,31 @@ export default async function ChallengesPage({
                   joueur1={{ id: m.joueur1_id, nom: nomAffiche(profils.get(m.joueur1_id)) }}
                   joueur2={{ id: m.joueur2_id, nom: nomAffiche(profils.get(m.joueur2_id)) }}
                   vainqueurFixe={user.id}
-                  submitLabel="Saisir mon score (victoire)"
+                  submitLabel="Enregistrer le résultat"
                 />
               </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <h2 className="list-heading">Mes derniers matchs</h2>
+      <div className="section-gap">
+        {(derniersMatchs ?? []).length === 0 && (
+          <p className="text-note">Aucun match terminé pour le moment.</p>
+        )}
+        {(derniersMatchs ?? []).map((m: any) => {
+          const adversaireId = m.joueur1_id === user.id ? m.joueur2_id : m.joueur1_id;
+          const victoire = m.vainqueur_id === user.id;
+          return (
+            <div key={m.id} className="card recent-match-card">
+              <div className="card-head-row">
+                <div className="sent-name">vs {nomAffiche(profils.get(adversaireId))}</div>
+                <span className={`badge ${victoire ? "badge--accent" : "badge--gray"}`}>
+                  {victoire ? "Victoire" : "Défaite"}
+                </span>
+              </div>
+              <div className="sent-meta">{m.score_propose}</div>
             </div>
           );
         })}

@@ -5,6 +5,7 @@ import { getPublicProfiles } from "@/lib/public-profiles";
 import { nomAffiche } from "@/lib/format";
 import { emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
 import { siteOrigin } from "@/lib/site";
+import { isScoreValide } from "@/lib/score";
 
 /** Délai (en heures) sans réaction avant validation automatique du score
  * (admin_settings.delai_validation_score_heures, 72h par défaut — cf.
@@ -46,6 +47,8 @@ async function notifierAdversaire(
  * contre-proposer ou mettre en litige.
  */
 export async function proposerScore(matchId: string, proposePar: string, score: string) {
+  if (!isScoreValide(score)) throw new Error("Score invalide : format attendu, match en 2 sets gagnants.");
+
   const supabase = createClient();
   const { data: match, error } = await supabase
     .from("matches")
@@ -126,6 +129,8 @@ export async function relancerOuValiderAuto(matchId: string, vainqueurId: string
  * qui devra à son tour être validée par le premier joueur.
  */
 export async function contreProposer(matchId: string, proposePar: string, score: string) {
+  if (!isScoreValide(score)) throw new Error("Score invalide : format attendu, match en 2 sets gagnants.");
+
   const supabase = createClient();
 
   // Le propose_par_id d'AVANT l'update est le destinataire de la
@@ -169,6 +174,8 @@ export async function contreProposer(matchId: string, proposePar: string, score:
  * 009_organizer_score_entry.sql).
  */
 export async function saisirScoreOrganisateur(matchId: string, score: string, vainqueurId: string) {
+  if (!isScoreValide(score)) throw new Error("Score invalide : format attendu, match en 2 sets gagnants.");
+
   const supabase = createClient();
 
   const { data: match, error } = await supabase.from("matches").select("*").eq("id", matchId).single();
