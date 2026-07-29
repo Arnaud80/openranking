@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { createPortal } from "react-dom";
-import { isScoreValide, SCORE_FORMAT_HELP } from "@/lib/score";
+import { scoreErreur, scoreFormatHelp, vainqueurScore } from "@/lib/score";
 
 export type ScoreEntryPlayer = { id: string; nom: string };
 
@@ -11,13 +11,19 @@ export type ScoreEntryPlayer = { id: string; nom: string };
  * ses propres matchs, contre-propose, saisie organisateur) : contrôle de
  * format, bulle d'aide, et popup de confirmation explicite avant envoi —
  * "Victoire de X sur Y 6-4 6-3 ?" plutôt qu'un envoi silencieux.
+ *
+ * Le score se saisit toujours dans l'ordre joueur1 puis joueur2 (jamais
+ * réordonné selon qui saisit) et le vainqueur est déterminé automatiquement
+ * à partir du score (cf. vainqueurScore, src/lib/score.ts) — il n'y a donc
+ * plus de sélecteur de vainqueur : un joueur peut saisir son propre score
+ * même s'il a perdu (corrigé 2026-07-29 — avant ça, celui qui saisissait
+ * était toujours déclaré vainqueur quel que soit le score entré).
  */
 export function ScoreEntryForm({
   matchId,
   action,
   joueur1,
   joueur2,
-  vainqueurFixe,
   submitLabel = "Saisir le score",
   buttonClassName = "pill pill--primary",
   hiddenFields,
@@ -26,10 +32,6 @@ export function ScoreEntryForm({
   action: (formData: FormData) => void;
   joueur1: ScoreEntryPlayer;
   joueur2: ScoreEntryPlayer;
-  /** Si fourni (l'utilisateur saisit son propre résultat), le vainqueur est
-   * déjà connu — pas de sélecteur affiché, cf. convention "vainqueur_id =
-   * propose_par_id" du parcours propose/valide standard. */
-  vainqueurFixe?: string;
   submitLabel?: string;
   buttonClassName?: string;
   /** Champs cachés additionnels transmis au form de confirmation (ex.
@@ -37,7 +39,6 @@ export function ScoreEntryForm({
   hiddenFields?: Record<string, string>;
 }) {
   const [score, setScore] = useState("");
-  const [vainqueurId, setVainqueurId] = useState(vainqueurFixe ?? "");
   const [erreur, setErreur] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState(false);
 
@@ -45,52 +46,36 @@ export function ScoreEntryForm({
 
   function demanderConfirmation(e: React.FormEvent) {
     e.preventDefault();
-    if (!isScoreValide(scoreTrim)) {
-      setErreur("Format de score invalide — exemple : 6-4 3-6 7-5");
-      return;
-    }
-    if (!vainqueurId) {
-      setErreur("Sélectionnez le vainqueur du match.");
+    const raison = scoreErreur(scoreTrim);
+    if (raison) {
+      setErreur(raison);
       return;
     }
     setErreur(null);
     setConfirmation(true);
   }
 
+  const vainqueurId = vainqueurScore(scoreTrim, joueur1.id, joueur2.id);
   const vainqueur = vainqueurId === joueur1.id ? joueur1 : joueur2;
   const perdant = vainqueurId === joueur1.id ? joueur2 : joueur1;
 
   return (
     <>
       <form onSubmit={demanderConfirmation} className="stack-col">
-        {!vainqueurFixe && (
-          <div className="field">
-            <span>Vainqueur</span>
-            <div className="pill-toggle">
-              <button
-                type="button"
-                className={`pill pill--sm ${vainqueurId === joueur1.id ? "pill--primary" : "pill--outline"}`}
-                onClick={() => setVainqueurId(joueur1.id)}
-              >
-                {joueur1.nom}
-              </button>
-              <button
-                type="button"
-                className={`pill pill--sm ${vainqueurId === joueur2.id ? "pill--primary" : "pill--outline"}`}
-                onClick={() => setVainqueurId(joueur2.id)}
-              >
-                {joueur2.nom}
-              </button>
-            </div>
-          </div>
-        )}
         <label className="field">
           <span>
             Score
-            <span className="help-bubble" title={SCORE_FORMAT_HELP} aria-label="Aide sur le format du score">
+            <span
+              className="help-bubble"
+              title={scoreFormatHelp(joueur1.nom, joueur2.nom)}
+              aria-label="Aide sur le format du score"
+            >
               ?
             </span>
           </span>
+          <div className="score-order-hint">
+            {joueur1.nom} <span className="sub">puis</span> {joueur2.nom}
+          </div>
           <input
             value={score}
             onChange={(e) => {
@@ -107,6 +92,7 @@ export function ScoreEntryForm({
       </form>
 
       {confirmation &&
+        vainqueurId &&
         createPortal(
           // Portail vers document.body plutôt qu'un rendu en place : .page a
           // une animation CSS sur `transform` (rise, cf. globals.css) qui,
@@ -127,7 +113,6 @@ export function ScoreEntryForm({
                 <form action={action}>
                   <input type="hidden" name="match_id" value={matchId} />
                   <input type="hidden" name="score" value={scoreTrim} />
-                  <input type="hidden" name="vainqueur_id" value={vainqueurId} />
                   {hiddenFields &&
                     Object.entries(hiddenFields).map(([name, value]) => (
                       <input key={name} type="hidden" name={name} value={value} />
