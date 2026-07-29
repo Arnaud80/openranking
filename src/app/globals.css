@@ -1080,6 +1080,54 @@ main > div:not(.page) {
   margin-top: 6px;
 }
 
+.winrate-card {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  flex-wrap: wrap;
+}
+.winrate-ring-wrap {
+  position: relative;
+  width: 108px;
+  height: 108px;
+  flex-shrink: 0;
+}
+.winrate-ring {
+  width: 100%;
+  height: 100%;
+}
+.winrate-value {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  font-weight: 900;
+  font-feature-settings: "tnum";
+}
+.winrate-value .sub {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-3);
+  margin-top: 2px;
+}
+.winrate-stats {
+  display: flex;
+  gap: 28px;
+}
+
+.recent-match-card {
+  border-radius: 16px;
+  padding: 16px 22px;
+}
+.recent-match-card + .recent-match-card {
+  margin-top: 10px;
+}
+
 details.counter summary {
   list-style: none;
 }

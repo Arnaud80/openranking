@@ -243,7 +243,16 @@ validation delay) rather than hardcoding them:
   close a match result on `/tournaments/[id]` — no player validation step, unlike every other path
   through this file. It writes `score_propose`/`propose_par_id` then calls `applyEloAndClose`
   directly (skipping propose→validate entirely), relying on the organizer having been granted write
-  access by migration `009_organizer_score_entry.sql` (see below).
+  access by migration `009_organizer_score_entry.sql` (see below). **"Mes derniers matchs"** (added
+  2026-07-29, `/challenges`) lists the user's last 5 completed matches (`statut in ('valide',
+  'valide_auto')`, ordered by `updated_at desc`) regardless of whether the user was the challenger or
+  the opponent — this exists because "Défis envoyés" only ever covered defis the user *sent*
+  (`challenges.challenger_id = user.id`); a match where the user was the challenged opponent had no
+  surface at all once finished (`challenges.statut` stays `'accepted'` forever — there's no
+  `'completed'` value — but "Défis reçus" only lists still-`pending` ones), so a validated defeat as
+  the opponent silently disappeared. The win/loss counters and % victory shown at the top of the same
+  page are computed the same way (two `count`-only queries filtered on `vainqueur_id`), not from
+  `sport_profiles.nb_matchs_joues` (which only tracks total matches played, not the win/loss split).
 - `tournaments.ts` — covers both formats (`format` column: `poule` | `elimination_directe`).
   Invitations go through three paths: `inviteExistingPlayer` (RPC, organizer writes on behalf of an
   already-registered player), `inviteByEmail` (Supabase Auth Admin `inviteUserByEmail` for a player
@@ -315,10 +324,17 @@ pattern rather than leaving it bare.
 `src/components/score-entry-form.tsx` is the shared client component behind self-entry ("Mes matchs
 à jouer" on `/challenges`), counter-proposal ("Contre-proposer"), and organizer entry
 (`/tournaments/[id]`, via `saisirScoreOrganisateur`). It centralizes three things the PRD requires on
-every screen: format validation against `isScoreValide` (`src/lib/score.ts`, a pure regex-based
-function unit-tested in `score.test.ts` on the `elo.ts`/`elo.test.ts` model — accepts up to 5
-space-separated `jeux-jeux` sets with optional tie-break parens, e.g. `6-4 3-6 7-5` / `7-6(4) 6-3`),
-a `?` help bubble (`.help-bubble` in `globals.css`) showing `SCORE_FORMAT_HELP`, and a confirmation
+every screen: format validation against `isScoreValide` (`src/lib/score.ts`, a pure function unit-
+tested in `score.test.ts` on the `elo.ts`/`elo.test.ts` model). **Single supported format: 2 sets
+gagnants (best of 3, no super tie-break)** — since 2026-07-29, this is real tennis-score validation,
+not just a regex on the shape: each set must be a legal tennis set score (6-0 to 6-4, 7-5, or 7-6
+with the tie-break score mandatory in parentheses, e.g. `7-6(4)`), exactly 2 or 3 sets total, and per
+the existing "winner's games first" convention (first number of each set is always the match
+winner's game count for that set, even sets they lost) the declared winner must have won exactly 2
+of the sets — a 3rd set is only valid if the first two were split 1-1 (otherwise the match would have
+ended after 2). `proposerScore`/`contreProposer`/`saisirScoreOrganisateur` (`matches.ts`) also
+re-check `isScoreValide` server-side as defense-in-depth against a bypassed client. A `?` help bubble
+(`.help-bubble` in `globals.css`) showing `SCORE_FORMAT_HELP`, and a confirmation
 popup naming the winner explicitly ("Victoire de X sur Y 6-4 6-3") before anything is submitted —
 never a silent submit. A `vainqueurFixe` prop hides the winner picker for self-entry/counter-propose
 (the submitter is always the winner, matching the `vainqueur_id = propose_par_id` convention above);
