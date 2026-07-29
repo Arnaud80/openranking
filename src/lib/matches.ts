@@ -5,7 +5,7 @@ import { getPublicProfiles } from "@/lib/public-profiles";
 import { nomAffiche } from "@/lib/format";
 import { emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
 import { siteOrigin } from "@/lib/site";
-import { isScoreValide } from "@/lib/score";
+import { scoreErreur, vainqueurScore } from "@/lib/score";
 
 /** Délai (en heures) sans réaction avant validation automatique du score
  * (admin_settings.delai_validation_score_heures, 72h par défaut — cf.
@@ -44,10 +44,13 @@ async function notifierAdversaire(
 
 /**
  * Un joueur propose un score : l'adversaire est notifié qu'il doit valider,
- * contre-proposer ou mettre en litige.
+ * contre-proposer ou mettre en litige. Le vainqueur est déterminé à partir
+ * du score lui-même (cf. vainqueurScore, src/lib/score.ts), jamais présumé
+ * être celui qui saisit — un joueur peut donc saisir sa propre défaite.
  */
 export async function proposerScore(matchId: string, proposePar: string, score: string) {
-  if (!isScoreValide(score)) throw new Error("Score invalide : format attendu, match en 2 sets gagnants.");
+  const erreur = scoreErreur(score);
+  if (erreur) throw new Error(erreur);
 
   const supabase = createClient();
   const { data: match, error } = await supabase
@@ -67,23 +70,32 @@ export async function proposerScore(matchId: string, proposePar: string, score: 
 
   const delaiHeures = await delaiValidationScoreHeures(supabase);
   const adversaireId = match.joueur1_id === proposePar ? match.joueur2_id : match.joueur1_id;
+  const vainqueurId = vainqueurScore(score, match.joueur1_id, match.joueur2_id)!;
+  const profils = await getPublicProfiles([match.joueur1_id, match.joueur2_id]);
+  const vainqueurNom = nomAffiche(profils.get(vainqueurId));
   await notifierAdversaire(
     adversaireId,
     proposePar,
-    (nom) => `Victoire de ${nom}`,
-    (nom) => `Victoire de <strong>${nom}</strong> sur le score de <strong>${score}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`
+    (nom) => `${nom} a saisi un score`,
+    () => `Score saisi : <strong>${score}</strong> — victoire de <strong>${vainqueurNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`
   );
 }
 
 /**
  * L'adversaire valide le score proposé : le match passe en "valide" et
- * le classement ELO des deux joueurs est mis à jour.
+ * le classement ELO des deux joueurs est mis à jour. Le vainqueur est
+ * recalculé ici à partir de match.score_propose (jamais reçu du client) —
+ * ni propose_par_id ni un vainqueur_id fourni par le formulaire ne sont une
+ * source de confiance pour cette information.
  */
-export async function validerScore(matchId: string, vainqueurId: string) {
+export async function validerScore(matchId: string) {
   const supabase = createClient();
 
   const { data: match, error } = await supabase.from("matches").select("*").eq("id", matchId).single();
   if (error || !match) throw error ?? new Error("Match introuvable");
+
+  const vainqueurId = vainqueurScore(match.score_propose, match.joueur1_id, match.joueur2_id);
+  if (!vainqueurId) throw new Error("Score invalide : impossible de déterminer le vainqueur.");
 
   await applyEloAndClose(matchId, match.joueur1_id, match.joueur2_id, vainqueurId, "valide");
 
@@ -104,7 +116,7 @@ export async function validerScore(matchId: string, vainqueurId: string) {
  * incrémente le compteur de rappels envoyés (purement informatif désormais,
  * cf. délai ci-dessus pour la décision elle-même).
  */
-export async function relancerOuValiderAuto(matchId: string, vainqueurId: string) {
+export async function relancerOuValiderAuto(matchId: string) {
   const supabase = createClient();
 
   const delaiHeures = await delaiValidationScoreHeures(supabase);
@@ -115,6 +127,8 @@ export async function relancerOuValiderAuto(matchId: string, vainqueurId: string
   const heuresEcoulees = (Date.now() - new Date(match.updated_at).getTime()) / 3_600_000;
 
   if (heuresEcoulees >= delaiHeures) {
+    const vainqueurId = vainqueurScore(match.score_propose, match.joueur1_id, match.joueur2_id);
+    if (!vainqueurId) throw new Error("Score invalide : impossible de déterminer le vainqueur.");
     await applyEloAndClose(matchId, match.joueur1_id, match.joueur2_id, vainqueurId, "valide_auto");
   } else {
     await supabase
@@ -129,7 +143,8 @@ export async function relancerOuValiderAuto(matchId: string, vainqueurId: string
  * qui devra à son tour être validée par le premier joueur.
  */
 export async function contreProposer(matchId: string, proposePar: string, score: string) {
-  if (!isScoreValide(score)) throw new Error("Score invalide : format attendu, match en 2 sets gagnants.");
+  const erreur = scoreErreur(score);
+  if (erreur) throw new Error(erreur);
 
   const supabase = createClient();
 
@@ -137,7 +152,7 @@ export async function contreProposer(matchId: string, proposePar: string, score:
   // notification (celui dont le score initial est contesté).
   const { data: matchAvant, error: fetchError } = await supabase
     .from("matches")
-    .select("propose_par_id")
+    .select("propose_par_id, joueur1_id, joueur2_id")
     .eq("id", matchId)
     .single();
   if (fetchError || !matchAvant) throw fetchError ?? new Error("Match introuvable");
@@ -156,11 +171,14 @@ export async function contreProposer(matchId: string, proposePar: string, score:
   if (error) throw error;
 
   const delaiHeures = await delaiValidationScoreHeures(supabase);
+  const vainqueurId = vainqueurScore(score, matchAvant.joueur1_id, matchAvant.joueur2_id)!;
+  const profils = await getPublicProfiles([matchAvant.joueur1_id, matchAvant.joueur2_id]);
+  const vainqueurNom = nomAffiche(profils.get(vainqueurId));
   await notifierAdversaire(
     matchAvant.propose_par_id,
     proposePar,
     (nom) => `${nom} a fait une contre-proposition`,
-    (nom) => `<strong>${nom}</strong> a contesté le score et propose <strong>${score}</strong> à la place. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`
+    () => `Nouvelle contre-proposition : <strong>${score}</strong> — victoire de <strong>${vainqueurNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`
   );
 }
 
@@ -173,13 +191,17 @@ export async function contreProposer(matchId: string, proposePar: string, score:
  * du tournoi en plus des deux joueurs (cf. migration
  * 009_organizer_score_entry.sql).
  */
-export async function saisirScoreOrganisateur(matchId: string, score: string, vainqueurId: string) {
-  if (!isScoreValide(score)) throw new Error("Score invalide : format attendu, match en 2 sets gagnants.");
+export async function saisirScoreOrganisateur(matchId: string, score: string) {
+  const erreur = scoreErreur(score);
+  if (erreur) throw new Error(erreur);
 
   const supabase = createClient();
 
   const { data: match, error } = await supabase.from("matches").select("*").eq("id", matchId).single();
   if (error || !match) throw error ?? new Error("Match introuvable");
+
+  const vainqueurId = vainqueurScore(score, match.joueur1_id, match.joueur2_id);
+  if (!vainqueurId) throw new Error("Score invalide : impossible de déterminer le vainqueur.");
 
   const { error: scoreError } = await supabase
     .from("matches")
