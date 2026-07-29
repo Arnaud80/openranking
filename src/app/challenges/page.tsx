@@ -11,6 +11,7 @@ import {
 import { contreProposer, mettreEnLitige, proposerScore, validerScore } from "@/lib/matches";
 import { formatElo, heuresRestantes, initiales, nomAffiche } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
+import { vainqueurScore } from "@/lib/score";
 import { ScoreEntryForm } from "@/components/score-entry-form";
 
 async function accepter(formData: FormData) {
@@ -69,7 +70,7 @@ async function proposer(formData: FormData) {
 
 async function valider(formData: FormData) {
   "use server";
-  await validerScore(String(formData.get("match_id")), String(formData.get("vainqueur_id")));
+  await validerScore(String(formData.get("match_id")));
   revalidatePath("/challenges");
 }
 
@@ -202,6 +203,12 @@ export default async function ChallengesPage({
   ];
   const profils = await getPublicProfiles(profilIds);
 
+  // Étiquette "Vous" plutôt que le nom réel pour la colonne du joueur
+  // connecté dans ScoreEntryForm — le score se saisit toujours dans l'ordre
+  // joueur1/joueur2 de la base (jamais réordonné), donc "Vous" peut être en
+  // 1re ou 2de position selon le match.
+  const nomOuVous = (joueurId: string) => (joueurId === user.id ? "Vous" : nomAffiche(profils.get(joueurId)));
+
   const eloIds = [...(recus ?? []).map((c: any) => c.challenger_id), ...(envoyes ?? []).map((c: any) => c.opponent_id)];
   const { data: eloData } =
     eloIds.length > 0
@@ -210,6 +217,15 @@ export default async function ChallengesPage({
   const eloParUserId = new Map((eloData ?? []).map((p: any) => [p.user_id, Number(p.elo_rating)]));
 
   const envoyesEnAttente = (envoyes ?? []).filter((c: any) => c.statut === "pending").length;
+
+  // Les défis dont le match est déjà terminé ne sont plus affichés ici : le
+  // résultat (victoire/défaite) vit désormais uniquement dans "Mes derniers
+  // matchs", qui couvre aussi les défis reçus — l'afficher aux deux endroits
+  // était redondant.
+  const envoyesActifs = (envoyes ?? []).filter((c: any) => {
+    const match = c.match_id ? matchParId.get(c.match_id) : undefined;
+    return !(match?.statut === "valide" || match?.statut === "valide_auto");
+  });
 
   return (
     <div className="page page--narrow">
@@ -346,25 +362,18 @@ export default async function ChallengesPage({
         })}
       </div>
 
-      <h2 className="list-heading">Défis envoyés</h2>
+      <h2 className="list-heading">Défis en attente de validation</h2>
       <div className="sent-grid section-gap">
-        {(envoyes ?? []).length === 0 && <p className="text-note">Aucun défi envoyé en cours.</p>}
-        {(envoyes ?? []).map((c: any) => {
+        {envoyesActifs.length === 0 && <p className="text-note">Aucun défi envoyé en cours.</p>}
+        {envoyesActifs.map((c: any) => {
           const opponent = profils.get(c.opponent_id);
           const elo = eloParUserId.get(c.opponent_id) ?? null;
           const accepte = c.statut === "accepted";
-          const match = c.match_id ? matchParId.get(c.match_id) : undefined;
-          const matchJoue = match?.statut === "valide" || match?.statut === "valide_auto";
-          const jaiGagne = matchJoue && match?.vainqueur_id === user.id;
 
           let statutLabel: string;
           let statutBadge: string;
           let autreInfo: string;
-          if (matchJoue) {
-            statutLabel = jaiGagne ? "Victoire" : "Défaite";
-            statutBadge = jaiGagne ? "badge--accent" : "badge--gray";
-            autreInfo = match?.score_propose ?? "";
-          } else if (accepte) {
+          if (accepte) {
             statutLabel = "Accepté";
             statutBadge = "badge--accent";
             autreInfo = "Match à planifier";
@@ -405,50 +414,55 @@ export default async function ChallengesPage({
       <h2 className="list-heading">Score à valider</h2>
       <div className="section-gap">
         {(aValider ?? []).length === 0 && <p className="text-note">Aucun score en attente de validation.</p>}
-        {(aValider ?? []).map((m: any) => (
-          <div key={m.id} className="card card--primary score-card">
-            <div className="score-row">
-              <div>
-                <div className="score-title">{nomAffiche(profils.get(m.propose_par_id))} a saisi un score</div>
-                <div className="score-value">
-                  {m.score_propose} <span className="sub">en sa faveur</span>
+        {(aValider ?? []).map((m: any) => {
+          const vainqueurId = vainqueurScore(m.score_propose, m.joueur1_id, m.joueur2_id);
+          const jaiGagne = vainqueurId === user.id;
+          return (
+            <div key={m.id} className="card card--primary score-card">
+              <div className="score-row">
+                <div>
+                  <div className="score-title">{nomAffiche(profils.get(m.propose_par_id))} a saisi un score</div>
+                  <div className="score-value">
+                    {m.score_propose}{" "}
+                    <span className="sub">
+                      {jaiGagne ? "— victoire pour vous" : `— victoire de ${nomAffiche(profils.get(vainqueurId ?? ""))}`}
+                    </span>
+                  </div>
+                  <div className="score-note">
+                    {m.nb_rappels_envoyes > 0
+                      ? "Rappel envoyé — sans réaction sous 72h, le score sera validé automatiquement."
+                      : "Sans réaction sous 72h, le score sera validé automatiquement."}
+                  </div>
                 </div>
-                <div className="score-note">
-                  {m.nb_rappels_envoyes > 0
-                    ? "Rappel envoyé — sans réaction sous 72h, le score sera validé automatiquement."
-                    : "Sans réaction sous 72h, le score sera validé automatiquement."}
+                <div className="actions">
+                  <form action={valider} className="form-inline">
+                    <input type="hidden" name="match_id" value={m.id} />
+                    <button className="pill pill--accent" type="submit">
+                      Valider
+                    </button>
+                  </form>
+                  <details className="counter">
+                    <summary className="pill pill--glass">Contre-proposer</summary>
+                    <ScoreEntryForm
+                      matchId={m.id}
+                      action={contreProposerAction}
+                      joueur1={{ id: m.joueur1_id, nom: nomOuVous(m.joueur1_id) }}
+                      joueur2={{ id: m.joueur2_id, nom: nomOuVous(m.joueur2_id) }}
+                      submitLabel="Envoyer"
+                      buttonClassName="pill pill--glass"
+                    />
+                  </details>
+                  <form action={litige} className="form-inline">
+                    <input type="hidden" name="match_id" value={m.id} />
+                    <button className="btn-link-light" type="submit">
+                      Mettre en litige
+                    </button>
+                  </form>
                 </div>
-              </div>
-              <div className="actions">
-                <form action={valider} className="form-inline">
-                  <input type="hidden" name="match_id" value={m.id} />
-                  <input type="hidden" name="vainqueur_id" value={m.propose_par_id} />
-                  <button className="pill pill--accent" type="submit">
-                    Valider
-                  </button>
-                </form>
-                <details className="counter">
-                  <summary className="pill pill--glass">Contre-proposer</summary>
-                  <ScoreEntryForm
-                    matchId={m.id}
-                    action={contreProposerAction}
-                    joueur1={{ id: m.joueur1_id, nom: nomAffiche(profils.get(m.joueur1_id)) }}
-                    joueur2={{ id: m.joueur2_id, nom: nomAffiche(profils.get(m.joueur2_id)) }}
-                    vainqueurFixe={user.id}
-                    submitLabel="Envoyer"
-                    buttonClassName="pill pill--glass"
-                  />
-                </details>
-                <form action={litige} className="form-inline">
-                  <input type="hidden" name="match_id" value={m.id} />
-                  <button className="btn-link-light" type="submit">
-                    Mettre en litige
-                  </button>
-                </form>
               </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       <h2 className="list-heading">Mes matchs à jouer</h2>
@@ -466,9 +480,8 @@ export default async function ChallengesPage({
                 <ScoreEntryForm
                   matchId={m.id}
                   action={proposer}
-                  joueur1={{ id: m.joueur1_id, nom: nomAffiche(profils.get(m.joueur1_id)) }}
-                  joueur2={{ id: m.joueur2_id, nom: nomAffiche(profils.get(m.joueur2_id)) }}
-                  vainqueurFixe={user.id}
+                  joueur1={{ id: m.joueur1_id, nom: nomOuVous(m.joueur1_id) }}
+                  joueur2={{ id: m.joueur2_id, nom: nomOuVous(m.joueur2_id) }}
                   submitLabel="Enregistrer le résultat"
                 />
               </div>

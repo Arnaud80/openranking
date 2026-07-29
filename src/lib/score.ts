@@ -1,23 +1,26 @@
 /**
- * Openranking — Validation du format de score de tennis.
+ * Openranking — Validation et interprétation du score d'un match de tennis.
  *
- * Fonction pure, sans dépendance serveur — partagée entre tous les écrans de
- * saisie de score (cf. src/components/score-entry-form.tsx), testée dans
+ * Fonctions pures, sans dépendance serveur — partagées entre tous les écrans
+ * de saisie de score (cf. src/components/score-entry-form.tsx), testées dans
  * score.test.ts sur le modèle d'elo.ts / elo.test.ts.
  *
- * Format unique : match en 2 sets gagnants (best of 3, pas de super tie-break).
- * Convention déjà en place ailleurs dans le code (vainqueur_id = propose_par_id) :
- * le premier nombre de chaque set est toujours le nombre de jeux du VAINQUEUR du
- * match (même s'il a perdu ce set), le second celui de l'adversaire. Le
- * vainqueur doit donc apparaître en tête sur exactement 2 des 2 ou 3 sets
- * joués, et un 3e set n'est valide que si les deux premiers sont partagés
- * (sinon le match se serait arrêté après 2 sets).
+ * Format unique : match en 2 sets gagnants (best of 3, pas de super
+ * tie-break). Convention : le score est toujours saisi dans l'ordre
+ * "joueurA - joueurB" (jeux de joueurA puis jeux de joueurB, pour chaque
+ * set) — cet ordre correspond toujours à l'identité passée en argument
+ * (matches.joueur1_id / joueur2_id), jamais réordonné selon qui saisit. Le
+ * vainqueur n'est donc jamais présumé (ni le proposant, ni un vainqueur
+ * sélectionné manuellement) : il est systématiquement déterminé à partir du
+ * score effectivement saisi via vainqueurScore(). C'est ce qui permet à un
+ * joueur de saisir lui-même une défaite (cf. CLAUDE.md, corrigé 2026-07-29 —
+ * avant ce correctif, celui qui saisissait un score était toujours déclaré
+ * vainqueur quel que soit le score entré).
  */
 
 const SET_REGEX = /^(\d{1,2})-(\d{1,2})(?:\((\d{1,2})\))?$/;
 
-export const SCORE_FORMAT_HELP =
-  "Match en 2 sets gagnants. Un set par groupe, séparés par un espace : jeux du vainqueur puis de l'adversaire pour chaque set, ex. 6-4 3-6 7-5. Sets valides : 6-0 à 6-4, 7-5, ou 7-6 avec le score du tie-break entre parenthèses (ex. 7-6(4)).";
+type SetScore = { a: number; b: number };
 
 /** Un set de tennis valide : victoire à 6 jeux avec 2 jeux d'écart minimum
  * (6-0 à 6-4), à 7-5, ou à 7-6 avec tie-break obligatoirement précisé entre
@@ -30,28 +33,84 @@ function setEstValide(jeuxGagnant: number, jeuxPerdant: number, tieBreak: number
   return false;
 }
 
-export function isScoreValide(score: string): boolean {
-  const sets = score.trim().split(/\s+/).filter(Boolean);
-  if (sets.length < 2 || sets.length > 3) return false;
+/** Aide contextuelle pour la bulle d'aide "?" du formulaire de saisie —
+ * référence les noms réels des deux joueurs pour lever toute ambiguïté sur
+ * l'ordre de saisie. */
+export function scoreFormatHelp(nomA: string, nomB: string): string {
+  return `Match en 2 sets gagnants. Un set par groupe, séparés par un espace : jeux de ${nomA} puis jeux de ${nomB} pour chaque set — le vainqueur est déterminé automatiquement à partir du score, inutile de le sélectionner. Sets valides : 6-0 à 6-4, 7-5, ou 7-6 avec le score du tie-break entre parenthèses (ex. 7-6(4)). Exemple : 6-4 3-6 7-5.`;
+}
 
-  const parsedSets: { a: number; b: number }[] = [];
+/**
+ * Valide le format du score et renvoie la raison précise en cas d'échec (ou
+ * null si le score est valide) — affichée telle quelle à l'utilisateur,
+ * cf. score-entry-form.tsx, plutôt qu'un message générique.
+ */
+export function scoreErreur(score: string): string | null {
+  const sets = score.trim().split(/\s+/).filter(Boolean);
+  if (sets.length < 2) {
+    return "Il manque au moins un set : un match en 2 sets gagnants comporte 2 ou 3 sets.";
+  }
+  if (sets.length > 3) {
+    return "Trop de sets : un match en 2 sets gagnants comporte au maximum 3 sets.";
+  }
+
+  const parsedSets: SetScore[] = [];
   for (const set of sets) {
     const match = SET_REGEX.exec(set);
-    if (!match) return false;
+    if (!match) {
+      return `« ${set} » n'est pas un score de set valide (format attendu : jeux-jeux, ex. 6-4).`;
+    }
     const a = Number(match[1]);
     const b = Number(match[2]);
     const tieBreak = match[3] !== undefined ? Number(match[3]) : null;
-    if (!setEstValide(Math.max(a, b), Math.min(a, b), tieBreak)) return false;
+    const gagnant = Math.max(a, b);
+    const perdant = Math.min(a, b);
+    if (gagnant === 7 && perdant === 6 && tieBreak === null) {
+      return `Le set « ${set} » doit préciser le score du tie-break entre parenthèses, ex. 7-6(4).`;
+    }
+    if (!setEstValide(gagnant, perdant, tieBreak)) {
+      return `« ${set} » n'est pas un score de set possible au tennis.`;
+    }
     parsedSets.push({ a, b });
   }
 
-  const setsGagnesParA = parsedSets.filter((s) => s.a > s.b).length;
-  if (setsGagnesParA !== 2) return false;
-
-  if (parsedSets.length === 3) {
-    const deuxPremiersGagnesParA = parsedSets.slice(0, 2).filter((s) => s.a > s.b).length;
-    if (deuxPremiersGagnesParA === 2) return false; // le match se serait arrêté après 2 sets
+  if (parsedSets.length === 2) {
+    const setsGagnesParA = parsedSets.filter((s) => s.a > s.b).length;
+    if (setsGagnesParA === 1) {
+      return "Le score est incomplet : les 2 sets sont partagés (1 partout), un 3e set décisif est nécessaire.";
+    }
+    return null; // 2-0 pour l'un ou l'autre joueur : valide
   }
 
-  return true;
+  // 3 sets : le 3e n'est possible que si les 2 premiers sont partagés (sinon
+  // le match se serait arrêté après 2 sets, y compris un improbable 3-0).
+  const premiersDeuxGagnesParA = parsedSets.slice(0, 2).filter((s) => s.a > s.b).length;
+  if (premiersDeuxGagnesParA !== 1) {
+    return "Le match se serait arrêté après 2 sets : un 3e set n'est possible que si les 2 premiers sont partagés (1 set chacun).";
+  }
+
+  return null;
+}
+
+export function isScoreValide(score: string): boolean {
+  return scoreErreur(score) === null;
+}
+
+/** Détermine le vainqueur d'un score déjà validé (scoreErreur(score) ===
+ * null) : joueurAId si son nombre de jeux (premier de chaque set) est en
+ * tête sur 2 sets, sinon joueurBId. Renvoie null si le score n'est pas
+ * valide (garde défensive — ne devrait pas arriver en usage normal, le
+ * format ayant déjà été validé en amont). */
+export function vainqueurScore(score: string, joueurAId: string, joueurBId: string): string | null {
+  if (!isScoreValide(score)) return null;
+  const sets = score
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((set) => {
+      const match = SET_REGEX.exec(set)!;
+      return { a: Number(match[1]), b: Number(match[2]) };
+    });
+  const setsGagnesParA = sets.filter((s) => s.a > s.b).length;
+  return setsGagnesParA === 2 ? joueurAId : joueurBId;
 }
