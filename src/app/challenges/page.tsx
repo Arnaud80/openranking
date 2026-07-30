@@ -11,7 +11,7 @@ import {
 import { contreProposer, mettreEnLitige, proposerScore, validerScore } from "@/lib/matches";
 import { formatElo, heuresRestantes, initiales, nomAffiche } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
-import { vainqueurScore } from "@/lib/score";
+import { scoreDuPointDeVue, vainqueurScore } from "@/lib/score";
 import { ScoreEntryForm } from "@/components/score-entry-form";
 
 async function accepter(formData: FormData) {
@@ -51,10 +51,10 @@ async function annuler(formData: FormData) {
   revalidatePath("/challenges");
 }
 
-/** Premier joueur à saisir un score pour ce match — convention déjà en place
- * côté validation (cf. valider() ci-dessous : vainqueur_id = propose_par_id),
- * donc celui qui saisit se déclare vainqueur ; l'adversaire valide, conteste
- * ou met en litige depuis "Score à valider". */
+/** Premier joueur à saisir un score pour ce match — l'adversaire valide,
+ * conteste ou met en litige depuis "Score à valider". Le vainqueur est
+ * déterminé à partir du score lui-même (cf. proposerScore), pas présumé
+ * être celui qui saisit. */
 async function proposer(formData: FormData) {
   "use server";
   const supabase = createClient();
@@ -64,7 +64,8 @@ async function proposer(formData: FormData) {
   if (!user) return;
   const score = String(formData.get("score") ?? "").trim();
   if (!score) return;
-  await proposerScore(String(formData.get("match_id")), user.id, score);
+  const abandonParId = formData.get("abandon_par_id");
+  await proposerScore(String(formData.get("match_id")), user.id, score, abandonParId ? String(abandonParId) : null);
   revalidatePath("/challenges");
 }
 
@@ -83,7 +84,8 @@ async function contreProposerAction(formData: FormData) {
   if (!user) return;
   const score = String(formData.get("score") ?? "").trim();
   if (!score) return;
-  await contreProposer(String(formData.get("match_id")), user.id, score);
+  const abandonParId = formData.get("abandon_par_id");
+  await contreProposer(String(formData.get("match_id")), user.id, score, abandonParId ? String(abandonParId) : null);
   revalidatePath("/challenges");
 }
 
@@ -195,6 +197,7 @@ export default async function ChallengesPage({
   // classique sur public.users renvoie null pour quiconque n'est pas
   // soi-même (RLS self-only), cf. supabase/schema.sql.
   const profilIds = [
+    user.id,
     ...(recus ?? []).map((c: any) => c.challenger_id),
     ...(envoyes ?? []).map((c: any) => c.opponent_id),
     ...(aValider ?? []).flatMap((m: any) => [m.propose_par_id, m.joueur1_id, m.joueur2_id]),
@@ -202,12 +205,7 @@ export default async function ChallengesPage({
     ...(derniersMatchs ?? []).flatMap((m: any) => [m.joueur1_id, m.joueur2_id]),
   ];
   const profils = await getPublicProfiles(profilIds);
-
-  // Étiquette "Vous" plutôt que le nom réel pour la colonne du joueur
-  // connecté dans ScoreEntryForm — le score se saisit toujours dans l'ordre
-  // joueur1/joueur2 de la base (jamais réordonné), donc "Vous" peut être en
-  // 1re ou 2de position selon le match.
-  const nomOuVous = (joueurId: string) => (joueurId === user.id ? "Vous" : nomAffiche(profils.get(joueurId)));
+  const monNom = nomAffiche(profils.get(user.id));
 
   const eloIds = [...(recus ?? []).map((c: any) => c.challenger_id), ...(envoyes ?? []).map((c: any) => c.opponent_id)];
   const { data: eloData } =
@@ -417,13 +415,15 @@ export default async function ChallengesPage({
         {(aValider ?? []).map((m: any) => {
           const vainqueurId = vainqueurScore(m.score_propose, m.joueur1_id, m.joueur2_id);
           const jaiGagne = vainqueurId === user.id;
+          const adversaireId = m.joueur1_id === user.id ? m.joueur2_id : m.joueur1_id;
+          const scoreAffiche = scoreDuPointDeVue(m.score_propose, m.joueur1_id === user.id);
           return (
             <div key={m.id} className="card card--primary score-card">
               <div className="score-row">
                 <div>
                   <div className="score-title">{nomAffiche(profils.get(m.propose_par_id))} a saisi un score</div>
                   <div className="score-value">
-                    {m.score_propose}{" "}
+                    {scoreAffiche}{" "}
                     <span className="sub">
                       {jaiGagne ? "— victoire pour vous" : `— victoire de ${nomAffiche(profils.get(vainqueurId ?? ""))}`}
                     </span>
@@ -446,8 +446,9 @@ export default async function ChallengesPage({
                     <ScoreEntryForm
                       matchId={m.id}
                       action={contreProposerAction}
-                      joueur1={{ id: m.joueur1_id, nom: nomOuVous(m.joueur1_id) }}
-                      joueur2={{ id: m.joueur2_id, nom: nomOuVous(m.joueur2_id) }}
+                      joueur1={{ id: user.id, nom: monNom }}
+                      joueur2={{ id: adversaireId, nom: nomAffiche(profils.get(adversaireId)) }}
+                      moiId={user.id}
                       submitLabel="Envoyer"
                       buttonClassName="pill pill--glass"
                     />
@@ -480,8 +481,9 @@ export default async function ChallengesPage({
                 <ScoreEntryForm
                   matchId={m.id}
                   action={proposer}
-                  joueur1={{ id: m.joueur1_id, nom: nomOuVous(m.joueur1_id) }}
-                  joueur2={{ id: m.joueur2_id, nom: nomOuVous(m.joueur2_id) }}
+                  joueur1={{ id: user.id, nom: monNom }}
+                  joueur2={{ id: adversaireId, nom: nomAffiche(profils.get(adversaireId)) }}
+                  moiId={user.id}
                   submitLabel="Enregistrer le résultat"
                 />
               </div>
@@ -498,6 +500,7 @@ export default async function ChallengesPage({
         {(derniersMatchs ?? []).map((m: any) => {
           const adversaireId = m.joueur1_id === user.id ? m.joueur2_id : m.joueur1_id;
           const victoire = m.vainqueur_id === user.id;
+          const scoreAffiche = scoreDuPointDeVue(m.score_propose, m.joueur1_id === user.id);
           return (
             <div key={m.id} className="card recent-match-card">
               <div className="card-head-row">
@@ -506,7 +509,7 @@ export default async function ChallengesPage({
                   {victoire ? "Victoire" : "Défaite"}
                 </span>
               </div>
-              <div className="sent-meta">{m.score_propose}</div>
+              <div className="sent-meta">{scoreAffiche}</div>
             </div>
           );
         })}
