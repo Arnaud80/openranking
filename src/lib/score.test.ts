@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { isScoreValide, scoreErreur, vainqueurScore } from "./score";
+import {
+  isScoreValide,
+  scoreDuPointDeVue,
+  scoreErreur,
+  scoreErreurAbandon,
+  vainqueurAbandon,
+  vainqueurScore,
+} from "./score";
 
 describe("isScoreValide", () => {
   it("accepte un score à deux sets (2-0 pour le joueur A)", () => {
@@ -131,5 +138,49 @@ describe("vainqueurScore", () => {
 
   it("renvoie null pour un score invalide", () => {
     expect(vainqueurScore("6-5 6-3", "A", "B")).toBeNull();
+  });
+});
+
+describe("scoreDuPointDeVue", () => {
+  it("renvoie le score inchangé si le joueur est déjà en première position", () => {
+    expect(scoreDuPointDeVue("6-4 3-6 7-5", true)).toBe("6-4 3-6 7-5");
+  });
+
+  it("inverse chaque set si le joueur est en seconde position", () => {
+    expect(scoreDuPointDeVue("6-4 3-6 7-5", false)).toBe("4-6 6-3 5-7");
+  });
+
+  it("préserve le score du tie-break entre parenthèses en inversant", () => {
+    expect(scoreDuPointDeVue("7-6(4) 6-3", false)).toBe("6-7(4) 3-6");
+  });
+
+  it("est réversible (aller-retour = identité)", () => {
+    const original = "6-4 3-6 7-6(5)";
+    expect(scoreDuPointDeVue(scoreDuPointDeVue(original, false), false)).toBe(original);
+  });
+});
+
+describe("scoreErreurAbandon", () => {
+  it("accepte un score incomplet (match interrompu)", () => {
+    expect(scoreErreurAbandon("6-2 2-0")).toBeNull();
+  });
+
+  it("accepte un score partiel d'un seul set", () => {
+    expect(scoreErreurAbandon("3-2")).toBeNull();
+  });
+
+  it("refuse un score vide", () => {
+    expect(scoreErreurAbandon("")).toMatch(/Indiquez le score/);
+  });
+
+  it("refuse un format libre non numérique", () => {
+    expect(scoreErreurAbandon("blessure au genou")).toMatch(/n'est pas un score de set valide/);
+  });
+});
+
+describe("vainqueurAbandon", () => {
+  it("désigne l'autre joueur que celui qui a abandonné", () => {
+    expect(vainqueurAbandon("A", "A", "B")).toBe("B");
+    expect(vainqueurAbandon("B", "A", "B")).toBe("A");
   });
 });

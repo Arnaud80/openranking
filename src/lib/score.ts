@@ -6,16 +6,23 @@
  * score.test.ts sur le modèle d'elo.ts / elo.test.ts.
  *
  * Format unique : match en 2 sets gagnants (best of 3, pas de super
- * tie-break). Convention : le score est toujours saisi dans l'ordre
- * "joueurA - joueurB" (jeux de joueurA puis jeux de joueurB, pour chaque
- * set) — cet ordre correspond toujours à l'identité passée en argument
- * (matches.joueur1_id / joueur2_id), jamais réordonné selon qui saisit. Le
- * vainqueur n'est donc jamais présumé (ni le proposant, ni un vainqueur
+ * tie-break). Deux ordres de lecture coexistent, jamais mélangés :
+ *  - Ordre de stockage (matches.score_propose en base) : toujours
+ *    "joueur1 - joueur2" au sens de matches.joueur1_id / joueur2_id, stable
+ *    quel que soit qui a saisi le score — c'est l'ordre que vainqueurScore()
+ *    et scoreErreur() attendent en entrée.
+ *  - Ordre de saisie/affichage : toujours "Vous - Adversaire" du point de vue
+ *    de l'utilisateur connecté (auto-saisie, contre-proposition, "Mes
+ *    derniers matchs"...). scoreDuPointDeVue() convertit dans un sens ou
+ *    l'autre — même fonction utilisée à la saisie (Vous→stockage) et à
+ *    l'affichage (stockage→Vous), cf. CLAUDE.md.
+ * Le vainqueur n'est jamais présumé (ni le proposant, ni un vainqueur
  * sélectionné manuellement) : il est systématiquement déterminé à partir du
- * score effectivement saisi via vainqueurScore(). C'est ce qui permet à un
- * joueur de saisir lui-même une défaite (cf. CLAUDE.md, corrigé 2026-07-29 —
- * avant ce correctif, celui qui saisissait un score était toujours déclaré
- * vainqueur quel que soit le score entré).
+ * score effectivement saisi via vainqueurScore() — sauf abandon (cf.
+ * scoreErreurAbandon), où l'autre joueur est vainqueur quel que soit le
+ * score. C'est ce qui permet à un joueur de saisir lui-même une défaite (cf.
+ * CLAUDE.md, corrigé 2026-07-29 — avant ce correctif, celui qui saisissait un
+ * score était toujours déclaré vainqueur quel que soit le score entré).
  */
 
 const SET_REGEX = /^(\d{1,2})-(\d{1,2})(?:\((\d{1,2})\))?$/;
@@ -38,6 +45,30 @@ function setEstValide(jeuxGagnant: number, jeuxPerdant: number, tieBreak: number
  * l'ordre de saisie. */
 export function scoreFormatHelp(nomA: string, nomB: string): string {
   return `Match en 2 sets gagnants. Un set par groupe, séparés par un espace : jeux de ${nomA} puis jeux de ${nomB} pour chaque set — le vainqueur est déterminé automatiquement à partir du score, inutile de le sélectionner. Sets valides : 6-0 à 6-4, 7-5, ou 7-6 avec le score du tie-break entre parenthèses (ex. 7-6(4)). Exemple : 6-4 3-6 7-5.`;
+}
+
+/**
+ * Réordonne un score entre l'ordre de stockage (joueur1/joueur2) et l'ordre
+ * "point de vue d'un joueur donné" — les deux sens utilisent la même
+ * fonction : si ce joueur est déjà en première position (`estPremier`), le
+ * score est renvoyé tel quel, sinon chaque set est inversé. Un tie-break
+ * "7-6(4)" devient "6-7(4)" : le nombre entre parenthèses représente
+ * toujours les jeux/points du perdant du set, jamais une position fixe, donc
+ * il ne change pas en inversant les deux nombres qui le précèdent.
+ */
+export function scoreDuPointDeVue(score: string, estPremier: boolean): string {
+  if (estPremier) return score;
+  return score
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((set) => {
+      const match = SET_REGEX.exec(set);
+      if (!match) return set;
+      const [, a, b, tieBreak] = match;
+      return tieBreak !== undefined ? `${b}-${a}(${tieBreak})` : `${b}-${a}`;
+    })
+    .join(" ");
 }
 
 /**
@@ -94,6 +125,33 @@ export function scoreErreur(score: string): string | null {
 
 export function isScoreValide(score: string): boolean {
   return scoreErreur(score) === null;
+}
+
+/**
+ * Validation allégée du score au moment d'un abandon : le match s'arrête
+ * avant la fin normale (ex. "6-2 2-0"), donc les règles de set complet et de
+ * décompte de sets gagnés ne s'appliquent pas — seul le format jeux-jeux de
+ * chaque set est vérifié. Le vainqueur en cas d'abandon n'est jamais déduit
+ * de ce score (cf. vainqueurAbandon), qui n'est conservé qu'à titre
+ * informatif.
+ */
+export function scoreErreurAbandon(score: string): string | null {
+  const sets = score.trim().split(/\s+/).filter(Boolean);
+  if (sets.length === 0) {
+    return "Indiquez le score au moment de l'abandon (ex. 6-2 2-0).";
+  }
+  for (const set of sets) {
+    if (!SET_REGEX.test(set)) {
+      return `« ${set} » n'est pas un score de set valide (format attendu : jeux-jeux, ex. 6-2).`;
+    }
+  }
+  return null;
+}
+
+/** Vainqueur en cas d'abandon : toujours l'autre joueur, quel que soit le
+ * score déjà joué. */
+export function vainqueurAbandon(abandonParId: string, joueurAId: string, joueurBId: string): string {
+  return abandonParId === joueurAId ? joueurBId : joueurAId;
 }
 
 /** Détermine le vainqueur d'un score déjà validé (scoreErreur(score) ===

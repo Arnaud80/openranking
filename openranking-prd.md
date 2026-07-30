@@ -63,11 +63,20 @@
   double invitation tant que le premier n'est pas résolu).
 - Le challenger peut annuler lui-même un défi envoyé tant qu'il est encore en attente de réponse.
 - Délai de réponse : 72h, refus automatique passé ce délai.
-- Saisie du score après le match, validation par les deux joueurs. Logique de validation :
-  1. Un joueur saisit le score ; l'adversaire est notifié.
+- Saisie du score après le match, validation par les deux joueurs. Format unique : match en 2 sets
+  gagnants (best of 3, pas de super tie-break), avec validation d'un vrai score de tennis (sets
+  légaux uniquement, tie-break précisé entre parenthèses si nécessaire). **Le vainqueur est toujours
+  déduit du score effectivement saisi, jamais présumé être celui qui saisit** : n'importe quel joueur
+  peut saisir en premier, y compris pour rapporter sa propre défaite. Logique de validation :
+  1. Un joueur saisit le score (le sien en premier, celui de l'adversaire en second — le vainqueur en
+     est déduit automatiquement) ; l'adversaire est notifié.
   2. Si l'adversaire ne réagit pas sous 72h, le score est **validé automatiquement**.
   3. Si l'adversaire **invalide** le résultat, il doit soumettre sa propre proposition de score, que le premier joueur devra à son tour valider (même délai de 72h).
   4. Si un joueur met la rencontre **en litige**, celle-ci est marquée **annulée** et n'est pas prise en compte dans le calcul du classement ELO.
+  5. **Abandon en cours de match** : le score peut être incomplet (ex. 6-2 2-0) si un joueur abandonne
+     avant la fin ; le vainqueur est alors l'autre joueur, quel que soit le score déjà joué.
+- Page "Défis" : indicateur % de victoires / nombre de victoires / défaites, et historique des 5
+  derniers matchs terminés (victoires et défaites), quel que soit le sens du défi (envoyé ou reçu).
 
 ### 4.4 Tournois
 - Création : nom, type (privé/ouvert), invitation par liste de contacts ou lien partageable, dates début/fin, nombre max d'inscrits, date limite d'inscription optionnelle.
@@ -121,7 +130,7 @@
 - **Challenge** : challenger_id, opponent_id, sport, statut (pending/accepted/refused/expired/cancelled), date_creation, date_limite_reponse, score, distance_km, match_id.
 - **Tournament** : id, nom, organisateur_id, type (privé/ouvert), format (poule/élimination), date_debut, date_fin, date_limite_inscription (optionnelle), max_participants, lien_invitation.
 - **TournamentParticipant** : tournament_id, user_id, statut.
-- **Match** : tournament_id (nullable si défi direct), joueur1_id, joueur2_id, score_propose, propose_par_id, statut (en_attente/validé_auto/validé/contre-proposition/litige/annulé), nb_rappels_envoyes.
+- **Match** : tournament_id (nullable si défi direct), joueur1_id, joueur2_id, score_propose, propose_par_id, vainqueur_id (déduit du score à la validation), abandon_par_id (renseigné si le match s'est terminé par abandon), statut (en_attente/validé_auto/validé/contre-proposition/litige/annulé), nb_rappels_envoyes.
 - **Trophy** / **UserTrophy** : catalogue de trophées + trophées débloqués par utilisateur.
 - **AdminSetting** : clé/valeur de configuration globale ou par sport.
 
@@ -232,11 +241,19 @@ Fait :
    section "Emails applicatifs (défis, matchs, tournois)".
 9. ✅ Annulation d'un défi envoyé par le challenger, tant qu'il est encore en attente de réponse
    (section 4.3), avec notification email à l'adversaire.
-
-En cours (implémenté, pas encore vérifié en préprod) :
-- Refonte des plafonds de défis (section 4.3) : suppression de la règle « premier défi accepté
-  annule les autres », ajout d'un plafond indépendant sur les matchs en attente de résultat, et
-  blocage d'une double invitation à la même personne.
+10. ✅ Refonte des plafonds de défis (section 4.3) : suppression de la règle « premier défi accepté
+    annule les autres », ajout d'un plafond indépendant sur les matchs en attente de résultat, et
+    blocage d'une double invitation à la même personne. Vérifié en préprod.
+11. ✅ Page "Défis" : indicateur % de victoires/défaites et historique des 5 derniers matchs
+    (section 4.3), corrigeant au passage un défaut où un match perdu en tant qu'adversaire (défi
+    reçu) ne s'affichait plus nulle part une fois terminé.
+12. ✅ Refonte de la saisie de score (section 4.3) : format unique 2 sets gagnants avec validation
+    d'un vrai score de tennis, vainqueur toujours déduit du score plutôt que présumé être celui qui
+    saisit (un joueur peut désormais rapporter sa propre défaite), et gestion de l'abandon en cours
+    de match. Messages d'erreur de saisie explicites plutôt qu'un exemple générique.
+13. ✅ Page d'accueil : correction de l'affichage des noms réels sur les cartes "Mes défis" et
+    "Prochaines rencontres" (repli silencieux sur "Joueur" auparavant), et réponse à un défi reçu en
+    un clic directement depuis l'accueil.
 
 Prochaines étapes (cf. README, section "Prochaines itérations prévues") :
 - Automatiser les mécanismes qui reposent aujourd'hui sur des fonctions appelées manuellement plutôt
