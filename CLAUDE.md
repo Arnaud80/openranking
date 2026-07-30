@@ -346,27 +346,46 @@ score, missing tie-break, would-have-ended-after-2-sets...) rather than a generi
 joueurAId, joueurBId)`, also in `score.ts`) — fixed 2026-07-29, replacing a design flaw where whoever
 submitted a score (self-entry, counter-propose) or was picked via a manual winner toggle (organizer
 entry) was unconditionally written as the winner regardless of the actual score entered, making it
-impossible for a player to self-report their own loss. The score is always entered in a fixed
-positional order — joueur1's games then joueur2's games per set, matching `matches.joueur1_id` /
-`joueur2_id` exactly, **never reordered based on who is submitting** — `ScoreEntryForm` shows a
-`.score-order-hint` ("{joueur1.nom} puis {joueur2.nom}") under the field so the order is unambiguous
-regardless of DB ordering; for self-entry/counter-propose the caller relabels whichever side is the
-current user as "Vous" (`nomOuVous()` in `challenges/page.tsx`) rather than swapping positions. There
-is no more winner picker anywhere (removed with the `vainqueurFixe` prop) — `validerScore(matchId)`,
-`saisirScoreOrganisateur(matchId, score)`, and `relancerOuValiderAuto(matchId)` all dropped their
-`vainqueurId` parameter and compute it server-side from `matches.score_propose` +
-`joueur1_id`/`joueur2_id` via `vainqueurScore`, both because a client-supplied vainqueur_id was never
-trustworthy and because the assumption it encoded was wrong. `proposerScore`/`contreProposer`/
-`saisirScoreOrganisateur` (`matches.ts`) also re-check `scoreErreur` server-side as defense-in-depth
-against a bypassed client, and their notification emails describe the actual computed result
-("victoire de X") rather than assuming the author won. The confirmation popup still names the winner
-explicitly ("Victoire de X sur Y 6-4 6-3") — just computed, not asserted. **The
-confirmation modal is rendered via `createPortal(..., document.body)`, not in place** — `.page`'s
-`rise` CSS animation (`globals.css`) leaves a non-`"none"` computed `transform` behind even after it
-finishes (fill-mode `both`), which per spec makes `.page` a containing block for `position: fixed`
-descendants and silently breaks viewport-relative modal positioning; the portal is the scoped fix,
-don't try to fix it by removing the animation instead. Extend this component (not a bespoke form)
-when adding another score-entry surface.
+impossible for a player to self-report their own loss. There is no winner picker anywhere —
+`validerScore(matchId)`, `saisirScoreOrganisateur(matchId, score, abandonParId?)`, and
+`relancerOuValiderAuto(matchId)` all compute the winner server-side from `matches.score_propose` +
+`joueur1_id`/`joueur2_id` via `vainqueurScore`, never trusting a client-supplied value.
+`proposerScore`/`contreProposer`/`saisirScoreOrganisateur` (`matches.ts`) also re-check `scoreErreur`
+server-side as defense-in-depth against a bypassed client.
+
+**Two score orderings coexist, never mixed** (established 2026-07-29, refined 2026-07-30):
+storage order is always `matches.joueur1_id` then `joueur2_id` (stable, whoever entered it) — this is
+what `vainqueurScore`/`scoreErreur` expect and what's written to `score_propose`. Entry/display order
+is always "Vous" (the connected user) first, then the opponent — this is what `ScoreEntryForm` shows
+(`.score-order-hint`, "{joueur1.nom} puis {joueur2.nom}") and what every per-viewer score display
+uses. `scoreDuPointDeVue(score, estPremier)` (`score.ts`) converts between the two — same function
+used at entry time (self-first → storage order, in `proposerScore`/`contreProposer`, which look up
+`matches.joueur1_id` to know whether to flip) and at display time (storage order → self-first, in
+`challenges/page.tsx`'s "Score à valider" and "Mes derniers matchs" — e.g. a match stored as `6-1
+6-2` displays as `1-6 2-6` for the player who lost it, per CLAUDE.md convention "toujours Vous -
+Adversaire"). `ScoreEntryForm`'s `joueur1`/`joueur2` props always carry **real names** (never
+"Vous") — a separate `moiId` prop (the connected user's id) drives the "Vous" substitution in the
+order hint only; the confirmation popup ("Victoire de X sur Y 6-4 6-3") always uses the real names,
+even for self-entry. Organizer entry (`/tournaments/[id]`) has no `moiId` (the organizer isn't a
+player) and enters directly in `joueur1_id`/`joueur2_id` order — no conversion needed there.
+
+**Abandon en cours de match** (added 2026-07-30): a checkbox on `ScoreEntryForm` reveals a "Qui a
+abandonné ?" toggle; when set, the winner is unconditionally the other player
+(`vainqueurAbandon(abandonParId, joueurAId, joueurBId)`, `score.ts`) regardless of the score, and the
+score itself only needs to pass the lenient `scoreErreurAbandon` (each token must look like a set —
+`jeux-jeux`, optional tie-break paren — but no "2 sets gagnants" or legal-set-score requirement,
+since the match didn't finish normally, e.g. `6-2 2-0`). Persisted via `matches.abandon_par_id`
+(nullable, migration `011_match_abandon.sql`) — every function that derives a winner
+(`validerScore`/`relancerOuValiderAuto`/`saisirScoreOrganisateur`, and the notification text in
+`proposerScore`/`contreProposer`) checks this column first and only falls back to `vainqueurScore`
+when it's null.
+
+**The confirmation modal is rendered via `createPortal(..., document.body)`, not in place** —
+`.page`'s `rise` CSS animation (`globals.css`) leaves a non-`"none"` computed `transform` behind even
+after it finishes (fill-mode `both`), which per spec makes `.page` a containing block for
+`position: fixed` descendants and silently breaks viewport-relative modal positioning; the portal is
+the scoped fix, don't try to fix it by removing the animation instead. Extend this component (not a
+bespoke form) when adding another score-entry surface.
 
 **Schema application**: `supabase/schema.sql` is the full schema, applied manually by pasting into
 the Supabase SQL editor — there is no `supabase db push` pipeline yet. `supabase/migrations/`
