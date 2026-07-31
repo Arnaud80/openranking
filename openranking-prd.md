@@ -63,11 +63,27 @@
   double invitation tant que le premier n'est pas résolu).
 - Le challenger peut annuler lui-même un défi envoyé tant qu'il est encore en attente de réponse.
 - Délai de réponse : 72h, refus automatique passé ce délai.
-- Saisie du score après le match, validation par les deux joueurs. Logique de validation :
-  1. Un joueur saisit le score ; l'adversaire est notifié.
+- Saisie du score après le match, validation par les deux joueurs. Format unique : match en 2 sets
+  gagnants (best of 3, pas de super tie-break), avec validation d'un vrai score de tennis (sets
+  légaux uniquement, tie-break précisé entre parenthèses si nécessaire). **La saisie demande d'abord
+  qui a gagné le match**, puis le score se saisit dans l'ordre vainqueur-perdant (identique à
+  l'affichage) ; le score entré est revérifié par rapport au vainqueur désigné et refusé s'il ne
+  correspond pas à une victoire de ce joueur — n'importe quel joueur peut donc désigner l'un ou
+  l'autre comme vainqueur, y compris pour rapporter sa propre défaite. Logique de validation :
+  1. Un joueur désigne le vainqueur puis saisit le score (vainqueur en premier) ; l'adversaire est
+     notifié.
   2. Si l'adversaire ne réagit pas sous 72h, le score est **validé automatiquement**.
   3. Si l'adversaire **invalide** le résultat, il doit soumettre sa propre proposition de score, que le premier joueur devra à son tour valider (même délai de 72h).
   4. Si un joueur met la rencontre **en litige**, celle-ci est marquée **annulée** et n'est pas prise en compte dans le calcul du classement ELO.
+  5. **Abandon en cours de match** : le score peut être incomplet (ex. 6-2 2-0) si un joueur abandonne
+     avant la fin ; le vainqueur est alors l'autre joueur, quel que soit le score déjà joué.
+- Page "Défis" : indicateur % de victoires / nombre de victoires / défaites, et historique des 5
+  derniers matchs terminés (victoires et défaites), quel que soit le sens du défi (envoyé ou reçu).
+- **Affichage du score : toujours du point de vue du vainqueur du match**, identique quel que soit le
+  joueur (ou visiteur) qui le consulte — un match ne s'affiche jamais différemment selon qui le
+  regarde. Le résultat individuel est indiqué par un badge compact séparé : **V** (victoire), **D**
+  (défaite), avec un **a** en suffixe en cas d'abandon (**Va** / **Da**). Appliqué partout où un score
+  de match est affiché (page "Défis", tableaux et poules de tournoi).
 
 ### 4.4 Tournois
 - Création : nom, type (privé/ouvert), invitation par liste de contacts ou lien partageable, dates début/fin, nombre max d'inscrits, date limite d'inscription optionnelle.
@@ -121,7 +137,7 @@
 - **Challenge** : challenger_id, opponent_id, sport, statut (pending/accepted/refused/expired/cancelled), date_creation, date_limite_reponse, score, distance_km, match_id.
 - **Tournament** : id, nom, organisateur_id, type (privé/ouvert), format (poule/élimination), date_debut, date_fin, date_limite_inscription (optionnelle), max_participants, lien_invitation.
 - **TournamentParticipant** : tournament_id, user_id, statut.
-- **Match** : tournament_id (nullable si défi direct), joueur1_id, joueur2_id, score_propose, propose_par_id, statut (en_attente/validé_auto/validé/contre-proposition/litige/annulé), nb_rappels_envoyes.
+- **Match** : tournament_id (nullable si défi direct), joueur1_id, joueur2_id, score_propose, propose_par_id, vainqueur_id (déduit du score à la validation), abandon_par_id (renseigné si le match s'est terminé par abandon), statut (en_attente/validé_auto/validé/contre-proposition/litige/annulé), nb_rappels_envoyes.
 - **Trophy** / **UserTrophy** : catalogue de trophées + trophées débloqués par utilisateur.
 - **AdminSetting** : clé/valeur de configuration globale ou par sport.
 
@@ -232,11 +248,33 @@ Fait :
    section "Emails applicatifs (défis, matchs, tournois)".
 9. ✅ Annulation d'un défi envoyé par le challenger, tant qu'il est encore en attente de réponse
    (section 4.3), avec notification email à l'adversaire.
+10. ✅ Refonte des plafonds de défis (section 4.3) : suppression de la règle « premier défi accepté
+    annule les autres », ajout d'un plafond indépendant sur les matchs en attente de résultat, et
+    blocage d'une double invitation à la même personne. Vérifié en préprod.
+11. ✅ Page "Défis" : indicateur % de victoires/défaites et historique des 5 derniers matchs
+    (section 4.3), corrigeant au passage un défaut où un match perdu en tant qu'adversaire (défi
+    reçu) ne s'affichait plus nulle part une fois terminé.
+12. ✅ Refonte de la saisie de score (section 4.3) : format unique 2 sets gagnants avec validation
+    d'un vrai score de tennis, vainqueur toujours déduit du score plutôt que présumé être celui qui
+    saisit (un joueur peut désormais rapporter sa propre défaite), et gestion de l'abandon en cours
+    de match. Messages d'erreur de saisie explicites plutôt qu'un exemple générique.
+13. ✅ Page d'accueil : correction de l'affichage des noms réels sur les cartes "Mes défis" et
+    "Prochaines rencontres" (repli silencieux sur "Joueur" auparavant), et réponse à un défi reçu en
+    un clic directement depuis l'accueil.
+14. ✅ Convention d'affichage des scores (section 4.3) : toujours du point de vue du vainqueur,
+    identique pour tous les visiteurs, avec badge de résultat individuel V/D(a). Remplace une
+    convention "Vous - Adversaire" introduite puis retirée la même semaine pour être plus confuse
+    qu'utile. Appliqué à la page "Défis" et aux pages de tournoi (tableau, poules).
+15. ✅ Saisie du score alignée sur la même convention (section 4.3) : "Qui a gagné ?" demandé avant
+    le score, saisi vainqueur-perdant, revérifié contre le score effectivement entré.
 
-En cours (implémenté, pas encore vérifié en préprod) :
-- Refonte des plafonds de défis (section 4.3) : suppression de la règle « premier défi accepté
-  annule les autres », ajout d'un plafond indépendant sur les matchs en attente de résultat, et
-  blocage d'une double invitation à la même personne.
+Connu, pas encore corrigé :
+- Au moins un match antérieur au 2026-07-29 (avant l'introduction de l'ordre de stockage stable
+  joueur1/joueur2) s'affiche encore avec un score incorrect — son `score_propose` a été écrit sous
+  une convention différente et ne peut pas être réinterprété de façon fiable sans lire directement la
+  ligne en base (`score_propose`/`joueur1_id`/`vainqueur_id`). Un correctif ponctuel par requête SQL
+  manuelle est possible au cas par cas ; aucun correctif automatique en masse n'a été appliqué (risque
+  de casser les lignes déjà correctes créées après le 2026-07-29).
 
 Prochaines étapes (cf. README, section "Prochaines itérations prévues") :
 - Automatiser les mécanismes qui reposent aujourd'hui sur des fonctions appelées manuellement plutôt

@@ -184,6 +184,7 @@ create table public.matches (
     statut in ('en_attente', 'valide_auto', 'valide', 'contre_proposition', 'litige', 'annule')
   ),
   nb_rappels_envoyes integer not null default 0,
+  abandon_par_id uuid references public.users(id), -- renseigné si le match s'est terminé par abandon : l'autre joueur est vainqueur quel que soit score_propose
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
