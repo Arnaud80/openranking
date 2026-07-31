@@ -65,11 +65,13 @@
 - Délai de réponse : 72h, refus automatique passé ce délai.
 - Saisie du score après le match, validation par les deux joueurs. Format unique : match en 2 sets
   gagnants (best of 3, pas de super tie-break), avec validation d'un vrai score de tennis (sets
-  légaux uniquement, tie-break précisé entre parenthèses si nécessaire). **Le vainqueur est toujours
-  déduit du score effectivement saisi, jamais présumé être celui qui saisit** : n'importe quel joueur
-  peut saisir en premier, y compris pour rapporter sa propre défaite. Logique de validation :
-  1. Un joueur saisit le score (le sien en premier, celui de l'adversaire en second — le vainqueur en
-     est déduit automatiquement) ; l'adversaire est notifié.
+  légaux uniquement, tie-break précisé entre parenthèses si nécessaire). **La saisie demande d'abord
+  qui a gagné le match**, puis le score se saisit dans l'ordre vainqueur-perdant (identique à
+  l'affichage) ; le score entré est revérifié par rapport au vainqueur désigné et refusé s'il ne
+  correspond pas à une victoire de ce joueur — n'importe quel joueur peut donc désigner l'un ou
+  l'autre comme vainqueur, y compris pour rapporter sa propre défaite. Logique de validation :
+  1. Un joueur désigne le vainqueur puis saisit le score (vainqueur en premier) ; l'adversaire est
+     notifié.
   2. Si l'adversaire ne réagit pas sous 72h, le score est **validé automatiquement**.
   3. Si l'adversaire **invalide** le résultat, il doit soumettre sa propre proposition de score, que le premier joueur devra à son tour valider (même délai de 72h).
   4. Si un joueur met la rencontre **en litige**, celle-ci est marquée **annulée** et n'est pas prise en compte dans le calcul du classement ELO.
@@ -77,6 +79,11 @@
      avant la fin ; le vainqueur est alors l'autre joueur, quel que soit le score déjà joué.
 - Page "Défis" : indicateur % de victoires / nombre de victoires / défaites, et historique des 5
   derniers matchs terminés (victoires et défaites), quel que soit le sens du défi (envoyé ou reçu).
+- **Affichage du score : toujours du point de vue du vainqueur du match**, identique quel que soit le
+  joueur (ou visiteur) qui le consulte — un match ne s'affiche jamais différemment selon qui le
+  regarde. Le résultat individuel est indiqué par un badge compact séparé : **V** (victoire), **D**
+  (défaite), avec un **a** en suffixe en cas d'abandon (**Va** / **Da**). Appliqué partout où un score
+  de match est affiché (page "Défis", tableaux et poules de tournoi).
 
 ### 4.4 Tournois
 - Création : nom, type (privé/ouvert), invitation par liste de contacts ou lien partageable, dates début/fin, nombre max d'inscrits, date limite d'inscription optionnelle.
@@ -254,6 +261,20 @@ Fait :
 13. ✅ Page d'accueil : correction de l'affichage des noms réels sur les cartes "Mes défis" et
     "Prochaines rencontres" (repli silencieux sur "Joueur" auparavant), et réponse à un défi reçu en
     un clic directement depuis l'accueil.
+14. ✅ Convention d'affichage des scores (section 4.3) : toujours du point de vue du vainqueur,
+    identique pour tous les visiteurs, avec badge de résultat individuel V/D(a). Remplace une
+    convention "Vous - Adversaire" introduite puis retirée la même semaine pour être plus confuse
+    qu'utile. Appliqué à la page "Défis" et aux pages de tournoi (tableau, poules).
+15. ✅ Saisie du score alignée sur la même convention (section 4.3) : "Qui a gagné ?" demandé avant
+    le score, saisi vainqueur-perdant, revérifié contre le score effectivement entré.
+
+Connu, pas encore corrigé :
+- Au moins un match antérieur au 2026-07-29 (avant l'introduction de l'ordre de stockage stable
+  joueur1/joueur2) s'affiche encore avec un score incorrect — son `score_propose` a été écrit sous
+  une convention différente et ne peut pas être réinterprété de façon fiable sans lire directement la
+  ligne en base (`score_propose`/`joueur1_id`/`vainqueur_id`). Un correctif ponctuel par requête SQL
+  manuelle est possible au cas par cas ; aucun correctif automatique en masse n'a été appliqué (risque
+  de casser les lignes déjà correctes créées après le 2026-07-29).
 
 Prochaines étapes (cf. README, section "Prochaines itérations prévues") :
 - Automatiser les mécanismes qui reposent aujourd'hui sur des fonctions appelées manuellement plutôt
