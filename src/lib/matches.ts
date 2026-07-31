@@ -44,20 +44,26 @@ async function notifierAdversaire(
 
 /**
  * Un joueur propose un score : l'adversaire est notifié qu'il doit valider,
- * contre-proposer ou mettre en litige. Le vainqueur est déterminé à partir
- * du score lui-même (cf. vainqueurScore, src/lib/score.ts), jamais présumé
- * être celui qui saisit — un joueur peut donc saisir sa propre défaite. Le
- * score est saisi du point de vue de proposePar ("Vous" en premier, cf.
- * ScoreEntryForm) et reconverti ici dans l'ordre de stockage joueur1/joueur2
- * (scoreDuPointDeVue) — cf. CLAUDE.md. Si abandonParId est fourni, le match
- * s'est arrêté avant la fin normale : le vainqueur est l'autre joueur quel
- * que soit le score (vainqueurAbandon), et le score n'est validé que par
+ * contre-proposer ou mettre en litige. Le vainqueur n'est jamais présumé
+ * être celui qui saisit — un joueur peut donc saisir sa propre défaite.
+ * Depuis 2026-07-31, il est désigné explicitement par l'appelant
+ * (`vainqueurDeclare`, cf. "Qui a gagné ?" dans ScoreEntryForm) plutôt que
+ * déduit de la position des chiffres dans le score, ce qui permet à la
+ * saisie de respecter la même convention que l'affichage : score toujours
+ * dans l'ordre vainqueur-perdant. Le score entré est revérifié par rapport
+ * au vainqueur désigné (vainqueurScore) — sert de garde-fou si le
+ * formulaire est contourné. Le résultat est reconverti dans l'ordre de
+ * stockage stable joueur1/joueur2 (scoreDuPointDeVue) — cf. CLAUDE.md. Si
+ * abandonParId est fourni, le match s'est arrêté avant la fin normale : le
+ * vainqueur est l'autre joueur quel que soit le score (vainqueurAbandon,
+ * vainqueurDeclare est alors ignoré), et le score n'est validé que par
  * scoreErreurAbandon (format allégé, pas de règle de sets complets).
  */
 export async function proposerScore(
   matchId: string,
   proposePar: string,
   score: string,
+  vainqueurDeclare: string | null,
   abandonParId?: string | null
 ) {
   const supabase = createClient();
@@ -69,10 +75,34 @@ export async function proposerScore(
     .single();
   if (fetchError || !matchAvant) throw fetchError ?? new Error("Match introuvable");
 
-  const erreur = abandonParId ? scoreErreurAbandon(score) : scoreErreur(score);
-  if (erreur) throw new Error(erreur);
+  let vainqueurId: string;
+  if (abandonParId) {
+    const erreurAbandon = scoreErreurAbandon(score);
+    if (erreurAbandon) throw new Error(erreurAbandon);
+    if (scoreErreur(score) === null) {
+      throw new Error("Un score complet (2 sets gagnants) ne peut pas être associé à un abandon.");
+    }
+    vainqueurId = vainqueurAbandon(abandonParId, matchAvant.joueur1_id, matchAvant.joueur2_id);
+  } else {
+    const erreur = scoreErreur(score);
+    if (erreur) throw new Error(erreur);
+    if (!vainqueurDeclare || (vainqueurDeclare !== matchAvant.joueur1_id && vainqueurDeclare !== matchAvant.joueur2_id)) {
+      throw new Error("Le vainqueur du match doit être précisé.");
+    }
+    const perdantDeclare = vainqueurDeclare === matchAvant.joueur1_id ? matchAvant.joueur2_id : matchAvant.joueur1_id;
+    if (vainqueurScore(score, vainqueurDeclare, perdantDeclare) !== vainqueurDeclare) {
+      throw new Error("Le score saisi ne correspond pas à une victoire du joueur désigné comme vainqueur.");
+    }
+    vainqueurId = vainqueurDeclare;
+  }
+  const perdantId = vainqueurId === matchAvant.joueur1_id ? matchAvant.joueur2_id : matchAvant.joueur1_id;
+  const adversaireId = matchAvant.joueur1_id === proposePar ? matchAvant.joueur2_id : matchAvant.joueur1_id;
 
-  const scoreStocke = scoreDuPointDeVue(score, proposePar === matchAvant.joueur1_id);
+  // Stockage toujours dans l'ordre joueur1/joueur2, stable quel que soit qui
+  // saisit ou qui a gagné (cf. score.ts) — converti ici uniquement pour
+  // l'écriture en base ; le score reste vainqueur-perdant partout ailleurs
+  // (formulaire, confirmation, notification).
+  const scoreStocke = scoreDuPointDeVue(score, vainqueurId === matchAvant.joueur1_id);
 
   const { error } = await supabase
     .from("matches")
@@ -89,12 +119,7 @@ export async function proposerScore(
   if (error) throw error;
 
   const delaiHeures = await delaiValidationScoreHeures(supabase);
-  const adversaireId = matchAvant.joueur1_id === proposePar ? matchAvant.joueur2_id : matchAvant.joueur1_id;
-  const vainqueurId = abandonParId
-    ? vainqueurAbandon(abandonParId, matchAvant.joueur1_id, matchAvant.joueur2_id)
-    : vainqueurScore(scoreStocke, matchAvant.joueur1_id, matchAvant.joueur2_id)!;
-  const perdantId = vainqueurId === matchAvant.joueur1_id ? matchAvant.joueur2_id : matchAvant.joueur1_id;
-  const profils = await getPublicProfiles([matchAvant.joueur1_id, matchAvant.joueur2_id]);
+  const profils = await getPublicProfiles([vainqueurId, perdantId]);
   const vainqueurNom = nomAffiche(profils.get(vainqueurId));
   const perdantNom = nomAffiche(profils.get(perdantId));
   await notifierAdversaire(
@@ -103,8 +128,8 @@ export async function proposerScore(
     (nom) => `${nom} a saisi un score`,
     () =>
       abandonParId
-        ? `Score saisi : <strong>${scoreStocke}</strong> — victoire de <strong>${vainqueurNom}</strong> par abandon de <strong>${perdantNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`
-        : `Score saisi : <strong>${scoreStocke}</strong> — victoire de <strong>${vainqueurNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`
+        ? `Score saisi : <strong>${score}</strong> — victoire de <strong>${vainqueurNom}</strong> par abandon de <strong>${perdantNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`
+        : `Score saisi : <strong>${score}</strong> — victoire de <strong>${vainqueurNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`
   );
 }
 
@@ -174,13 +199,14 @@ export async function relancerOuValiderAuto(matchId: string) {
 /**
  * L'adversaire conteste : il doit soumettre sa propre contre-proposition,
  * qui devra à son tour être validée par le premier joueur. Mêmes règles de
- * saisie du point de vue du contre-proposant et de gestion de l'abandon que
+ * désignation explicite du vainqueur et de gestion de l'abandon que
  * proposerScore ci-dessus.
  */
 export async function contreProposer(
   matchId: string,
   proposePar: string,
   score: string,
+  vainqueurDeclare: string | null,
   abandonParId?: string | null
 ) {
   const supabase = createClient();
@@ -194,10 +220,29 @@ export async function contreProposer(
     .single();
   if (fetchError || !matchAvant) throw fetchError ?? new Error("Match introuvable");
 
-  const erreur = abandonParId ? scoreErreurAbandon(score) : scoreErreur(score);
-  if (erreur) throw new Error(erreur);
+  let vainqueurId: string;
+  if (abandonParId) {
+    const erreurAbandon = scoreErreurAbandon(score);
+    if (erreurAbandon) throw new Error(erreurAbandon);
+    if (scoreErreur(score) === null) {
+      throw new Error("Un score complet (2 sets gagnants) ne peut pas être associé à un abandon.");
+    }
+    vainqueurId = vainqueurAbandon(abandonParId, matchAvant.joueur1_id, matchAvant.joueur2_id);
+  } else {
+    const erreur = scoreErreur(score);
+    if (erreur) throw new Error(erreur);
+    if (!vainqueurDeclare || (vainqueurDeclare !== matchAvant.joueur1_id && vainqueurDeclare !== matchAvant.joueur2_id)) {
+      throw new Error("Le vainqueur du match doit être précisé.");
+    }
+    const perdantDeclare = vainqueurDeclare === matchAvant.joueur1_id ? matchAvant.joueur2_id : matchAvant.joueur1_id;
+    if (vainqueurScore(score, vainqueurDeclare, perdantDeclare) !== vainqueurDeclare) {
+      throw new Error("Le score saisi ne correspond pas à une victoire du joueur désigné comme vainqueur.");
+    }
+    vainqueurId = vainqueurDeclare;
+  }
+  const perdantId = vainqueurId === matchAvant.joueur1_id ? matchAvant.joueur2_id : matchAvant.joueur1_id;
 
-  const scoreStocke = scoreDuPointDeVue(score, proposePar === matchAvant.joueur1_id);
+  const scoreStocke = scoreDuPointDeVue(score, vainqueurId === matchAvant.joueur1_id);
 
   const { error } = await supabase
     .from("matches")
@@ -214,11 +259,7 @@ export async function contreProposer(
   if (error) throw error;
 
   const delaiHeures = await delaiValidationScoreHeures(supabase);
-  const vainqueurId = abandonParId
-    ? vainqueurAbandon(abandonParId, matchAvant.joueur1_id, matchAvant.joueur2_id)
-    : vainqueurScore(scoreStocke, matchAvant.joueur1_id, matchAvant.joueur2_id)!;
-  const perdantId = vainqueurId === matchAvant.joueur1_id ? matchAvant.joueur2_id : matchAvant.joueur1_id;
-  const profils = await getPublicProfiles([matchAvant.joueur1_id, matchAvant.joueur2_id]);
+  const profils = await getPublicProfiles([vainqueurId, perdantId]);
   const vainqueurNom = nomAffiche(profils.get(vainqueurId));
   const perdantNom = nomAffiche(profils.get(perdantId));
   await notifierAdversaire(
@@ -227,8 +268,8 @@ export async function contreProposer(
     (nom) => `${nom} a fait une contre-proposition`,
     () =>
       abandonParId
-        ? `Nouvelle contre-proposition : <strong>${scoreStocke}</strong> — victoire de <strong>${vainqueurNom}</strong> par abandon de <strong>${perdantNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`
-        : `Nouvelle contre-proposition : <strong>${scoreStocke}</strong> — victoire de <strong>${vainqueurNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`
+        ? `Nouvelle contre-proposition : <strong>${score}</strong> — victoire de <strong>${vainqueurNom}</strong> par abandon de <strong>${perdantNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`
+        : `Nouvelle contre-proposition : <strong>${score}</strong> — victoire de <strong>${vainqueurNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`
   );
 }
 
@@ -239,27 +280,48 @@ export async function contreProposer(
  * résultat de son propre tournoi). Réutilise applyEloAndClose telle quelle ;
  * la RLS sur matches et apply_elo_update autorisent désormais l'organisateur
  * du tournoi en plus des deux joueurs (cf. migration
- * 009_organizer_score_entry.sql). L'organisateur n'étant pas un joueur, le
- * score est saisi directement dans l'ordre joueur1/joueur2 (pas de
- * conversion "point de vue" ici).
+ * 009_organizer_score_entry.sql). L'organisateur n'étant pas un joueur, il
+ * désigne le vainqueur explicitement ("Qui a gagné ?", cf. ScoreEntryForm)
+ * comme pour proposerScore/contreProposer — même conversion vers l'ordre de
+ * stockage joueur1/joueur2 avant écriture.
  */
-export async function saisirScoreOrganisateur(matchId: string, score: string, abandonParId?: string | null) {
+export async function saisirScoreOrganisateur(
+  matchId: string,
+  score: string,
+  vainqueurDeclare: string | null,
+  abandonParId?: string | null
+) {
   const supabase = createClient();
 
   const { data: match, error } = await supabase.from("matches").select("*").eq("id", matchId).single();
   if (error || !match) throw error ?? new Error("Match introuvable");
 
-  const erreur = abandonParId ? scoreErreurAbandon(score) : scoreErreur(score);
-  if (erreur) throw new Error(erreur);
+  let vainqueurId: string;
+  if (abandonParId) {
+    const erreurAbandon = scoreErreurAbandon(score);
+    if (erreurAbandon) throw new Error(erreurAbandon);
+    if (scoreErreur(score) === null) {
+      throw new Error("Un score complet (2 sets gagnants) ne peut pas être associé à un abandon.");
+    }
+    vainqueurId = vainqueurAbandon(abandonParId, match.joueur1_id, match.joueur2_id);
+  } else {
+    const erreur = scoreErreur(score);
+    if (erreur) throw new Error(erreur);
+    if (!vainqueurDeclare || (vainqueurDeclare !== match.joueur1_id && vainqueurDeclare !== match.joueur2_id)) {
+      throw new Error("Le vainqueur du match doit être précisé.");
+    }
+    const perdantDeclare = vainqueurDeclare === match.joueur1_id ? match.joueur2_id : match.joueur1_id;
+    if (vainqueurScore(score, vainqueurDeclare, perdantDeclare) !== vainqueurDeclare) {
+      throw new Error("Le score saisi ne correspond pas à une victoire du joueur désigné comme vainqueur.");
+    }
+    vainqueurId = vainqueurDeclare;
+  }
 
-  const vainqueurId = abandonParId
-    ? vainqueurAbandon(abandonParId, match.joueur1_id, match.joueur2_id)
-    : vainqueurScore(score, match.joueur1_id, match.joueur2_id);
-  if (!vainqueurId) throw new Error("Score invalide : impossible de déterminer le vainqueur.");
+  const scoreStocke = scoreDuPointDeVue(score, vainqueurId === match.joueur1_id);
 
   const { error: scoreError } = await supabase
     .from("matches")
-    .update({ score_propose: score, propose_par_id: vainqueurId, abandon_par_id: abandonParId ?? null })
+    .update({ score_propose: scoreStocke, propose_par_id: vainqueurId, abandon_par_id: abandonParId ?? null })
     .eq("id", matchId);
   if (scoreError) throw scoreError;
 

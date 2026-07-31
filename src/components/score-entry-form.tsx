@@ -12,40 +12,33 @@ export type ScoreEntryPlayer = { id: string; nom: string };
  * format, bulle d'aide, et popup de confirmation explicite avant envoi —
  * "Victoire de X sur Y 6-4 6-3 ?" plutôt qu'un envoi silencieux.
  *
- * Le score se saisit toujours dans l'ordre joueur1 puis joueur2 — pour
- * self-entry/contre-proposition l'appelant passe toujours "Vous" en
- * position joueur1 (moiId), pour la saisie organisateur les deux vrais noms
- * dans l'ordre joueur1_id/joueur2_id. L'indice d'ordre affiche "Vous" via
- * moiId, mais le popup de confirmation utilise toujours les noms réels
- * (joueur1.nom/joueur2.nom), jamais "Vous". Le vainqueur est déterminé
- * automatiquement à partir du score (cf. vainqueurScore, src/lib/score.ts)
- * — il n'y a donc pas de sélecteur de vainqueur : un joueur peut saisir son
- * propre score même s'il a perdu (corrigé 2026-07-29 — avant ça, celui qui
- * saisissait était toujours déclaré vainqueur quel que soit le score
- * entré). En cas d'abandon en cours de match, le score peut être incomplet
- * (ex. "6-2 2-0") : la case "Abandon" relâche la validation du format et le
- * vainqueur est l'autre joueur, quel que soit le score (vainqueurAbandon).
+ * Convention 2026-07-31 : le score s'affichant toujours du point de vue du
+ * vainqueur (cf. CLAUDE.md), la saisie suit la même règle — on demande
+ * d'abord qui a gagné ("Qui a gagné ?", ou "Qui a abandonné ?" si la case
+ * abandon est cochée, qui détermine le vainqueur implicitement), puis le
+ * score se saisit dans l'ordre vainqueur-perdant (indice dynamique sous le
+ * champ). Le score entré est revérifié par rapport au vainqueur désigné
+ * (vainqueurScore) — s'il ne correspond pas à une victoire de ce joueur,
+ * c'est refusé avant confirmation. En cas d'abandon, le score peut être
+ * incomplet (ex. "6-2 2-0") : validation allégée (scoreErreurAbandon), pas
+ * de vérification de cohérence avec un vainqueur "gagné sur le score"
+ * puisque le vainqueur est déterminé par l'abandon, pas par le score.
  */
 export function ScoreEntryForm({
   matchId,
   action,
   joueur1,
   joueur2,
-  moiId,
   submitLabel = "Saisir le score",
   buttonClassName = "pill pill--primary",
   hiddenFields,
 }: {
   matchId: string;
   action: (formData: FormData) => void;
-  /** Joueur dont les jeux se saisissent en premier dans chaque set. */
+  /** Les deux joueurs du match, dans l'ordre matches.joueur1_id/joueur2_id.
+   * Toujours affichés par leur vrai nom, jamais "Vous". */
   joueur1: ScoreEntryPlayer;
   joueur2: ScoreEntryPlayer;
-  /** Id de l'utilisateur connecté, si c'est l'un des deux joueurs — affiche
-   * "Vous" à sa place dans l'indice d'ordre de saisie et le sélecteur
-   * d'abandon (jamais dans le popup de confirmation). Omis pour la saisie
-   * organisateur, qui n'est pas un joueur. */
-  moiId?: string;
   submitLabel?: string;
   buttonClassName?: string;
   /** Champs cachés additionnels transmis au form de confirmation (ex.
@@ -53,30 +46,52 @@ export function ScoreEntryForm({
   hiddenFields?: Record<string, string>;
 }) {
   const [score, setScore] = useState("");
+  const [vainqueurManuel, setVainqueurManuel] = useState<string | null>(null);
   const [abandon, setAbandon] = useState(false);
   const [abandonParId, setAbandonParId] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState(false);
 
   const scoreTrim = score.trim();
-  const label = (j: ScoreEntryPlayer) => (moiId && j.id === moiId ? "Vous" : j.nom);
+  // Un score déjà complet (2 sets gagnants valides) est incompatible avec un
+  // abandon — soit c'est un match terminé normalement, soit interrompu, pas
+  // les deux à la fois.
+  const scoreEstComplet = scoreErreur(scoreTrim) === null;
+
+  const vainqueurId = abandon
+    ? abandonParId
+      ? vainqueurAbandon(abandonParId, joueur1.id, joueur2.id)
+      : null
+    : vainqueurManuel;
+  const vainqueur = vainqueurId === joueur1.id ? joueur1 : vainqueurId === joueur2.id ? joueur2 : null;
+  const perdant = vainqueurId === joueur1.id ? joueur2 : vainqueurId === joueur2.id ? joueur1 : null;
 
   function demanderConfirmation(e: React.FormEvent) {
     e.preventDefault();
     if (abandon) {
+      if (!abandonParId) {
+        setErreur("Précisez qui a abandonné.");
+        return;
+      }
       const raison = scoreErreurAbandon(scoreTrim);
       if (raison) {
         setErreur(raison);
         return;
       }
-      if (!abandonParId) {
-        setErreur("Précisez qui a abandonné.");
+    } else {
+      if (!vainqueurManuel) {
+        setErreur("Précisez qui a gagné le match.");
         return;
       }
-    } else {
       const raison = scoreErreur(scoreTrim);
       if (raison) {
         setErreur(raison);
+        return;
+      }
+      const perdantId = vainqueurManuel === joueur1.id ? joueur2.id : joueur1.id;
+      if (vainqueurScore(scoreTrim, vainqueurManuel, perdantId) !== vainqueurManuel) {
+        const nomVainqueur = vainqueurManuel === joueur1.id ? joueur1.nom : joueur2.nom;
+        setErreur(`Le score saisi ne correspond pas à une victoire de ${nomVainqueur}.`);
         return;
       }
     }
@@ -84,43 +99,68 @@ export function ScoreEntryForm({
     setConfirmation(true);
   }
 
-  const vainqueurId =
-    abandon && abandonParId
-      ? vainqueurAbandon(abandonParId, joueur1.id, joueur2.id)
-      : vainqueurScore(scoreTrim, joueur1.id, joueur2.id);
-  const vainqueur = vainqueurId === joueur1.id ? joueur1 : joueur2;
-  const perdant = vainqueurId === joueur1.id ? joueur2 : joueur1;
-
   return (
     <>
       <form onSubmit={demanderConfirmation} className="stack-col">
-        <label className="field">
-          <span>
-            Score
-            <span
-              className="help-bubble"
-              title={scoreFormatHelp(label(joueur1), label(joueur2))}
-              aria-label="Aide sur le format du score"
-            >
-              ?
-            </span>
-          </span>
-          <div className="score-order-hint">
-            {label(joueur1)} <span className="sub">puis</span> {label(joueur2)}
+        {!abandon ? (
+          <div className="field">
+            <span>Qui a gagné ?</span>
+            <div className="pill-toggle">
+              <button
+                type="button"
+                className={`pill pill--sm ${vainqueurManuel === joueur1.id ? "pill--primary" : "pill--outline"}`}
+                onClick={() => {
+                  setVainqueurManuel(joueur1.id);
+                  setErreur(null);
+                }}
+              >
+                {joueur1.nom}
+              </button>
+              <button
+                type="button"
+                className={`pill pill--sm ${vainqueurManuel === joueur2.id ? "pill--primary" : "pill--outline"}`}
+                onClick={() => {
+                  setVainqueurManuel(joueur2.id);
+                  setErreur(null);
+                }}
+              >
+                {joueur2.nom}
+              </button>
+            </div>
           </div>
-          <input
-            value={score}
-            onChange={(e) => {
-              setScore(e.target.value);
-              setErreur(null);
-            }}
-            placeholder="ex. 6-4 3-6 7-5"
-          />
-        </label>
+        ) : (
+          <div className="field">
+            <span>Qui a abandonné ?</span>
+            <div className="pill-toggle">
+              <button
+                type="button"
+                className={`pill pill--sm ${abandonParId === joueur1.id ? "pill--primary" : "pill--outline"}`}
+                onClick={() => {
+                  setAbandonParId(joueur1.id);
+                  setErreur(null);
+                }}
+              >
+                {joueur1.nom}
+              </button>
+              <button
+                type="button"
+                className={`pill pill--sm ${abandonParId === joueur2.id ? "pill--primary" : "pill--outline"}`}
+                onClick={() => {
+                  setAbandonParId(joueur2.id);
+                  setErreur(null);
+                }}
+              >
+                {joueur2.nom}
+              </button>
+            </div>
+          </div>
+        )}
+
         <label className="field-checkbox">
           <input
             type="checkbox"
             checked={abandon}
+            disabled={scoreEstComplet}
             onChange={(e) => {
               setAbandon(e.target.checked);
               setAbandonParId(null);
@@ -129,27 +169,43 @@ export function ScoreEntryForm({
           />
           <span>Abandon en cours de match</span>
         </label>
-        {abandon && (
-          <div className="field">
-            <span>Qui a abandonné ?</span>
-            <div className="pill-toggle">
-              <button
-                type="button"
-                className={`pill pill--sm ${abandonParId === joueur1.id ? "pill--primary" : "pill--outline"}`}
-                onClick={() => setAbandonParId(joueur1.id)}
-              >
-                {label(joueur1)}
-              </button>
-              <button
-                type="button"
-                className={`pill pill--sm ${abandonParId === joueur2.id ? "pill--primary" : "pill--outline"}`}
-                onClick={() => setAbandonParId(joueur2.id)}
-              >
-                {label(joueur2)}
-              </button>
-            </div>
+
+        <label className="field">
+          <span>
+            Score
+            <span
+              className="help-bubble"
+              title={scoreFormatHelp(joueur1.nom, joueur2.nom)}
+              aria-label="Aide sur le format du score"
+            >
+              ?
+            </span>
+          </span>
+          <div className="score-order-hint">
+            {vainqueur && perdant ? (
+              <>
+                {vainqueur.nom} <span className="sub">puis</span> {perdant.nom}
+              </>
+            ) : (
+              "Sélectionnez d'abord le vainqueur"
+            )}
           </div>
-        )}
+          <input
+            value={score}
+            onChange={(e) => {
+              const valeur = e.target.value;
+              setScore(valeur);
+              setErreur(null);
+              // Le score vient de devenir complet pendant qu'"Abandon" était
+              // coché : les deux sont incompatibles, on décoche.
+              if (abandon && scoreErreur(valeur.trim()) === null) {
+                setAbandon(false);
+                setAbandonParId(null);
+              }
+            }}
+            placeholder="ex. 6-4 3-6 7-5"
+          />
+        </label>
         {erreur && <p className="text-note field-error">{erreur}</p>}
         <button type="submit" className={buttonClassName} style={{ alignSelf: "flex-start" }}>
           {submitLabel}
@@ -157,7 +213,8 @@ export function ScoreEntryForm({
       </form>
 
       {confirmation &&
-        vainqueurId &&
+        vainqueur &&
+        perdant &&
         createPortal(
           // Portail vers document.body plutôt qu'un rendu en place : .page a
           // une animation CSS sur `transform` (rise, cf. globals.css) qui,
@@ -179,6 +236,7 @@ export function ScoreEntryForm({
                 <form action={action}>
                   <input type="hidden" name="match_id" value={matchId} />
                   <input type="hidden" name="score" value={scoreTrim} />
+                  <input type="hidden" name="vainqueur_id" value={vainqueur.id} />
                   {abandon && abandonParId && <input type="hidden" name="abandon_par_id" value={abandonParId} />}
                   {hiddenFields &&
                     Object.entries(hiddenFields).map(([name, value]) => (
