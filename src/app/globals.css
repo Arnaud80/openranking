@@ -1419,6 +1419,9 @@ details.counter form {
   width: 16px;
   height: 16px;
 }
+.field-checkbox:has(input:disabled) {
+  opacity: 0.5;
+}
 .score-order-hint {
   font-size: 11.5px;
   font-weight: 600;
