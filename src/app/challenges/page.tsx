@@ -9,9 +9,9 @@ import {
   refuseChallenge,
 } from "@/lib/challenges";
 import { contreProposer, mettreEnLitige, proposerScore, validerScore } from "@/lib/matches";
-import { formatElo, heuresRestantes, initiales, nomAffiche } from "@/lib/format";
+import { formatElo, heuresRestantes, initiales, nomAffiche, resultatBadge } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
-import { scoreDuPointDeVue, vainqueurScore } from "@/lib/score";
+import { scoreDuPointDeVue, vainqueurAbandon, vainqueurScore } from "@/lib/score";
 import { ScoreEntryForm } from "@/components/score-entry-form";
 
 async function accepter(formData: FormData) {
@@ -53,7 +53,7 @@ async function annuler(formData: FormData) {
 
 /** Premier joueur à saisir un score pour ce match — l'adversaire valide,
  * conteste ou met en litige depuis "Score à valider". Le vainqueur est
- * déterminé à partir du score lui-même (cf. proposerScore), pas présumé
+ * désigné explicitement dans le formulaire ("Qui a gagné ?"), jamais présumé
  * être celui qui saisit. */
 async function proposer(formData: FormData) {
   "use server";
@@ -64,8 +64,15 @@ async function proposer(formData: FormData) {
   if (!user) return;
   const score = String(formData.get("score") ?? "").trim();
   if (!score) return;
+  const vainqueurId = formData.get("vainqueur_id");
   const abandonParId = formData.get("abandon_par_id");
-  await proposerScore(String(formData.get("match_id")), user.id, score, abandonParId ? String(abandonParId) : null);
+  await proposerScore(
+    String(formData.get("match_id")),
+    user.id,
+    score,
+    vainqueurId ? String(vainqueurId) : null,
+    abandonParId ? String(abandonParId) : null
+  );
   revalidatePath("/challenges");
 }
 
@@ -84,8 +91,15 @@ async function contreProposerAction(formData: FormData) {
   if (!user) return;
   const score = String(formData.get("score") ?? "").trim();
   if (!score) return;
+  const vainqueurId = formData.get("vainqueur_id");
   const abandonParId = formData.get("abandon_par_id");
-  await contreProposer(String(formData.get("match_id")), user.id, score, abandonParId ? String(abandonParId) : null);
+  await contreProposer(
+    String(formData.get("match_id")),
+    user.id,
+    score,
+    vainqueurId ? String(vainqueurId) : null,
+    abandonParId ? String(abandonParId) : null
+  );
   revalidatePath("/challenges");
 }
 
@@ -147,7 +161,7 @@ export default async function ChallengesPage({
 
   const { data: aValider } = await supabase
     .from("matches")
-    .select("id, score_propose, nb_rappels_envoyes, propose_par_id, joueur1_id, joueur2_id")
+    .select("id, score_propose, nb_rappels_envoyes, propose_par_id, joueur1_id, joueur2_id, abandon_par_id")
     .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
     .in("statut", ["en_attente", "contre_proposition"])
     .not("score_propose", "is", null)
@@ -183,7 +197,7 @@ export default async function ChallengesPage({
       .neq("vainqueur_id", user.id),
     supabase
       .from("matches")
-      .select("id, joueur1_id, joueur2_id, score_propose, vainqueur_id, updated_at")
+      .select("id, joueur1_id, joueur2_id, score_propose, vainqueur_id, abandon_par_id, updated_at")
       .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
       .in("statut", ["valide", "valide_auto"])
       .order("updated_at", { ascending: false })
@@ -205,7 +219,6 @@ export default async function ChallengesPage({
     ...(derniersMatchs ?? []).flatMap((m: any) => [m.joueur1_id, m.joueur2_id]),
   ];
   const profils = await getPublicProfiles(profilIds);
-  const monNom = nomAffiche(profils.get(user.id));
 
   const eloIds = [...(recus ?? []).map((c: any) => c.challenger_id), ...(envoyes ?? []).map((c: any) => c.opponent_id)];
   const { data: eloData } =
@@ -413,10 +426,15 @@ export default async function ChallengesPage({
       <div className="section-gap">
         {(aValider ?? []).length === 0 && <p className="text-note">Aucun score en attente de validation.</p>}
         {(aValider ?? []).map((m: any) => {
-          const vainqueurId = vainqueurScore(m.score_propose, m.joueur1_id, m.joueur2_id);
-          const jaiGagne = vainqueurId === user.id;
+          const vainqueurId = m.abandon_par_id
+            ? vainqueurAbandon(m.abandon_par_id, m.joueur1_id, m.joueur2_id)
+            : vainqueurScore(m.score_propose, m.joueur1_id, m.joueur2_id);
           const adversaireId = m.joueur1_id === user.id ? m.joueur2_id : m.joueur1_id;
-          const scoreAffiche = scoreDuPointDeVue(m.score_propose, m.joueur1_id === user.id);
+          // Toujours affiché du point de vue du vainqueur, quel que soit le
+          // joueur qui consulte (cf. CLAUDE.md, convention 2026-07-30).
+          const scoreAffiche = vainqueurId
+            ? scoreDuPointDeVue(m.score_propose, m.joueur1_id === vainqueurId)
+            : m.score_propose;
           return (
             <div key={m.id} className="card card--primary score-card">
               <div className="score-row">
@@ -425,7 +443,8 @@ export default async function ChallengesPage({
                   <div className="score-value">
                     {scoreAffiche}{" "}
                     <span className="sub">
-                      {jaiGagne ? "— victoire pour vous" : `— victoire de ${nomAffiche(profils.get(vainqueurId ?? ""))}`}
+                      — victoire de {nomAffiche(profils.get(vainqueurId ?? ""))}
+                      {m.abandon_par_id ? " (abandon)" : ""}
                     </span>
                   </div>
                   <div className="score-note">
@@ -446,9 +465,8 @@ export default async function ChallengesPage({
                     <ScoreEntryForm
                       matchId={m.id}
                       action={contreProposerAction}
-                      joueur1={{ id: user.id, nom: monNom }}
-                      joueur2={{ id: adversaireId, nom: nomAffiche(profils.get(adversaireId)) }}
-                      moiId={user.id}
+                      joueur1={{ id: m.joueur1_id, nom: nomAffiche(profils.get(m.joueur1_id)) }}
+                      joueur2={{ id: m.joueur2_id, nom: nomAffiche(profils.get(m.joueur2_id)) }}
                       submitLabel="Envoyer"
                       buttonClassName="pill pill--glass"
                     />
@@ -481,9 +499,8 @@ export default async function ChallengesPage({
                 <ScoreEntryForm
                   matchId={m.id}
                   action={proposer}
-                  joueur1={{ id: user.id, nom: monNom }}
-                  joueur2={{ id: adversaireId, nom: nomAffiche(profils.get(adversaireId)) }}
-                  moiId={user.id}
+                  joueur1={{ id: m.joueur1_id, nom: nomAffiche(profils.get(m.joueur1_id)) }}
+                  joueur2={{ id: m.joueur2_id, nom: nomAffiche(profils.get(m.joueur2_id)) }}
                   submitLabel="Enregistrer le résultat"
                 />
               </div>
@@ -500,13 +517,20 @@ export default async function ChallengesPage({
         {(derniersMatchs ?? []).map((m: any) => {
           const adversaireId = m.joueur1_id === user.id ? m.joueur2_id : m.joueur1_id;
           const victoire = m.vainqueur_id === user.id;
-          const scoreAffiche = scoreDuPointDeVue(m.score_propose, m.joueur1_id === user.id);
+          const abandon = Boolean(m.abandon_par_id);
+          // Toujours affiché du point de vue du vainqueur, quel que soit le
+          // joueur qui consulte son palmarès (cf. CLAUDE.md, convention
+          // 2026-07-30) — le badge V/D(+a) porte le résultat individuel.
+          const scoreAffiche = scoreDuPointDeVue(m.score_propose, m.joueur1_id === m.vainqueur_id);
           return (
             <div key={m.id} className="card recent-match-card">
               <div className="card-head-row">
                 <div className="sent-name">vs {nomAffiche(profils.get(adversaireId))}</div>
-                <span className={`badge ${victoire ? "badge--accent" : "badge--gray"}`}>
-                  {victoire ? "Victoire" : "Défaite"}
+                <span
+                  className={`badge ${victoire ? "badge--accent" : "badge--gray"}`}
+                  title={`${victoire ? "Victoire" : "Défaite"}${abandon ? " par abandon" : ""}`}
+                >
+                  {resultatBadge(victoire, abandon)}
                 </span>
               </div>
               <div className="sent-meta">{scoreAffiche}</div>

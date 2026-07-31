@@ -21,6 +21,7 @@ import {
 import type { BracketResult, Pool } from "@/lib/tournament-seeding";
 import { formatDate, formatElo, formatPeriode, initiales, nomAffiche } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
+import { scoreDuPointDeVue } from "@/lib/score";
 import { TournamentPools } from "@/components/tournament-pools";
 import { TournamentBracket } from "@/components/tournament-bracket";
 import { TournamentGeneratePanel } from "@/components/tournament-generate-panel";
@@ -209,8 +210,14 @@ async function saisirScoreOrganisateurAction(formData: FormData) {
   const matchId = String(formData.get("match_id"));
   const score = String(formData.get("score") ?? "").trim();
   if (!score) return;
+  const vainqueurId = formData.get("vainqueur_id");
   const abandonParId = formData.get("abandon_par_id");
-  await saisirScoreOrganisateur(matchId, score, abandonParId ? String(abandonParId) : null);
+  await saisirScoreOrganisateur(
+    matchId,
+    score,
+    vainqueurId ? String(vainqueurId) : null,
+    abandonParId ? String(abandonParId) : null
+  );
   revalidatePath(`/tournaments/${tournamentId}`);
 }
 
@@ -436,7 +443,9 @@ export default async function TournamentDetailPage({
       joueur2Nom: nomAffiche(profils.get(m.joueur2_id)),
       statut: m.statut,
       vainqueurId: m.vainqueur_id,
-      scorePropose: m.score_propose,
+      // Toujours affiché du point de vue du vainqueur (cf. CLAUDE.md,
+      // convention 2026-07-30), quel que soit qui consulte le tableau.
+      scorePropose: m.vainqueur_id ? scoreDuPointDeVue(m.score_propose, m.joueur1_id === m.vainqueur_id) : m.score_propose,
     }));
 
   return (
@@ -771,7 +780,9 @@ export default async function TournamentDetailPage({
               <span>
                 {nomAffiche(profils.get(m.joueur1_id))} vs {nomAffiche(profils.get(m.joueur2_id))}
               </span>
-              <span className="when">{m.score_propose}</span>
+              <span className="when">
+                {m.vainqueur_id ? scoreDuPointDeVue(m.score_propose, m.joueur1_id === m.vainqueur_id) : m.score_propose}
+              </span>
             </div>
           ))}
         </div>

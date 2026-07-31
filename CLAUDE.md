@@ -353,21 +353,44 @@ impossible for a player to self-report their own loss. There is no winner picker
 `proposerScore`/`contreProposer`/`saisirScoreOrganisateur` (`matches.ts`) also re-check `scoreErreur`
 server-side as defense-in-depth against a bypassed client.
 
-**Two score orderings coexist, never mixed** (established 2026-07-29, refined 2026-07-30):
-storage order is always `matches.joueur1_id` then `joueur2_id` (stable, whoever entered it) — this is
-what `vainqueurScore`/`scoreErreur` expect and what's written to `score_propose`. Entry/display order
-is always "Vous" (the connected user) first, then the opponent — this is what `ScoreEntryForm` shows
-(`.score-order-hint`, "{joueur1.nom} puis {joueur2.nom}") and what every per-viewer score display
-uses. `scoreDuPointDeVue(score, estPremier)` (`score.ts`) converts between the two — same function
-used at entry time (self-first → storage order, in `proposerScore`/`contreProposer`, which look up
-`matches.joueur1_id` to know whether to flip) and at display time (storage order → self-first, in
-`challenges/page.tsx`'s "Score à valider" and "Mes derniers matchs" — e.g. a match stored as `6-1
-6-2` displays as `1-6 2-6` for the player who lost it, per CLAUDE.md convention "toujours Vous -
-Adversaire"). `ScoreEntryForm`'s `joueur1`/`joueur2` props always carry **real names** (never
-"Vous") — a separate `moiId` prop (the connected user's id) drives the "Vous" substitution in the
-order hint only; the confirmation popup ("Victoire de X sur Y 6-4 6-3") always uses the real names,
-even for self-entry. Organizer entry (`/tournaments/[id]`) has no `moiId` (the organizer isn't a
-player) and enters directly in `joueur1_id`/`joueur2_id` order — no conversion needed there.
+**Entry order now matches display order — both are always winner-first** (established 2026-07-29,
+**revised 2026-07-30 and again 2026-07-31**): storage order is always `matches.joueur1_id` then
+`joueur2_id` (stable, independent of who entered it or who won) — this is what `vainqueurScore`/
+`scoreErreur` expect and what's written to `score_propose`. *Display* is always from the match
+winner's perspective, identically for every viewer — a short-lived "Vous - Adversaire"
+self-perspective convention (2026-07-29) was replaced the next day for being more confusing than
+helpful, especially once "Score à valider"/"Mes derniers matchs" needed to also work for pending
+scores and third-party tournament views. Every score display calls
+`scoreDuPointDeVue(match.score_propose, match.joueur1_id === vainqueurId)` — keyed on the match
+winner, not the current viewer — so a match's score string is identical no matter who's looking at
+it (`challenges/page.tsx`'s "Score à valider" and "Mes derniers matchs", `tournaments/[id]/page.tsx`'s
+bracket entries and "Matchs joués", `tournaments/page.tsx`'s "Mes matchs"). The per-viewer part is a
+separate, compact **result badge**: `resultatBadge(victoire, abandon)` (`format.ts`) returns
+`"V"`/`"D"`, with an `"a"` suffix when `abandon_par_id` is set (`"Va"`/`"Da"`) — shown next to (not
+baked into) the score. **Entry now mirrors this exactly (2026-07-31)**: `ScoreEntryForm` asks "Qui a
+gagné ?" (a real two-option pill toggle, not a derived guess) *before* the score field — the winning
+player selected there drives the `.score-order-hint` ("{vainqueur} puis {perdant}"), so what you type
+is always in the same order it'll be displayed in. The declared winner is cross-checked against the
+entered score (`vainqueurScore(score, vainqueurDeclare, perdant) === vainqueurDeclare`) both
+client-side and server-side (`proposerScore`/`contreProposer`/`saisirScoreOrganisateur` all take an
+explicit `vainqueurDeclare` param now, reject the submission if the score doesn't actually show that
+player winning) before being converted to joueur1/joueur2 storage order. When "Abandon" is checked,
+the "Qui a gagné ?" toggle is replaced by "Qui a abandonné ?" (unchanged from 2026-07-30) — the
+declared winner in that case is simply the other player, and the score is exempted from the
+cross-check (`scoreErreurAbandon`'s lenient format only). **`ScoreEntryForm` never shows "Vous"
+anywhere** (removed 2026-07-31, previously driven by a `moiId` prop) — `joueur1`/`joueur2` are always
+the real `joueur1_id`/`joueur2_id` pair with real names, in both toggles, the order hint, the help
+bubble, and the confirmation popup, for every caller including self-entry/counter-propose on
+`/challenges`. Organizer entry (`/tournaments/[id]`) goes through the identical "Qui a gagné ?" flow
+with real names on both sides — there was never a meaningful difference between the two once "Vous"
+was dropped, so the component no longer distinguishes them at all.
+**Caveat on pre-2026-07-29 data**: matches scored before this whole sequence of changes may still
+display incorrectly — their `score_propose` predates any of these storage-order guarantees, and
+there's no reliable way to tell from the row alone whether it needs re-flipping without directly
+inspecting `score_propose`/`joueur1_id`/`vainqueur_id` in the Supabase table editor (confirmed still
+broken on at least one seeded match as of 2026-07-31 despite an earlier, mistaken claim that the
+winner-first display change would self-correct it — it didn't, and no backfill has been run since a
+blind one risks flipping the newer, already-correct rows created after 2026-07-29).
 
 **Abandon en cours de match** (added 2026-07-30): a checkbox on `ScoreEntryForm` reveals a "Qui a
 abandonné ?" toggle; when set, the winner is unconditionally the other player

@@ -70,3 +70,12 @@ export function formatDate(dateIso: string | null | undefined): string | null {
 export function jourAbrege(date: Date): string {
   return new Intl.DateTimeFormat("fr-FR", { weekday: "short" }).format(date).replace(".", "");
 }
+
+/** Badge compact de résultat : V (victoire) ou D (défaite), avec un "a" en
+ * suffixe si le match s'est terminé par abandon (Va / Da) — cf. CLAUDE.md,
+ * convention établie 2026-07-30 : le score s'affiche toujours du point de
+ * vue du vainqueur, ce badge indique le résultat du point de vue du joueur
+ * consulté. */
+export function resultatBadge(victoire: boolean, abandon: boolean): string {
+  return `${victoire ? "V" : "D"}${abandon ? "a" : ""}`;
+}

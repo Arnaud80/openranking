@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
-import { formatDate, formatPeriode, initiales, nomAffiche } from "@/lib/format";
+import { formatDate, formatPeriode, initiales, nomAffiche, resultatBadge } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
+import { scoreDuPointDeVue } from "@/lib/score";
 
 async function rejoindre(formData: FormData) {
   "use server";
@@ -56,7 +57,7 @@ export default async function TournamentsPage() {
   if (user) {
     const { data } = await supabase
       .from("matches")
-      .select("id, tournament_id, statut, score_propose, joueur1_id, joueur2_id")
+      .select("id, tournament_id, statut, score_propose, vainqueur_id, abandon_par_id, joueur1_id, joueur2_id")
       .not("tournament_id", "is", null)
       .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`);
     mesMatchs = data ?? [];
@@ -143,10 +144,19 @@ export default async function TournamentsPage() {
                       const adversaireId = m.joueur1_id === user!.id ? m.joueur2_id : m.joueur1_id;
                       const adversaire = profils.get(adversaireId);
                       const joue = m.statut === "valide" || m.statut === "valide_auto";
+                      const victoire = m.vainqueur_id === user!.id;
+                      // Toujours affiché du point de vue du vainqueur (cf.
+                      // CLAUDE.md, convention 2026-07-30) ; le badge V/D(+a)
+                      // porte le résultat individuel.
+                      const scoreAffiche = joue
+                        ? scoreDuPointDeVue(m.score_propose, m.joueur1_id === m.vainqueur_id)
+                        : null;
                       return (
                         <div key={m.id} className={`pool-row${joue ? "" : " pool-row--tbd"}`}>
                           <span>vs {nomAffiche(adversaire)}</span>
-                          <span className="when">{joue ? m.score_propose : "à planifier"}</span>
+                          <span className="when">
+                            {joue ? `${scoreAffiche} (${resultatBadge(victoire, Boolean(m.abandon_par_id))})` : "à planifier"}
+                          </span>
                         </div>
                       );
                     })}
