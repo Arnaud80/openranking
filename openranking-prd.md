@@ -112,8 +112,11 @@
 - Modération : blocage d'utilisateur avec message d'avertissement affiché.
 
 ### 4.8 Monétisation
-- Bouton "Payer un café" (don libre, type Buy Me a Coffee / Stripe).
-- Google Ads affichée à 4 moments clés : création de défi, création de tournoi, saisie de score, validation de résultat.
+- Bouton "Payer un café" (don libre) : **implémenté** via Ko-fi (0% de commission plateforme,
+  contrairement à Buy Me a Coffee/Stripe envisagés initialement), lien dans le footer de toutes
+  les pages. Une page `/mentions-legales` accompagne cette fonctionnalité (obligation légale liée
+  à la publication d'un lien de paiement tiers).
+- Google Ads affichée à 4 moments clés : création de défi, création de tournoi, saisie de score, validation de résultat. Non implémenté.
 
 ### 4.9 Design
 - Style sportif, moderne, épuré.
@@ -181,9 +184,10 @@
 - Monétisation (dons + Google Ads)
 
 ✅ Livré en avance sur le plan initial (déjà en production) : trophées complets, incl. distance
-(section 4.6), authentification Facebook/X (section 4.1), et tournois en mode élimination directe
+(section 4.6), authentification Facebook/X (section 4.1), tournois en mode élimination directe
 avec génération de tableau + invitations par joueur déjà inscrit / email / lien partageable
-(section 4.4).
+(section 4.4), et le volet don de la monétisation via Ko-fi (section 4.8 — Google Ads reste à
+faire).
 
 ### V3 / Vision long terme
 - Récupération automatique du classement fédéral

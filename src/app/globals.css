@@ -1295,6 +1295,11 @@ details.counter form {
   font-weight: 700;
   text-decoration: none;
 }
+.footer-links {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
 
 /* ---------- Responsive ---------- */
 
