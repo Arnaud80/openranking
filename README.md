@@ -126,10 +126,11 @@ reste appliqué manuellement (cf. section Base de données ci-dessus).
   attribués automatiquement après chaque action concernée, affichés sur `/profile`)
 - Back-office minimal via la table `admin_settings` (interface d'administration graphique prévue
   en itération suivante)
+- Don libre via Ko-fi (bouton "☕ Payer un café" dans le footer) et page `/mentions-legales`
 
 ## Prochaines itérations prévues
 
 - Interface d'administration graphique (actuellement configurable uniquement via la table `admin_settings`)
 - Notifications (rappels de défis, rappels de validation de score)
-- Monétisation (don "payer un café", Google Ads)
+- Monétisation complémentaire (Google Ads)
 - Extension badminton / ping-pong (V2), sponsors et nouvelles disciplines (V3)
