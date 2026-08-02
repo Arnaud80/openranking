@@ -1,0 +1,91 @@
+export const metadata = {
+  title: "Mentions légales — Openranking",
+  description: "Éditeur, hébergement, données personnelles et dons via Ko-fi.",
+};
+
+export default function MentionsLegalesPage() {
+  return (
+    <div>
+      <h1>Mentions légales</h1>
+
+      <h2>Éditeur du site</h2>
+      <p>
+        Openranking est édité à titre non professionnel, au sens de l&apos;article 1-1 de la loi
+        n° 2004-575 du 21 juin 2004 pour la confiance dans l&apos;économie numérique. À ce titre,
+        l&apos;identité de l&apos;éditeur n&apos;est pas rendue publique, mais a été communiquée à
+        l&apos;hébergeur du site. Pour toute question, contactez{" "}
+        <a href="mailto:contact@openranking.fr">contact@openranking.fr</a>.
+      </p>
+
+      <h2>Directeur de la publication</h2>
+      <p>
+        Le directeur de la publication est l&apos;éditeur du site, dans les mêmes conditions
+        d&apos;anonymat que ci-dessus.
+      </p>
+
+      <h2>Hébergement</h2>
+      <p>
+        Le site est hébergé par <strong>Vercel Inc.</strong>, 440 N Barranca Avenue #4133, Covina,
+        CA 91723, États-Unis.
+      </p>
+      <p>
+        La base de données et l&apos;authentification sont hébergées par{" "}
+        <strong>Supabase, Inc.</strong>
+      </p>
+
+      <h2>Propriété intellectuelle</h2>
+      <p>
+        L&apos;ensemble du contenu et du code de ce site est protégé par le droit d&apos;auteur.
+        Toute reproduction non autorisée est interdite.
+      </p>
+
+      <h2>Données personnelles</h2>
+      <p>
+        La création d&apos;un compte implique la collecte de votre pseudo, email, et
+        éventuellement de votre classement fédéral déclaré, afin de calculer votre classement ELO
+        et de vous permettre de défier d&apos;autres joueurs. Ces données sont traitées par les
+        prestataires suivants :
+      </p>
+      <ul>
+        <li>
+          <strong>Supabase, Inc.</strong> — hébergement des données et authentification
+        </li>
+        <li>
+          <strong>Resend</strong> — envoi des emails transactionnels (notifications de défis,
+          scores, invitations)
+        </li>
+        <li>
+          <strong>Vercel Inc.</strong> — hébergement et déploiement du site
+        </li>
+        <li>
+          <strong>Ko-fi Labs Limited</strong> — traitement des dons (voir ci-dessous)
+        </li>
+      </ul>
+      <p>
+        Conformément au Règlement Général sur la Protection des Données (RGPD), vous disposez d&apos;un
+        droit d&apos;accès, de rectification et de suppression de vos données. Pour l&apos;exercer,
+        contactez <a href="mailto:contact@openranking.fr">contact@openranking.fr</a>.
+      </p>
+
+      <h2>Dons via Ko-fi</h2>
+      <p>
+        Le bouton « ☕ Payer un café » redirige vers Ko-fi, un service tiers indépendant
+        d&apos;Openranking, exploité par <strong>Ko-fi Labs Limited</strong>, société de droit
+        anglais et gallois immatriculée sous le n° 11087704. Le paiement et les données associées
+        (email, moyen de paiement) sont traités exclusivement par Ko-fi, selon ses propres
+        conditions d&apos;utilisation et sa propre politique de confidentialité. Openranking ne
+        collecte, ne voit et ne stocke aucune donnée de paiement.
+      </p>
+
+      <h2>Cookies</h2>
+      <p>
+        Ce site utilise uniquement des cookies techniques nécessaires à
+        l&apos;authentification (session Supabase). Aucun cookie publicitaire ou traceur
+        n&apos;est utilisé.
+      </p>
+
+      <h2>Droit applicable</h2>
+      <p>Les présentes mentions légales sont soumises au droit français.</p>
+    </div>
+  );
+}

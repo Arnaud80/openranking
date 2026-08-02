@@ -478,3 +478,17 @@ the ranking/UI, not for auth testing.
   real external users without a Vercel login. Don't propose "fixing" this when verifying invite
   links or other externally-shared flows on preprod; a logged-into-Vercel browser session bypasses
   it silently, which is why it's easy to miss during normal testing.
+- **Donation link (Ko-fi) and `/mentions-legales`** (added 2026-08-02): the footer's "☕ Payer un
+  café" link (`src/app/layout.tsx`) points to `https://ko-fi.com/openranking`, hardcoded rather
+  than an env var — it's public, non-secret, and doesn't need to vary between preprod/production.
+  `src/app/mentions-legales/page.tsx` was added alongside it (a link to a third-party payment page
+  triggers the French legal-notice requirement, ex-LCEN art. 6-III, now art. 1-1 post-SREN-law
+  2024-05-21). The site operator is published there under the non-professional anonymity regime
+  (identity known to the host — Vercel — but not shown publicly); the public contact/RGPD address
+  is `contact@openranking.fr`. If Ko-fi's account or URL ever changes, or if Buy Me a Coffee/Stripe
+  is adopted later per the PRD's original wording, update both the footer link and the "Dons via
+  Ko-fi" section of that page together. **More generally: any future change that adds, removes, or
+  changes a third-party processor, hosting provider, or category of personal data collected must
+  update this page in the same change** — e.g. a new email/analytics/payment provider, a new
+  Supabase table holding personal data, or a change of hosting — same doc-sync discipline as the
+  README/PRD/CLAUDE.md rule above, applied specifically to this legally-required page.
