@@ -114,7 +114,10 @@ reste appliqué manuellement (cf. section Base de données ci-dessus).
 - Authentification Google/Facebook/X ou email/mot de passe via Supabase Auth (confirmation d'adresse
   email obligatoire pour cette dernière, politique de mot de passe 12+ caractères avec
   majuscule/minuscule/chiffre/caractère spécial)
-- Profil utilisateur + déclaration du classement fédéral tennis (calcul de l'ELO initial)
+- Profil utilisateur + déclaration du classement fédéral tennis (calcul de l'ELO initial) ;
+  coordonnées de contact facultatives (téléphone, WhatsApp, Facebook) avec un moyen de contact
+  préféré, visibles par les autres joueurs connectés ; suppression de compte en libre-service
+  (anonymisation, l'historique de matchs/classement des autres joueurs est préservé)
 - Classement ELO public avec K-factor transparent (page d'accueil)
 - Défis directs (limite de 3 défis en attente + 3 matchs en cours en parallèle, annulation par le
   challenger, pas de double invitation à la même personne, délai de réponse 72h)

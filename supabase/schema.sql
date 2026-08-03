@@ -16,12 +16,18 @@ create table public.users (
   prenom text,
   email text,
   telephone text,
+  whatsapp text,
+  facebook text,
+  contact_prefere text
+    check (contact_prefere is null or contact_prefere in ('email', 'telephone', 'whatsapp', 'facebook')),
   club text,
   numero_licence text,
   classement_federal text, -- ex: "15/1", "NC" pour la FFT
-  visibilite jsonb not null default '{"nom": "amis", "telephone": "prive", "email": "prive"}'::jsonb,
+  visibilite jsonb not null default '{"nom": "amis", "telephone": "prive", "email": "prive"}'::jsonb, -- scaffold non utilisé côté code, cf. CLAUDE.md
   is_blocked boolean not null default false,
   blocked_message text,
+  is_deleted boolean not null default false, -- suppression de compte = anonymisation en place, jamais un DELETE (cf. src/lib/account.ts)
+  deleted_at timestamptz,
   created_at timestamptz not null default now()
 );
 
@@ -561,17 +567,43 @@ $$;
 -- sur un AUTRE utilisateur renvoie null (organisateur/participants d'un
 -- tournoi vus par un tiers, classement public, adversaires de défis/matchs...).
 -- Plutôt que d'ouvrir toute la table en lecture publique (ce qui exposerait
--- email/téléphone/numéro de licence, RLS étant le seul rempart réel côté
--- client), cette RPC ne retourne QUE les colonnes déjà affichées partout
--- publiquement dans l'app.
+-- numéro de licence, RLS étant le seul rempart réel côté client), cette RPC
+-- ne retourne que les colonnes déjà affichées quelque part dans l'app.
+-- email/telephone/whatsapp/facebook/contact_prefere sont volontairement
+-- gated par auth.uid() : la fonction reste exécutable par le rôle anon
+-- (comme pseudo_disponible, appelée avant connexion) car /classement et
+-- /tournaments l'appellent sans vérifier l'authentification (navigation
+-- publique volontaire) — sans ce garde-fou, les coordonnées de contact
+-- seraient scrapables anonymement. is_deleted pilote l'affichage
+-- "Joueur supprimé" (voir nomAffiche() dans src/lib/format.ts).
 create or replace function public.get_public_profiles(p_user_ids uuid[])
-returns table (id uuid, pseudo text, prenom text, nom text, club text, classement_federal text)
+returns table (
+  id uuid,
+  pseudo text,
+  prenom text,
+  nom text,
+  club text,
+  classement_federal text,
+  email text,
+  telephone text,
+  whatsapp text,
+  facebook text,
+  contact_prefere text,
+  is_deleted boolean
+)
 language sql
 security definer
 set search_path = public
 stable
 as $$
-  select u.id, u.pseudo, u.prenom, u.nom, u.club, u.classement_federal
+  select
+    u.id, u.pseudo, u.prenom, u.nom, u.club, u.classement_federal,
+    case when auth.uid() is not null then u.email else null end,
+    case when auth.uid() is not null then u.telephone else null end,
+    case when auth.uid() is not null then u.whatsapp else null end,
+    case when auth.uid() is not null then u.facebook else null end,
+    case when auth.uid() is not null then u.contact_prefere else null end,
+    u.is_deleted
   from public.users u
   where u.id = any(p_user_ids);
 $$;
