@@ -4,11 +4,15 @@ type UserLike = {
   prenom?: string | null;
   nom?: string | null;
   pseudo?: string | null;
+  is_deleted?: boolean | null;
 } | null | undefined;
 
-/** Nom affiché : "Prénom Nom" si connu, sinon le pseudo. */
+/** Nom affiché : "Prénom Nom" si connu, sinon le pseudo — ou "Joueur
+ * supprimé" pour un compte anonymisé (le pseudo technique restant en base
+ * ne doit jamais être montré, cf. src/lib/account.ts). */
 export function nomAffiche(u: UserLike): string {
   if (!u) return "Joueur";
+  if (u.is_deleted) return "Joueur supprimé";
   if (u.prenom && u.nom) return `${u.prenom} ${u.nom}`;
   return u.prenom ?? u.pseudo ?? "Joueur";
 }
@@ -78,4 +82,30 @@ export function jourAbrege(date: Date): string {
  * consulté. */
 export function resultatBadge(victoire: boolean, abandon: boolean): string {
   return `${victoire ? "V" : "D"}${abandon ? "a" : ""}`;
+}
+
+type ContactLike = {
+  contact_prefere?: "email" | "telephone" | "whatsapp" | "facebook" | null;
+  email?: string | null;
+  telephone?: string | null;
+  whatsapp?: string | null;
+  facebook?: string | null;
+} | null | undefined;
+
+const LIBELLES_CONTACT: Record<"email" | "telephone" | "whatsapp" | "facebook", string> = {
+  email: "✉️",
+  telephone: "📞",
+  whatsapp: "💬 WhatsApp :",
+  facebook: "👤 Facebook :",
+};
+
+/** Moyen de contact préféré d'un joueur, prêt à afficher : "📞 06..." — null
+ * si aucun moyen préféré n'est déclaré ou si le champ correspondant est
+ * vide. */
+export function libelleContact(u: ContactLike): string | null {
+  const pref = u?.contact_prefere;
+  if (!pref) return null;
+  const valeur = u?.[pref];
+  if (!valeur) return null;
+  return `${LIBELLES_CONTACT[pref]} ${valeur}`;
 }

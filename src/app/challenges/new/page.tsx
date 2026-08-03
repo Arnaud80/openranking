@@ -87,7 +87,7 @@ export default async function NewChallengePage({
   // pas soi-même (RLS self-only), cf. supabase/schema.sql.
   const profils = await getPublicProfiles((joueursData ?? []).map((j) => j.user_id));
   const joueurs = (joueursData ?? [])
-    .filter((j) => !adversairesDejaEngages.has(j.user_id))
+    .filter((j) => !adversairesDejaEngages.has(j.user_id) && !profils.get(j.user_id)?.is_deleted)
     .map((j: any) => ({
       userId: j.user_id,
       nom: nomAffiche(profils.get(j.user_id)),
