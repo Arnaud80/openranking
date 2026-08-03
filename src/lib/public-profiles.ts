@@ -7,17 +7,28 @@ export type PublicProfile = {
   nom: string | null;
   club: string | null;
   classement_federal: string | null;
+  email: string | null;
+  telephone: string | null;
+  whatsapp: string | null;
+  facebook: string | null;
+  contact_prefere: "email" | "telephone" | "whatsapp" | "facebook" | null;
+  is_deleted: boolean;
 };
 
 /**
- * Pseudo/prénom/nom/club/classement fédéral de plusieurs utilisateurs, y
- * compris des tiers — via la RPC get_public_profiles (security definer, cf.
- * supabase/schema.sql), seule façon de lire ces champs pour quelqu'un
- * d'autre que soi-même puisque public.users est verrouillée en lecture à
- * `auth.uid() = id`. Une jointure imbriquée classique
- * (`users(pseudo, prenom, nom)`) sur un tiers renvoie systématiquement null
- * et ne doit plus être utilisée pour afficher le nom d'un
- * organisateur/participant/adversaire/joueur du classement.
+ * Pseudo/prénom/nom/club/classement fédéral/coordonnées de contact de
+ * plusieurs utilisateurs, y compris des tiers — via la RPC
+ * get_public_profiles (security definer, cf. supabase/schema.sql), seule
+ * façon de lire ces champs pour quelqu'un d'autre que soi-même puisque
+ * public.users est verrouillée en lecture à `auth.uid() = id`. Une jointure
+ * imbriquée classique (`users(pseudo, prenom, nom)`) sur un tiers renvoie
+ * systématiquement null et ne doit plus être utilisée pour afficher le nom
+ * d'un organisateur/participant/adversaire/joueur du classement.
+ *
+ * email/telephone/whatsapp/facebook/contact_prefere reviennent `null` pour
+ * un appelant non connecté — c'est la RPC elle-même qui les masque
+ * (gated sur auth.uid()), pas une absence de données ; voir le commentaire
+ * sur get_public_profiles dans schema.sql.
  */
 export async function getPublicProfiles(userIds: (string | null | undefined)[]): Promise<Map<string, PublicProfile>> {
   const uniqueIds = [...new Set(userIds.filter((id): id is string => Boolean(id)))];

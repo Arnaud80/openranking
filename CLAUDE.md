@@ -310,11 +310,58 @@ or `undefined` before being fixed (homepage caught and fixed 2026-07-29). While 
 `?erreur=` redirect pattern as `/challenges`) — previously it only linked to `/challenges` to respond.
 The sanctioned workaround is
 `src/lib/public-profiles.ts`, which calls the `get_public_profiles(p_user_ids uuid[])`
-security-definer RPC (`supabase/migrations/005_*.sql`, `006_*.sql`, `008_*.sql`) and returns only
-the columns already shown publicly elsewhere in the app (pseudo, prenom, nom, club,
-classement_federal) — used by `classement.ts` and the tournament pages together with `nomAffiche()`
-(`src/lib/format.ts`) to render player names. Extend that RPC (bump the migration) rather than
-opening `public.users` to public reads, since it also holds email/téléphone/numéro de licence.
+security-definer RPC (`supabase/migrations/005_*.sql`, `006_*.sql`, `008_*.sql`, `013_*.sql`) and
+returns the columns shown publicly elsewhere in the app (pseudo, prenom, nom, club,
+classement_federal, is_deleted) plus the contact fields added 2026-08-02 (email, telephone,
+whatsapp, facebook, contact_prefere) — used by `classement.ts` and the tournament pages together
+with `nomAffiche()` (`src/lib/format.ts`) to render player names. Extend that RPC (bump the
+migration) rather than opening `public.users` to public reads, since it still holds
+`numero_licence`, deliberately never exposed. **The contact columns are gated on `auth.uid()`
+inside the RPC itself** (return `null` when called with no session), not by restricting who can
+call the function — `get_public_profiles` has no explicit `grant`/`revoke` and is callable by the
+`anon` role (same as `pseudo_disponible`, called pre-login at signup), and `/classement`/
+`/tournaments` call it without checking authentication (public browsing by design) — without the
+`auth.uid()` gate, contact info would be scrapable anonymously via the anon key.
+
+**Profile contact fields + account deletion** (`src/lib/account.ts`, added 2026-08-02): `/profile`
+("Mon profil") lets a user edit `prenom`/`nom`, optional contact fields (`telephone`, `whatsapp`,
+`facebook`) with a single preferred-contact radio (`contact_prefere`, one of
+`email`/`telephone`/`whatsapp`/`facebook`), and `numero_licence` (editable, never exposed
+publicly). The contact email is deliberately **not** independently editable — it always mirrors
+the login email (`auth.users.email` / `public.users.email`, kept in sync since `handle_new_user`
+only ever writes `email` at signup) — shown read-only in the "Coordonnées de contact" form rather
+than wiring `supabase.auth.updateUser({ email })`, which would trigger Supabase's double-opt-in
+email-change flow, out of scope here.
+
+Account deletion (`deleteAccount(userId)`) is **anonymize-in-place + ban, never a hard delete**:
+`matches.joueur1_id`/`joueur2_id`, `challenges.challenger_id`/`opponent_id`, and
+`tournaments.organisateur_id` all reference `public.users(id) on delete cascade` — a real
+`auth.admin.deleteUser()` call would cascade-delete every match/challenge/tournament the account
+ever touched, corrupting the **other** player's history too, not just the deleted account's own
+data. Instead, `deleteAccount` (a) blocks if the user organizes a tournament with any non-terminal
+match (`tournaments` has no status column, so "unfinished" is derived from its matches' `statut`
+not being in `('valide','valide_auto','annule')` — the same terminal-set check used ad hoc in
+`tournaments/[id]/page.tsx`); no tournament-cancel feature exists yet, so an organizer of a
+tournament with zero participants has no way to unblock deletion today, a known gap; (b) cancels
+the user's own pending sent challenges (`statut → 'cancelled'`) and refuses pending received ones
+(`statut → 'refused'`); (c) cancels the user's own non-terminal matches (`statut → 'annule'`,
+same loop pattern as `unregisterSelf` in `tournaments.ts`) — already-validated matches are left
+untouched, they're part of the other player's permanent ELO history; (d) nulls out every personal
+field on `public.users` (`nom`, `prenom`, `email`, `telephone`, `whatsapp`, `facebook`,
+`contact_prefere`, `club`, `numero_licence`), sets `pseudo` to a technical `deleted_<id prefix>`
+value (can't be null, `unique not null`), and sets `is_deleted = true`/`deleted_at = now()` —
+`sport_profiles`/`elo_history`/`classement_federal` are left intact, they feed other players' ELO
+math and their own historical view; (e) bans the `auth.users` row via
+`admin.auth.admin.updateUserById(userId, { ban_duration: "876000h", email:
+"deleted+<id>@openranking.invalid" })` (`.invalid` is RFC 2606's reserved, non-deliverable TLD) —
+this frees the original email for reuse without deleting the row (which would cascade). Every step
+runs through `createAdminClient()` (service-role), treated as one administrative operation rather
+than a set of RLS-scoped user actions. `nomAffiche()` (`src/lib/format.ts`) checks `is_deleted`
+first and returns a fixed "Joueur supprimé" string regardless of the underlying technical pseudo —
+this single change propagates everywhere a name is rendered via `getPublicProfiles`, no per-site
+fix needed. Opponent/invite pickers (`challenges/new`, `tournaments/new`, `tournaments/[id]`) filter
+out `is_deleted` profiles — a deleted account can't respond to a challenge/invite, so it shouldn't
+be offered as a target.
 
 **Convention: every ELO display gets a `classement_federal` hover tooltip** (established
 2026-07-25) — a plain `title={classementFederal ? \`Classement fédéral : ${classementFederal}\` :
