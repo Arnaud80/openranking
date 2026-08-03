@@ -43,7 +43,9 @@ export default function MentionsLegalesPage() {
       <p>
         La création d&apos;un compte implique la collecte de votre pseudo, email, et
         éventuellement de votre classement fédéral déclaré, afin de calculer votre classement ELO
-        et de vous permettre de défier d&apos;autres joueurs. Ces données sont traitées par les
+        et de vous permettre de défier d&apos;autres joueurs. Vous pouvez également renseigner, de
+        façon facultative, un numéro de téléphone, un contact WhatsApp et un profil Facebook,
+        afin que vos partenaires de jeu puissent vous contacter. Ces données sont traitées par les
         prestataires suivants :
       </p>
       <ul>
@@ -63,8 +65,12 @@ export default function MentionsLegalesPage() {
       </ul>
       <p>
         Conformément au Règlement Général sur la Protection des Données (RGPD), vous disposez d&apos;un
-        droit d&apos;accès, de rectification et de suppression de vos données. Pour l&apos;exercer,
-        contactez <a href="mailto:contact@openranking.fr">contact@openranking.fr</a>.
+        droit d&apos;accès, de rectification et de suppression de vos données. Vous pouvez supprimer
+        votre compte vous-même depuis la page « Mon profil » (vos données personnelles sont alors
+        effacées ; votre historique de matchs et votre classement restent visibles pour les autres
+        joueurs, affichés sous « Joueur supprimé », afin de préserver leur propre historique), ou
+        contacter <a href="mailto:contact@openranking.fr">contact@openranking.fr</a> pour exercer
+        vos autres droits.
       </p>
 
       <h2>Dons via Ko-fi</h2>
