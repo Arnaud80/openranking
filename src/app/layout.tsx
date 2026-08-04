@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Archivo } from "next/font/google";
@@ -58,7 +59,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <header className="site-header">
           <div className="brand">
             <Link href="/" className="brand-link">
-              <span className="brand-ball" aria-hidden="true" />
+              <Image src="/icon.svg" alt="" width={26} height={26} className="brand-ball" aria-hidden="true" priority />
               <span className="brand-wordmark">
                 <span className="brand-wordmark-prefix">OPEN</span>
                 <span>RANKING</span>

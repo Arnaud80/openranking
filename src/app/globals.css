@@ -95,9 +95,7 @@ button {
 .brand-ball {
   width: 26px;
   height: 26px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: inset -4px -5px 0 rgba(0, 0, 0, 0.14);
+  display: block;
 }
 
 .brand-wordmark {
