@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { initiales, libelleContact, nomAffiche, resultatBadge } from "./format";
+import { facebookLiens, initiales, libelleContact, nomAffiche, normaliserPseudoFacebook, resultatBadge } from "./format";
 
 describe("nomAffiche", () => {
   it("retourne « Joueur » pour un utilisateur inconnu", () => {
@@ -77,5 +77,42 @@ describe("libelleContact", () => {
     expect(libelleContact({ contact_prefere: "facebook", facebook: "jean.dupont" })).toBe(
       "👤 Facebook : jean.dupont"
     );
+  });
+});
+
+describe("normaliserPseudoFacebook", () => {
+  it("retourne null pour une valeur vide", () => {
+    expect(normaliserPseudoFacebook("")).toBeNull();
+    expect(normaliserPseudoFacebook("   ")).toBeNull();
+  });
+
+  it("laisse un pseudo nu inchangé", () => {
+    expect(normaliserPseudoFacebook("arnaud.duhamel")).toBe("arnaud.duhamel");
+  });
+
+  it("extrait le pseudo d'une URL complète", () => {
+    expect(normaliserPseudoFacebook("https://www.facebook.com/arnaud.duhamel")).toBe("arnaud.duhamel");
+    expect(normaliserPseudoFacebook("https://facebook.com/arnaud.duhamel/")).toBe("arnaud.duhamel");
+    expect(normaliserPseudoFacebook("http://facebook.com/arnaud.duhamel")).toBe("arnaud.duhamel");
+  });
+
+  it("retire les paramètres de requête et ancres", () => {
+    expect(normaliserPseudoFacebook("https://www.facebook.com/arnaud.duhamel?ref=share")).toBe("arnaud.duhamel");
+    expect(normaliserPseudoFacebook("arnaud.duhamel#bio")).toBe("arnaud.duhamel");
+  });
+});
+
+describe("facebookLiens", () => {
+  it("retourne null si aucun pseudo n'est fourni", () => {
+    expect(facebookLiens(null)).toBeNull();
+    expect(facebookLiens(undefined)).toBeNull();
+    expect(facebookLiens("")).toBeNull();
+  });
+
+  it("construit les liens Messenger et profil à partir du pseudo", () => {
+    expect(facebookLiens("arnaud.duhamel")).toEqual({
+      messenger: "https://m.me/arnaud.duhamel",
+      profil: "https://facebook.com/arnaud.duhamel",
+    });
   });
 });
