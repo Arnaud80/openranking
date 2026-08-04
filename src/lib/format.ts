@@ -109,3 +109,26 @@ export function libelleContact(u: ContactLike): string | null {
   if (!valeur) return null;
   return `${LIBELLES_CONTACT[pref]} ${valeur}`;
 }
+
+/** Normalise la saisie du champ "Pseudo Facebook" : accepte aussi bien un
+ * pseudo nu ("arnaud.duhamel") qu'une URL collée par réflexe
+ * ("https://www.facebook.com/arnaud.duhamel/") — on ne demande que le
+ * pseudo (cf. CLAUDE.md, un pseudo public suffit à construire un lien
+ * Messenger/profil, pas besoin d'une URL complète). */
+export function normaliserPseudoFacebook(input: string): string | null {
+  const trim = input.trim();
+  if (!trim) return null;
+  const sansUrl = trim.replace(/^https?:\/\/(www\.)?facebook\.com\//i, "");
+  const pseudo = sansUrl.split(/[/?#]/)[0].trim();
+  return pseudo || null;
+}
+
+/** Lien profil + lien Messenger construits à partir du pseudo Facebook —
+ * m.me/{pseudo} fonctionne pour un profil personnel public (pas seulement
+ * les Pages) et permet de contacter quelqu'un même sans être ami Facebook,
+ * contrairement à l'API Graph (id app-scoped, champ `link` réservé aux amis)
+ * qui ne peut pas produire de lien utilisable par un tiers. */
+export function facebookLiens(pseudo: string | null | undefined): { messenger: string; profil: string } | null {
+  if (!pseudo) return null;
+  return { messenger: `https://m.me/${pseudo}`, profil: `https://facebook.com/${pseudo}` };
+}

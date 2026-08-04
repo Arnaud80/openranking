@@ -19,7 +19,7 @@ import {
   updateMaxParticipants,
 } from "@/lib/tournaments";
 import type { BracketResult, Pool } from "@/lib/tournament-seeding";
-import { formatDate, formatElo, formatPeriode, initiales, libelleContact, nomAffiche } from "@/lib/format";
+import { facebookLiens, formatDate, formatElo, formatPeriode, initiales, libelleContact, nomAffiche } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { scoreDuPointDeVue } from "@/lib/score";
 import { TournamentPools } from "@/components/tournament-pools";
@@ -590,9 +590,24 @@ export default async function TournamentDetailPage({
               >
                 ELO {formatElo(eloParUserId.get(p.user_id) ?? 1200)}
               </span>
-              {libelleContact(profils.get(p.user_id)) && (
-                <span className="text-note">{libelleContact(profils.get(p.user_id))}</span>
-              )}
+              {profils.get(p.user_id)?.contact_prefere === "facebook"
+                ? (() => {
+                    const liens = facebookLiens(profils.get(p.user_id)?.facebook);
+                    if (!liens) return null;
+                    return (
+                      <span className="text-note" style={{ display: "flex", gap: "0.5rem" }}>
+                        <a href={liens.messenger} target="_blank" rel="noreferrer">
+                          💬 Messenger
+                        </a>
+                        <a href={liens.profil} target="_blank" rel="noreferrer">
+                          👤 Profil
+                        </a>
+                      </span>
+                    );
+                  })()
+                : libelleContact(profils.get(p.user_id)) && (
+                    <span className="text-note">{libelleContact(profils.get(p.user_id))}</span>
+                  )}
               {p.statut === "invite" && <span className="badge badge--gray">Invité</span>}
               {p.tete_de_serie && <span className="badge badge--soft">TS</span>}
               {isEditMode && !hasMatches && p.user_id !== tournoi.organisateur_id && (

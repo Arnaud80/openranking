@@ -126,8 +126,9 @@ sport (tennis) in this iteration; theming is structured for a future multi-sport
 - `src/lib/supabase/server.ts` — cookie-based, for Server Components and Server Actions.
 - `src/lib/supabase/client.ts` — browser client, for Client Components (e.g. `src/app/login/page.tsx`).
 
-**Auth**: OAuth (Google/Facebook/X) and email/password, both via Supabase Auth.
-`src/app/login/page.tsx` handles both (OAuth buttons + a `signInWithPassword` form);
+**Auth**: OAuth (Google, Facebook — X supported in code but its login button stays hidden, see
+below) and email/password, both via Supabase Auth. `src/app/login/page.tsx` handles both (OAuth
+buttons + a `signInWithPassword` form);
 `src/app/signup/page.tsx` handles email/password account creation (pseudo/email/password), gated by
 mandatory email confirmation before the account can sign in. `src/app/auth/callback/route.ts`
 exchanges the auth code (OAuth redirect or email confirmation link) for a session and redirects. A
@@ -139,6 +140,28 @@ pseudo, pre-checked via the `pseudo_disponible` RPC since `public.users` isn't p
 only the fallback path (no `user_name` supplied, e.g. some OAuth providers) gets an auto-generated
 `<email-local-part>_<id-fragment>` suffix — don't assume every pseudo is suffixed. Password policy
 (12+ chars, upper/lower/digit/special) lives in `src/lib/password.ts`, unit-tested.
+
+**Login page shows a subset of the OAuth providers `handleLogin()` supports**: the `providers`
+array in `src/app/login/page.tsx` — not the `handleLogin(provider: "google" | "facebook" |
+"twitter")` handler itself, which is provider-agnostic and already correct for all three — is
+what decides which buttons actually render. Facebook and X were both hidden 2026-07-19 ("demande
+produit : ne conserver que Google + email/mot de passe pour le moment"); Facebook was re-added to
+the array 2026-08-03 once its Meta for Developers app was configured (X stays hidden, same reason,
+until a similar product decision reverses it). Re-enabling a hidden provider is a one-line change
+to that array — the handler and `/auth/callback` need no change.
+
+**Facebook OAuth app configuration is entirely dashboard-side, nothing in `.env`** — mirrors the
+SMTP setup below in spirit. One Facebook app (developers.facebook.com) covers **both** Supabase
+projects: its "Valid OAuth Redirect URIs" list holds both callback URLs
+(`https://<project-ref>.supabase.co/auth/v1/callback` for prod `uydypocljqfjrloupiea` and preprod
+`dldrcvloqomuyovbwcem`), and the same App ID/Secret pair is entered into each project's
+Authentication → Providers → Facebook in the Supabase dashboard — not two separate Facebook apps.
+The app's Privacy Policy URL (and Data Deletion Instructions URL, if Meta asks for one) points to
+`https://openranking.fr/mentions-legales`, which already documents self-service account deletion
+(see below) — no separate policy page needed for this. Only `public_profile` + `email` permissions
+are requested; per Supabase's docs this basic case can typically go Live without full Meta App
+Review, though Meta may still require Basic Settings fields (icon, category, privacy URL) to be
+complete first.
 
 **Auth methods freely combine on the same account, verified on this project**: a user who signed up
 with email/password can later sign in with Google/Facebook/X using the same email — Supabase
@@ -331,7 +354,25 @@ publicly). The contact email is deliberately **not** independently editable — 
 the login email (`auth.users.email` / `public.users.email`, kept in sync since `handle_new_user`
 only ever writes `email` at signup) — shown read-only in the "Coordonnées de contact" form rather
 than wiring `supabase.auth.updateUser({ email })`, which would trigger Supabase's double-opt-in
-email-change flow, out of scope here.
+email-change flow, out of scope here. `whatsapp` is **not** independently editable either
+(added 2026-08-02, revised 2026-08-03): a checkbox ("Ce numéro est aussi disponible sur WhatsApp")
+derives it from `telephone` instead of asking for a second number — WhatsApp is almost always the
+same number, so a free-text second field was pure friction; the column still exists as a nullable
+mirror of `telephone`, not removed. `facebook` stores a **pseudo**, not a URL (revised
+2026-08-03: a full profile URL is hard for a non-technical user to produce; `normaliserPseudoFacebook()`
+in `src/lib/format.ts` strips a pasted `facebook.com/...` URL down to the pseudo if one is pasted
+anyway) — deliberately **not** solved by linking the Facebook OAuth identity, because Facebook's
+own API makes that unworkable for a public, third-party-usable link: the Graph API's `id` is
+app-scoped ("cannot be used by other apps"), and its `link` field only resolves for the viewer if
+they're already Facebook friends with the profile owner — neither can produce a link a stranger
+(an opponent) can actually open. `facebookLiens(pseudo)` (same file) builds two plain,
+API-independent URLs from the pseudo instead — `https://m.me/{pseudo}` (works for a public
+personal profile, not just Pages, and reaches the person even if they're not Facebook friends with
+the viewer — message lands in their "requests" folder) and `https://facebook.com/{pseudo}` — both
+rendered as real `<a>` links (not just text) on `/tournaments/[id]`'s participant list when
+`contact_prefere === "facebook"`; every other contact method still renders as plain text via
+`libelleContact()`, deliberately not extended to `tel:`/`wa.me`/`mailto:` links in the same change
+(phone number internationalization wasn't asked for and risks building wrong links).
 
 Account deletion (`deleteAccount(userId)`) is **anonymize-in-place + ban, never a hard delete**:
 `matches.joueur1_id`/`joueur2_id`, `challenges.challenger_id`/`opponent_id`, and
