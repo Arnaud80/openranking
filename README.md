@@ -59,6 +59,32 @@ classiques, sans conflit) :
 - Host `smtp.resend.com`, Port `587`, User `resend`, Password = clé API Resend
 - Sender email `no-reply@openranking.fr` (ou équivalent `@openranking.fr`), Sender name `OpenRanking`
 
+## Connexion Facebook (OAuth)
+
+Comme pour le SMTP ci-dessus, entièrement configuré dans les dashboards — rien dans le code ou les
+fichiers `.env`. **Une seule app Facebook sert les deux projets Supabase.**
+
+**developers.facebook.com** :
+1. "My Apps" → "Create App" → renseigner les infos de base.
+2. "Add Products to Your App" → **Facebook Login** → Setup → Settings (pas le Quickstart).
+3. "Valid OAuth Redirect URIs" : ajouter les callbacks des deux projets —
+   `https://PROD_PROJECT_REF.supabase.co/auth/v1/callback` (prod) et
+   `https://PREPROD_PROJECT_REF.supabase.co/auth/v1/callback` (préprod/dev).
+4. "Use Cases" → "Authentication and Account Creation" → vérifier que `public_profile` et `email`
+   sont "Ready for testing" (`email` est indispensable, sinon Supabase ne reçoit pas d'adresse et
+   l'auth échoue).
+5. "Settings > Basic" : icône, catégorie, **Privacy Policy URL** = `https://openranking.fr/mentions-legales`
+   (et Data Deletion Instructions URL si demandée — même page, elle documente déjà la suppression
+   de compte en libre-service).
+6. Récupérer App ID / App Secret, puis passer l'app en **Live**.
+
+**Sur chaque projet Supabase** (préprod d'abord, puis prod une fois validé) : Dashboard >
+Authentication > Providers > Facebook, activer, coller le même App ID / App Secret.
+
+Côté code, `src/app/login/page.tsx`'s `providers` array décide quels boutons sont affichés —
+`handleLogin()` gère déjà tous les providers, réactiver un bouton masqué (comme X aujourd'hui) est
+un changement d'une ligne, cf. CLAUDE.md.
+
 ## Emails applicatifs (défis, matchs, tournois)
 
 Distinct du SMTP ci-dessus : les notifications par email sur les défis/matchs/tournois (nouveau
@@ -111,9 +137,10 @@ reste appliqué manuellement (cf. section Base de données ci-dessus).
 
 ## Périmètre de cette itération (Itération 1)
 
-- Authentification Google/Facebook/X ou email/mot de passe via Supabase Auth (confirmation d'adresse
-  email obligatoire pour cette dernière, politique de mot de passe 12+ caractères avec
-  majuscule/minuscule/chiffre/caractère spécial)
+- Authentification Google/Facebook (X supporté par le code mais masqué, cf. CLAUDE.md) ou
+  email/mot de passe via Supabase Auth (confirmation d'adresse email obligatoire pour cette
+  dernière, politique de mot de passe 12+ caractères avec majuscule/minuscule/chiffre/caractère
+  spécial)
 - Profil utilisateur + déclaration du classement fédéral tennis (calcul de l'ELO initial) ;
   coordonnées de contact facultatives (téléphone, WhatsApp, Facebook) avec un moyen de contact
   préféré, visibles par les autres joueurs connectés ; suppression de compte en libre-service
