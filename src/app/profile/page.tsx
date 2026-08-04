@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { ChangePasswordForm } from "@/components/change-password-form";
 import { DeleteAccountButton } from "@/components/delete-account-button";
 import { deleteAccount } from "@/lib/account";
+import { normaliserPseudoFacebook } from "@/lib/format";
 
 async function modifierPseudo(formData: FormData) {
   "use server";
@@ -48,7 +49,7 @@ async function modifierCoordonnees(formData: FormData) {
   // une valeur distincte saisie par l'utilisateur.
   const whatsappMemeNumero = formData.get("whatsapp_meme_numero") === "on";
   const whatsapp = whatsappMemeNumero ? telephone : null;
-  const facebook = String(formData.get("facebook") ?? "").trim() || null;
+  const facebook = normaliserPseudoFacebook(String(formData.get("facebook") ?? ""));
   let contactPrefere = String(formData.get("contact_prefere") ?? "").trim() || null;
 
   // Garde-fou de cohérence : le moyen préféré doit pointer vers un champ
@@ -198,9 +199,9 @@ export default async function ProfilePage({
           Ce numéro est aussi disponible sur WhatsApp
         </label>
         <label>
-          Facebook
+          Pseudo Facebook
           <br />
-          <input type="text" name="facebook" placeholder="URL ou nom de profil" defaultValue={profil?.facebook ?? ""} />
+          <input type="text" name="facebook" placeholder="ex: arnaud.duhamel" defaultValue={profil?.facebook ?? ""} />
         </label>
 
         <fieldset>
@@ -237,7 +238,7 @@ export default async function ProfilePage({
               value="facebook"
               defaultChecked={profil?.contact_prefere === "facebook"}
             />{" "}
-            Facebook
+            Facebook / Messenger
           </label>
         </fieldset>
 
