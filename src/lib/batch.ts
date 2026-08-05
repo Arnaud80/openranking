@@ -20,18 +20,27 @@ import { expireStaleTournamentInvites, runTournamentDrawBatch, sendTournamentMat
  * base) ne doit pas empêcher les autres de tourner. Le résumé renvoyé liste
  * le résultat ou l'erreur de chacun, loggé par la route et utile pour le
  * suivi (logs Vercel).
+ *
+ * `dryRun` (passé depuis `?dryRun=1` sur `/api/cron`) traverse les cinq
+ * batches : aucune écriture réelle (statuts de défi/invitation, ELO, tirage
+ * de tournoi...) ni aucun email réel — seulement des `console.log`
+ * `[batch:dry-run]`/`[email:dry-run]`, visibles dans les logs Vercel. Permet
+ * de tester le déclenchement en préprod comme en prod sans toucher aux
+ * vraies données ni spammer de vrais utilisateurs ; la vraie exécution
+ * planifiée par Vercel Cron n'a jamais ce paramètre et tourne donc toujours
+ * en mode réel.
  */
-export async function runAllBatches() {
+export async function runAllBatches(dryRun = false) {
   const supabase = createAdminClient();
 
   const resultats: Record<string, { ok: true; count: number } | { ok: false; erreur: string }> = {};
 
   const taches: [string, () => Promise<number | { traites: number } | { generes: number }>][] = [
-    ["defisExpires", () => autoRefuseExpiredChallenges(supabase)],
-    ["scoresRelanceOuValidation", () => runScoreValidationBatch(supabase)],
-    ["tirageTournois", () => runTournamentDrawBatch(supabase)],
-    ["invitationsTournoiExpirees", () => expireStaleTournamentInvites(supabase)],
-    ["rappelsMatchsTournoi", () => sendTournamentMatchReminders(supabase)],
+    ["defisExpires", () => autoRefuseExpiredChallenges(supabase, dryRun)],
+    ["scoresRelanceOuValidation", () => runScoreValidationBatch(supabase, dryRun)],
+    ["tirageTournois", () => runTournamentDrawBatch(supabase, dryRun)],
+    ["invitationsTournoiExpirees", () => expireStaleTournamentInvites(supabase, dryRun)],
+    ["rappelsMatchsTournoi", () => sendTournamentMatchReminders(supabase, dryRun)],
   ];
 
   for (const [nom, tache] of taches) {
@@ -44,5 +53,5 @@ export async function runAllBatches() {
     }
   }
 
-  return resultats;
+  return { dryRun, resultats };
 }
