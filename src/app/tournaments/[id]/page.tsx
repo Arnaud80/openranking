@@ -23,6 +23,7 @@ import { facebookLiens, formatDate, formatElo, formatPeriode, initiales, libelle
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { scoreDuPointDeVue } from "@/lib/score";
 import { TournamentPools } from "@/components/tournament-pools";
+import { PlayerHoverCard } from "@/components/player-hover-card";
 import { TournamentBracket } from "@/components/tournament-bracket";
 import { TournamentGeneratePanel } from "@/components/tournament-generate-panel";
 import { TournamentInvitePanel } from "@/components/tournament-invite-panel";
@@ -456,7 +457,9 @@ export default async function TournamentDetailPage({
         <div>
           <h1 className="page-title">{tournoi.nom}</h1>
           <div className="page-head-meta">
-            Organisé par {nomAffiche(profils.get(tournoi.organisateur_id))} ·{" "}
+            Organisé par{" "}
+            <PlayerHoverCard userId={tournoi.organisateur_id}>{nomAffiche(profils.get(tournoi.organisateur_id))}</PlayerHoverCard>{" "}
+            ·{" "}
             {tournoi.format === "poule" ? "Poule" : "Élimination directe"} ·{" "}
             {tournoi.type === "ouvert" ? "Ouvert" : "Privé"}
             {formatPeriode(tournoi.date_debut, tournoi.date_fin) && ` · ${formatPeriode(tournoi.date_debut, tournoi.date_fin)}`}
@@ -579,7 +582,9 @@ export default async function TournamentDetailPage({
           {participantsActifs.map((p: any) => (
             <div key={p.user_id} className="participant-row">
               <span className="avatar avatar--30">{initiales(nomAffiche(profils.get(p.user_id)))}</span>
-              <span>{nomAffiche(profils.get(p.user_id))}</span>
+              <span>
+                <PlayerHoverCard userId={p.user_id}>{nomAffiche(profils.get(p.user_id))}</PlayerHoverCard>
+              </span>
               <span
                 className="text-note"
                 title={
@@ -669,7 +674,13 @@ export default async function TournamentDetailPage({
                   {(invitesEnAttente ?? []).map((inv: any) => (
                     <div key={inv.id} className="participant-row">
                       <span>
-                        {inv.channel === "email" ? inv.invited_email : nomAffiche(profils.get(inv.invited_user_id))}
+                        {inv.channel === "email" ? (
+                          inv.invited_email
+                        ) : (
+                          <PlayerHoverCard userId={inv.invited_user_id}>
+                            {nomAffiche(profils.get(inv.invited_user_id))}
+                          </PlayerHoverCard>
+                        )}
                       </span>
                       <span className="badge badge--gray">{inv.channel === "email" ? "Email" : "Joueur"}</span>
                       {inv.channel === "email" && (
@@ -769,7 +780,8 @@ export default async function TournamentDetailPage({
               <div key={m.id} className="pool-row pool-row--tbd" style={{ flexDirection: "column", alignItems: "stretch" }}>
                 <div className="card-head-row">
                   <span>
-                    {nom1} vs {nom2}
+                    <PlayerHoverCard userId={m.joueur1_id}>{nom1}</PlayerHoverCard> vs{" "}
+                    <PlayerHoverCard userId={m.joueur2_id}>{nom2}</PlayerHoverCard>
                   </span>
                   <span className="when">à planifier</span>
                 </div>
@@ -798,7 +810,8 @@ export default async function TournamentDetailPage({
           {matchsJoues.map((m: any) => (
             <div key={m.id} className="pool-row">
               <span>
-                {nomAffiche(profils.get(m.joueur1_id))} vs {nomAffiche(profils.get(m.joueur2_id))}
+                <PlayerHoverCard userId={m.joueur1_id}>{nomAffiche(profils.get(m.joueur1_id))}</PlayerHoverCard> vs{" "}
+                <PlayerHoverCard userId={m.joueur2_id}>{nomAffiche(profils.get(m.joueur2_id))}</PlayerHoverCard>
               </span>
               <span className="when">
                 {m.vainqueur_id ? scoreDuPointDeVue(m.score_propose, m.joueur1_id === m.vainqueur_id) : m.score_propose}

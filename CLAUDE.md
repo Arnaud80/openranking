@@ -417,6 +417,33 @@ tooltip support is inconsistent across browsers, accepted as a graceful-degradat
 `/challenges`' "Défis reçus"/"Défis en attente de validation" cards. When adding a new ELO display, follow this
 pattern rather than leaving it bare.
 
+**Player profile page + hover card** (`/players/[id]`, `PlayerHoverCard`, added 2026-08-05):
+`src/lib/player-profile.ts` centralizes `getPlayerProfile(userId)` (identity + ELO/K/matches/win-loss
+via `get_public_profiles` + `sport_profiles`, plus a `viewerAuthenticated` flag so the UI can tell
+"no contact declared" from "contact fields gated because you're not logged in", cf. the
+`get_public_profiles` `auth.uid()` gate above) and `getPlayerRecentMatches(userId)` (same query
+shape as "Mes derniers matchs" on `/challenges`). This file is deliberately marked `"use server"` at
+the top, unlike every other `src/lib` file (which are plain functions called from Server
+Components) — `PlayerHoverCard` (`src/components/player-hover-card.tsx`) is a **client** component
+used inside lists rendered all over the app (ranking table, tournament bracket/pools/participant
+list, `/challenges`, homepage), and needs to call this data fetch directly on hover without
+prop-drilling full profile+contact data through every list item. `PlayerHoverCard` wraps a name with
+a `<span tabIndex>` trigger (mouse hover with an open/close delay, plus click/focus so it also works
+on touch and keyboard) and renders the card via `createPortal(..., document.body)` — same reason as
+`ScoreEntryForm`'s confirmation popup (escaping `overflow: auto` ancestors like `.ranking-scroll`
+and the `.page` containing-block issue, both cf. above). Fetched profiles are cached in a
+module-level `Map` shared by every `PlayerHoverCard` instance on the page, so hovering the same
+player twice (e.g. in "Score à valider" and "Mes derniers matchs") doesn't re-fetch. The full
+profile page reuses the same `getPlayerProfile`/`getPlayerRecentMatches` functions server-side.
+**Contact rows show every declared method, not just `contact_prefere`** (deliberately different from
+`libelleContact()`, which only ever renders the single preferred one elsewhere in the app) — each
+row has a click-to-contact link (`lienContact()` in `format.ts`: `mailto:`, `tel:`, a best-effort
+`wa.me/33...` conversion of the stored French local number, or the existing `facebookLiens()`
+Messenger link) and a `CopyButton` (`src/components/copy-button.tsx`, `navigator.clipboard`) next to
+it — this is a deliberate exception to the "contact info stays plain text, no tel:/wa.me links"
+caveat noted above for the tournament participant list, because clickable contact links are exactly
+what was asked for on this surface.
+
 **Convention: every score-entry surface goes through `ScoreEntryForm`** (established 2026-07-25) —
 `src/components/score-entry-form.tsx` is the shared client component behind self-entry ("Mes matchs
 à jouer" on `/challenges`), counter-proposal ("Contre-proposer"), and organizer entry

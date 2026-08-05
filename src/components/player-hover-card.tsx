@@ -1,0 +1,194 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { getPlayerProfile, type PlayerProfile } from "@/lib/player-profile";
+import { formatElo, initiales, lienContact, nomAffiche } from "@/lib/format";
+import { CopyButton } from "@/components/copy-button";
+
+// Cache mémoire partagé entre toutes les cartes de la page : plusieurs
+// occurrences du même joueur (classement + "Mes derniers matchs" par
+// exemple) ne redéclenchent pas un appel serveur à chaque survol.
+const profileCache = new Map<string, PlayerProfile | null>();
+const inFlight = new Map<string, Promise<PlayerProfile | null>>();
+
+function fetchCached(userId: string): Promise<PlayerProfile | null> {
+  if (profileCache.has(userId)) return Promise.resolve(profileCache.get(userId)!);
+  let promise = inFlight.get(userId);
+  if (!promise) {
+    promise = getPlayerProfile(userId).then((p) => {
+      profileCache.set(userId, p);
+      inFlight.delete(userId);
+      return p;
+    });
+    inFlight.set(userId, promise);
+  }
+  return promise;
+}
+
+type ContactRow = { type: "email" | "telephone" | "whatsapp" | "facebook"; icone: string; libelle: string; valeur: string };
+
+function contactRows(profile: PlayerProfile["profile"]): ContactRow[] {
+  const rows: ContactRow[] = [];
+  if (profile.email) rows.push({ type: "email", icone: "✉️", libelle: "Email", valeur: profile.email });
+  if (profile.telephone) rows.push({ type: "telephone", icone: "📞", libelle: "Téléphone", valeur: profile.telephone });
+  if (profile.whatsapp) rows.push({ type: "whatsapp", icone: "💬", libelle: "WhatsApp", valeur: profile.whatsapp });
+  if (profile.facebook) rows.push({ type: "facebook", icone: "👤", libelle: "Facebook", valeur: profile.facebook });
+  return rows;
+}
+
+/**
+ * Carte d'identification affichée au survol (ou au clic, pour le tactile)
+ * du nom d'un joueur : identité, ELO, et coordonnées de contact avec lien
+ * cliquable + picto copier. Rendue via un portail dans document.body — même
+ * raison que la popup de confirmation de ScoreEntryForm (cf. CLAUDE.md) :
+ * échapper aux ancêtres avec overflow:auto (ranking-scroll) ou à un
+ * containing block position:fixed involontaire.
+ */
+export function PlayerHoverCard({ userId, children }: { userId: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const [data, setData] = useState<PlayerProfile | null | undefined>(undefined);
+  const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
+  const triggerRef = useRef<HTMLSpanElement>(null);
+  const closeTimer = useRef<ReturnType<typeof setTimeout>>();
+
+  function ouvrir() {
+    clearTimeout(closeTimer.current);
+    const rect = triggerRef.current?.getBoundingClientRect();
+    if (rect) {
+      const largeurCarte = 300;
+      const left = Math.min(Math.max(8, rect.left), window.innerWidth - largeurCarte - 8);
+      setCoords({ top: rect.bottom + 6, left });
+    }
+    setOpen(true);
+    if (data === undefined) fetchCached(userId).then(setData);
+  }
+
+  function fermerAvecDelai() {
+    closeTimer.current = setTimeout(() => setOpen(false), 180);
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    function surEchap(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    function surScroll() {
+      setOpen(false);
+    }
+    document.addEventListener("keydown", surEchap);
+    window.addEventListener("scroll", surScroll, true);
+    return () => {
+      document.removeEventListener("keydown", surEchap);
+      window.removeEventListener("scroll", surScroll, true);
+    };
+  }, [open]);
+
+  useEffect(() => () => clearTimeout(closeTimer.current), []);
+
+  return (
+    <>
+      <span
+        ref={triggerRef}
+        className="player-hover-trigger"
+        tabIndex={0}
+        onMouseEnter={ouvrir}
+        onMouseLeave={fermerAvecDelai}
+        onFocus={ouvrir}
+        onBlur={fermerAvecDelai}
+        onClick={(e) => {
+          e.stopPropagation();
+          open ? setOpen(false) : ouvrir();
+        }}
+      >
+        {children}
+      </span>
+      {open &&
+        coords &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="player-card-popover"
+            style={{ top: coords.top, left: coords.left }}
+            onMouseEnter={() => clearTimeout(closeTimer.current)}
+            onMouseLeave={fermerAvecDelai}
+          >
+            {data === undefined && <div className="text-note">Chargement…</div>}
+            {data === null && <div className="text-note">Profil introuvable.</div>}
+            {data && (
+              <>
+                <div className="player-card-head">
+                  <span className="avatar avatar--30">{initiales(nomAffiche(data.profile))}</span>
+                  <div>
+                    <div className="player-card-name">{nomAffiche(data.profile)}</div>
+                    {data.profile.club && <div className="player-card-club">{data.profile.club}</div>}
+                  </div>
+                </div>
+
+                {!data.profile.is_deleted && (
+                  <>
+                    <div className="player-card-stats">
+                      {data.stats ? (
+                        <>
+                          <span
+                            className="elo-cell"
+                            title={
+                              data.profile.classement_federal
+                                ? `Classement fédéral : ${data.profile.classement_federal}`
+                                : undefined
+                            }
+                          >
+                            ELO {formatElo(data.stats.elo)}
+                          </span>
+                          <span className="text-note">
+                            {data.stats.nbMatchsJoues} match{data.stats.nbMatchsJoues > 1 ? "s" : ""} ·{" "}
+                            {data.stats.victoires}V / {data.stats.defaites}D
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-note">Pas encore d&apos;ELO.</span>
+                      )}
+                    </div>
+
+                    {contactRows(data.profile).length > 0 ? (
+                      <div className="player-card-contacts">
+                        {contactRows(data.profile).map((row) => {
+                          const lien = lienContact(row.type, row.valeur);
+                          return (
+                            <div key={row.type} className="player-card-contact-row">
+                              {lien ? (
+                                <a href={lien} target={row.type === "facebook" ? "_blank" : undefined} rel="noreferrer">
+                                  {row.icone} {row.valeur}
+                                </a>
+                              ) : (
+                                <span>
+                                  {row.icone} {row.valeur}
+                                </span>
+                              )}
+                              <CopyButton value={row.valeur} label={`Copier : ${row.libelle}`} />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      !data.viewerAuthenticated && (
+                        <div className="text-note">
+                          <Link href="/login">Connectez-vous</Link> pour voir les coordonnées de contact.
+                        </div>
+                      )
+                    )}
+
+                    <Link href={`/players/${userId}`} className="player-card-link">
+                      Voir le profil complet →
+                    </Link>
+                  </>
+                )}
+              </>
+            )}
+          </div>,
+          document.body
+        )}
+    </>
+  );
+}

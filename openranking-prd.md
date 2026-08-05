@@ -42,6 +42,12 @@
   n'est plus utilisé comme moyen d'authentification.
 - Données de profil : nom, prénom, pseudo, email, téléphone, WhatsApp, Facebook, sports pratiqués, club, numéro de licence, classement fédéral (récupération automatique **à évaluer par fédération** — FFT expose des données publiques, à confirmer pour badminton/tennis de table). Téléphone, WhatsApp et Facebook sont facultatifs, éditables depuis "Mon profil", et existent pour permettre aux partenaires de jeu de contacter le joueur.
 - Moyen de contact préféré : un choix unique parmi email / téléphone / WhatsApp / Facebook, visible par les autres joueurs connectés (pas par un visiteur anonyme). Remplace une précédente intention de confidentialité granulaire par champ (privé / amis / public), jamais implémentée et abandonnée au profit de ce modèle plus simple.
+- Page de profil public par joueur (`/players/[id]`) et carte d'identification au survol du nom d'un
+  joueur partout où il apparaît (classement, tournois, défis) : identité, club, ELO (avec classement
+  fédéral en infobulle), bilan victoires/défaites, et **toutes** les coordonnées de contact
+  déclarées (pas seulement le moyen préféré) avec lien cliquable (mailto/tel/wa.me/Messenger) et
+  picto pour copier directement dans le presse-papier — gated de la même façon que le reste des
+  coordonnées (visible pour les joueurs connectés uniquement).
 - Suppression de compte en libre-service depuis "Mon profil" : anonymisation des données personnelles + bannissement du compte, jamais une suppression physique de la ligne — l'historique de matchs/défis/tournois des autres joueurs reste intact (affiché sous "Joueur supprimé"). Bloquée tant que le joueur organise un tournoi non terminé ; ses défis en attente et matchs en cours sont annulés/refusés automatiquement à la suppression.
 
 ### 4.2 Système de classement ELO

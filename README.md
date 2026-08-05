@@ -145,6 +145,8 @@ reste appliqué manuellement (cf. section Base de données ci-dessus).
   coordonnées de contact facultatives (téléphone, WhatsApp, Facebook) avec un moyen de contact
   préféré, visibles par les autres joueurs connectés ; suppression de compte en libre-service
   (anonymisation, l'historique de matchs/classement des autres joueurs est préservé)
+- Page de profil public par joueur (`/players/[id]`) et carte d'identification au survol de son nom
+  (classement, tournois, défis) avec lien de contact cliquable et copie en un clic des coordonnées
 - Classement ELO public avec K-factor transparent (page d'accueil)
 - Défis directs (limite de 3 défis en attente + 3 matchs en cours en parallèle, annulation par le
   challenger, pas de double invitation à la même personne, délai de réponse 72h)
