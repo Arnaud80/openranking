@@ -86,13 +86,15 @@ export default async function NewTournamentPage() {
     .limit(50);
 
   const profils = await getPublicProfiles((joueursData ?? []).map((j) => j.user_id));
-  const joueurs = (joueursData ?? []).map((j: any) => ({
-    userId: j.user_id,
-    nom: nomAffiche(profils.get(j.user_id)),
-    pseudo: profils.get(j.user_id)?.pseudo ?? "",
-    elo: Number(j.elo_rating),
-    classementFederal: profils.get(j.user_id)?.classement_federal ?? null,
-  }));
+  const joueurs = (joueursData ?? [])
+    .filter((j) => !profils.get(j.user_id)?.is_deleted)
+    .map((j: any) => ({
+      userId: j.user_id,
+      nom: nomAffiche(profils.get(j.user_id)),
+      pseudo: profils.get(j.user_id)?.pseudo ?? "",
+      elo: Number(j.elo_rating),
+      classementFederal: profils.get(j.user_id)?.classement_federal ?? null,
+    }));
 
   return (
     <div className="page page--narrow">

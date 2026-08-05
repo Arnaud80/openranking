@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getClassement } from "@/lib/classement";
 import { RankingTable } from "@/components/ranking-table";
+import { PlayerHoverCard } from "@/components/player-hover-card";
 import { acceptChallenge, refuseChallenge } from "@/lib/challenges";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import {
@@ -335,10 +336,23 @@ export default async function HomePage({
                     </div>
                     <div>
                       <div className="meet-title">
-                        {m.tournament ? m.tournament.nom : `Défi vs ${nomAffiche(adversaire)}`}
+                        {m.tournament ? (
+                          m.tournament.nom
+                        ) : (
+                          <>
+                            Défi vs <PlayerHoverCard userId={adversaireId}>{nomAffiche(adversaire)}</PlayerHoverCard>
+                          </>
+                        )}
                       </div>
                       <div className="meet-meta">
-                        {m.tournament ? `vs ${nomAffiche(adversaire)} · match de poule` : "À confirmer"}
+                        {m.tournament ? (
+                          <>
+                            vs <PlayerHoverCard userId={adversaireId}>{nomAffiche(adversaire)}</PlayerHoverCard> · match de
+                            poule
+                          </>
+                        ) : (
+                          "À confirmer"
+                        )}
                       </div>
                     </div>
                   </div>
@@ -376,7 +390,9 @@ export default async function HomePage({
                 return (
                   <div className="challenge-inline">
                     <div>
-                      <div className="name">{prenomChallenger} vous défie</div>
+                      <div className="name">
+                        <PlayerHoverCard userId={defiRecu.challenger_id}>{prenomChallenger}</PlayerHoverCard> vous défie
+                      </div>
                       <div className="expiry">Expire dans {heuresRestantes(defiRecu.expires_at)} h</div>
                     </div>
                     <div className="icon-actions">

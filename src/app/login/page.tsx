@@ -5,9 +5,14 @@ import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
-// Facebook et X retirés temporairement (demande produit) — le handler
-// handleLogin() gère toujours ces providers, il suffit de les remettre ici.
-const providers = [{ id: "google", label: "Continuer avec Google" }] as const;
+// X reste retiré temporairement (demande produit) — le handler handleLogin()
+// gère toujours ce provider, il suffit de le remettre ici. Facebook a été
+// réactivé le 03/08/2026 une fois l'app Facebook configurée côté Meta for
+// Developers + Supabase Auth (cf. CLAUDE.md/README pour la config).
+const providers = [
+  { id: "google", label: "Continuer avec Google" },
+  { id: "facebook", label: "Continuer avec Facebook" },
+] as const;
 
 function traduireErreurSupabase(message: string): string {
   if (message.includes("Invalid login credentials")) {

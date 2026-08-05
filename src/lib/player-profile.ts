@@ -1,0 +1,113 @@
+"use server";
+
+import { createClient } from "@/lib/supabase/server";
+import { getPublicProfiles, type PublicProfile } from "@/lib/public-profiles";
+import { scoreDuPointDeVue } from "@/lib/score";
+
+export type PlayerProfileStats = {
+  elo: number;
+  k: number;
+  nbMatchsJoues: number;
+  victoires: number;
+  defaites: number;
+} | null;
+
+export type PlayerProfile = {
+  profile: PublicProfile;
+  /** null si le joueur n'a pas encore d'ELO tennis (profil pas encore complété). */
+  stats: PlayerProfileStats;
+  /** false pour un visiteur non connecté : les champs de contact de `profile`
+   * sont alors systématiquement null (gate côté RPC, cf. get_public_profiles
+   * dans schema.sql), pas nécessairement parce que le joueur n'a rien
+   * déclaré — permet à l'UI de distinguer "aucun contact" de "connectez-vous
+   * pour voir les coordonnées". */
+  viewerAuthenticated: boolean;
+};
+
+export type RecentMatch = {
+  id: string;
+  adversaireId: string;
+  victoire: boolean;
+  abandon: boolean;
+  score: string;
+  updatedAt: string;
+};
+
+/**
+ * Profil + stats ELO d'un joueur (carte de survol et /players/[id]).
+ * "use server" : appelé directement depuis PlayerHoverCard (client
+ * component) au survol, sans dupliquer cette logique côté navigateur —
+ * même pattern que les autres fonctions de src/lib pour le profil public
+ * (get_public_profiles, cf. src/lib/public-profiles.ts).
+ */
+export async function getPlayerProfile(userId: string): Promise<PlayerProfile | null> {
+  const supabase = createClient();
+  const [profils, { data: auth }] = await Promise.all([getPublicProfiles([userId]), supabase.auth.getUser()]);
+  const profile = profils.get(userId);
+  if (!profile) return null;
+  const viewerAuthenticated = auth.user != null;
+
+  // Compte anonymisé : ni ELO ni historique à afficher, cf. src/lib/account.ts.
+  if (profile.is_deleted) return { profile, stats: null, viewerAuthenticated };
+
+  const { data: sp } = await supabase
+    .from("sport_profiles")
+    .select("elo_rating, elo_k_factor, nb_matchs_joues")
+    .eq("user_id", userId)
+    .eq("sport", "tennis")
+    .maybeSingle();
+
+  if (!sp) return { profile, stats: null, viewerAuthenticated };
+
+  const [{ count: victoires }, { count: defaites }] = await Promise.all([
+    supabase
+      .from("matches")
+      .select("id", { count: "exact", head: true })
+      .or(`joueur1_id.eq.${userId},joueur2_id.eq.${userId}`)
+      .in("statut", ["valide", "valide_auto"])
+      .eq("vainqueur_id", userId),
+    supabase
+      .from("matches")
+      .select("id", { count: "exact", head: true })
+      .or(`joueur1_id.eq.${userId},joueur2_id.eq.${userId}`)
+      .in("statut", ["valide", "valide_auto"])
+      .not("vainqueur_id", "is", null)
+      .neq("vainqueur_id", userId),
+  ]);
+
+  return {
+    profile,
+    viewerAuthenticated,
+    stats: {
+      elo: Number(sp.elo_rating),
+      k: Number(sp.elo_k_factor),
+      nbMatchsJoues: sp.nb_matchs_joues,
+      victoires: victoires ?? 0,
+      defaites: defaites ?? 0,
+    },
+  };
+}
+
+/** Derniers matchs terminés d'un joueur, toutes origines confondues (défi ou
+ * tournoi) — même requête que "Mes derniers matchs" sur /challenges, cf.
+ * CLAUDE.md, réutilisée ici pour /players/[id]. */
+export async function getPlayerRecentMatches(userId: string, limit = 10): Promise<RecentMatch[]> {
+  const supabase = createClient();
+  const { data } = await supabase
+    .from("matches")
+    .select("id, joueur1_id, joueur2_id, score_propose, vainqueur_id, abandon_par_id, updated_at")
+    .or(`joueur1_id.eq.${userId},joueur2_id.eq.${userId}`)
+    .in("statut", ["valide", "valide_auto"])
+    .order("updated_at", { ascending: false })
+    .limit(limit);
+
+  return (data ?? []).map((m: any) => ({
+    id: m.id,
+    adversaireId: m.joueur1_id === userId ? m.joueur2_id : m.joueur1_id,
+    victoire: m.vainqueur_id === userId,
+    abandon: Boolean(m.abandon_par_id),
+    // Toujours affiché du point de vue du vainqueur (cf. CLAUDE.md, convention 2026-07-30).
+    score: scoreDuPointDeVue(m.score_propose, m.joueur1_id === m.vainqueur_id),
+    updatedAt: m.updated_at,
+  }));
+}
