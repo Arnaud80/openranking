@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { ChangePasswordForm } from "@/components/change-password-form";
@@ -5,9 +6,12 @@ import { DeleteAccountButton } from "@/components/delete-account-button";
 import { IdentityCard } from "@/components/identity-card";
 import { CoordonneesAutosave } from "@/components/coordonnees-autosave";
 import { LicenseCard } from "@/components/license-card";
+import { PlayerHoverCard } from "@/components/player-hover-card";
 import type { SaveResult } from "@/components/profile-status";
 import { deleteAccount } from "@/lib/account";
-import { normaliserPseudoFacebook, nomAffiche, initiales, formatElo } from "@/lib/format";
+import { getPlayerRecentMatches } from "@/lib/player-profile";
+import { getPublicProfiles } from "@/lib/public-profiles";
+import { normaliserPseudoFacebook, nomAffiche, initiales, formatElo, formatDate, resultatBadge } from "@/lib/format";
 
 async function modifierPseudo(pseudo: string): Promise<SaveResult> {
   "use server";
@@ -206,6 +210,9 @@ export default async function ProfilePage({
     .eq("user_id", user.id)
     .order("obtenu_le", { ascending: false });
 
+  const derniersMatchs = await getPlayerRecentMatches(user.id, 5);
+  const adversaires = await getPublicProfiles(derniersMatchs.map((m) => m.adversaireId));
+
   const nomComplet = nomAffiche(profil);
 
   return (
@@ -287,6 +294,42 @@ export default async function ProfilePage({
             {profil?.classement_federal && (
               <div style={{ fontSize: 12.5, color: "rgba(255,255,255,0.75)", marginTop: 4 }}>
                 Classement fédéral : <strong style={{ color: "#fff" }}>{profil.classement_federal}</strong>
+              </div>
+            )}
+          </div>
+
+          <div className="card">
+            <div className="card-head-row" style={{ marginBottom: 12 }}>
+              <h2 className="section-title section-title--sm">Mes derniers matchs</h2>
+              <Link
+                href={`/players/${user.id}`}
+                style={{ fontSize: 13, fontWeight: 600, textDecoration: "none", whiteSpace: "nowrap" }}
+              >
+                Historique complet →
+              </Link>
+            </div>
+            {derniersMatchs.length === 0 ? (
+              <p className="text-note">Aucun match terminé pour le moment.</p>
+            ) : (
+              <div className="section-gap">
+                {derniersMatchs.map((m) => (
+                  <div key={m.id} className="card recent-match-card">
+                    <div className="card-head-row">
+                      <div className="sent-name">
+                        vs <PlayerHoverCard userId={m.adversaireId}>{nomAffiche(adversaires.get(m.adversaireId))}</PlayerHoverCard>
+                      </div>
+                      <span
+                        className={`badge ${m.victoire ? "badge--accent" : "badge--gray"}`}
+                        title={`${m.victoire ? "Victoire" : "Défaite"}${m.abandon ? " par abandon" : ""}`}
+                      >
+                        {resultatBadge(m.victoire, m.abandon)}
+                      </span>
+                    </div>
+                    <div className="sent-meta">
+                      {m.score} · {formatDate(m.updatedAt)}
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>
