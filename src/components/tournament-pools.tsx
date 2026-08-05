@@ -1,4 +1,5 @@
 import { formatElo } from "@/lib/format";
+import { PlayerHoverCard } from "@/components/player-hover-card";
 
 export interface PoolParticipant {
   userId: string;
@@ -56,7 +57,7 @@ export function TournamentPools({ pools, matches }: { pools: PoolData[]; matches
               {standings.map((p) => (
                 <div key={p.userId} className="pool-standings-row">
                   <span>
-                    {p.nom}
+                    <PlayerHoverCard userId={p.userId}>{p.nom}</PlayerHoverCard>
                     <span
                       className="text-note"
                       title={p.classementFederal ? `Classement fédéral : ${p.classementFederal}` : undefined}

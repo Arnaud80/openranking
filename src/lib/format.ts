@@ -4,11 +4,15 @@ type UserLike = {
   prenom?: string | null;
   nom?: string | null;
   pseudo?: string | null;
+  is_deleted?: boolean | null;
 } | null | undefined;
 
-/** Nom affiché : "Prénom Nom" si connu, sinon le pseudo. */
+/** Nom affiché : "Prénom Nom" si connu, sinon le pseudo — ou "Joueur
+ * supprimé" pour un compte anonymisé (le pseudo technique restant en base
+ * ne doit jamais être montré, cf. src/lib/account.ts). */
 export function nomAffiche(u: UserLike): string {
   if (!u) return "Joueur";
+  if (u.is_deleted) return "Joueur supprimé";
   if (u.prenom && u.nom) return `${u.prenom} ${u.nom}`;
   return u.prenom ?? u.pseudo ?? "Joueur";
 }
@@ -78,4 +82,78 @@ export function jourAbrege(date: Date): string {
  * consulté. */
 export function resultatBadge(victoire: boolean, abandon: boolean): string {
   return `${victoire ? "V" : "D"}${abandon ? "a" : ""}`;
+}
+
+type ContactLike = {
+  contact_prefere?: "email" | "telephone" | "whatsapp" | "facebook" | null;
+  email?: string | null;
+  telephone?: string | null;
+  whatsapp?: string | null;
+  facebook?: string | null;
+} | null | undefined;
+
+const LIBELLES_CONTACT: Record<"email" | "telephone" | "whatsapp" | "facebook", string> = {
+  email: "✉️",
+  telephone: "📞",
+  whatsapp: "💬 WhatsApp :",
+  facebook: "👤 Facebook :",
+};
+
+/** Moyen de contact préféré d'un joueur, prêt à afficher : "📞 06..." — null
+ * si aucun moyen préféré n'est déclaré ou si le champ correspondant est
+ * vide. */
+export function libelleContact(u: ContactLike): string | null {
+  const pref = u?.contact_prefere;
+  if (!pref) return null;
+  const valeur = u?.[pref];
+  if (!valeur) return null;
+  return `${LIBELLES_CONTACT[pref]} ${valeur}`;
+}
+
+/** Normalise la saisie du champ "Pseudo Facebook" : accepte aussi bien un
+ * pseudo nu ("arnaud.duhamel") qu'une URL collée par réflexe
+ * ("https://www.facebook.com/arnaud.duhamel/") — on ne demande que le
+ * pseudo (cf. CLAUDE.md, un pseudo public suffit à construire un lien
+ * Messenger/profil, pas besoin d'une URL complète). */
+export function normaliserPseudoFacebook(input: string): string | null {
+  const trim = input.trim();
+  if (!trim) return null;
+  const sansUrl = trim.replace(/^https?:\/\/(www\.)?facebook\.com\//i, "");
+  const pseudo = sansUrl.split(/[/?#]/)[0].trim();
+  return pseudo || null;
+}
+
+/** Lien profil + lien Messenger construits à partir du pseudo Facebook —
+ * m.me/{pseudo} fonctionne pour un profil personnel public (pas seulement
+ * les Pages) et permet de contacter quelqu'un même sans être ami Facebook,
+ * contrairement à l'API Graph (id app-scoped, champ `link` réservé aux amis)
+ * qui ne peut pas produire de lien utilisable par un tiers. */
+export function facebookLiens(pseudo: string | null | undefined): { messenger: string; profil: string } | null {
+  if (!pseudo) return null;
+  return { messenger: `https://m.me/${pseudo}`, profil: `https://facebook.com/${pseudo}` };
+}
+
+/** Lien "cliquer pour contacter" par moyen de contact, pour la carte de
+ * survol joueur et /players/[id] — contrairement à libelleContact() qui
+ * reste un texte brut ailleurs dans l'app (cf. CLAUDE.md, tableau des
+ * participants d'un tournoi), ces deux écrans affichent explicitement un
+ * lien cliquable, comme demandé côté produit. Le lien WhatsApp est un
+ * meilleur effort (numéros stockés au format FR local, préfixés en +33) —
+ * pas de garantie pour un numéro étranger saisi tel quel.
+ */
+export function lienContact(type: "email" | "telephone" | "whatsapp" | "facebook", valeur: string): string | null {
+  switch (type) {
+    case "email":
+      return `mailto:${valeur}`;
+    case "telephone":
+      return `tel:${valeur.replace(/[\s.-]/g, "")}`;
+    case "whatsapp": {
+      const chiffres = valeur.replace(/\D/g, "");
+      if (!chiffres) return null;
+      const e164 = chiffres.startsWith("0") ? `33${chiffres.slice(1)}` : chiffres;
+      return `https://wa.me/${e164}`;
+    }
+    case "facebook":
+      return facebookLiens(valeur)?.messenger ?? null;
+  }
 }

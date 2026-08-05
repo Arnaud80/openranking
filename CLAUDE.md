@@ -126,8 +126,9 @@ sport (tennis) in this iteration; theming is structured for a future multi-sport
 - `src/lib/supabase/server.ts` — cookie-based, for Server Components and Server Actions.
 - `src/lib/supabase/client.ts` — browser client, for Client Components (e.g. `src/app/login/page.tsx`).
 
-**Auth**: OAuth (Google/Facebook/X) and email/password, both via Supabase Auth.
-`src/app/login/page.tsx` handles both (OAuth buttons + a `signInWithPassword` form);
+**Auth**: OAuth (Google, Facebook — X supported in code but its login button stays hidden, see
+below) and email/password, both via Supabase Auth. `src/app/login/page.tsx` handles both (OAuth
+buttons + a `signInWithPassword` form);
 `src/app/signup/page.tsx` handles email/password account creation (pseudo/email/password), gated by
 mandatory email confirmation before the account can sign in. `src/app/auth/callback/route.ts`
 exchanges the auth code (OAuth redirect or email confirmation link) for a session and redirects. A
@@ -139,6 +140,28 @@ pseudo, pre-checked via the `pseudo_disponible` RPC since `public.users` isn't p
 only the fallback path (no `user_name` supplied, e.g. some OAuth providers) gets an auto-generated
 `<email-local-part>_<id-fragment>` suffix — don't assume every pseudo is suffixed. Password policy
 (12+ chars, upper/lower/digit/special) lives in `src/lib/password.ts`, unit-tested.
+
+**Login page shows a subset of the OAuth providers `handleLogin()` supports**: the `providers`
+array in `src/app/login/page.tsx` — not the `handleLogin(provider: "google" | "facebook" |
+"twitter")` handler itself, which is provider-agnostic and already correct for all three — is
+what decides which buttons actually render. Facebook and X were both hidden 2026-07-19 ("demande
+produit : ne conserver que Google + email/mot de passe pour le moment"); Facebook was re-added to
+the array 2026-08-03 once its Meta for Developers app was configured (X stays hidden, same reason,
+until a similar product decision reverses it). Re-enabling a hidden provider is a one-line change
+to that array — the handler and `/auth/callback` need no change.
+
+**Facebook OAuth app configuration is entirely dashboard-side, nothing in `.env`** — mirrors the
+SMTP setup below in spirit. One Facebook app (developers.facebook.com) covers **both** Supabase
+projects: its "Valid OAuth Redirect URIs" list holds both callback URLs
+(`https://<project-ref>.supabase.co/auth/v1/callback` for prod `uydypocljqfjrloupiea` and preprod
+`dldrcvloqomuyovbwcem`), and the same App ID/Secret pair is entered into each project's
+Authentication → Providers → Facebook in the Supabase dashboard — not two separate Facebook apps.
+The app's Privacy Policy URL (and Data Deletion Instructions URL, if Meta asks for one) points to
+`https://openranking.fr/mentions-legales`, which already documents self-service account deletion
+(see below) — no separate policy page needed for this. Only `public_profile` + `email` permissions
+are requested; per Supabase's docs this basic case can typically go Live without full Meta App
+Review, though Meta may still require Basic Settings fields (icon, category, privacy URL) to be
+complete first.
 
 **Auth methods freely combine on the same account, verified on this project**: a user who signed up
 with email/password can later sign in with Google/Facebook/X using the same email — Supabase
@@ -310,11 +333,76 @@ or `undefined` before being fixed (homepage caught and fixed 2026-07-29). While 
 `?erreur=` redirect pattern as `/challenges`) — previously it only linked to `/challenges` to respond.
 The sanctioned workaround is
 `src/lib/public-profiles.ts`, which calls the `get_public_profiles(p_user_ids uuid[])`
-security-definer RPC (`supabase/migrations/005_*.sql`, `006_*.sql`, `008_*.sql`) and returns only
-the columns already shown publicly elsewhere in the app (pseudo, prenom, nom, club,
-classement_federal) — used by `classement.ts` and the tournament pages together with `nomAffiche()`
-(`src/lib/format.ts`) to render player names. Extend that RPC (bump the migration) rather than
-opening `public.users` to public reads, since it also holds email/téléphone/numéro de licence.
+security-definer RPC (`supabase/migrations/005_*.sql`, `006_*.sql`, `008_*.sql`, `013_*.sql`) and
+returns the columns shown publicly elsewhere in the app (pseudo, prenom, nom, club,
+classement_federal, is_deleted) plus the contact fields added 2026-08-02 (email, telephone,
+whatsapp, facebook, contact_prefere) — used by `classement.ts` and the tournament pages together
+with `nomAffiche()` (`src/lib/format.ts`) to render player names. Extend that RPC (bump the
+migration) rather than opening `public.users` to public reads, since it still holds
+`numero_licence`, deliberately never exposed. **The contact columns are gated on `auth.uid()`
+inside the RPC itself** (return `null` when called with no session), not by restricting who can
+call the function — `get_public_profiles` has no explicit `grant`/`revoke` and is callable by the
+`anon` role (same as `pseudo_disponible`, called pre-login at signup), and `/classement`/
+`/tournaments` call it without checking authentication (public browsing by design) — without the
+`auth.uid()` gate, contact info would be scrapable anonymously via the anon key.
+
+**Profile contact fields + account deletion** (`src/lib/account.ts`, added 2026-08-02): `/profile`
+("Mon profil") lets a user edit `prenom`/`nom`, optional contact fields (`telephone`, `whatsapp`,
+`facebook`) with a single preferred-contact radio (`contact_prefere`, one of
+`email`/`telephone`/`whatsapp`/`facebook`), and `numero_licence` (editable, never exposed
+publicly). The contact email is deliberately **not** independently editable — it always mirrors
+the login email (`auth.users.email` / `public.users.email`, kept in sync since `handle_new_user`
+only ever writes `email` at signup) — shown read-only in the "Coordonnées de contact" form rather
+than wiring `supabase.auth.updateUser({ email })`, which would trigger Supabase's double-opt-in
+email-change flow, out of scope here. `whatsapp` is **not** independently editable either
+(added 2026-08-02, revised 2026-08-03): a checkbox ("Ce numéro est aussi disponible sur WhatsApp")
+derives it from `telephone` instead of asking for a second number — WhatsApp is almost always the
+same number, so a free-text second field was pure friction; the column still exists as a nullable
+mirror of `telephone`, not removed. `facebook` stores a **pseudo**, not a URL (revised
+2026-08-03: a full profile URL is hard for a non-technical user to produce; `normaliserPseudoFacebook()`
+in `src/lib/format.ts` strips a pasted `facebook.com/...` URL down to the pseudo if one is pasted
+anyway) — deliberately **not** solved by linking the Facebook OAuth identity, because Facebook's
+own API makes that unworkable for a public, third-party-usable link: the Graph API's `id` is
+app-scoped ("cannot be used by other apps"), and its `link` field only resolves for the viewer if
+they're already Facebook friends with the profile owner — neither can produce a link a stranger
+(an opponent) can actually open. `facebookLiens(pseudo)` (same file) builds two plain,
+API-independent URLs from the pseudo instead — `https://m.me/{pseudo}` (works for a public
+personal profile, not just Pages, and reaches the person even if they're not Facebook friends with
+the viewer — message lands in their "requests" folder) and `https://facebook.com/{pseudo}` — both
+rendered as real `<a>` links (not just text) on `/tournaments/[id]`'s participant list when
+`contact_prefere === "facebook"`; every other contact method still renders as plain text via
+`libelleContact()`, deliberately not extended to `tel:`/`wa.me`/`mailto:` links in the same change
+(phone number internationalization wasn't asked for and risks building wrong links).
+
+Account deletion (`deleteAccount(userId)`) is **anonymize-in-place + ban, never a hard delete**:
+`matches.joueur1_id`/`joueur2_id`, `challenges.challenger_id`/`opponent_id`, and
+`tournaments.organisateur_id` all reference `public.users(id) on delete cascade` — a real
+`auth.admin.deleteUser()` call would cascade-delete every match/challenge/tournament the account
+ever touched, corrupting the **other** player's history too, not just the deleted account's own
+data. Instead, `deleteAccount` (a) blocks if the user organizes a tournament with any non-terminal
+match (`tournaments` has no status column, so "unfinished" is derived from its matches' `statut`
+not being in `('valide','valide_auto','annule')` — the same terminal-set check used ad hoc in
+`tournaments/[id]/page.tsx`); no tournament-cancel feature exists yet, so an organizer of a
+tournament with zero participants has no way to unblock deletion today, a known gap; (b) cancels
+the user's own pending sent challenges (`statut → 'cancelled'`) and refuses pending received ones
+(`statut → 'refused'`); (c) cancels the user's own non-terminal matches (`statut → 'annule'`,
+same loop pattern as `unregisterSelf` in `tournaments.ts`) — already-validated matches are left
+untouched, they're part of the other player's permanent ELO history; (d) nulls out every personal
+field on `public.users` (`nom`, `prenom`, `email`, `telephone`, `whatsapp`, `facebook`,
+`contact_prefere`, `club`, `numero_licence`), sets `pseudo` to a technical `deleted_<id prefix>`
+value (can't be null, `unique not null`), and sets `is_deleted = true`/`deleted_at = now()` —
+`sport_profiles`/`elo_history`/`classement_federal` are left intact, they feed other players' ELO
+math and their own historical view; (e) bans the `auth.users` row via
+`admin.auth.admin.updateUserById(userId, { ban_duration: "876000h", email:
+"deleted+<id>@openranking.invalid" })` (`.invalid` is RFC 2606's reserved, non-deliverable TLD) —
+this frees the original email for reuse without deleting the row (which would cascade). Every step
+runs through `createAdminClient()` (service-role), treated as one administrative operation rather
+than a set of RLS-scoped user actions. `nomAffiche()` (`src/lib/format.ts`) checks `is_deleted`
+first and returns a fixed "Joueur supprimé" string regardless of the underlying technical pseudo —
+this single change propagates everywhere a name is rendered via `getPublicProfiles`, no per-site
+fix needed. Opponent/invite pickers (`challenges/new`, `tournaments/new`, `tournaments/[id]`) filter
+out `is_deleted` profiles — a deleted account can't respond to a challenge/invite, so it shouldn't
+be offered as a target.
 
 **Convention: every ELO display gets a `classement_federal` hover tooltip** (established
 2026-07-25) — a plain `title={classementFederal ? \`Classement fédéral : ${classementFederal}\` :
@@ -328,6 +416,33 @@ wizard), `/challenges/new`'s opponent `<select>` (as `title` on `<option>` — n
 tooltip support is inconsistent across browsers, accepted as a graceful-degradation exception), and
 `/challenges`' "Défis reçus"/"Défis en attente de validation" cards. When adding a new ELO display, follow this
 pattern rather than leaving it bare.
+
+**Player profile page + hover card** (`/players/[id]`, `PlayerHoverCard`, added 2026-08-05):
+`src/lib/player-profile.ts` centralizes `getPlayerProfile(userId)` (identity + ELO/K/matches/win-loss
+via `get_public_profiles` + `sport_profiles`, plus a `viewerAuthenticated` flag so the UI can tell
+"no contact declared" from "contact fields gated because you're not logged in", cf. the
+`get_public_profiles` `auth.uid()` gate above) and `getPlayerRecentMatches(userId)` (same query
+shape as "Mes derniers matchs" on `/challenges`). This file is deliberately marked `"use server"` at
+the top, unlike every other `src/lib` file (which are plain functions called from Server
+Components) — `PlayerHoverCard` (`src/components/player-hover-card.tsx`) is a **client** component
+used inside lists rendered all over the app (ranking table, tournament bracket/pools/participant
+list, `/challenges`, homepage), and needs to call this data fetch directly on hover without
+prop-drilling full profile+contact data through every list item. `PlayerHoverCard` wraps a name with
+a `<span tabIndex>` trigger (mouse hover with an open/close delay, plus click/focus so it also works
+on touch and keyboard) and renders the card via `createPortal(..., document.body)` — same reason as
+`ScoreEntryForm`'s confirmation popup (escaping `overflow: auto` ancestors like `.ranking-scroll`
+and the `.page` containing-block issue, both cf. above). Fetched profiles are cached in a
+module-level `Map` shared by every `PlayerHoverCard` instance on the page, so hovering the same
+player twice (e.g. in "Score à valider" and "Mes derniers matchs") doesn't re-fetch. The full
+profile page reuses the same `getPlayerProfile`/`getPlayerRecentMatches` functions server-side.
+**Contact rows show every declared method, not just `contact_prefere`** (deliberately different from
+`libelleContact()`, which only ever renders the single preferred one elsewhere in the app) — each
+row has a click-to-contact link (`lienContact()` in `format.ts`: `mailto:`, `tel:`, a best-effort
+`wa.me/33...` conversion of the stored French local number, or the existing `facebookLiens()`
+Messenger link) and a `CopyButton` (`src/components/copy-button.tsx`, `navigator.clipboard`) next to
+it — this is a deliberate exception to the "contact info stays plain text, no tel:/wa.me links"
+caveat noted above for the tournament participant list, because clickable contact links are exactly
+what was asked for on this surface.
 
 **Convention: every score-entry surface goes through `ScoreEntryForm`** (established 2026-07-25) —
 `src/components/score-entry-form.tsx` is the shared client component behind self-entry ("Mes matchs

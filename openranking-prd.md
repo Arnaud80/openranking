@@ -40,8 +40,15 @@
   connecter, et une politique de mot de passe moderne (12+ caractères, majuscule, minuscule, chiffre,
   caractère spécial). Le numéro de téléphone reste stocké dans le profil (contact WhatsApp) mais
   n'est plus utilisé comme moyen d'authentification.
-- Données de profil : nom, prénom, pseudo, email, téléphone, sports pratiqués, club, numéro de licence, classement fédéral (récupération automatique **à évaluer par fédération** — FFT expose des données publiques, à confirmer pour badminton/tennis de table).
-- Paramètres de confidentialité par niveau : privé / amis / public, par champ de donnée.
+- Données de profil : nom, prénom, pseudo, email, téléphone, WhatsApp, Facebook, sports pratiqués, club, numéro de licence, classement fédéral (récupération automatique **à évaluer par fédération** — FFT expose des données publiques, à confirmer pour badminton/tennis de table). Téléphone, WhatsApp et Facebook sont facultatifs, éditables depuis "Mon profil", et existent pour permettre aux partenaires de jeu de contacter le joueur.
+- Moyen de contact préféré : un choix unique parmi email / téléphone / WhatsApp / Facebook, visible par les autres joueurs connectés (pas par un visiteur anonyme). Remplace une précédente intention de confidentialité granulaire par champ (privé / amis / public), jamais implémentée et abandonnée au profit de ce modèle plus simple.
+- Page de profil public par joueur (`/players/[id]`) et carte d'identification au survol du nom d'un
+  joueur partout où il apparaît (classement, tournois, défis) : identité, club, ELO (avec classement
+  fédéral en infobulle), bilan victoires/défaites, et **toutes** les coordonnées de contact
+  déclarées (pas seulement le moyen préféré) avec lien cliquable (mailto/tel/wa.me/Messenger) et
+  picto pour copier directement dans le presse-papier — gated de la même façon que le reste des
+  coordonnées (visible pour les joueurs connectés uniquement).
+- Suppression de compte en libre-service depuis "Mon profil" : anonymisation des données personnelles + bannissement du compte, jamais une suppression physique de la ligne — l'historique de matchs/défis/tournois des autres joueurs reste intact (affiché sous "Joueur supprimé"). Bloquée tant que le joueur organise un tournoi non terminé ; ses défis en attente et matchs en cours sont annulés/refusés automatiquement à la suppression.
 
 ### 4.2 Système de classement ELO
 - Un ELO indépendant par sport (tennis pour le MVP ; badminton / ping-pong en V2).
@@ -135,7 +142,7 @@
 
 ## 5. Modèle de données (entités principales)
 
-- **User** : id, nom, prénom, pseudo, email, téléphone, provider(s) OAuth, club, licence, préférences de confidentialité.
+- **User** : id, nom, prénom, pseudo, email, téléphone, whatsapp, facebook, contact_prefere, provider(s) OAuth, club, licence, is_deleted, deleted_at.
 - **SportProfile** : user_id, sport, elo_rating, elo_history, club, licence, classement_federal.
 - **Challenge** : challenger_id, opponent_id, sport, statut (pending/accepted/refused/expired/cancelled), date_creation, date_limite_reponse, score, distance_km, match_id.
 - **Tournament** : id, nom, organisateur_id, type (privé/ouvert), format (poule/élimination), date_debut, date_fin, date_limite_inscription (optionnelle), max_participants, lien_invitation.
@@ -148,7 +155,7 @@
 
 ## 6. Exigences non-fonctionnelles
 
-- **Sécurité** : chiffrement des données sensibles au repos et en transit (TLS), conformité RGPD (le service traite des données personnelles d'utilisateurs européens), gestion des consentements, droit à l'oubli.
+- **Sécurité** : chiffrement des données sensibles au repos et en transit (TLS), conformité RGPD (le service traite des données personnelles d'utilisateurs européens), gestion des consentements, droit à l'oubli — **implémenté** via la suppression de compte en libre-service sur "Mon profil" (anonymisation + bannissement, cf. §4.1).
 - **Performance** : temps de réponse < 300ms sur les pages clés, recalcul ELO asynchrone si besoin.
 - **Scalabilité** : architecture permettant l'ajout futur d'autres sports sans refonte.
 - **Disponibilité** : cible 99.5% (site communautaire, pas de criticité vie/mort, mais dispo raisonnable attendue).
