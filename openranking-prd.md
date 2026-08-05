@@ -97,12 +97,13 @@
 - Deux formats : poule (round-robin) et élimination directe.
 - Pour l'élimination directe : clôture des inscriptions par l'organisateur, génération du tableau selon classement fédéral puis ELO Openranking en fallback.
 - Si une date limite d'inscription est définie, le tirage (tableau ou poules) et les premiers matchs
-  sont générés automatiquement une fois cette date dépassée (au prochain chargement de la page par
-  l'organisateur — pas encore un job planifié, cf. section 10).
+  sont générés automatiquement une fois cette date dépassée — au prochain chargement de la page par
+  l'organisateur, et désormais aussi via le job planifié quotidien (cf. section 10), qui ne dépend
+  plus d'une visite organisateur.
 - L'organisateur peut saisir et clôturer directement le résultat d'un match de son tournoi, sans
   passer par la validation à deux joueurs (utile en cas d'arbitrage sur place).
 - L'organisateur peut s'inscrire à son propre tournoi.
-- Rappels quotidiens automatiques aux joueurs ayant un match à jouer.
+- Rappels quotidiens automatiques aux joueurs ayant un match à jouer (job planifié, cf. section 10).
 - Page tournoi : liste des joueurs, tableau/poules, résultats.
 
 ### 4.5 Page d'accueil (Home)
@@ -135,8 +136,10 @@
   proposé / validé / contesté, résultat saisi par l'organisateur, invitation à un tournoi.
 - Distinct des emails d'authentification (Supabase Auth) : ceux-ci partent directement depuis le
   code applicatif via l'API Resend.
-- Ne concerne pas encore les mécanismes différés (rappels avant expiration/validation auto), qui
-  dépendent d'un ordonnanceur pas encore en place (cf. section 10).
+- Couvre aussi, depuis la mise en place du job planifié (cf. section 10), les mécanismes différés :
+  refus auto d'un défi à 72h, relance puis validation auto d'un score, tirage automatique dépassé la
+  date limite d'inscription, expiration des invitations de tournoi non traitées, rappel quotidien
+  d'un match de tournoi à jouer.
 
 ---
 
@@ -278,6 +281,14 @@ Fait :
     qu'utile. Appliqué à la page "Défis" et aux pages de tournoi (tableau, poules).
 15. ✅ Saisie du score alignée sur la même convention (section 4.3) : "Qui a gagné ?" demandé avant
     le score, saisi vainqueur-perdant, revérifié contre le score effectivement entré.
+16. ✅ Job planifié (Vercel Cron, quotidien) automatisant tous les mécanismes différés qui
+    n'existaient jusqu'ici que comme fonctions sans appelant (sections 4.4/4.10) : refus auto d'un
+    défi à 72h, relance puis validation auto d'un score en attente de réaction, génération auto du
+    tirage de tournoi une fois la date limite d'inscription dépassée (indépendamment d'une visite
+    organisateur), expiration des invitations de tournoi non traitées après cette même date, et
+    rappel quotidien aux joueurs ayant un match de tournoi à jouer (celui-ci n'existait même pas en
+    tant que fonction auparavant). Chaque nouvelle notification suit la convention email existante
+    (section 4.10).
 
 Connu, pas encore corrigé :
 - Au moins un match antérieur au 2026-07-29 (avant l'introduction de l'ordre de stockage stable
@@ -288,7 +299,4 @@ Connu, pas encore corrigé :
   de casser les lignes déjà correctes créées après le 2026-07-29).
 
 Prochaines étapes (cf. README, section "Prochaines itérations prévues") :
-- Automatiser les mécanismes qui reposent aujourd'hui sur des fonctions appelées manuellement plutôt
-  que sur un scheduler : refus auto d'un défi à 72h, envoi effectif des rappels de validation de
-  score, rappels quotidiens de tournoi.
 - Interface d'administration graphique, monétisation (V2/V3 selon la section 8).

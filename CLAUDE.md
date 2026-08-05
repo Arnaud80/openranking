@@ -202,9 +202,14 @@ before, unlike `inviteByEmail`'s new-player path which already emailed via Supab
 adding a new status-changing action to `challenges.ts`/`matches.ts`/`tournaments.ts` that the other
 party should be notified about, wire in an email the same way** — it's the established convention
 across every such action in this list, not something to add only when asked.
-Deliberately **not** wired into `relancerOuValiderAuto` (reminders) or the 72h auto-refuse: per the
-scheduling note below, nothing currently calls those, so an email there would never fire — don't
-add one until a scheduler actually exists.
+Also wired into the batch functions added 2026-08-05 (see "Scheduled batches" below):
+`autoRefuseExpiredChallenges` (challenger notified their challenge expired),
+`relancerOuValiderAuto` (both the reminder branch — the player who hasn't reacted yet — and the
+auto-validate branch — both players, since nobody clicked "valider" — previously had *no* email at
+all despite the function's name implying a reminder was sent), `generateMatches` (every active
+participant notified the draw is published — previously silent for both the organizer-triggered and
+auto-generated paths), and `expireStaleTournamentInvites` (the invited player, when an email address
+is resolvable).
 
 **ELO engine** (`src/lib/elo.ts`): pure functions only (`expectedScore`, `kFactorFor`,
 `computeNewRatings`), unit-tested in `src/lib/elo.test.ts`. The K-factor is deliberately public and
@@ -286,7 +291,9 @@ validation delay) rather than hardcoding them:
   with no account yet, requires `SUPABASE_SERVICE_ROLE_KEY`), and a regenerable shareable link
   (`getInvitationLink` / `regenerateInvitationLink`). `generateMatches` calls the
   `generate_tournament_matches` security-definer RPC, which locks registrations once a bracket/pools
-  have been published — matching the poule-vs-elimination branch server-side (`schema.sql`).
+  have been published — matching the poule-vs-elimination branch server-side (`schema.sql`) — then
+  emails every active participant that the draw is published (added 2026-08-05, see "Scheduled
+  batches" below; previously silent).
   `registerOrganizer` lets the organizer join their own tournament (self-service upsert, same RLS
   policy as `joinOpenTournament`) — previously impossible for a `prive` tournament since the invite
   panel deliberately excludes the organizer and there's no other self-join path for that type.
@@ -294,17 +301,58 @@ validation delay) rather than hardcoding them:
   is an optional registration deadline set at creation or from the edit panel; `autoGenerateIfDeadlinePassed`
   calls it a day passed if `today > date_limite_inscription`.
 
-None of the time-based mechanics are truly scheduled (no cron/job runner in this project yet): the
-72h auto-refuse of pending challenges, the score-validation reminders, and the
-auto-validate-after-72h logic all exist as functions only — nothing currently invokes them
-on a timer. `autoGenerateIfDeadlinePassed` (tournament draw + first matches, once the registration
-deadline passes) is the closest thing to an exception — it *does* run automatically, but only as a
-best-effort side effect of `/tournaments/[id]/page.tsx` rendering, and only takes effect on the
-**organizer's own visit** to the page: `generate_tournament_matches` requires `auth.uid() =
-organisateur_id`, so a participant or anonymous visitor loading the page after the deadline does not
-trigger it. Don't assume a scheduled job is calling any of these, and don't assume the tournament
-draw happens for every visitor the instant the deadline passes — it needs the organizer to load the
-page at least once after that date.
+**Scheduled batches** (`src/lib/batch.ts`, `src/app/api/cron/route.ts`, `vercel.json`, added
+2026-08-05): the time-based mechanics documented above — 72h auto-refuse of pending challenges, the
+score-validation reminders and auto-validate-after-72h logic, and tournament draw auto-generation —
+existed as callable functions but nothing actually invoked them on a timer (this project had no
+cron/job runner). `runAllBatches()` in `src/lib/batch.ts` is now the single entry point, called
+daily by Vercel Cron (`vercel.json`, `0 3 * * *` — once a day, deliberately not more frequent since
+this is a Hobby-plan-compatible schedule and every underlying delay here is measured in hours/days,
+not minutes) hitting `GET /api/cron` (`src/app/api/cron/route.ts`). It creates **one**
+`createAdminClient()` (service-role) and passes it into five batch functions, since none of these
+run with an active user session:
+- `autoRefuseExpiredChallenges` (`challenges.ts`, new) — `challenges` rows still `pending` past
+  `expires_at` become `expired`.
+- `runScoreValidationBatch` (`matches.ts`, new) — finds every match `en_attente`/
+  `contre_proposition` with a non-null `score_propose` (i.e. actually awaiting a reaction, not
+  "Mes matchs à jouer" waiting for a first entry) and calls `relancerOuValiderAuto` on each; that
+  function had existed since before 2026-07-24 with **zero callers anywhere**, same gap
+  `proposerScore` once had.
+- `runTournamentDrawBatch` (`tournaments.ts`, new) — sweeps every tournament past its
+  `date_limite_inscription` with no matches yet and calls `autoGenerateIfDeadlinePassed` on each, so
+  the draw no longer depends on the **organizer's own visit** to `/tournaments/[id]` (still called
+  there too, best-effort, so it also fires immediately rather than waiting for the next daily run).
+- `expireStaleTournamentInvites` (`tournaments.ts`, new) — `tournament_invites` still `en_attente`
+  once their tournament's registration deadline has passed become `expiree` (the enum value has
+  existed since migration `004` but was never written anywhere before this); for the `joueur`
+  channel this also flips the matching `tournament_participants` row back to `retire`, same dual
+  write as `declineInvite`.
+- `sendTournamentMatchReminders` (`tournaments.ts`, new) — the "rappels quotidiens automatiques aux
+  joueurs ayant un match à jouer" line in the PRD (section 4.4) had never been implemented at all
+  (not even as a dead function): emails both players of every tournament match still `en_attente`
+  with a null `score_propose` (not yet played/reported). Distinct from `runScoreValidationBatch`
+  above, which only concerns a match once a score has already been proposed on it; challenge-born
+  matches don't need this one, the challenge's own 72h expiry already applies pressure before the
+  match even exists. No `nb_rappels_envoyes`-style counter here — a match stays "to play" until a
+  score lands, so every daily run re-sends the reminder for whatever's still outstanding, which is
+  exactly the "quotidien" cadence the PRD asked for.
+
+`generateMatches`, `autoGenerateIfDeadlinePassed`, `relancerOuValiderAuto`, and the private
+`applyEloAndClose` all gained an optional trailing `supabase` client parameter (default
+`createClient()`, unchanged for every pre-existing caller) so the batch versions above can pass in
+the admin client instead — **don't** add a second, duplicate implementation for the batch case,
+inject the client into the existing function like this pattern. Each RPC these functions call
+(`generate_tournament_matches`, `apply_elo_update`) checks `auth.uid() = <owner>` internally; with
+the service-role client `auth.uid()` is `null`, and `null <> x` evaluates to `null`, which a
+PL/pgSQL `IF` treats as false — so the check is silently skipped rather than raising. This is a
+deliberate, accepted side-channel for trusted server-side batch code only (the service-role key is
+never exposed to the client) — don't "fix" it by adding an explicit service-role bypass to these
+RPCs, and don't reuse this null-`auth.uid()` behavior to justify calling a security-definer RPC from
+the admin client anywhere a real user should have been the one authorizing the action.
+`CRON_SECRET` (`.env.example`) gates the route in production — Vercel Cron sends it automatically as
+`Authorization: Bearer $CRON_SECRET` once the env var is set on the Vercel project (not `.env.local`)
+— but the route itself does the check, Vercel doesn't enforce it. Left unset, `/api/cron` is callable
+by anyone; set it before relying on this in production.
 
 **Why `apply_elo_update` is a security-definer RPC**: a single match update must touch *both*
 players' `sport_profiles` rows, but only one player's session is active when the action runs. The

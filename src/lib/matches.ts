@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { computeNewRatings } from "@/lib/elo";
 import { awardTrophies } from "@/lib/trophies";
 import { getPublicProfiles } from "@/lib/public-profiles";
@@ -7,13 +8,15 @@ import { emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
 import { siteOrigin } from "@/lib/site";
 import { scoreDuPointDeVue, scoreErreur, scoreErreurAbandon, vainqueurAbandon, vainqueurScore } from "@/lib/score";
 
+type AnySupabaseClient = ReturnType<typeof createClient> | ReturnType<typeof createAdminClient>;
+
 /** Délai (en heures) sans réaction avant validation automatique du score
  * (admin_settings.delai_validation_score_heures, 72h par défaut — cf.
  * migration 010_score_validation_delay.sql, qui remplace l'ancienne règle
  * par nombre de rappels) — utilisé à la fois par relancerOuValiderAuto et
  * par le texte des emails de proposition de score
  * (proposerScore/contreProposer). */
-async function delaiValidationScoreHeures(supabase: ReturnType<typeof createClient>): Promise<number> {
+async function delaiValidationScoreHeures(supabase: AnySupabaseClient): Promise<number> {
   const { data: settingRow } = await supabase
     .from("admin_settings")
     .select("valeur")
@@ -168,13 +171,22 @@ export async function validerScore(matchId: string) {
 /**
  * Après 72h sans réaction de l'adversaire (délai défini dans admin_settings,
  * décompté depuis la dernière proposition/contre-proposition —
- * matches.updated_at), le score est validé automatiquement. Sinon,
- * incrémente le compteur de rappels envoyés (purement informatif désormais,
- * cf. délai ci-dessus pour la décision elle-même).
+ * matches.updated_at), le score est validé automatiquement et les deux
+ * joueurs sont notifiés (personne n'a cliqué "valider", contrairement à
+ * validerScore, donc les deux apprennent la nouvelle par email plutôt qu'un
+ * seul). Sinon, une relance est envoyée au joueur qui n'a pas encore réagi
+ * (propose_par_id est celui qui attend, l'autre est destinataire) et le
+ * compteur de rappels envoyés est incrémenté (purement informatif pour la
+ * décision elle-même, cf. délai ci-dessus, mais sert à ne pas relancer deux
+ * fois pour rien si le batch tourne plus souvent que le délai ne l'exigerait
+ * — cf. runScoreValidationBatch).
+ *
+ * `supabase` est injectable : appelée par le batch planifié (via le client
+ * service-role, aucune session utilisateur n'est active pour ce job) mais
+ * garde `createClient()` en valeur par défaut pour un éventuel appel
+ * session-scopé.
  */
-export async function relancerOuValiderAuto(matchId: string) {
-  const supabase = createClient();
-
+export async function relancerOuValiderAuto(matchId: string, supabase: AnySupabaseClient = createClient()) {
   const delaiHeures = await delaiValidationScoreHeures(supabase);
 
   const { data: match, error } = await supabase.from("matches").select("*").eq("id", matchId).single();
@@ -187,13 +199,64 @@ export async function relancerOuValiderAuto(matchId: string) {
       ? vainqueurAbandon(match.abandon_par_id, match.joueur1_id, match.joueur2_id)
       : vainqueurScore(match.score_propose, match.joueur1_id, match.joueur2_id);
     if (!vainqueurId) throw new Error("Score invalide : impossible de déterminer le vainqueur.");
-    await applyEloAndClose(matchId, match.joueur1_id, match.joueur2_id, vainqueurId, "valide_auto");
+    await applyEloAndClose(matchId, match.joueur1_id, match.joueur2_id, vainqueurId, "valide_auto", supabase);
+
+    await Promise.all(
+      [match.joueur1_id, match.joueur2_id].map(async (joueurId) => {
+        const email = await getUserEmail(joueurId);
+        await sendEmail(
+          email,
+          "Score validé automatiquement",
+          emailTemplate(
+            "Score validé automatiquement",
+            `Personne n'a réagi à la proposition de score <strong>${match.score_propose}</strong> dans le délai imparti (${delaiHeures}h) : elle a été validée automatiquement et le classement ELO mis à jour.`,
+            `${siteOrigin()}/classement`,
+            "Voir mon classement"
+          )
+        );
+      })
+    );
   } else {
+    const destinataireId = match.joueur1_id === match.propose_par_id ? match.joueur2_id : match.joueur1_id;
+    await notifierAdversaire(
+      destinataireId,
+      match.propose_par_id,
+      () => "Rappel : un score attend votre réaction",
+      (nom) =>
+        `<strong>${nom}</strong> attend toujours votre réaction au score <strong>${match.score_propose}</strong>. Validez, contre-proposez ou signalez un litige — sans réaction sous ${delaiHeures}h depuis la proposition, il sera validé automatiquement.`
+    );
+
     await supabase
       .from("matches")
       .update({ nb_rappels_envoyes: match.nb_rappels_envoyes + 1 })
       .eq("id", matchId);
   }
+}
+
+/**
+ * Balaie tous les matchs en attente de réaction (score proposé, statut
+ * "en_attente" ou "contre_proposition" — jamais "litige", cf. l'invariant
+ * documenté sur applyEloAndClose) et applique relancerOuValiderAuto à
+ * chacun. relancerOuValiderAuto elle-même ne traite qu'un seul match à la
+ * fois et n'avait jusqu'ici aucun appelant (cf. CLAUDE.md) ; c'est ce
+ * balayage, exécuté par le job planifié (src/lib/batch.ts), qui en fait un
+ * mécanisme réellement actif.
+ */
+export async function runScoreValidationBatch(
+  supabase: AnySupabaseClient = createAdminClient()
+): Promise<{ traites: number }> {
+  const { data: matches, error } = await supabase
+    .from("matches")
+    .select("id")
+    .in("statut", ["en_attente", "contre_proposition"])
+    .not("score_propose", "is", null);
+  if (error) throw error;
+
+  for (const match of matches ?? []) {
+    await relancerOuValiderAuto(match.id, supabase);
+  }
+
+  return { traites: (matches ?? []).length };
 }
 
 /**
@@ -382,10 +445,9 @@ async function applyEloAndClose(
   joueur1Id: string,
   joueur2Id: string,
   vainqueurId: string,
-  statutFinal: "valide" | "valide_auto"
+  statutFinal: "valide" | "valide_auto",
+  supabase: AnySupabaseClient = createClient()
 ) {
-  const supabase = createClient();
-
   const { data: profil1 } = await supabase
     .from("sport_profiles")
     .select("*")
