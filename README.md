@@ -97,6 +97,19 @@ séparée. Sans cette variable, ces emails sont simplement loggés au lieu d'êt
 dev local, mais à bien renseigner sur Vercel (Preview **et** Production, cf. note sur le scope des
 variables d'env plus bas) pour qu'ils partent réellement en préprod/prod.
 
+## Batchs planifiés (Vercel Cron)
+
+`vercel.json` déclare un Cron Job Vercel quotidien (`0 3 * * *`) qui appelle `GET /api/cron`
+(`src/app/api/cron/route.ts`), lequel exécute `runAllBatches()` (`src/lib/batch.ts`) : refus
+automatique des défis expirés (72h sans réponse), relance puis validation automatique des scores en
+attente de réaction, génération automatique du tirage des tournois dont la date limite d'inscription
+est dépassée, expiration des invitations de tournoi non traitées, et rappel quotidien aux joueurs
+ayant un match de tournoi à jouer — cf. CLAUDE.md, section "Scheduled batches", pour le détail de
+chaque fonction. Protégé par la variable d'env `CRON_SECRET` (voir `.env.example` et section
+"Secrets à configurer" ci-dessous) : Vercel Cron l'envoie automatiquement en
+`Authorization: Bearer <CRON_SECRET>`, et la route la vérifie elle-même. Sans cette variable, la
+route reste appelable par n'importe qui — à définir avant de compter dessus en production.
+
 ## Stratégie de branches et environnements
 
 | Branche | Environnement | Déploiement |
@@ -131,6 +144,8 @@ environnements Preview et Production :
   (`src/lib/supabase/admin.ts`, Supabase Auth Admin `inviteUserByEmail`) ; absent, cette invitation
   échoue en production (le build passe quand même, la variable n'étant lue qu'à l'exécution).
 - `NEXT_PUBLIC_SITE_URL` — optionnel, sinon déduit de l'en-tête `Host` de la requête.
+- `CRON_SECRET` — protège `/api/cron` (cf. section "Batchs planifiés" ci-dessus). Généré soi-même
+  (ex. `openssl rand -hex 32`), à définir sur Vercel uniquement, jamais dans `.env.local`.
 
 Les migrations DB automatisées en CI/CD (`SUPABASE_DB_URL`) ne sont pas encore en place : le schéma
 reste appliqué manuellement (cf. section Base de données ci-dessus).
@@ -163,6 +178,5 @@ reste appliqué manuellement (cf. section Base de données ci-dessus).
 ## Prochaines itérations prévues
 
 - Interface d'administration graphique (actuellement configurable uniquement via la table `admin_settings`)
-- Notifications (rappels de défis, rappels de validation de score)
 - Monétisation complémentaire (Google Ads)
 - Extension badminton / ping-pong (V2), sponsors et nouvelles disciplines (V3)
