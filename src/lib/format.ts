@@ -132,3 +132,28 @@ export function facebookLiens(pseudo: string | null | undefined): { messenger: s
   if (!pseudo) return null;
   return { messenger: `https://m.me/${pseudo}`, profil: `https://facebook.com/${pseudo}` };
 }
+
+/** Lien "cliquer pour contacter" par moyen de contact, pour la carte de
+ * survol joueur et /players/[id] — contrairement à libelleContact() qui
+ * reste un texte brut ailleurs dans l'app (cf. CLAUDE.md, tableau des
+ * participants d'un tournoi), ces deux écrans affichent explicitement un
+ * lien cliquable, comme demandé côté produit. Le lien WhatsApp est un
+ * meilleur effort (numéros stockés au format FR local, préfixés en +33) —
+ * pas de garantie pour un numéro étranger saisi tel quel.
+ */
+export function lienContact(type: "email" | "telephone" | "whatsapp" | "facebook", valeur: string): string | null {
+  switch (type) {
+    case "email":
+      return `mailto:${valeur}`;
+    case "telephone":
+      return `tel:${valeur.replace(/[\s.-]/g, "")}`;
+    case "whatsapp": {
+      const chiffres = valeur.replace(/\D/g, "");
+      if (!chiffres) return null;
+      const e164 = chiffres.startsWith("0") ? `33${chiffres.slice(1)}` : chiffres;
+      return `https://wa.me/${e164}`;
+    }
+    case "facebook":
+      return facebookLiens(valeur)?.messenger ?? null;
+  }
+}
