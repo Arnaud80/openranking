@@ -329,9 +329,15 @@ export async function refuseChallenge(challengeId: string, opponentId: string) {
  * que son défi n'a abouti à rien et qu'il peut en relancer un ; contrairement
  * à un refus explicite, l'adversaire n'a rien décidé et n'a pas besoin d'un
  * rappel de ce qu'il n'a pas fait.
+ *
+ * `dryRun` (propagé depuis `?dryRun=1` sur `/api/cron`, cf. src/lib/batch.ts)
+ * saute l'update et n'envoie aucun email réel — sert à vérifier en préprod
+ * comme en prod ce que le batch *ferait* sans toucher aux vrais défis ni
+ * spammer de vrais utilisateurs pendant les tests.
  */
 export async function autoRefuseExpiredChallenges(
-  supabase: AnySupabaseClient = createAdminClient()
+  supabase: AnySupabaseClient = createAdminClient(),
+  dryRun = false
 ): Promise<number> {
   const { data: expires, error } = await supabase
     .from("challenges")
@@ -342,12 +348,16 @@ export async function autoRefuseExpiredChallenges(
   if (!expires || expires.length === 0) return 0;
 
   for (const challenge of expires) {
-    const { error: updateError } = await supabase
-      .from("challenges")
-      .update({ statut: "expired" })
-      .eq("id", challenge.id)
-      .eq("statut", "pending");
-    if (updateError) throw updateError;
+    if (dryRun) {
+      console.log(`[batch:dry-run] refuserait automatiquement le défi ${challenge.id}`);
+    } else {
+      const { error: updateError } = await supabase
+        .from("challenges")
+        .update({ statut: "expired" })
+        .eq("id", challenge.id)
+        .eq("statut", "pending");
+      if (updateError) throw updateError;
+    }
 
     const [profils, challengerEmail] = await Promise.all([
       getPublicProfiles([challenge.opponent_id]),
@@ -362,7 +372,8 @@ export async function autoRefuseExpiredChallenges(
         `<strong>${opponentNom}</strong> n'a pas répondu à votre défi dans le délai imparti. Il est automatiquement refusé, vous pouvez en lancer un autre.`,
         `${siteOrigin()}/challenges/new`,
         "Lancer un défi"
-      )
+      ),
+      dryRun
     );
   }
 
