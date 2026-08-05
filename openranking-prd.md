@@ -4,7 +4,7 @@
 
 **Openranking** est une application web (responsive desktop/mobile) permettant aux amateurs de tennis, badminton et ping-pong de se classer entre eux selon un système ELO, d'organiser des tournois amicaux, et de se défier directement. L'objectif est de créer une alternative gratuite et communautaire aux classements fédéraux, en simplifiant l'organisation de rencontres sportives entre joueurs de niveau comparable.
 
-**Proposition de valeur** : accès gratuit à une communauté de compétiteurs + organisation simplifiée de tournois + classement ELO transparent.
+**Proposition de valeur** : accès gratuit à une communauté de compétiteurs + organisation simplifiée de tournois + classement ELO mixte et transparent.
 
 **Modèle économique** : don libre ("payer un café"), publicité display à des moments clés, potentiel de sponsoring de tournois à terme.
 
@@ -52,9 +52,16 @@
 
 ### 4.2 Système de classement ELO
 - Un ELO indépendant par sport (tennis pour le MVP ; badminton / ping-pong en V2).
-- Le classement ELO est **public**, ainsi que la formule et le **K-factor**, affichés sur une page dédiée "Comment fonctionne le classement".
+- **Classement mixte** : tous les joueurs sont classés ensemble, sans catégorie séparée, selon leur
+  seul ELO — expliqué aux joueurs sur `/aide`. Un vivier unique de joueurs facilite aussi la
+  recherche d'un adversaire de niveau proche.
+- Le classement ELO est **public**, ainsi que la formule et le **K-factor**, affichés sur la page
+  d'aide centralisée (`/aide#classement-elo`).
 - Formule ELO standard (K-factor à définir, ex. K=32 pour nouveaux joueurs, K=16 au-delà de N matchs).
-- **ELO initial calculé à partir du classement fédéral déclaré** par le joueur, via une table de correspondance classement fédéral → ELO de départ (à construire pour le tennis en priorité).
+- **ELO initial calculé à partir du classement fédéral déclaré** par le joueur, choisi dans une liste
+  déroulante (à l'inscription, ou depuis "Mon profil" tant qu'aucun match n'a encore été joué), via
+  une table de correspondance classement fédéral → ELO de départ. Si le joueur ne communique pas de
+  classement fédéral (email ou OAuth), l'ELO de départ par défaut est **1100** (≈ "30/4").
 - Historique de progression (graphique).
 
 ### 4.3 Défis (matchmaking direct)
@@ -97,12 +104,13 @@
 - Deux formats : poule (round-robin) et élimination directe.
 - Pour l'élimination directe : clôture des inscriptions par l'organisateur, génération du tableau selon classement fédéral puis ELO Openranking en fallback.
 - Si une date limite d'inscription est définie, le tirage (tableau ou poules) et les premiers matchs
-  sont générés automatiquement une fois cette date dépassée (au prochain chargement de la page par
-  l'organisateur — pas encore un job planifié, cf. section 10).
+  sont générés automatiquement une fois cette date dépassée — au prochain chargement de la page par
+  l'organisateur, et désormais aussi via le job planifié quotidien (cf. section 10), qui ne dépend
+  plus d'une visite organisateur.
 - L'organisateur peut saisir et clôturer directement le résultat d'un match de son tournoi, sans
   passer par la validation à deux joueurs (utile en cas d'arbitrage sur place).
 - L'organisateur peut s'inscrire à son propre tournoi.
-- Rappels quotidiens automatiques aux joueurs ayant un match à jouer.
+- Rappels quotidiens automatiques aux joueurs ayant un match à jouer (job planifié, cf. section 10).
 - Page tournoi : liste des joueurs, tableau/poules, résultats.
 
 ### 4.5 Page d'accueil (Home)
@@ -135,8 +143,10 @@
   proposé / validé / contesté, résultat saisi par l'organisateur, invitation à un tournoi.
 - Distinct des emails d'authentification (Supabase Auth) : ceux-ci partent directement depuis le
   code applicatif via l'API Resend.
-- Ne concerne pas encore les mécanismes différés (rappels avant expiration/validation auto), qui
-  dépendent d'un ordonnanceur pas encore en place (cf. section 10).
+- Couvre aussi, depuis la mise en place du job planifié (cf. section 10), les mécanismes différés :
+  refus auto d'un défi à 72h, relance puis validation auto d'un score, tirage automatique dépassé la
+  date limite d'inscription, expiration des invitations de tournoi non traitées, rappel quotidien
+  d'un match de tournoi à jouer.
 
 ---
 
@@ -278,6 +288,30 @@ Fait :
     qu'utile. Appliqué à la page "Défis" et aux pages de tournoi (tableau, poules).
 15. ✅ Saisie du score alignée sur la même convention (section 4.3) : "Qui a gagné ?" demandé avant
     le score, saisi vainqueur-perdant, revérifié contre le score effectivement entré.
+16. ✅ Job planifié (Vercel Cron, quotidien) automatisant tous les mécanismes différés qui
+    n'existaient jusqu'ici que comme fonctions sans appelant (sections 4.4/4.10) : refus auto d'un
+    défi à 72h, relance puis validation auto d'un score en attente de réaction, génération auto du
+    tirage de tournoi une fois la date limite d'inscription dépassée (indépendamment d'une visite
+    organisateur), expiration des invitations de tournoi non traitées après cette même date, et
+    rappel quotidien aux joueurs ayant un match de tournoi à jouer (celui-ci n'existait même pas en
+    tant que fonction auparavant). Chaque nouvelle notification suit la convention email existante
+    (section 4.10).
+17. ✅ Page d'aide centralisée `/aide` (remplace `/comment-ca-marche`, lien "Aide" ajouté au bandeau) :
+    calcul du classement ELO reformulé avec un exemple chiffré, tableau de correspondance classement
+    fédéral / ELO de départ, défis, validation des scores, tournois, profil, notifications — chaque
+    section a une ancre, la carte "Un classement transparent" de l'accueil renvoie directement vers
+    la section ELO. Ancienne URL redirigée en permanence, pas de lien mort.
+17. ✅ ELO de départ par défaut abaissé de 1200 à 1100 (≈ "30/4") quand le classement fédéral n'est
+    pas communiqué (section 4.2), et création automatique du profil sportif (`sport_profiles`) dès
+    l'inscription pour tout moyen de connexion (email/mot de passe ou OAuth) — corrige un défaut où
+    un compte OAuth n'ayant jamais visité "Mon profil" restait sans ELO et ne pouvait pas faire
+    valider de match. Classement fédéral désormais choisi dans une liste déroulante plutôt que saisi
+    en texte libre, à l'inscription (nouveau) et depuis "Mon profil" (converti).
+18. ✅ Positionnement "classement mixte" (section 4.2) : baseline du footer mise à jour, nouvelle
+    section dédiée sur `/aide` (reformulée le même jour pour ne garder que la notion de mixité — pas
+    de catégories séparées — sans référence au genre, et mettre en avant l'avantage concret : un
+    vivier unique facilite la recherche d'un adversaire), résumé de l'encart ELO de l'accueil
+    simplifié (formule et K-factor retirés du teaser, renvoyés vers `/aide#classement-elo`).
 
 Connu, pas encore corrigé :
 - Au moins un match antérieur au 2026-07-29 (avant l'introduction de l'ordre de stockage stable
@@ -288,7 +322,4 @@ Connu, pas encore corrigé :
   de casser les lignes déjà correctes créées après le 2026-07-29).
 
 Prochaines étapes (cf. README, section "Prochaines itérations prévues") :
-- Automatiser les mécanismes qui reposent aujourd'hui sur des fonctions appelées manuellement plutôt
-  que sur un scheduler : refus auto d'un défi à 72h, envoi effectif des rappels de validation de
-  score, rappels quotidiens de tournoi.
 - Interface d'administration graphique, monétisation (V2/V3 selon la section 8).

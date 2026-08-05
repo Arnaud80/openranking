@@ -1,20 +1,31 @@
 "use client";
 
+import { AutosaveSelectField } from "./autosave-select-field";
 import { AutosaveTextField } from "./autosave-text-field";
 import { SectionStatusBadge, SectionStatusError, useSectionStatus, type SaveResult } from "./profile-status";
 
 export function LicenseCard({
   classementInitial,
+  classementOptions,
   numeroLicenceInitial,
   saveClassement,
   saveNumeroLicence,
 }: {
   classementInitial: string;
+  classementOptions: { value: string; label: string }[];
   numeroLicenceInitial: string;
   saveClassement: (value: string) => Promise<SaveResult>;
   saveNumeroLicence: (value: string) => Promise<SaveResult>;
 }) {
   const { status, message, run } = useSectionStatus();
+
+  // Filet de sécurité pour une valeur existante antérieure au passage en
+  // liste déroulante (ex. saisie libre qui ne correspond à aucun classement
+  // du barème) : on l'ajoute telle quelle plutôt que de la faire disparaître
+  // silencieusement derrière "Non communiqué".
+  const options = classementOptions.some((o) => o.value === classementInitial)
+    ? classementOptions
+    : [{ value: classementInitial, label: `${classementInitial} (valeur existante)` }, ...classementOptions];
 
   return (
     <>
@@ -30,10 +41,10 @@ export function LicenseCard({
       <div className="field-row">
         <label className="field">
           <span>Classement fédéral</span>
-          <AutosaveTextField
+          <AutosaveSelectField
             ariaLabel="Classement fédéral"
-            placeholder="ex: 15/1, NC, 30/2..."
             defaultValue={classementInitial}
+            options={options}
             save={saveClassement}
             run={run}
           />

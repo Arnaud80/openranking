@@ -202,15 +202,64 @@ before, unlike `inviteByEmail`'s new-player path which already emailed via Supab
 adding a new status-changing action to `challenges.ts`/`matches.ts`/`tournaments.ts` that the other
 party should be notified about, wire in an email the same way** — it's the established convention
 across every such action in this list, not something to add only when asked.
-Deliberately **not** wired into `relancerOuValiderAuto` (reminders) or the 72h auto-refuse: per the
-scheduling note below, nothing currently calls those, so an email there would never fire — don't
-add one until a scheduler actually exists.
+Also wired into the batch functions added 2026-08-05 (see "Scheduled batches" below):
+`autoRefuseExpiredChallenges` (challenger notified their challenge expired),
+`relancerOuValiderAuto` (both the reminder branch — the player who hasn't reacted yet — and the
+auto-validate branch — both players, since nobody clicked "valider" — previously had *no* email at
+all despite the function's name implying a reminder was sent), `generateMatches` (every active
+participant notified the draw is published — previously silent for both the organizer-triggered and
+auto-generated paths), and `expireStaleTournamentInvites` (the invited player, when an email address
+is resolvable).
 
 **ELO engine** (`src/lib/elo.ts`): pure functions only (`expectedScore`, `kFactorFor`,
 `computeNewRatings`), unit-tested in `src/lib/elo.test.ts`. The K-factor is deliberately public and
 transparent per the product requirements: 32 below 20 matches played, 16 above (also documented
-user-facing on `/comment-ca-marche`). Initial ELO on profile creation is derived from the player's
-declared French federal ranking via the `federal_ranking_elo_mapping` table.
+user-facing on `/aide#classement-elo`). Initial ELO is derived from the player's declared French
+federal ranking via the `federal_ranking_elo_mapping` table; `ELO_INITIAL_PAR_DEFAUT` (same file) is
+the fallback when no ranking is declared/recognized — **1100** (≈ "30/4" in the barème), changed
+from 1200 on 2026-08-05 per product decision. This constant must be tenu synchronisé with the
+`coalesce(v_elo_initial, 1100)` fallback in `handle_new_user()` (`schema.sql`) — the two aren't
+derived from one shared source (SQL can't import a TS constant), so a future change to one must be
+mirrored in the other by hand.
+
+**`sport_profiles` (tennis) is created automatically for every new account, regardless of signup
+method** (`handle_new_user()` trigger, `schema.sql`, extended 2026-08-05, migration
+`014_default_elo_and_auto_sport_profile.sql`) — reads `classement_federal` from
+`raw_user_meta_data` if present (populated by the signup form's classement fédéral selector, see
+below; OAuth never provides this, so those accounts always get the 1100 default) and looks it up
+against `federal_ranking_elo_mapping` for the starting ELO, falling back to 1100. **Before this
+change, only a visit to `/profile` that touched the classement fédéral field ever created this
+row** (`modifierClassementFederal`, `src/app/profile/page.tsx`) — an OAuth account that never went
+there had no `sport_profiles` row at all: the homepage showed "non initialisé" instead of an ELO,
+the player was invisible in the ranking, and the first match anyone tried to validate against them
+crashed `applyEloAndClose` with "Profils sportifs introuvables". This was a real, silent gap in
+production for any OAuth-only user who skipped `/profile`, not just a theoretical edge case — closed
+by making account creation itself, not a later profile edit, the point where the sport profile is
+guaranteed to exist.
+
+**Classement fédéral is a `<select>` sourced from `federal_ranking_elo_mapping`, not free text**
+(changed 2026-08-05, both `/signup` and `/profile`) — `src/lib/federal-ranking.ts`
+(`getBaremeClassementFederal()`, server-only: goes through the cookie-based Supabase client) fetches
+the barème ordered by `elo_initial`; `optionsClassementFederal()` (`src/lib/format.ts`, **not** the
+same file — deliberately, so a Client Component can import the pure option-building function without
+pulling in `next/headers` through the server-only fetch) turns it into `{value, label}` pairs with a
+leading "Non communiqué (ELO 1100)" empty-value option. `/signup` (`src/app/signup/page.tsx`, now a
+server component fetching the barème + rendering the client `SignupForm`,
+`src/components/signup-form.tsx`) sends the chosen value through `signUp()`'s
+`options.data.classement_federal`, picked up by `handle_new_user()` above. `/profile`'s
+`LicenseCard` (`src/components/license-card.tsx`) uses the new `AutosaveSelectField`
+(`src/components/autosave-select-field.tsx`, saves immediately on change — no debounce, unlike
+`AutosaveTextField`, since a select choice is already a discrete gesture) instead of
+`AutosaveTextField`; it defensively injects the stored value as an extra option if it doesn't match
+the barème (a free-text value saved before this change existed). **Editing classement fédéral from
+`/profile` only re-derives `sport_profiles.elo_rating` while `nb_matchs_joues === 0`**
+(`modifierClassementFederal`) — once a player has a validated match, their ELO reflects real
+results and must not be reset by a later change to a self-declared ranking; before the auto-creation
+above existed, this same `/profile` save was *also* the only thing that ever inserted the row, so it
+used a `upsert(..., { ignoreDuplicates: true })` that silently no-opped on every edit after the
+first — harmless then (no earlier value to protect), but would have silently broken the
+zero-matches-only re-derivation this change requires, so the write path is now an explicit
+insert-if-missing / update-if-zero-matches instead.
 
 **Business rules live in `src/lib`, not inline in pages**, and read their tunable thresholds from
 the `admin_settings` table (max simultaneous pending challenges, challenge response delay, score
@@ -286,7 +335,9 @@ validation delay) rather than hardcoding them:
   with no account yet, requires `SUPABASE_SERVICE_ROLE_KEY`), and a regenerable shareable link
   (`getInvitationLink` / `regenerateInvitationLink`). `generateMatches` calls the
   `generate_tournament_matches` security-definer RPC, which locks registrations once a bracket/pools
-  have been published — matching the poule-vs-elimination branch server-side (`schema.sql`).
+  have been published — matching the poule-vs-elimination branch server-side (`schema.sql`) — then
+  emails every active participant that the draw is published (added 2026-08-05, see "Scheduled
+  batches" below; previously silent).
   `registerOrganizer` lets the organizer join their own tournament (self-service upsert, same RLS
   policy as `joinOpenTournament`) — previously impossible for a `prive` tournament since the invite
   panel deliberately excludes the organizer and there's no other self-join path for that type.
@@ -294,17 +345,93 @@ validation delay) rather than hardcoding them:
   is an optional registration deadline set at creation or from the edit panel; `autoGenerateIfDeadlinePassed`
   calls it a day passed if `today > date_limite_inscription`.
 
-None of the time-based mechanics are truly scheduled (no cron/job runner in this project yet): the
-72h auto-refuse of pending challenges, the score-validation reminders, and the
-auto-validate-after-72h logic all exist as functions only — nothing currently invokes them
-on a timer. `autoGenerateIfDeadlinePassed` (tournament draw + first matches, once the registration
-deadline passes) is the closest thing to an exception — it *does* run automatically, but only as a
-best-effort side effect of `/tournaments/[id]/page.tsx` rendering, and only takes effect on the
-**organizer's own visit** to the page: `generate_tournament_matches` requires `auth.uid() =
-organisateur_id`, so a participant or anonymous visitor loading the page after the deadline does not
-trigger it. Don't assume a scheduled job is calling any of these, and don't assume the tournament
-draw happens for every visitor the instant the deadline passes — it needs the organizer to load the
-page at least once after that date.
+**Scheduled batches** (`src/lib/batch.ts`, `src/app/api/cron/route.ts`, `vercel.json`, added
+2026-08-05): the time-based mechanics documented above — 72h auto-refuse of pending challenges, the
+score-validation reminders and auto-validate-after-72h logic, and tournament draw auto-generation —
+existed as callable functions but nothing actually invoked them on a timer (this project had no
+cron/job runner). `runAllBatches()` in `src/lib/batch.ts` is now the single entry point, called
+daily by Vercel Cron (`vercel.json`, `0 3 * * *` — once a day, deliberately not more frequent since
+this is a Hobby-plan-compatible schedule and every underlying delay here is measured in hours/days,
+not minutes) hitting `GET /api/cron` (`src/app/api/cron/route.ts`). It creates **one**
+`createAdminClient()` (service-role) and passes it into five batch functions, since none of these
+run with an active user session:
+- `autoRefuseExpiredChallenges` (`challenges.ts`, new) — `challenges` rows still `pending` past
+  `expires_at` become `expired`.
+- `runScoreValidationBatch` (`matches.ts`, new) — finds every match `en_attente`/
+  `contre_proposition` with a non-null `score_propose` (i.e. actually awaiting a reaction, not
+  "Mes matchs à jouer" waiting for a first entry) and calls `relancerOuValiderAuto` on each; that
+  function had existed since before 2026-07-24 with **zero callers anywhere**, same gap
+  `proposerScore` once had. Each match is wrapped in its own try/catch (returns
+  `{ traites, echecs }`, not just a single count) — confirmed necessary in preprod 2026-08-05, where
+  one match with an unparseable legacy `score_propose` (the known pre-2026-07-29 row, cf. its
+  dedicated caveat further down) threw and silently aborted the whole batch before this fix, meaning
+  every other eligible match that day got neither its reminder nor its auto-validation. Follow the
+  same per-row isolation in any future batch that loops over more than one item — a single bad row
+  must never take down the rest of the run.
+- `runTournamentDrawBatch` (`tournaments.ts`, new) — sweeps every tournament past its
+  `date_limite_inscription` with no matches yet and calls `autoGenerateIfDeadlinePassed` on each, so
+  the draw no longer depends on the **organizer's own visit** to `/tournaments/[id]` (still called
+  there too, best-effort, so it also fires immediately rather than waiting for the next daily run).
+- `expireStaleTournamentInvites` (`tournaments.ts`, new) — `tournament_invites` still `en_attente`
+  once their tournament's registration deadline has passed become `expiree` (the enum value has
+  existed since migration `004` but was never written anywhere before this); for the `joueur`
+  channel this also flips the matching `tournament_participants` row back to `retire`, same dual
+  write as `declineInvite`.
+- `sendTournamentMatchReminders` (`tournaments.ts`, new) — the "rappels quotidiens automatiques aux
+  joueurs ayant un match à jouer" line in the PRD (section 4.4) had never been implemented at all
+  (not even as a dead function): emails both players of every tournament match still `en_attente`
+  with a null `score_propose` (not yet played/reported). Distinct from `runScoreValidationBatch`
+  above, which only concerns a match once a score has already been proposed on it; challenge-born
+  matches don't need this one, the challenge's own 72h expiry already applies pressure before the
+  match even exists. No `nb_rappels_envoyes`-style counter here — a match stays "to play" until a
+  score lands, so every daily run re-sends the reminder for whatever's still outstanding, which is
+  exactly the "quotidien" cadence the PRD asked for.
+
+`generateMatches`, `autoGenerateIfDeadlinePassed`, `relancerOuValiderAuto`, and the private
+`applyEloAndClose` all gained an optional trailing `supabase` client parameter (default
+`createClient()`, unchanged for every pre-existing caller) so the batch versions above can pass in
+the admin client instead — **don't** add a second, duplicate implementation for the batch case,
+inject the client into the existing function like this pattern. Each RPC these functions call
+(`generate_tournament_matches`, `apply_elo_update`) checks `auth.uid() = <owner>` internally; with
+the service-role client `auth.uid()` is `null`, and `null <> x` evaluates to `null`, which a
+PL/pgSQL `IF` treats as false — so the check is silently skipped rather than raising. This is a
+deliberate, accepted side-channel for trusted server-side batch code only (the service-role key is
+never exposed to the client) — don't "fix" it by adding an explicit service-role bypass to these
+RPCs, and don't reuse this null-`auth.uid()` behavior to justify calling a security-definer RPC from
+the admin client anywhere a real user should have been the one authorizing the action.
+`CRON_SECRET` (`.env.example`) gates the route in production — Vercel Cron sends it automatically as
+`Authorization: Bearer $CRON_SECRET` once the env var is set on the Vercel project (not `.env.local`)
+— but the route itself does the check, Vercel doesn't enforce it. Left unset, `/api/cron` is callable
+by anyone; set it before relying on this in production.
+
+**`?dryRun=1` on `/api/cron`** (added 2026-08-05, same day): a real, side-effect-free dry run, not
+just email suppression — every DB write these five batches would otherwise make (marking a
+challenge `expired`, incrementing `nb_rappels_envoyes`, the `apply_elo_update`/
+`advance_tournament_bracket`/`check_and_award_trophies` RPCs, `generate_tournament_matches`, the
+`tournament_invites`/`tournament_participants` status flips) is skipped and replaced with a
+`console.log` prefixed `[batch:dry-run]`, and every `sendEmail` call goes through
+`[email:dry-run]` logging instead of a real Resend call — this was a deliberate design call, not
+just what was asked for: the request was specifically about not spamming real users during testing,
+but running mutations against **production** data (real ELO history, real challenge/match state) as
+part of "a test" carries its own risk independent of email, so the same flag gates both. Every
+mutating function in the batch call graph takes a trailing `dryRun` param (default `false`,
+unchanged for every non-batch caller) that it must check itself before each write/RPC/email — this
+threading goes deep: `autoRefuseExpiredChallenges` → (nothing further) · `runScoreValidationBatch` →
+`relancerOuValiderAuto` → `applyEloAndClose` → `awardTrophies` · `runTournamentDrawBatch` →
+`autoGenerateIfDeadlinePassed` → `generateMatches` · `expireStaleTournamentInvites` → (nothing
+further) · `sendTournamentMatchReminders` → (nothing further, no writes to begin with). Adding a
+**sixth** batch later means adding `dryRun` the same way, all the way down its own call graph — don't
+add a "global" try/catch-style dry-run wrapper at the `runAllBatches` level instead, the point is that
+each function knows how to simulate itself, since only it knows which calls are the mutating ones.
+`awardTrophies` also gained an optional `supabase` client param for this (previously always created
+its own session-scoped `createClient()` even when called from `applyEloAndClose` with the batch's
+admin client — harmless before since `check_and_award_trophies` has no internal `auth.uid()` check,
+but now needed so the dry-run flag has something to skip). `autoGenerateIfDeadlinePassed`'s return
+type changed from `void` to `boolean` (true once it gets past every early-return guard to actually
+attempt `generateMatches`, real or dry-run) so `runTournamentDrawBatch` can count "would-generate"
+tournaments without re-querying `matches` before/after — that diff would always read zero in
+dry-run, since nothing is ever written. The real Vercel Cron invocation never sends `?dryRun=1`, so
+the daily scheduled run always executes for real regardless of this flag's existence.
 
 **Why `apply_elo_update` is a security-definer RPC**: a single match update must touch *both*
 players' `sport_profiles` rows, but only one player's session is active when the action runs. The
@@ -503,6 +630,41 @@ it — this is a deliberate exception to the "contact info stays plain text, no 
 caveat noted above for the tournament participant list, because clickable contact links are exactly
 what was asked for on this surface.
 
+**Help page** (`/aide`, added 2026-08-05, replaces the old standalone `/comment-ca-marche`):
+`src/app/aide/page.tsx` is a single page covering every topic a player might need help with — ELO
+calculation (with a worked numeric example computed live from `expectedScore`/`kFactorFor` rather
+than hardcoded, so it can't drift from the actual engine), the federal-ranking/ELO correspondence
+table (fetched server-side from `federal_ranking_elo_mapping`, same table `/profile` reads from —
+not hardcoded, so an admin-side edit to that table is reflected here automatically), défis, score
+validation/litige/abandon, tournois, profil, and notifications — each its own `<section id="…">`
+with a top-of-page `.help-toc` linking to it. `/comment-ca-marche` only ever covered the ELO
+section; everything else here is new consolidated content, not a port. `next.config.mjs` has a
+permanent redirect from `/comment-ca-marche` to `/aide#classement-elo` for old bookmarks/links (the
+homepage's "Comment ça marche →" card, `src/app/page.tsx`, now links straight to
+`/aide#classement-elo`, no round-trip through the redirect). `.help-page section { scroll-margin-top:
+84px }` (`globals.css`) exists so an anchor jump lands below the sticky 64px header instead of
+hiding the heading under it — same 84px figure as `.side-col--sticky`'s `top` on `/profile`, both
+just "header height + a bit of breathing room", not otherwise related. `HeaderNav`'s shared `items`
+array (`src/components/header-nav.tsx`) gained an "Aide" entry — it renders in both the desktop nav
+and the mobile `HeaderMenu` dropdown automatically since both consume the same array, no separate
+wiring needed. **When shipping a new feature or changing a rule documented here (défis caps, score
+delays, tournament formats, profile fields, etc.), update the matching section of `/aide` in the
+same change** — this page exists specifically to stay in sync with what the product actually does,
+unlike this file or the PRD which developers read but players never see; a stale `/aide` misleads
+end users directly, not just future Claude sessions. **`#classement-mixte`** (added 2026-08-05, right
+after the ELO section, revised same day) explains the product's mixed-ranking philosophy — every
+player pooled into one ranking rather than split into separate categories, plus the concrete
+matchmaking upside (a single larger pool makes it easier to find an opponent near your level) —
+mirroring the footer baseline ("classement ELO communautaire, **mixte**, gratuit et transparent",
+`src/app/layout.tsx`, same day). **Deliberately scoped to "mixité" only, no gender framing**: the
+first draft explained this as men and women ranked together against traditional gender-split
+federal rankings; the user asked the same day to drop the gender angle entirely and keep only the
+mixed-pool concept plus the "easier to find an opponent" benefit — carry that framing forward if
+this section is touched again, don't reintroduce gender language.
+The homepage's "Un classement transparent" card (`src/app/page.tsx`) was simplified the same day to
+drop the K-factor figures and raw formula (`E = 1 / (1 + 10^((Rb−Ra)/400))`) from the teaser — that
+detail now lives only on `/aide#classement-elo`, which the card still links to.
+
 **Convention: every score-entry surface goes through `ScoreEntryForm`** (established 2026-07-25) —
 `src/components/score-entry-form.tsx` is the shared client component behind self-entry ("Mes matchs
 à jouer" on `/challenges`), counter-proposal ("Contre-proposer"), and organizer entry
@@ -564,7 +726,15 @@ there's no reliable way to tell from the row alone whether it needs re-flipping 
 inspecting `score_propose`/`joueur1_id`/`vainqueur_id` in the Supabase table editor (confirmed still
 broken on at least one seeded match as of 2026-07-31 despite an earlier, mistaken claim that the
 winner-first display change would self-correct it — it didn't, and no backfill has been run since a
-blind one risks flipping the newer, already-correct rows created after 2026-07-29).
+blind one risks flipping the newer, already-correct rows created after 2026-07-29). **This same row
+is what `vainqueurScore` chokes on** — confirmed 2026-08-05 via a dry-run of `/api/cron` on preprod
+(`scoresRelanceOuValidation` came back `{"ok":false,"erreur":"Score invalide : impossible de
+déterminer le vainqueur."}`): `relancerOuValiderAuto` computes `vainqueurScore(match.score_propose,
+...)`, gets `null` back for this unparseable legacy score, and throws. `runScoreValidationBatch`
+(`matches.ts`) now catches per-match rather than letting one bad row abort every other match in the
+same run (see "Scheduled batches" below) — but the underlying row itself is still not fixed, so
+expect this specific match to keep showing up as one `echecs` count on every run until it's corrected
+by hand in the Supabase table editor (or a deliberate, reviewed backfill is written for it).
 
 **Abandon en cours de match** (added 2026-07-30): a checkbox on `ScoreEntryForm` reveals a "Qui a
 abandonné ?" toggle; when set, the winner is unconditionally the other player

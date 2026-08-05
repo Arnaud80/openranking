@@ -1,5 +1,8 @@
 /** Helpers d'affichage partagés par les vues (handoff UI). */
 
+import { ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
+import type { BaremeClassementFederal } from "@/lib/federal-ranking";
+
 type UserLike = {
   prenom?: string | null;
   nom?: string | null;
@@ -156,4 +159,20 @@ export function lienContact(type: "email" | "telephone" | "whatsapp" | "facebook
     case "facebook":
       return facebookLiens(valeur)?.messenger ?? null;
   }
+}
+
+/** Options d'un <select> de classement fédéral : "non communiqué" en tête
+ * (valeur vide, ELO par défaut), puis le barème (src/lib/federal-ranking.ts)
+ * du plus faible au plus fort. Utilisé par /signup et /profile — ici plutôt
+ * que dans federal-ranking.ts pour rester importable depuis un composant
+ * client (federal-ranking.ts passe par le client Supabase à cookies,
+ * server-only). */
+export function optionsClassementFederal(bareme: BaremeClassementFederal[]) {
+  return [
+    { value: "", label: `Non communiqué (ELO ${ELO_INITIAL_PAR_DEFAUT})` },
+    ...bareme.map((b) => ({
+      value: b.classement_federal,
+      label: `${b.classement_federal} (ELO ${b.elo_initial})`,
+    })),
+  ];
 }

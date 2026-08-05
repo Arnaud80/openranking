@@ -8,9 +8,25 @@ const FROM = "Openranking <no-reply@openranking.fr>";
  * l'action métier (défi/score déjà enregistré en base à ce stade). Sans
  * RESEND_API_KEY configurée (ex. dev local), se contente de logger — cf.
  * .env.example.
+ *
+ * `dryRun` (utilisé par le batch planifié, src/lib/batch.ts, via
+ * `?dryRun=1` sur `/api/cron`) court-circuite l'envoi réel de la même façon
+ * qu'une clé absente, mais indépendamment de `RESEND_API_KEY` — sert à tester
+ * le batch en préprod ou en prod sans spammer de vrais utilisateurs pendant
+ * que les autres écritures (cf. les `dryRun` équivalents dans
+ * challenges.ts/matches.ts/tournaments.ts) sont, elles aussi, simulées.
  */
-export async function sendEmail(to: string | null | undefined, subject: string, html: string) {
+export async function sendEmail(
+  to: string | null | undefined,
+  subject: string,
+  html: string,
+  dryRun = false
+) {
   if (!to) return;
+  if (dryRun) {
+    console.log(`[email:dry-run] envoi simulé (aucun email réel) : "${subject}" -> ${to}`);
+    return;
+  }
   if (!RESEND_API_KEY) {
     console.warn(`[email] RESEND_API_KEY absente, email non envoyé : "${subject}" -> ${to}`);
     return;

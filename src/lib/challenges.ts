@@ -1,8 +1,11 @@
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { formatDate, nomAffiche } from "@/lib/format";
 import { emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
 import { siteOrigin } from "@/lib/site";
+
+type AnySupabaseClient = ReturnType<typeof createClient> | ReturnType<typeof createAdminClient>;
 
 /**
  * Nombre de défis "pending" déjà envoyés par ce joueur / limite autorisée
@@ -311,4 +314,68 @@ export async function refuseChallenge(challengeId: string, opponentId: string) {
       "Lancer un défi"
     )
   );
+}
+
+/**
+ * Refuse automatiquement tout défi encore "pending" dont le délai de réponse
+ * est dépassé (challenges.expires_at < now(), 72h après l'envoi par défaut —
+ * admin_settings.delai_reponse_defi_heures, appliqué au moment de l'insertion
+ * via le default de colonne, pas relu ici). Contrepartie batch de
+ * refuseChallenge : déclenchée par le job planifié (src/lib/batch.ts) plutôt
+ * que par l'adversaire lui-même, donc sans session utilisateur active — le
+ * client service-role est requis par défaut (aucun des deux joueurs n'a de
+ * session pour satisfaire la RLS "Un utilisateur gère le statut de ses
+ * propres défis"). Ne notifie que le challenger : c'est lui qui doit savoir
+ * que son défi n'a abouti à rien et qu'il peut en relancer un ; contrairement
+ * à un refus explicite, l'adversaire n'a rien décidé et n'a pas besoin d'un
+ * rappel de ce qu'il n'a pas fait.
+ *
+ * `dryRun` (propagé depuis `?dryRun=1` sur `/api/cron`, cf. src/lib/batch.ts)
+ * saute l'update et n'envoie aucun email réel — sert à vérifier en préprod
+ * comme en prod ce que le batch *ferait* sans toucher aux vrais défis ni
+ * spammer de vrais utilisateurs pendant les tests.
+ */
+export async function autoRefuseExpiredChallenges(
+  supabase: AnySupabaseClient = createAdminClient(),
+  dryRun = false
+): Promise<number> {
+  const { data: expires, error } = await supabase
+    .from("challenges")
+    .select("id, challenger_id, opponent_id")
+    .eq("statut", "pending")
+    .lt("expires_at", new Date().toISOString());
+  if (error) throw error;
+  if (!expires || expires.length === 0) return 0;
+
+  for (const challenge of expires) {
+    if (dryRun) {
+      console.log(`[batch:dry-run] refuserait automatiquement le défi ${challenge.id}`);
+    } else {
+      const { error: updateError } = await supabase
+        .from("challenges")
+        .update({ statut: "expired" })
+        .eq("id", challenge.id)
+        .eq("statut", "pending");
+      if (updateError) throw updateError;
+    }
+
+    const [profils, challengerEmail] = await Promise.all([
+      getPublicProfiles([challenge.opponent_id]),
+      getUserEmail(challenge.challenger_id),
+    ]);
+    const opponentNom = nomAffiche(profils.get(challenge.opponent_id));
+    await sendEmail(
+      challengerEmail,
+      `Votre défi envoyé à ${opponentNom} a expiré`,
+      emailTemplate(
+        "Défi expiré",
+        `<strong>${opponentNom}</strong> n'a pas répondu à votre défi dans le délai imparti. Il est automatiquement refusé, vous pouvez en lancer un autre.`,
+        `${siteOrigin()}/challenges/new`,
+        "Lancer un défi"
+      ),
+      dryRun
+    );
+  }
+
+  return expires.length;
 }

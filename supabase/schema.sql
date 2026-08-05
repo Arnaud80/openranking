@@ -38,7 +38,7 @@ create table public.sport_profiles (
   id uuid primary key default uuid_generate_v4(),
   user_id uuid not null references public.users(id) on delete cascade,
   sport text not null default 'tennis' check (sport in ('tennis', 'badminton', 'ping_pong')),
-  elo_rating numeric not null default 1200,
+  elo_rating numeric not null default 1100, -- classement fédéral non déclaré/reconnu ≈ "30/4" (cf. handle_new_user)
   elo_k_factor numeric not null default 32, -- transparent, affiché publiquement
   nb_matchs_joues integer not null default 0,
   created_at timestamptz not null default now(),
@@ -456,6 +456,16 @@ create policy "Barème fédéral lisible publiquement"
 -- fourni, ex: OAuth sans nom d'utilisateur) — quand un pseudo est choisi
 -- explicitement (email/mot de passe, vérifié par pseudo_disponible ; ou OAuth
 -- avec user_name), il est stocké tel quel.
+--
+-- Crée aussi le sport_profiles (tennis) dès l'inscription, quel que soit le
+-- moyen utilisé — auparavant seul un passage par /profile (édition du
+-- classement fédéral) créait cette ligne, laissant les comptes OAuth qui n'y
+-- allaient jamais sans ELO ("non initialisé" côté UI, et applyEloAndClose
+-- plantait avec "Profils sportifs introuvables" au premier match). L'ELO de
+-- départ est dérivé de `classement_federal` si fourni dans raw_user_meta_data
+-- (cf. le sélecteur de classement fédéral de /signup, src/lib/elo.ts), sinon
+-- 1100 (≈ "30/4") : la valeur par défaut quand le classement fédéral n'est
+-- pas communiqué, à tenir synchronisée avec ELO_INITIAL_PAR_DEFAUT côté app.
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -464,6 +474,8 @@ set search_path = public
 as $$
 declare
   v_pseudo text;
+  v_classement_federal text;
+  v_elo_initial numeric;
 begin
   if new.raw_user_meta_data->>'user_name' is not null then
     v_pseudo := new.raw_user_meta_data->>'user_name';
@@ -471,9 +483,19 @@ begin
     v_pseudo := split_part(new.email, '@', 1) || '_' || substr(new.id::text, 1, 6);
   end if;
 
-  insert into public.users (id, pseudo, email)
-  values (new.id, v_pseudo, new.email)
+  v_classement_federal := nullif(new.raw_user_meta_data->>'classement_federal', '');
+
+  insert into public.users (id, pseudo, email, classement_federal)
+  values (new.id, v_pseudo, new.email, v_classement_federal)
   on conflict (id) do nothing;
+
+  select elo_initial into v_elo_initial
+  from public.federal_ranking_elo_mapping
+  where classement_federal = v_classement_federal;
+
+  insert into public.sport_profiles (user_id, sport, elo_rating)
+  values (new.id, 'tennis', coalesce(v_elo_initial, 1100))
+  on conflict (user_id, sport) do nothing;
 
   return new;
 end;
