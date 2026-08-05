@@ -1,7 +1,7 @@
 # Openranking — MVP (Tennis)
 
-Application de classement ELO communautaire et mixte (hommes et femmes classés ensemble) pour
-joueurs amateurs de tennis, avec défis directs et tournois entre amis.
+Application de classement ELO communautaire et mixte (tous les joueurs classés ensemble, sans
+catégorie séparée) pour joueurs amateurs de tennis, avec défis directs et tournois entre amis.
 
 ## Stack technique
 

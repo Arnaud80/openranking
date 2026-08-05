@@ -617,9 +617,15 @@ delays, tournament formats, profile fields, etc.), update the matching section o
 same change** — this page exists specifically to stay in sync with what the product actually does,
 unlike this file or the PRD which developers read but players never see; a stale `/aide` misleads
 end users directly, not just future Claude sessions. **`#classement-mixte`** (added 2026-08-05, right
-after the ELO section) explains the product's mixed/non-gendered ranking philosophy — men and women
-ranked together purely by ELO, unlike traditional federal rankings — mirroring the footer baseline
-("classement ELO communautaire, **mixte**, gratuit et transparent", `src/app/layout.tsx`, same day).
+after the ELO section, revised same day) explains the product's mixed-ranking philosophy — every
+player pooled into one ranking rather than split into separate categories, plus the concrete
+matchmaking upside (a single larger pool makes it easier to find an opponent near your level) —
+mirroring the footer baseline ("classement ELO communautaire, **mixte**, gratuit et transparent",
+`src/app/layout.tsx`, same day). **Deliberately scoped to "mixité" only, no gender framing**: the
+first draft explained this as men and women ranked together against traditional gender-split
+federal rankings; the user asked the same day to drop the gender angle entirely and keep only the
+mixed-pool concept plus the "easier to find an opponent" benefit — carry that framing forward if
+this section is touched again, don't reintroduce gender language.
 The homepage's "Un classement transparent" card (`src/app/page.tsx`) was simplified the same day to
 drop the K-factor figures and raw formula (`E = 1 / (1 + 10^((Rb−Ra)/400))`) from the teaser — that
 detail now lives only on `/aide#classement-elo`, which the card still links to.

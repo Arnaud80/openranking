@@ -52,8 +52,9 @@
 
 ### 4.2 Système de classement ELO
 - Un ELO indépendant par sport (tennis pour le MVP ; badminton / ping-pong en V2).
-- **Classement mixte, non genré** : hommes et femmes sont classés ensemble selon leur seul ELO,
-  contrairement aux classements fédéraux traditionnels — expliqué aux joueurs sur `/aide`.
+- **Classement mixte** : tous les joueurs sont classés ensemble, sans catégorie séparée, selon leur
+  seul ELO — expliqué aux joueurs sur `/aide`. Un vivier unique de joueurs facilite aussi la
+  recherche d'un adversaire de niveau proche.
 - Le classement ELO est **public**, ainsi que la formule et le **K-factor**, affichés sur la page
   d'aide centralisée (`/aide#classement-elo`).
 - Formule ELO standard (K-factor à définir, ex. K=32 pour nouveaux joueurs, K=16 au-delà de N matchs).
@@ -306,9 +307,11 @@ Fait :
     un compte OAuth n'ayant jamais visité "Mon profil" restait sans ELO et ne pouvait pas faire
     valider de match. Classement fédéral désormais choisi dans une liste déroulante plutôt que saisi
     en texte libre, à l'inscription (nouveau) et depuis "Mon profil" (converti).
-18. ✅ Positionnement "classement mixte, non genré" (section 4.2) : baseline du footer mise à jour,
-    nouvelle section dédiée sur `/aide`, résumé de l'encart ELO de l'accueil simplifié (formule et
-    K-factor retirés du teaser, renvoyés vers `/aide#classement-elo`).
+18. ✅ Positionnement "classement mixte" (section 4.2) : baseline du footer mise à jour, nouvelle
+    section dédiée sur `/aide` (reformulée le même jour pour ne garder que la notion de mixité — pas
+    de catégories séparées — sans référence au genre, et mettre en avant l'avantage concret : un
+    vivier unique facilite la recherche d'un adversaire), résumé de l'encart ELO de l'accueil
+    simplifié (formule et K-factor retirés du teaser, renvoyés vers `/aide#classement-elo`).
 
 Connu, pas encore corrigé :
 - Au moins un match antérieur au 2026-07-29 (avant l'introduction de l'ordre de stockage stable
