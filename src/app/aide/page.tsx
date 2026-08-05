@@ -35,7 +35,7 @@ export default async function AidePage() {
             <a href="#classement-elo">Comment fonctionne le classement ELO</a>
           </li>
           <li>
-            <a href="#classement-mixte">Un classement mixte, non genré</a>
+            <a href="#classement-mixte">Un classement mixte</a>
           </li>
           <li>
             <a href="#defis">Défis</a>
@@ -147,24 +147,21 @@ export default async function AidePage() {
       </section>
 
       <section id="classement-mixte">
-        <h2>Un classement mixte, non genré</h2>
+        <h2>Un classement mixte</h2>
         <p>
-          Contrairement aux classements fédéraux traditionnels, qui séparent les joueurs par genre,
-          Openranking propose un classement entièrement <strong>mixte</strong> : tous les joueurs,
-          hommes et femmes, sont classés ensemble selon leur seul niveau de jeu, mesuré par leur
-          ELO.
+          Openranking ne sépare pas les joueurs en catégories : tout le monde est classé ensemble,
+          dans un seul et même classement, selon son seul niveau de jeu, mesuré par son ELO.
         </p>
         <p>
           Ce choix n&apos;est pas qu&apos;une simplification : le système ELO calcule à chaque match
-          un pronostic à partir du seul écart de points entre les deux joueurs, sans jamais tenir
-          compte de leur genre. Défier ou être défié par un adversaire d&apos;ELO proche du vôtre
-          garantit donc un match équilibré, quel que soit son genre.
+          un pronostic à partir du seul écart de points entre les deux joueurs. Défier ou être défié
+          par un adversaire d&apos;ELO proche du vôtre garantit donc un match équilibré.
         </p>
         <p>
-          Cette approche reflète la réalité du jeu amateur, où les rencontres se jouent souvent
-          entre joueurs de tous horizons plutôt que dans des catégories strictement séparées — et
-          permet un classement unique, plus simple à comprendre et plus représentatif du niveau réel
-          de chacun.
+          Ce classement unique a aussi un avantage très concret : en réunissant tous les joueurs dans
+          le même vivier, il est beaucoup plus facile de trouver un adversaire de niveau proche du
+          vôtre — plutôt que de chercher dans une catégorie restreinte, vous avez accès à
+          l&apos;ensemble de la communauté Openranking.
         </p>
       </section>
 
