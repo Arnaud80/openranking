@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { seedBracket, seedPools, type BracketResult, type Pool, type SeedablePlayer } from "@/lib/tournament-seeding";
 import { siteOrigin } from "@/lib/site";
 import { emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
+import { ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
 
 export * from "@/lib/tournament-seeding";
 
@@ -443,7 +444,10 @@ export async function autoGenerateIfDeadlinePassed(
     .eq("sport", "tennis")
     .in("user_id", userIds);
   const eloParUserId = new Map((eloData ?? []).map((p: any) => [p.user_id, Number(p.elo_rating)]));
-  const joueurs: SeedablePlayer[] = userIds.map((userId) => ({ userId, elo: eloParUserId.get(userId) ?? 1200 }));
+  const joueurs: SeedablePlayer[] = userIds.map((userId) => ({
+    userId,
+    elo: eloParUserId.get(userId) ?? ELO_INITIAL_PAR_DEFAUT,
+  }));
 
   const seuil = tournoi.format === "poule" ? tournoi.pool_size ?? 4 : 2;
   if (joueurs.length < seuil) return;

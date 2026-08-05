@@ -4,7 +4,7 @@
 
 **Openranking** est une application web (responsive desktop/mobile) permettant aux amateurs de tennis, badminton et ping-pong de se classer entre eux selon un système ELO, d'organiser des tournois amicaux, et de se défier directement. L'objectif est de créer une alternative gratuite et communautaire aux classements fédéraux, en simplifiant l'organisation de rencontres sportives entre joueurs de niveau comparable.
 
-**Proposition de valeur** : accès gratuit à une communauté de compétiteurs + organisation simplifiée de tournois + classement ELO transparent.
+**Proposition de valeur** : accès gratuit à une communauté de compétiteurs + organisation simplifiée de tournois + classement ELO mixte et transparent.
 
 **Modèle économique** : don libre ("payer un café"), publicité display à des moments clés, potentiel de sponsoring de tournois à terme.
 
@@ -52,9 +52,15 @@
 
 ### 4.2 Système de classement ELO
 - Un ELO indépendant par sport (tennis pour le MVP ; badminton / ping-pong en V2).
-- Le classement ELO est **public**, ainsi que la formule et le **K-factor**, affichés sur une page dédiée "Comment fonctionne le classement".
+- **Classement mixte, non genré** : hommes et femmes sont classés ensemble selon leur seul ELO,
+  contrairement aux classements fédéraux traditionnels — expliqué aux joueurs sur `/aide`.
+- Le classement ELO est **public**, ainsi que la formule et le **K-factor**, affichés sur la page
+  d'aide centralisée (`/aide#classement-elo`).
 - Formule ELO standard (K-factor à définir, ex. K=32 pour nouveaux joueurs, K=16 au-delà de N matchs).
-- **ELO initial calculé à partir du classement fédéral déclaré** par le joueur, via une table de correspondance classement fédéral → ELO de départ (à construire pour le tennis en priorité).
+- **ELO initial calculé à partir du classement fédéral déclaré** par le joueur, choisi dans une liste
+  déroulante (à l'inscription, ou depuis "Mon profil" tant qu'aucun match n'a encore été joué), via
+  une table de correspondance classement fédéral → ELO de départ. Si le joueur ne communique pas de
+  classement fédéral (email ou OAuth), l'ELO de départ par défaut est **1100** (≈ "30/4").
 - Historique de progression (graphique).
 
 ### 4.3 Défis (matchmaking direct)
@@ -294,6 +300,15 @@ Fait :
     fédéral / ELO de départ, défis, validation des scores, tournois, profil, notifications — chaque
     section a une ancre, la carte "Un classement transparent" de l'accueil renvoie directement vers
     la section ELO. Ancienne URL redirigée en permanence, pas de lien mort.
+17. ✅ ELO de départ par défaut abaissé de 1200 à 1100 (≈ "30/4") quand le classement fédéral n'est
+    pas communiqué (section 4.2), et création automatique du profil sportif (`sport_profiles`) dès
+    l'inscription pour tout moyen de connexion (email/mot de passe ou OAuth) — corrige un défaut où
+    un compte OAuth n'ayant jamais visité "Mon profil" restait sans ELO et ne pouvait pas faire
+    valider de match. Classement fédéral désormais choisi dans une liste déroulante plutôt que saisi
+    en texte libre, à l'inscription (nouveau) et depuis "Mon profil" (converti).
+18. ✅ Positionnement "classement mixte, non genré" (section 4.2) : baseline du footer mise à jour,
+    nouvelle section dédiée sur `/aide`, résumé de l'encart ELO de l'accueil simplifié (formule et
+    K-factor retirés du teaser, renvoyés vers `/aide#classement-elo`).
 
 Connu, pas encore corrigé :
 - Au moins un match antérieur au 2026-07-29 (avant l'introduction de l'ordre de stockage stable

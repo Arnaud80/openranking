@@ -214,8 +214,52 @@ is resolvable).
 **ELO engine** (`src/lib/elo.ts`): pure functions only (`expectedScore`, `kFactorFor`,
 `computeNewRatings`), unit-tested in `src/lib/elo.test.ts`. The K-factor is deliberately public and
 transparent per the product requirements: 32 below 20 matches played, 16 above (also documented
-user-facing on `/aide#classement-elo`). Initial ELO on profile creation is derived from the player's
-declared French federal ranking via the `federal_ranking_elo_mapping` table.
+user-facing on `/aide#classement-elo`). Initial ELO is derived from the player's declared French
+federal ranking via the `federal_ranking_elo_mapping` table; `ELO_INITIAL_PAR_DEFAUT` (same file) is
+the fallback when no ranking is declared/recognized — **1100** (≈ "30/4" in the barème), changed
+from 1200 on 2026-08-05 per product decision. This constant must be tenu synchronisé with the
+`coalesce(v_elo_initial, 1100)` fallback in `handle_new_user()` (`schema.sql`) — the two aren't
+derived from one shared source (SQL can't import a TS constant), so a future change to one must be
+mirrored in the other by hand.
+
+**`sport_profiles` (tennis) is created automatically for every new account, regardless of signup
+method** (`handle_new_user()` trigger, `schema.sql`, extended 2026-08-05, migration
+`014_default_elo_and_auto_sport_profile.sql`) — reads `classement_federal` from
+`raw_user_meta_data` if present (populated by the signup form's classement fédéral selector, see
+below; OAuth never provides this, so those accounts always get the 1100 default) and looks it up
+against `federal_ranking_elo_mapping` for the starting ELO, falling back to 1100. **Before this
+change, only a visit to `/profile` that touched the classement fédéral field ever created this
+row** (`modifierClassementFederal`, `src/app/profile/page.tsx`) — an OAuth account that never went
+there had no `sport_profiles` row at all: the homepage showed "non initialisé" instead of an ELO,
+the player was invisible in the ranking, and the first match anyone tried to validate against them
+crashed `applyEloAndClose` with "Profils sportifs introuvables". This was a real, silent gap in
+production for any OAuth-only user who skipped `/profile`, not just a theoretical edge case — closed
+by making account creation itself, not a later profile edit, the point where the sport profile is
+guaranteed to exist.
+
+**Classement fédéral is a `<select>` sourced from `federal_ranking_elo_mapping`, not free text**
+(changed 2026-08-05, both `/signup` and `/profile`) — `src/lib/federal-ranking.ts`
+(`getBaremeClassementFederal()`, server-only: goes through the cookie-based Supabase client) fetches
+the barème ordered by `elo_initial`; `optionsClassementFederal()` (`src/lib/format.ts`, **not** the
+same file — deliberately, so a Client Component can import the pure option-building function without
+pulling in `next/headers` through the server-only fetch) turns it into `{value, label}` pairs with a
+leading "Non communiqué (ELO 1100)" empty-value option. `/signup` (`src/app/signup/page.tsx`, now a
+server component fetching the barème + rendering the client `SignupForm`,
+`src/components/signup-form.tsx`) sends the chosen value through `signUp()`'s
+`options.data.classement_federal`, picked up by `handle_new_user()` above. `/profile`'s
+`LicenseCard` (`src/components/license-card.tsx`) uses the new `AutosaveSelectField`
+(`src/components/autosave-select-field.tsx`, saves immediately on change — no debounce, unlike
+`AutosaveTextField`, since a select choice is already a discrete gesture) instead of
+`AutosaveTextField`; it defensively injects the stored value as an extra option if it doesn't match
+the barème (a free-text value saved before this change existed). **Editing classement fédéral from
+`/profile` only re-derives `sport_profiles.elo_rating` while `nb_matchs_joues === 0`**
+(`modifierClassementFederal`) — once a player has a validated match, their ELO reflects real
+results and must not be reset by a later change to a self-declared ranking; before the auto-creation
+above existed, this same `/profile` save was *also* the only thing that ever inserted the row, so it
+used a `upsert(..., { ignoreDuplicates: true })` that silently no-opped on every edit after the
+first — harmless then (no earlier value to protect), but would have silently broken the
+zero-matches-only re-derivation this change requires, so the write path is now an explicit
+insert-if-missing / update-if-zero-matches instead.
 
 **Business rules live in `src/lib`, not inline in pages**, and read their tunable thresholds from
 the `admin_settings` table (max simultaneous pending challenges, challenge response delay, score
@@ -572,7 +616,13 @@ wiring needed. **When shipping a new feature or changing a rule documented here 
 delays, tournament formats, profile fields, etc.), update the matching section of `/aide` in the
 same change** — this page exists specifically to stay in sync with what the product actually does,
 unlike this file or the PRD which developers read but players never see; a stale `/aide` misleads
-end users directly, not just future Claude sessions.
+end users directly, not just future Claude sessions. **`#classement-mixte`** (added 2026-08-05, right
+after the ELO section) explains the product's mixed/non-gendered ranking philosophy — men and women
+ranked together purely by ELO, unlike traditional federal rankings — mirroring the footer baseline
+("classement ELO communautaire, **mixte**, gratuit et transparent", `src/app/layout.tsx`, same day).
+The homepage's "Un classement transparent" card (`src/app/page.tsx`) was simplified the same day to
+drop the K-factor figures and raw formula (`E = 1 / (1 + 10^((Rb−Ra)/400))`) from the teaser — that
+detail now lives only on `/aide#classement-elo`, which the card still links to.
 
 **Convention: every score-entry surface goes through `ScoreEntryForm`** (established 2026-07-25) —
 `src/components/score-entry-form.tsx` is the shared client component behind self-entry ("Mes matchs

@@ -1,7 +1,7 @@
 # Openranking — MVP (Tennis)
 
-Application de classement ELO communautaire pour joueurs amateurs de tennis, avec défis directs
-et tournois entre amis.
+Application de classement ELO communautaire et mixte (hommes et femmes classés ensemble) pour
+joueurs amateurs de tennis, avec défis directs et tournois entre amis.
 
 ## Stack technique
 
@@ -156,9 +156,10 @@ reste appliqué manuellement (cf. section Base de données ci-dessus).
   email/mot de passe via Supabase Auth (confirmation d'adresse email obligatoire pour cette
   dernière, politique de mot de passe 12+ caractères avec majuscule/minuscule/chiffre/caractère
   spécial)
-- Profil utilisateur + déclaration du classement fédéral tennis (calcul de l'ELO initial) ;
-  coordonnées de contact facultatives (téléphone, WhatsApp, Facebook) avec un moyen de contact
-  préféré, visibles par les autres joueurs connectés ; suppression de compte en libre-service
+- Profil utilisateur + déclaration du classement fédéral tennis via une liste déroulante (dès
+  l'inscription ou depuis `/profile`, calcul de l'ELO initial correspondant ; 1100 par défaut si non
+  communiqué) ; coordonnées de contact facultatives (téléphone, WhatsApp, Facebook) avec un moyen de
+  contact préféré, visibles par les autres joueurs connectés ; suppression de compte en libre-service
   (anonymisation, l'historique de matchs/classement des autres joueurs est préservé)
 - Page de profil public par joueur (`/players/[id]`) et carte d'identification au survol de son nom
   (classement, tournois, défis) avec lien de contact cliquable et copie en un clic des coordonnées

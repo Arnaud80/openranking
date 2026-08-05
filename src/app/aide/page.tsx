@@ -1,5 +1,5 @@
 import { kFactorFor, expectedScore } from "@/lib/elo";
-import { createClient } from "@/lib/supabase/server";
+import { getBaremeClassementFederal } from "@/lib/federal-ranking";
 
 export const metadata = {
   title: "Aide — Openranking",
@@ -7,17 +7,8 @@ export const metadata = {
     "Toute l'aide Openranking : calcul du classement ELO, défis, validation des scores, tournois, profil et notifications.",
 };
 
-async function getBaremeFederal() {
-  const supabase = createClient();
-  const { data } = await supabase
-    .from("federal_ranking_elo_mapping")
-    .select("classement_federal, elo_initial")
-    .order("elo_initial", { ascending: true });
-  return data ?? [];
-}
-
 export default async function AidePage() {
-  const bareme = await getBaremeFederal();
+  const bareme = await getBaremeClassementFederal();
 
   // Exemple chiffré pour la section ELO : un joueur à 1200 face à un joueur
   // à 1400, tous deux sous les 20 matchs joués (K = 32).
@@ -42,6 +33,9 @@ export default async function AidePage() {
         <ul>
           <li>
             <a href="#classement-elo">Comment fonctionne le classement ELO</a>
+          </li>
+          <li>
+            <a href="#classement-mixte">Un classement mixte, non genré</a>
           </li>
           <li>
             <a href="#defis">Défis</a>
@@ -122,10 +116,13 @@ export default async function AidePage() {
 
         <h3>ELO de départ</h3>
         <p>
-          À l&apos;inscription, votre ELO initial est calculé à partir de votre{" "}
-          <strong>classement fédéral déclaré</strong> (FFT), via le tableau de correspondance
-          ci-dessous. Si aucun classement n&apos;est déclaré ou reconnu, l&apos;ELO de départ par
-          défaut est de <strong>1200</strong> points.
+          À l&apos;inscription (ou depuis « Mon profil » tant que vous n&apos;avez encore joué
+          aucun match), votre ELO initial est calculé à partir de votre{" "}
+          <strong>classement fédéral déclaré</strong> (FFT), choisi dans une liste, via le tableau
+          de correspondance ci-dessous. Si vous ne communiquez pas de classement fédéral, l&apos;ELO
+          de départ par défaut est de <strong>1100</strong> points (équivalent à « 30/4 »). Une fois
+          votre premier match validé, votre ELO ne suit plus que vos résultats — déclarer ou modifier
+          votre classement fédéral après coup n&apos;y change plus rien.
         </p>
 
         <h3>Tableau de correspondance classement fédéral / ELO de départ</h3>
@@ -147,6 +144,28 @@ export default async function AidePage() {
             </tbody>
           </table>
         </div>
+      </section>
+
+      <section id="classement-mixte">
+        <h2>Un classement mixte, non genré</h2>
+        <p>
+          Contrairement aux classements fédéraux traditionnels, qui séparent les joueurs par genre,
+          Openranking propose un classement entièrement <strong>mixte</strong> : tous les joueurs,
+          hommes et femmes, sont classés ensemble selon leur seul niveau de jeu, mesuré par leur
+          ELO.
+        </p>
+        <p>
+          Ce choix n&apos;est pas qu&apos;une simplification : le système ELO calcule à chaque match
+          un pronostic à partir du seul écart de points entre les deux joueurs, sans jamais tenir
+          compte de leur genre. Défier ou être défié par un adversaire d&apos;ELO proche du vôtre
+          garantit donc un match équilibré, quel que soit son genre.
+        </p>
+        <p>
+          Cette approche reflète la réalité du jeu amateur, où les rencontres se jouent souvent
+          entre joueurs de tous horizons plutôt que dans des catégories strictement séparées — et
+          permet un classement unique, plus simple à comprendre et plus représentatif du niveau réel
+          de chacun.
+        </p>
       </section>
 
       <section id="defis">
