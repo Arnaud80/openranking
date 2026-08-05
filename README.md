@@ -1,7 +1,7 @@
 # Openranking — MVP (Tennis)
 
-Application de classement ELO communautaire pour joueurs amateurs de tennis, avec défis directs
-et tournois entre amis.
+Application de classement ELO communautaire et mixte (tous les joueurs classés ensemble, sans
+catégorie séparée) pour joueurs amateurs de tennis, avec défis directs et tournois entre amis.
 
 ## Stack technique
 
@@ -97,6 +97,52 @@ séparée. Sans cette variable, ces emails sont simplement loggés au lieu d'êt
 dev local, mais à bien renseigner sur Vercel (Preview **et** Production, cf. note sur le scope des
 variables d'env plus bas) pour qu'ils partent réellement en préprod/prod.
 
+## Batchs planifiés (Vercel Cron)
+
+`vercel.json` déclare un Cron Job Vercel quotidien (`0 3 * * *`) qui appelle `GET /api/cron`
+(`src/app/api/cron/route.ts`), lequel exécute `runAllBatches()` (`src/lib/batch.ts`) : refus
+automatique des défis expirés (72h sans réponse), relance puis validation automatique des scores en
+attente de réaction, génération automatique du tirage des tournois dont la date limite d'inscription
+est dépassée, expiration des invitations de tournoi non traitées, et rappel quotidien aux joueurs
+ayant un match de tournoi à jouer — cf. CLAUDE.md, section "Scheduled batches", pour le détail de
+chaque fonction. Protégé par la variable d'env `CRON_SECRET` (voir `.env.example` et section
+"Secrets à configurer" ci-dessous) : Vercel Cron l'envoie automatiquement en
+`Authorization: Bearer <CRON_SECRET>`, et la route la vérifie elle-même. Sans cette variable, la
+route reste appelable par n'importe qui — à définir avant de compter dessus en production.
+
+Pour tester un déclenchement manuel (préprod ou prod) sans toucher aux vraies données ni spammer de
+vrais utilisateurs, ajouter `?dryRun=1` à l'URL (`GET /api/cron?dryRun=1`) : les cinq batches
+tournent normalement (lectures, décisions) mais aucune écriture ni aucun email réel n'a lieu, tout
+est loggé à la place (`[batch:dry-run]` / `[email:dry-run]`, visibles dans les logs Vercel). Vercel
+Cron lui-même n'utilise jamais ce paramètre, l'exécution planifiée quotidienne reste donc toujours
+réelle.
+
+`staging.openranking.fr` et les URLs Vercel Preview sont protégées par le Deployment Protection
+(SSO) — un appel direct (curl, script) sans session Vercel se heurte à l'écran de connexion avant
+même d'atteindre l'app. Pour tester manuellement malgré ça, générer un secret "Protection Bypass for
+Automation" (Project Settings > Deployment Protection sur Vercel) et le passer en en-tête
+`x-vercel-protection-bypass`, en plus du `CRON_SECRET` :
+
+```bash
+curl -s \
+  -H "x-vercel-protection-bypass: <VERCEL_AUTOMATION_BYPASS_SECRET>" \
+  -H "Authorization: Bearer <CRON_SECRET>" \
+  "https://staging.openranking.fr/api/cron?dryRun=1"
+```
+
+Même chose sur la production (`openranking.fr`, pas de Deployment Protection dessus mais le secret
+ne gêne pas), en gardant `dryRun=1` tant qu'on veut rester sans effet réel :
+
+```bash
+curl -s \
+  -H "x-vercel-protection-bypass: <VERCEL_AUTOMATION_BYPASS_SECRET>" \
+  -H "Authorization: Bearer <CRON_SECRET>" \
+  "https://openranking.fr/api/cron?dryRun=1"
+```
+
+Retirer `?dryRun=1` (ou le passer à `dryRun=0`/l'omettre) déclenche une exécution réelle — à ne faire
+qu'une fois le comportement vérifié en dry-run.
+
 ## Stratégie de branches et environnements
 
 | Branche | Environnement | Déploiement |
@@ -131,6 +177,13 @@ environnements Preview et Production :
   (`src/lib/supabase/admin.ts`, Supabase Auth Admin `inviteUserByEmail`) ; absent, cette invitation
   échoue en production (le build passe quand même, la variable n'étant lue qu'à l'exécution).
 - `NEXT_PUBLIC_SITE_URL` — optionnel, sinon déduit de l'en-tête `Host` de la requête.
+- `CRON_SECRET` — protège `/api/cron` (cf. section "Batchs planifiés" ci-dessus). Généré soi-même
+  (ex. `openssl rand -hex 32`), à définir sur Vercel uniquement, jamais dans `.env.local`.
+- `VERCEL_AUTOMATION_BYPASS_SECRET` — généré par Vercel (Project Settings > Deployment Protection >
+  Protection Bypass for Automation), pas par l'app : le code ne le lit jamais, seule la couche
+  Deployment Protection de Vercel le vérifie. Sert uniquement à contourner le mur SSO en curl/script
+  sur `staging.openranking.fr` (cf. section "Batchs planifiés" ci-dessus) — sans lui, un appel externe
+  à cette URL est bloqué avant d'atteindre l'app, protection ou pas côté `/api/cron`.
 
 Les migrations DB automatisées en CI/CD (`SUPABASE_DB_URL`) ne sont pas encore en place : le schéma
 reste appliqué manuellement (cf. section Base de données ci-dessus).
@@ -141,9 +194,10 @@ reste appliqué manuellement (cf. section Base de données ci-dessus).
   email/mot de passe via Supabase Auth (confirmation d'adresse email obligatoire pour cette
   dernière, politique de mot de passe 12+ caractères avec majuscule/minuscule/chiffre/caractère
   spécial)
-- Profil utilisateur + déclaration du classement fédéral tennis (calcul de l'ELO initial) ;
-  coordonnées de contact facultatives (téléphone, WhatsApp, Facebook) avec un moyen de contact
-  préféré, visibles par les autres joueurs connectés ; suppression de compte en libre-service
+- Profil utilisateur + déclaration du classement fédéral tennis via une liste déroulante (dès
+  l'inscription ou depuis `/profile`, calcul de l'ELO initial correspondant ; 1100 par défaut si non
+  communiqué) ; coordonnées de contact facultatives (téléphone, WhatsApp, Facebook) avec un moyen de
+  contact préféré, visibles par les autres joueurs connectés ; suppression de compte en libre-service
   (anonymisation, l'historique de matchs/classement des autres joueurs est préservé)
 - Page de profil public par joueur (`/players/[id]`) et carte d'identification au survol de son nom
   (classement, tournois, défis) avec lien de contact cliquable et copie en un clic des coordonnées
@@ -159,10 +213,13 @@ reste appliqué manuellement (cf. section Base de données ci-dessus).
 - Back-office minimal via la table `admin_settings` (interface d'administration graphique prévue
   en itération suivante)
 - Don libre via Ko-fi (bouton "☕ Payer un café" dans le footer) et page `/mentions-legales`
+- Page d'aide centralisée (`/aide`, lien "Aide" dans le bandeau) : calcul du classement ELO (avec
+  tableau de correspondance classement fédéral / ELO de départ), défis, validation des scores,
+  tournois, profil, notifications — remplace l'ancienne page `/comment-ca-marche` (redirigée en
+  permanence vers `/aide#classement-elo`)
 
 ## Prochaines itérations prévues
 
 - Interface d'administration graphique (actuellement configurable uniquement via la table `admin_settings`)
-- Notifications (rappels de défis, rappels de validation de score)
 - Monétisation complémentaire (Google Ads)
 - Extension badminton / ping-pong (V2), sponsors et nouvelles disciplines (V3)

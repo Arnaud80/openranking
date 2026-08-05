@@ -4,8 +4,11 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { seedBracket, seedPools, type BracketResult, type Pool, type SeedablePlayer } from "@/lib/tournament-seeding";
 import { siteOrigin } from "@/lib/site";
 import { emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
+import { ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
 
 export * from "@/lib/tournament-seeding";
+
+type AnySupabaseClient = ReturnType<typeof createClient> | ReturnType<typeof createAdminClient>;
 
 /** Crée un tournoi. `lienInvitation`, si fourni, est le token pré-généré côté
  * assistant de création (étape "Invitations") plutôt que de laisser la
@@ -336,59 +339,110 @@ export async function registerOrganizer(tournamentId: string, organizerId: strin
 
 /** Persiste le tirage calculé (seedPools ou seedBracket, cf.
  * src/lib/tournament-seeding.ts) via la RPC security definer
- * generate_tournament_matches. */
+ * generate_tournament_matches, puis notifie chaque participant actif que le
+ * tirage est disponible — jusqu'ici aucun email n'accompagnait cette étape,
+ * contrairement à toute autre action de statut dans challenges.ts/matches.ts/
+ * tournaments.ts (cf. convention dans CLAUDE.md) ; ajouté ici plutôt que
+ * dupliqué dans les deux appelants (bouton organisateur sur
+ * /tournaments/[id] et runTournamentDrawBatch ci-dessous), les deux en
+ * profitent. `supabase` est injectable pour ce dernier cas (job planifié via
+ * le client service-role, aucune session organisateur active) ; le RPC
+ * vérifie `auth.uid() = organisateur_id`, mais avec le service-role
+ * auth.uid() est null — `null <> x` s'évalue à null, qu'un IF PL/pgSQL
+ * traite comme faux, donc l'exception 'Non autorisé' n'est pas levée : ce
+ * contournement n'est praticable que pour du code serveur de confiance, la
+ * clé service-role n'étant jamais exposée au client. `dryRun` (propagé
+ * depuis `?dryRun=1` sur `/api/cron`) saute le RPC — donc aucun tirage n'est
+ * réellement généré ni persisté — et n'envoie aucun email réel, mais lit
+ * quand même la liste des participants pour logger qui *aurait* été notifié. */
 export async function generateMatches(
   tournamentId: string,
   format: "poule" | "elimination_directe",
   pools?: Pool[],
-  bracket?: BracketResult
+  bracket?: BracketResult,
+  supabase: AnySupabaseClient = createClient(),
+  dryRun = false
 ) {
-  const supabase = createClient();
-  const { error } = await supabase.rpc("generate_tournament_matches", {
-    p_tournament_id: tournamentId,
-    p_pools:
-      format === "poule"
-        ? (pools ?? []).map((p, i) => ({
-            nom: p.nom,
-            ordre: i,
-            participant_user_ids: p.participants.map((x) => x.userId),
-          }))
-        : null,
-    p_bracket: format === "elimination_directe" ? bracket : null,
-  });
-  if (error) throw error;
+  if (dryRun) {
+    console.log(`[batch:dry-run] générerait le tirage (${format}) du tournoi ${tournamentId}`);
+  } else {
+    const { error } = await supabase.rpc("generate_tournament_matches", {
+      p_tournament_id: tournamentId,
+      p_pools:
+        format === "poule"
+          ? (pools ?? []).map((p, i) => ({
+              nom: p.nom,
+              ordre: i,
+              participant_user_ids: p.participants.map((x) => x.userId),
+            }))
+          : null,
+      p_bracket: format === "elimination_directe" ? bracket : null,
+    });
+    if (error) throw error;
+  }
+
+  const { data: tournoi } = await supabase.from("tournaments").select("nom").eq("id", tournamentId).single();
+  const { data: participantsData } = await supabase
+    .from("tournament_participants")
+    .select("user_id")
+    .eq("tournament_id", tournamentId)
+    .neq("statut", "retire");
+
+  await Promise.all(
+    (participantsData ?? []).map(async (p) => {
+      const email = await getUserEmail(p.user_id);
+      await sendEmail(
+        email,
+        `Tirage disponible — ${tournoi?.nom ?? "votre tournoi"}`,
+        emailTemplate(
+          "Le tirage est disponible",
+          `Le tirage du tournoi <strong>${tournoi?.nom ?? ""}</strong> a été généré. Consultez vos matchs à jouer.`,
+          `${siteOrigin()}/tournaments/${tournamentId}`,
+          "Voir le tournoi"
+        ),
+        dryRun
+      );
+    })
+  );
 }
 
 /** Génère automatiquement le tirage (poules/tableau) et les premiers matchs
  * une fois la date limite d'inscription dépassée (jour inclus) — appelée en
- * best-effort à chaque chargement de la page tournoi plutôt que sur un vrai
- * cron : ce projet n'a pas encore d'infra de tâches planifiées (cf. la note
- * équivalente dans CLAUDE.md pour le refus auto à 72h et les rappels de
- * score). generate_tournament_matches (RPC security definer, 004) exige déjà
- * auth.uid() = organisateur_id — cette fonction ne s'exécute donc
- * effectivement que si l'ORGANISATEUR revisite la page après la date limite,
- * pas à la visite d'un participant ou d'un tiers. Volontairement silencieuse
- * dans tous les cas où il n'y a rien à faire (pas encore dû, déjà généré, pas
- * assez de participants, appelant non autorisé...) — ne doit jamais faire
- * échouer le rendu de la page tournoi. */
-export async function autoGenerateIfDeadlinePassed(tournamentId: string): Promise<void> {
-  const supabase = createClient();
-
+ * best-effort à chaque chargement de la page tournoi (visite organisateur)
+ * ET, désormais, balayée pour tous les tournois éligibles par le job
+ * planifié (cf. runTournamentDrawBatch ci-dessous), ce qui ne dépend plus
+ * d'une visite organisateur. generate_tournament_matches (RPC security
+ * definer, 004) exige `auth.uid() = organisateur_id` — cf. le commentaire
+ * sur generateMatches ci-dessus pour pourquoi le client service-role passe
+ * outre légitimement. Volontairement silencieuse dans tous les cas où il n'y
+ * a rien à faire (pas encore dû, déjà généré, pas assez de participants,
+ * appelant non autorisé...) — ne doit jamais faire échouer le rendu de la
+ * page tournoi ni interrompre le balayage du batch. `supabase`/`dryRun` :
+ * mêmes paramètres injectables que generateMatches, transmis tels quels.
+ * Renvoie `true` si la fonction est allée jusqu'à tenter generateMatches
+ * (réellement ou en dry-run), `false` pour toute sortie anticipée — sert à
+ * runTournamentDrawBatch pour compter les tournois traités sans avoir à
+ * re-vérifier l'état de `matches` après coup (qui ne change pas en dry-run). */
+export async function autoGenerateIfDeadlinePassed(
+  tournamentId: string,
+  supabase: AnySupabaseClient = createClient(),
+  dryRun = false
+): Promise<boolean> {
   const { data: tournoi } = await supabase
     .from("tournaments")
     .select("format, pool_size, date_limite_inscription")
     .eq("id", tournamentId)
     .maybeSingle();
-  if (!tournoi?.date_limite_inscription) return;
+  if (!tournoi?.date_limite_inscription) return false;
 
   const aujourdhui = new Date().toISOString().slice(0, 10);
-  if (aujourdhui <= tournoi.date_limite_inscription) return;
+  if (aujourdhui <= tournoi.date_limite_inscription) return false;
 
   const { count: nbMatchs } = await supabase
     .from("matches")
     .select("id", { count: "exact", head: true })
     .eq("tournament_id", tournamentId);
-  if ((nbMatchs ?? 0) > 0) return;
+  if ((nbMatchs ?? 0) > 0) return false;
 
   const { data: participantsData } = await supabase
     .from("tournament_participants")
@@ -396,7 +450,7 @@ export async function autoGenerateIfDeadlinePassed(tournamentId: string): Promis
     .eq("tournament_id", tournamentId)
     .eq("statut", "inscrit");
   const userIds = (participantsData ?? []).map((p) => p.user_id);
-  if (userIds.length === 0) return;
+  if (userIds.length === 0) return false;
 
   const { data: eloData } = await supabase
     .from("sport_profiles")
@@ -404,20 +458,200 @@ export async function autoGenerateIfDeadlinePassed(tournamentId: string): Promis
     .eq("sport", "tennis")
     .in("user_id", userIds);
   const eloParUserId = new Map((eloData ?? []).map((p: any) => [p.user_id, Number(p.elo_rating)]));
-  const joueurs: SeedablePlayer[] = userIds.map((userId) => ({ userId, elo: eloParUserId.get(userId) ?? 1200 }));
+  const joueurs: SeedablePlayer[] = userIds.map((userId) => ({
+    userId,
+    elo: eloParUserId.get(userId) ?? ELO_INITIAL_PAR_DEFAUT,
+  }));
 
   const seuil = tournoi.format === "poule" ? tournoi.pool_size ?? 4 : 2;
-  if (joueurs.length < seuil) return;
+  if (joueurs.length < seuil) return false;
 
   try {
     if (tournoi.format === "poule") {
-      await generateMatches(tournamentId, "poule", seedPools(joueurs, tournoi.pool_size ?? 4));
+      await generateMatches(
+        tournamentId,
+        "poule",
+        seedPools(joueurs, tournoi.pool_size ?? 4),
+        undefined,
+        supabase,
+        dryRun
+      );
     } else {
-      await generateMatches(tournamentId, "elimination_directe", undefined, seedBracket(joueurs));
+      await generateMatches(tournamentId, "elimination_directe", undefined, seedBracket(joueurs), supabase, dryRun);
     }
+    return true;
   } catch {
     // Appelant non organisateur (RLS/RPC le bloque), ou matchs déjà générés
     // entre-temps par un appel concurrent — rien à faire, l'organisateur
-    // relancera silencieusement à sa prochaine visite.
+    // relancera silencieusement à sa prochaine visite (ou le batch au
+    // prochain passage, cf. runTournamentDrawBatch).
+    return false;
   }
+}
+
+/**
+ * Balaie tous les tournois dont la date limite d'inscription est dépassée et
+ * qui n'ont pas encore de matchs, et applique autoGenerateIfDeadlinePassed à
+ * chacun — jusqu'ici cette fonction ne s'exécutait qu'en best-effort à la
+ * visite de l'organisateur (cf. son commentaire) ; ce balayage, exécuté par
+ * le job planifié (src/lib/batch.ts) via le client service-role, la rend
+ * effective même si l'organisateur ne revisite jamais la page. Le compte
+ * `generes` vient directement de la valeur booléenne renvoyée par
+ * autoGenerateIfDeadlinePassed plutôt que d'une re-vérification du nombre de
+ * matchs avant/après (qui ne varierait jamais en dry-run, `matches` n'étant
+ * alors jamais écrite). `dryRun` : cf. autoGenerateIfDeadlinePassed.
+ */
+export async function runTournamentDrawBatch(
+  supabase: AnySupabaseClient = createAdminClient(),
+  dryRun = false
+): Promise<{ generes: number }> {
+  const aujourdhui = new Date().toISOString().slice(0, 10);
+  const { data: tournois, error } = await supabase
+    .from("tournaments")
+    .select("id")
+    .not("date_limite_inscription", "is", null)
+    .lt("date_limite_inscription", aujourdhui);
+  if (error) throw error;
+
+  let generes = 0;
+  for (const t of tournois ?? []) {
+    const genere = await autoGenerateIfDeadlinePassed(t.id, supabase, dryRun);
+    if (genere) generes++;
+  }
+
+  return { generes };
+}
+
+/**
+ * Marque comme "expiree" toute invitation encore "en_attente" dont le
+ * tournoi a dépassé sa date limite d'inscription — au-delà de cette date le
+ * tirage est généré (cf. runTournamentDrawBatch) et les inscriptions n'ont
+ * plus de sens. Le statut 'expiree' existe dans le schéma depuis la
+ * migration 004 mais n'était jusqu'ici jamais écrit ; ces invitations
+ * restaient "en_attente" indéfiniment. Pour le canal 'joueur', la ligne
+ * tournament_participants correspondante (statut 'invite') est également
+ * repassée à 'retire', même geste que declineInvite — sinon le joueur
+ * resterait affiché comme "invité" à un tournoi déjà clos. Le canal 'email'
+ * non réclamé (invited_user_id encore null) n'a pas de ligne participant à
+ * traiter. Notifie l'invité quand une adresse email est résolvable. `dryRun`
+ * (propagé depuis `?dryRun=1` sur `/api/cron`) saute les deux updates et
+ * n'envoie aucun email réel, ne fait que logger ce qui serait fait.
+ */
+export async function expireStaleTournamentInvites(
+  supabase: AnySupabaseClient = createAdminClient(),
+  dryRun = false
+): Promise<number> {
+  const aujourdhui = new Date().toISOString().slice(0, 10);
+  const { data: tournoisExpires, error } = await supabase
+    .from("tournaments")
+    .select("id, nom")
+    .not("date_limite_inscription", "is", null)
+    .lt("date_limite_inscription", aujourdhui);
+  if (error) throw error;
+  const tournoisParId = new Map((tournoisExpires ?? []).map((t) => [t.id, t.nom]));
+  const ids = [...tournoisParId.keys()];
+  if (ids.length === 0) return 0;
+
+  const { data: invitesExpirees, error: fetchInvitesError } = await supabase
+    .from("tournament_invites")
+    .select("id, tournament_id, channel, invited_user_id, invited_email")
+    .in("tournament_id", ids)
+    .eq("statut", "en_attente");
+  if (fetchInvitesError) throw fetchInvitesError;
+  if (!invitesExpirees || invitesExpirees.length === 0) return 0;
+
+  for (const invite of invitesExpirees) {
+    if (dryRun) {
+      console.log(`[batch:dry-run] expirerait l'invitation ${invite.id} (tournoi ${invite.tournament_id})`);
+    } else {
+      const { error: updateError } = await supabase
+        .from("tournament_invites")
+        .update({ statut: "expiree", responded_at: new Date().toISOString() })
+        .eq("id", invite.id)
+        .eq("statut", "en_attente");
+      if (updateError) throw updateError;
+
+      if (invite.channel === "joueur" && invite.invited_user_id) {
+        await supabase
+          .from("tournament_participants")
+          .update({ statut: "retire" })
+          .eq("tournament_id", invite.tournament_id)
+          .eq("user_id", invite.invited_user_id);
+      }
+    }
+
+    const tournamentNom = tournoisParId.get(invite.tournament_id) ?? "";
+    const email = invite.invited_user_id ? await getUserEmail(invite.invited_user_id) : invite.invited_email;
+    await sendEmail(
+      email,
+      `Invitation expirée — ${tournamentNom}`,
+      emailTemplate(
+        "Invitation expirée",
+        `La date limite d'inscription du tournoi <strong>${tournamentNom}</strong> est passée sans réponse de votre part. L'invitation est expirée.`,
+        `${siteOrigin()}/tournaments`,
+        "Voir les tournois"
+      ),
+      dryRun
+    );
+  }
+
+  return invitesExpirees.length;
+}
+
+/**
+ * Rappelle aux joueurs qu'ils ont un match de tournoi encore à jouer
+ * (`matches.tournament_id` non nul, `statut = 'en_attente'`, `score_propose`
+ * encore null — pas déjà proposé) — fonctionnalité documentée dans la PRD
+ * (section 4.4, "Rappels quotidiens automatiques aux joueurs ayant un match
+ * à jouer") mais jamais implémentée jusqu'ici. Distincte de la relance de
+ * validation de score (`runScoreValidationBatch`, `matches.ts`), qui ne
+ * concerne un match qu'une fois qu'un score y a déjà été proposé — les
+ * défis directs n'ont pas besoin de cette relance-ci, la pression du délai
+ * d'expiration du défi (72h, avant même la création du match) suffit.
+ * Aucun compteur de type `nb_rappels_envoyes` ici : contrairement au score,
+ * il n'y a pas de délai après lequel une action automatique se substitue au
+ * joueur — le match reste "à jouer" tant qu'aucun score n'est saisi, donc un
+ * rappel part à chaque exécution du batch (quotidienne, cf. vercel.json) pour
+ * chaque match encore non joué. `dryRun` (propagé depuis `?dryRun=1` sur
+ * `/api/cron`) n'envoie aucun email réel — cette fonction n'a de toute façon
+ * aucune écriture en base à sauter, seulement des lectures et des envois.
+ */
+export async function sendTournamentMatchReminders(
+  supabase: AnySupabaseClient = createAdminClient(),
+  dryRun = false
+): Promise<number> {
+  const { data: matches, error } = await supabase
+    .from("matches")
+    .select("id, joueur1_id, joueur2_id, tournament_id")
+    .not("tournament_id", "is", null)
+    .eq("statut", "en_attente")
+    .is("score_propose", null);
+  if (error) throw error;
+  if (!matches || matches.length === 0) return 0;
+
+  const tournamentIds = [...new Set(matches.map((m) => m.tournament_id as string))];
+  const { data: tournoisData } = await supabase.from("tournaments").select("id, nom").in("id", tournamentIds);
+  const nomParTournoi = new Map((tournoisData ?? []).map((t) => [t.id, t.nom]));
+
+  for (const match of matches) {
+    const tournamentNom = nomParTournoi.get(match.tournament_id as string) ?? "";
+    await Promise.all(
+      [match.joueur1_id, match.joueur2_id].map(async (joueurId) => {
+        const email = await getUserEmail(joueurId);
+        await sendEmail(
+          email,
+          `Rappel — un match vous attend (${tournamentNom})`,
+          emailTemplate(
+            "Un match de tournoi vous attend",
+            `Vous avez un match à jouer dans le tournoi <strong>${tournamentNom}</strong>. Une fois joué, saisissez le score sur Openranking.`,
+            `${siteOrigin()}/tournaments/${match.tournament_id}`,
+            "Voir le tournoi"
+          ),
+          dryRun
+        );
+      })
+    );
+  }
+
+  return matches.length;
 }

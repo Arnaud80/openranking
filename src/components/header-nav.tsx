@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 const items = [
   { href: "/challenges", label: "Défis" },
   { href: "/tournaments", label: "Tournois" },
+  { href: "/aide", label: "Aide" },
 ];
 
 export function HeaderNav({ className }: { className: string }) {

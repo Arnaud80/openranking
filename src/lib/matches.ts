@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { computeNewRatings } from "@/lib/elo";
 import { awardTrophies } from "@/lib/trophies";
 import { getPublicProfiles } from "@/lib/public-profiles";
@@ -7,13 +8,15 @@ import { emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
 import { siteOrigin } from "@/lib/site";
 import { scoreDuPointDeVue, scoreErreur, scoreErreurAbandon, vainqueurAbandon, vainqueurScore } from "@/lib/score";
 
+type AnySupabaseClient = ReturnType<typeof createClient> | ReturnType<typeof createAdminClient>;
+
 /** Délai (en heures) sans réaction avant validation automatique du score
  * (admin_settings.delai_validation_score_heures, 72h par défaut — cf.
  * migration 010_score_validation_delay.sql, qui remplace l'ancienne règle
  * par nombre de rappels) — utilisé à la fois par relancerOuValiderAuto et
  * par le texte des emails de proposition de score
  * (proposerScore/contreProposer). */
-async function delaiValidationScoreHeures(supabase: ReturnType<typeof createClient>): Promise<number> {
+async function delaiValidationScoreHeures(supabase: AnySupabaseClient): Promise<number> {
   const { data: settingRow } = await supabase
     .from("admin_settings")
     .select("valeur")
@@ -31,14 +34,16 @@ async function notifierAdversaire(
   auteurId: string,
   sujet: (nomAuteur: string) => string,
   message: (nomAuteur: string) => string,
-  cta: { href: string; label: string } = { href: `${siteOrigin()}/challenges`, label: "Voir le match" }
+  cta: { href: string; label: string } = { href: `${siteOrigin()}/challenges`, label: "Voir le match" },
+  dryRun = false
 ) {
   const [profils, email] = await Promise.all([getPublicProfiles([auteurId]), getUserEmail(destinataireId)]);
   const nomAuteur = nomAffiche(profils.get(auteurId));
   await sendEmail(
     email,
     sujet(nomAuteur),
-    emailTemplate(sujet(nomAuteur), message(nomAuteur), cta.href, cta.label)
+    emailTemplate(sujet(nomAuteur), message(nomAuteur), cta.href, cta.label),
+    dryRun
   );
 }
 
@@ -168,13 +173,29 @@ export async function validerScore(matchId: string) {
 /**
  * Après 72h sans réaction de l'adversaire (délai défini dans admin_settings,
  * décompté depuis la dernière proposition/contre-proposition —
- * matches.updated_at), le score est validé automatiquement. Sinon,
- * incrémente le compteur de rappels envoyés (purement informatif désormais,
- * cf. délai ci-dessus pour la décision elle-même).
+ * matches.updated_at), le score est validé automatiquement et les deux
+ * joueurs sont notifiés (personne n'a cliqué "valider", contrairement à
+ * validerScore, donc les deux apprennent la nouvelle par email plutôt qu'un
+ * seul). Sinon, une relance est envoyée au joueur qui n'a pas encore réagi
+ * (propose_par_id est celui qui attend, l'autre est destinataire) et le
+ * compteur de rappels envoyés est incrémenté (purement informatif pour la
+ * décision elle-même, cf. délai ci-dessus, mais sert à ne pas relancer deux
+ * fois pour rien si le batch tourne plus souvent que le délai ne l'exigerait
+ * — cf. runScoreValidationBatch).
+ *
+ * `supabase` est injectable : appelée par le batch planifié (via le client
+ * service-role, aucune session utilisateur n'est active pour ce job) mais
+ * garde `createClient()` en valeur par défaut pour un éventuel appel
+ * session-scopé. `dryRun` (propagé depuis `?dryRun=1` sur `/api/cron`, cf.
+ * `runScoreValidationBatch`) simule sans rien écrire ni envoyer aucun email
+ * réel — délégué à `applyEloAndClose`/`sendEmail`/`notifierAdversaire`, qui
+ * savent chacun se comporter en dry-run.
  */
-export async function relancerOuValiderAuto(matchId: string) {
-  const supabase = createClient();
-
+export async function relancerOuValiderAuto(
+  matchId: string,
+  supabase: AnySupabaseClient = createClient(),
+  dryRun = false
+) {
   const delaiHeures = await delaiValidationScoreHeures(supabase);
 
   const { data: match, error } = await supabase.from("matches").select("*").eq("id", matchId).single();
@@ -187,13 +208,94 @@ export async function relancerOuValiderAuto(matchId: string) {
       ? vainqueurAbandon(match.abandon_par_id, match.joueur1_id, match.joueur2_id)
       : vainqueurScore(match.score_propose, match.joueur1_id, match.joueur2_id);
     if (!vainqueurId) throw new Error("Score invalide : impossible de déterminer le vainqueur.");
-    await applyEloAndClose(matchId, match.joueur1_id, match.joueur2_id, vainqueurId, "valide_auto");
+    await applyEloAndClose(matchId, match.joueur1_id, match.joueur2_id, vainqueurId, "valide_auto", supabase, dryRun);
+
+    await Promise.all(
+      [match.joueur1_id, match.joueur2_id].map(async (joueurId) => {
+        const email = await getUserEmail(joueurId);
+        await sendEmail(
+          email,
+          "Score validé automatiquement",
+          emailTemplate(
+            "Score validé automatiquement",
+            `Personne n'a réagi à la proposition de score <strong>${match.score_propose}</strong> dans le délai imparti (${delaiHeures}h) : elle a été validée automatiquement et le classement ELO mis à jour.`,
+            `${siteOrigin()}/classement`,
+            "Voir mon classement"
+          ),
+          dryRun
+        );
+      })
+    );
   } else {
-    await supabase
-      .from("matches")
-      .update({ nb_rappels_envoyes: match.nb_rappels_envoyes + 1 })
-      .eq("id", matchId);
+    const destinataireId = match.joueur1_id === match.propose_par_id ? match.joueur2_id : match.joueur1_id;
+    await notifierAdversaire(
+      destinataireId,
+      match.propose_par_id,
+      () => "Rappel : un score attend votre réaction",
+      (nom) =>
+        `<strong>${nom}</strong> attend toujours votre réaction au score <strong>${match.score_propose}</strong>. Validez, contre-proposez ou signalez un litige — sans réaction sous ${delaiHeures}h depuis la proposition, il sera validé automatiquement.`,
+      { href: `${siteOrigin()}/challenges`, label: "Voir le match" },
+      dryRun
+    );
+
+    if (dryRun) {
+      console.log(`[batch:dry-run] incrémenterait nb_rappels_envoyes pour le match ${matchId}`);
+    } else {
+      await supabase
+        .from("matches")
+        .update({ nb_rappels_envoyes: match.nb_rappels_envoyes + 1 })
+        .eq("id", matchId);
+    }
   }
+}
+
+/**
+ * Balaie tous les matchs en attente de réaction (score proposé, statut
+ * "en_attente" ou "contre_proposition" — jamais "litige", cf. l'invariant
+ * documenté sur applyEloAndClose) et applique relancerOuValiderAuto à
+ * chacun. relancerOuValiderAuto elle-même ne traite qu'un seul match à la
+ * fois et n'avait jusqu'ici aucun appelant (cf. CLAUDE.md) ; c'est ce
+ * balayage, exécuté par le job planifié (src/lib/batch.ts), qui en fait un
+ * mécanisme réellement actif. `dryRun` : cf. relancerOuValiderAuto.
+ *
+ * Chaque match est traité dans son propre try/catch — un `score_propose`
+ * illisible sur un seul match (typiquement le match antérieur au 2026-07-29
+ * déjà documenté comme cassé, cf. CLAUDE.md) ne doit pas empêcher tous les
+ * autres matchs, valides eux, de recevoir leur relance/validation auto.
+ * Confirmé en préprod (2026-08-05) : sans cet isolement, une erreur
+ * "Score invalide : impossible de déterminer le vainqueur." sur ce match
+ * historique faisait échouer tout le batch d'un coup. Les échecs sont
+ * comptés et loggés (matchId + message) plutôt que silencieusement avalés,
+ * pour rester visibles dans les logs Vercel et dans la réponse JSON de
+ * `/api/cron`.
+ */
+export async function runScoreValidationBatch(
+  supabase: AnySupabaseClient = createAdminClient(),
+  dryRun = false
+): Promise<{ traites: number; echecs: number }> {
+  const { data: matches, error } = await supabase
+    .from("matches")
+    .select("id")
+    .in("statut", ["en_attente", "contre_proposition"])
+    .not("score_propose", "is", null);
+  if (error) throw error;
+
+  let traites = 0;
+  let echecs = 0;
+  for (const match of matches ?? []) {
+    try {
+      await relancerOuValiderAuto(match.id, supabase, dryRun);
+      traites++;
+    } catch (err) {
+      echecs++;
+      console.error(
+        `[batch] relancerOuValiderAuto a échoué pour le match ${match.id} :`,
+        err instanceof Error ? err.message : err
+      );
+    }
+  }
+
+  return { traites, echecs };
 }
 
 /**
@@ -382,10 +484,10 @@ async function applyEloAndClose(
   joueur1Id: string,
   joueur2Id: string,
   vainqueurId: string,
-  statutFinal: "valide" | "valide_auto"
+  statutFinal: "valide" | "valide_auto",
+  supabase: AnySupabaseClient = createClient(),
+  dryRun = false
 ) {
-  const supabase = createClient();
-
   const { data: profil1 } = await supabase
     .from("sport_profiles")
     .select("*")
@@ -410,6 +512,13 @@ async function applyEloAndClose(
     profil1.nb_matchs_joues,
     profil2.nb_matchs_joues
   );
+
+  if (dryRun) {
+    console.log(
+      `[batch:dry-run] validerait le match ${matchId} (${statutFinal}) — vainqueur ${vainqueurId} — ELO ${profil1.elo_rating}->${result.newRatingA} / ${profil2.elo_rating}->${result.newRatingB}`
+    );
+    return;
+  }
 
   // apply_elo_update() est une fonction security definer : la session active
   // n'est que celle d'un des deux joueurs, mais les deux profils sportifs
@@ -445,6 +554,6 @@ async function applyEloAndClose(
     await supabase.rpc("advance_tournament_bracket", { p_match_id: matchId });
   }
 
-  await awardTrophies(joueur1Id);
-  await awardTrophies(joueur2Id);
+  await awardTrophies(joueur1Id, supabase);
+  await awardTrophies(joueur2Id, supabase);
 }
