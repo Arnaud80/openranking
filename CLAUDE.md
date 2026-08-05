@@ -398,6 +398,35 @@ the admin client anywhere a real user should have been the one authorizing the a
 — but the route itself does the check, Vercel doesn't enforce it. Left unset, `/api/cron` is callable
 by anyone; set it before relying on this in production.
 
+**`?dryRun=1` on `/api/cron`** (added 2026-08-05, same day): a real, side-effect-free dry run, not
+just email suppression — every DB write these five batches would otherwise make (marking a
+challenge `expired`, incrementing `nb_rappels_envoyes`, the `apply_elo_update`/
+`advance_tournament_bracket`/`check_and_award_trophies` RPCs, `generate_tournament_matches`, the
+`tournament_invites`/`tournament_participants` status flips) is skipped and replaced with a
+`console.log` prefixed `[batch:dry-run]`, and every `sendEmail` call goes through
+`[email:dry-run]` logging instead of a real Resend call — this was a deliberate design call, not
+just what was asked for: the request was specifically about not spamming real users during testing,
+but running mutations against **production** data (real ELO history, real challenge/match state) as
+part of "a test" carries its own risk independent of email, so the same flag gates both. Every
+mutating function in the batch call graph takes a trailing `dryRun` param (default `false`,
+unchanged for every non-batch caller) that it must check itself before each write/RPC/email — this
+threading goes deep: `autoRefuseExpiredChallenges` → (nothing further) · `runScoreValidationBatch` →
+`relancerOuValiderAuto` → `applyEloAndClose` → `awardTrophies` · `runTournamentDrawBatch` →
+`autoGenerateIfDeadlinePassed` → `generateMatches` · `expireStaleTournamentInvites` → (nothing
+further) · `sendTournamentMatchReminders` → (nothing further, no writes to begin with). Adding a
+**sixth** batch later means adding `dryRun` the same way, all the way down its own call graph — don't
+add a "global" try/catch-style dry-run wrapper at the `runAllBatches` level instead, the point is that
+each function knows how to simulate itself, since only it knows which calls are the mutating ones.
+`awardTrophies` also gained an optional `supabase` client param for this (previously always created
+its own session-scoped `createClient()` even when called from `applyEloAndClose` with the batch's
+admin client — harmless before since `check_and_award_trophies` has no internal `auth.uid()` check,
+but now needed so the dry-run flag has something to skip). `autoGenerateIfDeadlinePassed`'s return
+type changed from `void` to `boolean` (true once it gets past every early-return guard to actually
+attempt `generateMatches`, real or dry-run) so `runTournamentDrawBatch` can count "would-generate"
+tournaments without re-querying `matches` before/after — that diff would always read zero in
+dry-run, since nothing is ever written. The real Vercel Cron invocation never sends `?dryRun=1`, so
+the daily scheduled run always executes for real regardless of this flag's existence.
+
 **Why `apply_elo_update` is a security-definer RPC**: a single match update must touch *both*
 players' `sport_profiles` rows, but only one player's session is active when the action runs. The
 RPC (defined in `supabase/schema.sql`) verifies the caller is one of the two match participants, **or
