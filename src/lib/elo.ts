@@ -65,6 +65,7 @@ export function computeNewRatings(
  * ELO initial à partir du classement fédéral déclaré.
  * La table de correspondance vit en base (federal_ranking_elo_mapping)
  * pour rester ajustable sans redéploiement ; valeur de repli si le
- * classement n'est pas reconnu ou non déclaré.
+ * classement n'est pas reconnu ou non déclaré (≈ "30/4" dans le barème).
+ * À tenir synchronisée avec le défaut de handle_new_user() (schema.sql).
  */
-export const ELO_INITIAL_PAR_DEFAUT = 1200;
+export const ELO_INITIAL_PAR_DEFAUT = 1100;
