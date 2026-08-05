@@ -110,7 +110,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         </header>
         <main>{children}</main>
         <footer className="site-footer">
-          <span>Openranking v{packageJson.version} — classement ELO communautaire, gratuit et transparent.</span>
+          <span>Openranking v{packageJson.version} — classement ELO communautaire, mixte, gratuit et transparent.</span>
           <span className="footer-links">
             <a href="https://ko-fi.com/openranking" target="_blank" rel="noopener noreferrer">
               ☕ Payer un café

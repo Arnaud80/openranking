@@ -9,9 +9,19 @@ import { LicenseCard } from "@/components/license-card";
 import { PlayerHoverCard } from "@/components/player-hover-card";
 import type { SaveResult } from "@/components/profile-status";
 import { deleteAccount } from "@/lib/account";
+import { ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
+import { getBaremeClassementFederal } from "@/lib/federal-ranking";
 import { getPlayerRecentMatches } from "@/lib/player-profile";
 import { getPublicProfiles } from "@/lib/public-profiles";
-import { normaliserPseudoFacebook, nomAffiche, initiales, formatElo, formatDate, resultatBadge } from "@/lib/format";
+import {
+  normaliserPseudoFacebook,
+  nomAffiche,
+  initiales,
+  formatElo,
+  formatDate,
+  resultatBadge,
+  optionsClassementFederal,
+} from "@/lib/format";
 
 async function modifierPseudo(pseudo: string): Promise<SaveResult> {
   "use server";
@@ -122,26 +132,34 @@ async function modifierClassementFederal(classementFederal: string): Promise<Sav
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, erreur: "Vous n'êtes plus connecté(e)." };
 
-  const { error } = await supabase
-    .from("users")
-    .update({ classement_federal: classementFederal })
-    .eq("id", user.id);
+  const valeur = classementFederal.trim() || null;
+
+  const { error } = await supabase.from("users").update({ classement_federal: valeur }).eq("id", user.id);
   if (error) return { ok: false, erreur: "Impossible d'enregistrer le classement fédéral." };
 
-  const { data: mapping } = await supabase
-    .from("federal_ranking_elo_mapping")
-    .select("elo_initial")
-    .eq("classement_federal", classementFederal)
-    .single();
+  const { data: mapping } = valeur
+    ? await supabase.from("federal_ranking_elo_mapping").select("elo_initial").eq("classement_federal", valeur).maybeSingle()
+    : { data: null };
 
-  const eloInitial = mapping?.elo_initial ?? 1200;
+  const eloInitial = mapping?.elo_initial ?? ELO_INITIAL_PAR_DEFAUT;
 
-  await supabase
+  const { data: profil } = await supabase
     .from("sport_profiles")
-    .upsert(
-      { user_id: user.id, sport: "tennis", elo_rating: eloInitial },
-      { onConflict: "user_id,sport", ignoreDuplicates: true }
-    );
+    .select("id, nb_matchs_joues")
+    .eq("user_id", user.id)
+    .eq("sport", "tennis")
+    .maybeSingle();
+
+  if (!profil) {
+    // Devrait être rare : handle_new_user crée ce profil dès l'inscription.
+    // Filet de sécurité pour les comptes créés avant cette automatisation.
+    await supabase.from("sport_profiles").insert({ user_id: user.id, sport: "tennis", elo_rating: eloInitial });
+  } else if (profil.nb_matchs_joues === 0) {
+    // Le classement fédéral ne réajuste l'ELO que tant qu'aucun match n'a
+    // encore été joué — au-delà, l'ELO reflète des résultats réels, pas
+    // seulement une déclaration qu'on pourrait changer après coup.
+    await supabase.from("sport_profiles").update({ elo_rating: eloInitial }).eq("id", profil.id);
+  }
 
   return { ok: true };
 }
@@ -212,6 +230,7 @@ export default async function ProfilePage({
 
   const derniersMatchs = await getPlayerRecentMatches(user.id, 5);
   const adversaires = await getPublicProfiles(derniersMatchs.map((m) => m.adversaireId));
+  const baremeClassementFederal = await getBaremeClassementFederal();
 
   const nomComplet = nomAffiche(profil);
 
@@ -266,6 +285,7 @@ export default async function ProfilePage({
           <div className="card">
             <LicenseCard
               classementInitial={profil?.classement_federal ?? ""}
+              classementOptions={optionsClassementFederal(baremeClassementFederal)}
               numeroLicenceInitial={profil?.numero_licence ?? ""}
               saveClassement={modifierClassementFederal}
               saveNumeroLicence={modifierNumeroLicence}

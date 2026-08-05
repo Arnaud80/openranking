@@ -505,11 +505,10 @@ export default async function HomePage({
           <section className="card card--soft transparent-card">
             <h2 className="section-title section-title--sm">Un classement transparent</h2>
             <p>
-              La formule ELO et le K-factor sont publics : <strong>K = 32</strong> avant 20 matchs,{" "}
-              <strong>K = 16</strong> ensuite. Votre ELO initial est dérivé de votre classement
-              fédéral déclaré.
+              Battre un adversaire plus fort que vous rapporte plus de points que battre plus
+              faible — et inversement pour une défaite. Aucune formule cachée : tout le calcul est
+              public et expliqué en détail.
             </p>
-            <div className="formula">E = 1 / (1 + 10^((Rb−Ra)/400))</div>
             <Link href="/aide#classement-elo">Comment ça marche →</Link>
           </section>
         </div>
