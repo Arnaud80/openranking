@@ -2,83 +2,127 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { ChangePasswordForm } from "@/components/change-password-form";
 import { DeleteAccountButton } from "@/components/delete-account-button";
+import { IdentityCard } from "@/components/identity-card";
+import { CoordonneesAutosave } from "@/components/coordonnees-autosave";
+import { LicenseCard } from "@/components/license-card";
+import type { SaveResult } from "@/components/profile-status";
 import { deleteAccount } from "@/lib/account";
-import { normaliserPseudoFacebook } from "@/lib/format";
+import { normaliserPseudoFacebook, nomAffiche, initiales, formatElo } from "@/lib/format";
 
-async function modifierPseudo(formData: FormData) {
+async function modifierPseudo(pseudo: string): Promise<SaveResult> {
   "use server";
   const supabase = createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return;
+  if (!user) return { ok: false, erreur: "Vous n'êtes plus connecté(e)." };
 
-  const pseudo = String(formData.get("pseudo") ?? "").trim();
-  if (!pseudo) return;
+  const p = pseudo.trim();
+  if (!p) return { ok: false, erreur: "Le pseudo ne peut pas être vide." };
 
-  await supabase.from("users").update({ pseudo }).eq("id", user.id);
+  const { error } = await supabase.from("users").update({ pseudo: p }).eq("id", user.id);
+  if (error) {
+    return {
+      ok: false,
+      erreur: error.code === "23505" ? "Ce pseudo est déjà pris." : "Impossible d'enregistrer le pseudo.",
+    };
+  }
+  return { ok: true };
 }
 
-async function modifierIdentite(formData: FormData) {
+async function modifierPrenom(prenom: string): Promise<SaveResult> {
   "use server";
   const supabase = createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return;
+  if (!user) return { ok: false, erreur: "Vous n'êtes plus connecté(e)." };
 
-  const prenom = String(formData.get("prenom") ?? "").trim() || null;
-  const nom = String(formData.get("nom") ?? "").trim() || null;
-
-  await supabase.from("users").update({ prenom, nom }).eq("id", user.id);
+  const { error } = await supabase.from("users").update({ prenom: prenom.trim() || null }).eq("id", user.id);
+  if (error) return { ok: false, erreur: "Impossible d'enregistrer le prénom." };
+  return { ok: true };
 }
 
-async function modifierCoordonnees(formData: FormData) {
+async function modifierNom(nom: string): Promise<SaveResult> {
   "use server";
   const supabase = createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return;
+  if (!user) return { ok: false, erreur: "Vous n'êtes plus connecté(e)." };
 
-  const telephone = String(formData.get("telephone") ?? "").trim() || null;
+  const { error } = await supabase.from("users").update({ nom: nom.trim() || null }).eq("id", user.id);
+  if (error) return { ok: false, erreur: "Impossible d'enregistrer le nom." };
+  return { ok: true };
+}
+
+async function modifierCoordonnees(input: {
+  telephone: string;
+  whatsappMemeNumero: boolean;
+  facebook: string;
+  contactPrefere: string;
+}): Promise<SaveResult> {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, erreur: "Vous n'êtes plus connecté(e)." };
+
+  const telephone = input.telephone.trim() || null;
   // WhatsApp n'est plus un champ libre : la quasi-totalité des numéros
   // WhatsApp personnels sont le même numéro que le téléphone, donc on ne le
   // redemande pas séparément — une case à cocher suffit (cf. LinkedIn,
   // fiches Google Business...). whatsapp reste dérivé de telephone, jamais
   // une valeur distincte saisie par l'utilisateur.
-  const whatsappMemeNumero = formData.get("whatsapp_meme_numero") === "on";
-  const whatsapp = whatsappMemeNumero ? telephone : null;
-  const facebook = normaliserPseudoFacebook(String(formData.get("facebook") ?? ""));
-  let contactPrefere = String(formData.get("contact_prefere") ?? "").trim() || null;
+  const whatsapp = input.whatsappMemeNumero ? telephone : null;
+  const facebook = normaliserPseudoFacebook(input.facebook);
+  let contactPrefere = input.contactPrefere.trim() || null;
 
   // Garde-fou de cohérence : le moyen préféré doit pointer vers un champ
   // effectivement renseigné (l'email de contact = l'email de connexion,
   // toujours renseigné).
   const valeurs: Record<string, string | null> = { email: user.email ?? null, telephone, whatsapp, facebook };
-  if (contactPrefere && !valeurs[contactPrefere]) contactPrefere = null;
+  if (contactPrefere && !valeurs[contactPrefere]) {
+    // Champ correspondant vide (ex. "WhatsApp" choisi sans cocher "même
+    // numéro", ou "Facebook" choisi sans pseudo renseigné) : on enregistre
+    // quand même téléphone/whatsapp/facebook mais on refuse de faire
+    // disparaître silencieusement le choix de préférence — l'utilisateur
+    // doit savoir pourquoi elle n'a pas été prise en compte plutôt que de
+    // la voir simplement revenir à "aucune" sans explication.
+    await supabase.from("users").update({ telephone, whatsapp, facebook }).eq("id", user.id);
+    const libelles: Record<string, string> = {
+      telephone: "Téléphone",
+      whatsapp: "WhatsApp (cochez \"Ce numéro est aussi disponible sur WhatsApp\")",
+      facebook: "Facebook",
+    };
+    return {
+      ok: false,
+      erreur: `Moyen de contact préféré non enregistré : le champ "${libelles[contactPrefere] ?? contactPrefere}" est vide.`,
+    };
+  }
 
-  await supabase
+  const { error } = await supabase
     .from("users")
     .update({ telephone, whatsapp, facebook, contact_prefere: contactPrefere })
     .eq("id", user.id);
+  if (error) return { ok: false, erreur: "Impossible d'enregistrer les coordonnées." };
+  return { ok: true };
 }
 
-async function declarerClassementFederal(formData: FormData) {
+async function modifierClassementFederal(classementFederal: string): Promise<SaveResult> {
   "use server";
   const supabase = createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return;
+  if (!user) return { ok: false, erreur: "Vous n'êtes plus connecté(e)." };
 
-  const classementFederal = String(formData.get("classement_federal") ?? "");
-  const numeroLicence = String(formData.get("numero_licence") ?? "").trim() || null;
-
-  await supabase
+  const { error } = await supabase
     .from("users")
-    .update({ classement_federal: classementFederal, numero_licence: numeroLicence })
+    .update({ classement_federal: classementFederal })
     .eq("id", user.id);
+  if (error) return { ok: false, erreur: "Impossible d'enregistrer le classement fédéral." };
 
   const { data: mapping } = await supabase
     .from("federal_ranking_elo_mapping")
@@ -94,6 +138,24 @@ async function declarerClassementFederal(formData: FormData) {
       { user_id: user.id, sport: "tennis", elo_rating: eloInitial },
       { onConflict: "user_id,sport", ignoreDuplicates: true }
     );
+
+  return { ok: true };
+}
+
+async function modifierNumeroLicence(numeroLicence: string): Promise<SaveResult> {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, erreur: "Vous n'êtes plus connecté(e)." };
+
+  const { error } = await supabase
+    .from("users")
+    .update({ numero_licence: numeroLicence.trim() || null })
+    .eq("id", user.id);
+  if (error) return { ok: false, erreur: "Impossible d'enregistrer le numéro de licence." };
+  return { ok: true };
 }
 
 async function supprimerMonCompte() {
@@ -144,162 +206,126 @@ export default async function ProfilePage({
     .eq("user_id", user.id)
     .order("obtenu_le", { ascending: false });
 
+  const nomComplet = nomAffiche(profil);
+
   return (
-    <div>
-      <h1>Mon profil</h1>
-      <p>ELO tennis actuel : {sportProfile?.elo_rating ?? "non initialisé"}</p>
+    <div className="page page--wide">
+      <div className="page-head">
+        <h1 className="page-title">Mon profil</h1>
+      </div>
 
       {searchParams.erreur && (
-        <div className="card">
+        <div className="card" style={{ marginBottom: 18 }}>
           <p className="text-note">{searchParams.erreur}</p>
         </div>
       )}
 
-      <h2>Pseudo</h2>
-      <form action={modifierPseudo} style={{ display: "flex", gap: "0.5rem" }}>
-        <input type="text" name="pseudo" defaultValue={profil?.pseudo ?? ""} required />
-        <button className="btn-primary" type="submit">
-          Enregistrer
-        </button>
-      </form>
+      <div className="main-grid">
+        <div className="stack-col" style={{ gap: 18 }}>
+          <div className="card">
+            <IdentityCard
+              pseudoInitial={profil?.pseudo ?? ""}
+              prenomInitial={profil?.prenom ?? ""}
+              nomInitial={profil?.nom ?? ""}
+              savePseudo={modifierPseudo}
+              savePrenom={modifierPrenom}
+              saveNom={modifierNom}
+            />
+          </div>
 
-      <h2>Identité</h2>
-      <form action={modifierIdentite} style={{ display: "flex", gap: "0.5rem" }}>
-        <input type="text" name="prenom" placeholder="Prénom" defaultValue={profil?.prenom ?? ""} />
-        <input type="text" name="nom" placeholder="Nom" defaultValue={profil?.nom ?? ""} />
-        <button className="btn-primary" type="submit">
-          Enregistrer
-        </button>
-      </form>
+          <div className="card">
+            <CoordonneesAutosave
+              email={user.email ?? ""}
+              telephoneInitial={profil?.telephone ?? ""}
+              whatsappInitial={!!profil?.whatsapp}
+              facebookInitial={profil?.facebook ?? ""}
+              contactPrefereInitial={profil?.contact_prefere ?? ""}
+              save={modifierCoordonnees}
+            />
+          </div>
 
-      <h2>Coordonnées de contact</h2>
-      <p>
-        Téléphone, WhatsApp et Facebook sont facultatifs — ils permettent à vos partenaires de jeu
-        de vous contacter. Choisissez le moyen que vous préférez qu&apos;on utilise ; il sera
-        visible par les autres joueurs connectés.
-      </p>
-      <form action={modifierCoordonnees} style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-        <label>
-          Email
-          <br />
-          <input type="email" value={user.email ?? ""} disabled />
-          <br />
-          <span className="text-note">
-            Cet email est aussi votre email de connexion — pour le changer, changez votre email de
-            connexion.
-          </span>
-        </label>
-        <label>
-          Téléphone
-          <br />
-          <input type="tel" name="telephone" defaultValue={profil?.telephone ?? ""} />
-        </label>
-        <label>
-          <input type="checkbox" name="whatsapp_meme_numero" defaultChecked={!!profil?.whatsapp} />{" "}
-          Ce numéro est aussi disponible sur WhatsApp
-        </label>
-        <label>
-          Pseudo Facebook
-          <br />
-          <input type="text" name="facebook" placeholder="ex: arnaud.duhamel" defaultValue={profil?.facebook ?? ""} />
-        </label>
+          <div className="card">
+            <h2 className="section-title" style={{ marginBottom: 8 }}>
+              Mot de passe
+            </h2>
+            <p className="text-note" style={{ margin: "0 0 16px" }}>
+              Définissez ou changez le mot de passe de votre compte — utile aussi si vous vous êtes
+              inscrit(e) via Google/Facebook/X et souhaitez pouvoir vous connecter avec un mot de
+              passe.
+            </p>
+            <ChangePasswordForm />
+          </div>
 
-        <fieldset>
-          <legend>Moyen de contact préféré</legend>
-          <label>
-            <input type="radio" name="contact_prefere" value="email" defaultChecked={profil?.contact_prefere === "email"} />{" "}
-            Email
-          </label>
-          <br />
-          <label>
-            <input
-              type="radio"
-              name="contact_prefere"
-              value="telephone"
-              defaultChecked={profil?.contact_prefere === "telephone"}
-            />{" "}
-            Téléphone
-          </label>
-          <br />
-          <label>
-            <input
-              type="radio"
-              name="contact_prefere"
-              value="whatsapp"
-              defaultChecked={profil?.contact_prefere === "whatsapp"}
-            />{" "}
-            WhatsApp
-          </label>
-          <br />
-          <label>
-            <input
-              type="radio"
-              name="contact_prefere"
-              value="facebook"
-              defaultChecked={profil?.contact_prefere === "facebook"}
-            />{" "}
-            Facebook / Messenger
-          </label>
-        </fieldset>
+          <div className="card">
+            <LicenseCard
+              classementInitial={profil?.classement_federal ?? ""}
+              numeroLicenceInitial={profil?.numero_licence ?? ""}
+              saveClassement={modifierClassementFederal}
+              saveNumeroLicence={modifierNumeroLicence}
+            />
+          </div>
+        </div>
 
-        <button className="btn-primary" type="submit" style={{ alignSelf: "flex-start" }}>
-          Enregistrer
-        </button>
-      </form>
+        <div className="side-col side-col--sticky">
+          <div className="card card--primary">
+            <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+              <span className="avatar avatar--56 avatar--accent">{initiales(nomComplet)}</span>
+              <div>
+                <div style={{ fontWeight: 800, fontSize: 17 }}>{nomComplet}</div>
+                <div style={{ fontSize: 13, color: "rgba(255,255,255,0.7)" }}>@{profil?.pseudo}</div>
+              </div>
+            </div>
+            <div
+              className="eyebrow"
+              style={{ color: "rgba(255,255,255,0.7)", marginTop: 12 }}
+            >
+              ELO Tennis
+            </div>
+            <div style={{ fontSize: 44, fontWeight: 900, lineHeight: 1 }}>
+              {sportProfile ? formatElo(sportProfile.elo_rating) : "non initialisé"}
+            </div>
+            {profil?.classement_federal && (
+              <div style={{ fontSize: 12.5, color: "rgba(255,255,255,0.75)", marginTop: 4 }}>
+                Classement fédéral : <strong style={{ color: "#fff" }}>{profil.classement_federal}</strong>
+              </div>
+            )}
+          </div>
 
-      <h2>Mot de passe</h2>
-      <p>
-        Définissez ou changez le mot de passe de votre compte — utile aussi si vous vous êtes
-        inscrit(e) via Google/Facebook/X et souhaitez pouvoir vous connecter avec un mot de passe.
-      </p>
-      <ChangePasswordForm />
+          <div className="card">
+            <h2 className="section-title section-title--sm" style={{ marginBottom: 12 }}>
+              Trophées
+            </h2>
+            {trophees && trophees.length > 0 ? (
+              <ul className="trophy-list">
+                {trophees.map((t: any, index: number) => (
+                  <li key={index}>
+                    🏆 {t.trophies?.libelle}
+                    <span className="trophy-date">
+                      {" "}
+                      — obtenu le {new Date(t.obtenu_le).toLocaleDateString("fr-FR")}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-note">
+                Aucun trophée débloqué pour l&apos;instant. Relevez des défis, gagnez des matchs ou
+                créez un tournoi !
+              </p>
+            )}
+          </div>
 
-      <h2>Licence fédérale (tennis)</h2>
-      <p>
-        Ces informations servent uniquement à calculer votre ELO de départ. Une fois le profil
-        sportif créé, seul le résultat de vos matchs fait évoluer votre ELO. Le numéro de licence
-        n&apos;est jamais visible par les autres joueurs.
-      </p>
-      <form
-        action={declarerClassementFederal}
-        style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}
-      >
-        <input
-          type="text"
-          name="classement_federal"
-          placeholder="Classement fédéral, ex: 15/1, NC, 30/2..."
-          defaultValue={profil?.classement_federal ?? ""}
-        />
-        <input
-          type="text"
-          name="numero_licence"
-          placeholder="Numéro de licence FFT"
-          defaultValue={profil?.numero_licence ?? ""}
-        />
-        <button className="btn-primary" type="submit">
-          Enregistrer
-        </button>
-      </form>
-
-      <h2>Trophées</h2>
-      {trophees && trophees.length > 0 ? (
-        <ul className="trophy-list">
-          {trophees.map((t: any, index: number) => (
-            <li key={index}>
-              🏆 {t.trophies?.libelle}
-              <span className="trophy-date">
-                {" "}
-                — obtenu le {new Date(t.obtenu_le).toLocaleDateString("fr-FR")}
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p>Aucun trophée débloqué pour l&apos;instant. Relevez des défis, gagnez des matchs ou créez un tournoi !</p>
-      )}
-
-      <h2>Zone dangereuse</h2>
-      <DeleteAccountButton action={supprimerMonCompte} />
+          <div className="card card--danger">
+            <h2 className="section-title section-title--sm" style={{ color: "var(--down)", marginBottom: 8 }}>
+              Zone dangereuse
+            </h2>
+            <p className="text-note" style={{ margin: "0 0 14px" }}>
+              Supprime définitivement votre compte et vos informations personnelles.
+            </p>
+            <DeleteAccountButton action={supprimerMonCompte} />
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

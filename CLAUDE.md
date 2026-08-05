@@ -374,6 +374,57 @@ rendered as real `<a>` links (not just text) on `/tournaments/[id]`'s participan
 `libelleContact()`, deliberately not extended to `tel:`/`wa.me`/`mailto:` links in the same change
 (phone number internationalization wasn't asked for and risks building wrong links).
 
+**`/profile` autosaves, no "Enregistrer" buttons, two-column card layout** (reworked 2026-08-05,
+first to a single-field-autosave version with one global status badge, then same day to a
+per-design-handoff two-column layout with a **per-card** status — the version described here):
+every editable field writes through to the server on its own — debounced (~700ms) while typing plus
+an immediate flush on blur for text fields, immediately on click for the contact-preference pills
+and the WhatsApp checkbox — via `src/components/autosave-text-field.tsx` (single-field text inputs:
+pseudo, prénom, nom, classement fédéral, numéro de licence, each its own "use server" action in
+`page.tsx` returning `{ok:true} | {ok:false, erreur}` instead of the old FormData-based actions) and
+`src/components/coordonnees-autosave.tsx` (téléphone/WhatsApp checkbox/Facebook/`contact_prefere`
+saved as **one** group, not four independent fields — the `contact_prefere` guard needs to see all
+four values together, cf. below). Status tracking is a plain hook, not a shared context:
+`useSectionStatus()` (`src/components/profile-status.tsx`) is called once per **card** — inside
+`IdentityCard`, inside `CoordonneesAutosave`, inside `LicenseCard` — and its `run` wrapper is handed
+down to each `AutosaveTextField` in that card as a prop, so several fields in the same card (e.g.
+pseudo + prénom + nom) share one status via a saving-counter (not a boolean): the card only flips
+back to "✓ Sauvegardé" once the *last* in-flight save settles, and an error stays shown until a new
+attempt succeeds. `SectionStatusBadge` renders next to that card's own `<h2>` (via `.card-head-row`,
+idle → nothing, saving → "Enregistrement…", saved → "✓ Sauvegardé", error → "Erreur
+d'enregistrement") — deliberately per-card, not one badge for the whole page, so a save failure in
+"Coordonnées de contact" doesn't read as if "Identité" also failed. Password change
+(`ChangePasswordForm`) and account deletion deliberately **keep** their own explicit button — a
+password field autosaving mid-keystroke, or a destructive action firing without a deliberate click,
+would both be wrong; only the plain profile-data fields autosave. This same rework fixed a real bug
+in the `contact_prefere` guard: picking "WhatsApp" as preferred contact without ticking the "même
+numéro" checkbox (or "Facebook" with no pseudo entered) used to silently reset `contact_prefere` to
+`null` with zero feedback — telephone/whatsapp/facebook still saved, but the preference vanished and
+the user had no way to know why. The guard now returns `{ok:false, erreur: ...}`, shown as a
+`text-note` line under the fields in `CoordonneesAutosave` in addition to the card's badge saying
+"Erreur d'enregistrement"; **if this guard needs touching again, keep the explicit error return,
+don't go back to silent `contactPrefere = null`.**
+
+**Layout follows a design handoff** (`design_handoff_profile_redesign`, applied 2026-08-05): `.page
+page--wide` + `.main-grid` (existing 2fr/1fr grid, same classes as the homepage) with a sticky
+(`.side-col--sticky`, `top: 84px`) sidebar. Main column: Identité / Coordonnées / Mot de passe /
+Licence fédérale cards, each plain `.card`. Sidebar: profile summary (`.card--primary`, dark green,
+avatar via `initiales(nomAffiche(profil))` on `.avatar.avatar--56.avatar--accent`, ELO in 44px via
+`formatElo()`), Trophées (`.trophy-list`, unchanged), Zone dangereuse (`.card--danger` — new
+dashed-border modifier — red `section-title`, `DeleteAccountButton` unchanged, modal untouched). The
+"Moyen de contact préféré" picker was changed from native radios to a pill-button toggle, reusing the
+**existing** `.pill.pill--sm` + `pill--primary`/`pill--outline` active/inactive pattern already used
+for the score-entry winner toggle (`ScoreEntryForm`) and the tournament wizard, inside a
+`.pill-toggle` flex wrapper — not a new one-off style. Field styling reuses the existing `.field`
+(label+input) / `.field-row` (two fields side by side) / `.field-checkbox` classes already
+established by `ScoreEntryForm`/`tournament-wizard.tsx`, plus one small addition
+(`.field input:disabled`) for the read-only email field. **When redesigning another page from a
+design-handoff package, check `globals.css` for an existing class before adding a new one** — this
+redesign needed only a handful of true additions (`.section-status*`, `.card--danger`,
+`.side-col--sticky`, `.avatar--56`, `.avatar--accent`, `.field input:disabled`); everything else
+(cards, grid, pills, fields) already existed and was reused as-is, per the handoff's own instruction
+not to duplicate the design system.
+
 Account deletion (`deleteAccount(userId)`) is **anonymize-in-place + ban, never a hard delete**:
 `matches.joueur1_id`/`joueur2_id`, `challenges.challenger_id`/`opponent_id`, and
 `tournaments.organisateur_id` all reference `public.users(id) on delete cascade` — a real
