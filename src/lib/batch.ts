@@ -2,6 +2,14 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { autoRefuseExpiredChallenges } from "@/lib/challenges";
 import { runScoreValidationBatch } from "@/lib/matches";
 import { expireStaleTournamentInvites, runTournamentDrawBatch, sendTournamentMatchReminders } from "@/lib/tournaments";
+import { emailTemplate, sendEmail } from "@/lib/email";
+import { siteOrigin } from "@/lib/site";
+
+/** Adresse de contact/RGPD publique du site (cf. /mentions-legales) —
+ * destinataire du rapport d'exécution quotidien, cf. runAllBatches.
+ * Hardcodée comme le lien Ko-fi du footer : publique, non secrète, pas
+ * besoin de varier entre préprod/prod. */
+const RAPPORT_DESTINATAIRE = "contact@openranking.fr";
 
 /** Supabase/PostgREST errors are plain objects ({message, details, hint,
  * code}), not `Error` instances — `String(err)` on one of those collapses to
@@ -49,6 +57,13 @@ function erreurMessage(err: unknown): string {
  * vraies données ni spammer de vrais utilisateurs ; la vraie exécution
  * planifiée par Vercel Cron n'a jamais ce paramètre et tourne donc toujours
  * en mode réel.
+ *
+ * En mode réel (`dryRun` false — le seul cas où Vercel Cron appelle
+ * effectivement cette fonction), un rapport récapitulatif est envoyé à
+ * `contact@openranking.fr` une fois les cinq batches terminés, quel que soit
+ * leur résultat (succès et échecs). Jamais envoyé en dry-run — pas la peine
+ * de notifier pour un passage qui n'a rien fait de réel, et ça garderait le
+ * dry-run non-intrusif comme prévu (cf. plus haut).
  */
 export async function runAllBatches(dryRun = false) {
   const supabase = createAdminClient();
@@ -76,5 +91,39 @@ export async function runAllBatches(dryRun = false) {
     }
   }
 
+  if (!dryRun) {
+    await envoyerRapportExecution(resultats);
+  }
+
   return { dryRun, resultats };
+}
+
+/** Rapport récapitulatif envoyé après une exécution réelle (cf. runAllBatches
+ * ci-dessus) — une ligne par batch, succès (détail des compteurs) ou échec
+ * (message d'erreur, cf. erreurMessage) ; jamais en dry-run. */
+async function envoyerRapportExecution(
+  resultats: Record<string, { ok: true; [detail: string]: unknown } | { ok: false; erreur: string }>
+) {
+  const lignes = Object.entries(resultats).map(([nom, resultat]) => {
+    if (resultat.ok) {
+      const { ok: _ok, ...details } = resultat;
+      const detailTexte = Object.entries(details)
+        .map(([cle, valeur]) => `${cle}: ${valeur}`)
+        .join(", ");
+      return `<li>✅ <strong>${nom}</strong> — ${detailTexte}</li>`;
+    }
+    return `<li>❌ <strong>${nom}</strong> — ${resultat.erreur}</li>`;
+  });
+
+  const dateExecution = new Date().toISOString();
+  await sendEmail(
+    RAPPORT_DESTINATAIRE,
+    `Rapport d'exécution du batch planifié — ${dateExecution.slice(0, 10)}`,
+    emailTemplate(
+      "Rapport d'exécution du batch planifié",
+      `Exécution du ${dateExecution} :<ul>${lignes.join("")}</ul>`,
+      siteOrigin(),
+      "Voir Openranking"
+    )
+  );
 }

@@ -433,6 +433,27 @@ tournaments without re-querying `matches` before/after — that diff would alway
 dry-run, since nothing is ever written. The real Vercel Cron invocation never sends `?dryRun=1`, so
 the daily scheduled run always executes for real regardless of this flag's existence.
 
+**Error serialization in `runAllBatches`** (fixed 2026-08-05, same day): a production dry-run
+(`GET /api/cron?dryRun=1` on `www.openranking.fr`) came back with `"erreur":"[object Object]"` for
+two batches — Supabase/PostgREST errors are plain `{message, details, hint, code}` objects, not
+`Error` instances, so the original `err instanceof Error ? err.message : String(err)` collapsed them
+to that useless string. `erreurMessage()` (`batch.ts`) now checks for a `.message` property before
+falling back to `String()`, and the raw error is also `console.error`'d server-side (visible in
+Vercel logs) for the `details`/`hint`/`code` fields `erreurMessage` doesn't surface. Apply the same
+`.message`-first pattern anywhere else a caught error from a Supabase call gets turned into a string
+for a user-facing or logged message — `String(err)` alone is not safe for these.
+
+**Execution report email** (added 2026-08-05, same day): `runAllBatches` emails a summary to the
+site's public contact address (`contact@openranking.fr`, hardcoded like the footer's Ko-fi link —
+public, non-secret) once all five batches finish, **only when `dryRun` is false** — a dry run
+shouldn't notify anyone any more than it should write to the DB or email real users, cf. the dry-run
+section above. One line per batch (✅ with its detail — `count`/`traites`+`echecs`/`generes` — or ❌
+with `erreurMessage(err)`), sent regardless of whether every batch succeeded, since a partial-failure
+run is exactly the case worth surfacing. This is the only email in the whole batch call graph that
+ignores `dryRun` on the *sending* side while still being gated by it at the call site
+(`envoyerRapportExecution` is simply never invoked in dry-run, rather than being passed a `dryRun`
+flag itself) — don't add a `dryRun` param to it, the guard belongs in `runAllBatches`.
+
 **Why `apply_elo_update` is a security-definer RPC**: a single match update must touch *both*
 players' `sport_profiles` rows, but only one player's session is active when the action runs. The
 RPC (defined in `supabase/schema.sql`) verifies the caller is one of the two match participants, **or
