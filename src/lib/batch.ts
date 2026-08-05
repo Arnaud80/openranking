@@ -3,6 +3,20 @@ import { autoRefuseExpiredChallenges } from "@/lib/challenges";
 import { runScoreValidationBatch } from "@/lib/matches";
 import { expireStaleTournamentInvites, runTournamentDrawBatch, sendTournamentMatchReminders } from "@/lib/tournaments";
 
+/** Supabase/PostgREST errors are plain objects ({message, details, hint,
+ * code}), not `Error` instances — `String(err)` on one of those collapses to
+ * the useless "[object Object]" (confirmed 2026-08-05 on a real production
+ * dry-run: two batches failed with exactly that, hiding the actual cause).
+ * Falls back to a real `.message` when present before resorting to
+ * `String()`. */
+function erreurMessage(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  if (err && typeof err === "object" && "message" in err) {
+    return String((err as { message: unknown }).message);
+  }
+  return String(err);
+}
+
 /**
  * Point d'entrée unique des tâches planifiées (cf. src/app/api/cron/route.ts,
  * appelé par Vercel Cron — voir vercel.json). Toutes les opérations "métier
@@ -57,7 +71,8 @@ export async function runAllBatches(dryRun = false) {
       const resultat = await tache();
       resultats[nom] = { ok: true, ...(typeof resultat === "number" ? { count: resultat } : resultat) };
     } catch (err) {
-      resultats[nom] = { ok: false, erreur: err instanceof Error ? err.message : String(err) };
+      console.error(`[batch] ${nom} a échoué :`, err);
+      resultats[nom] = { ok: false, erreur: erreurMessage(err) };
     }
   }
 
