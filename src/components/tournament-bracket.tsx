@@ -1,4 +1,5 @@
 import { formatElo } from "@/lib/format";
+import { PlayerHoverCard } from "@/components/player-hover-card";
 
 export interface BracketEntry {
   userId: string;
@@ -86,7 +87,7 @@ export function TournamentBracket({ entries, matches }: { entries: BracketEntry[
                             match.vainqueurId === match.joueur1Id ? " bracket-player--winner" : ""
                           }`}
                         >
-                          {match.joueur1Nom}
+                          <PlayerHoverCard userId={match.joueur1Id}>{match.joueur1Nom}</PlayerHoverCard>
                         </div>
                         {infoJ1 && <EloBadge elo={infoJ1.elo} classementFederal={infoJ1.classementFederal} />}
                       </div>
@@ -96,7 +97,7 @@ export function TournamentBracket({ entries, matches }: { entries: BracketEntry[
                             match.vainqueurId === match.joueur2Id ? " bracket-player--winner" : ""
                           }`}
                         >
-                          {match.joueur2Nom}
+                          <PlayerHoverCard userId={match.joueur2Id}>{match.joueur2Nom}</PlayerHoverCard>
                         </div>
                         {infoJ2 && <EloBadge elo={infoJ2.elo} classementFederal={infoJ2.classementFederal} />}
                       </div>
@@ -112,7 +113,7 @@ export function TournamentBracket({ entries, matches }: { entries: BracketEntry[
                       <div key={slot} className="card bracket-match bracket-match--bye">
                         <div className="bracket-player-row">
                           <div className="bracket-player">
-                            {bye.nom}
+                            <PlayerHoverCard userId={bye.userId}>{bye.nom}</PlayerHoverCard>
                             {bye.teteDeSerie && <span className="badge badge--soft bracket-ts">TS</span>}
                           </div>
                           <EloBadge elo={bye.elo} classementFederal={bye.classementFederal} />

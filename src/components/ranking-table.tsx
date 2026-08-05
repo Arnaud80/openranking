@@ -1,5 +1,6 @@
 import { formatDelta, formatElo, initiales } from "@/lib/format";
 import type { LigneClassement } from "@/lib/classement";
+import { PlayerHoverCard } from "@/components/player-hover-card";
 
 /**
  * Corps du classement public (colonnes + lignes), partagé entre l'accueil
@@ -42,7 +43,9 @@ export function RankingTable({
             <span className="player-cell">
               <span className="avatar avatar--30">{initiales(l.nom)}</span>
               <span>
-                <span className="player-name">{l.nom}</span>
+                <PlayerHoverCard userId={l.userId}>
+                  <span className="player-name">{l.nom}</span>
+                </PlayerHoverCard>
                 {l.club && <span className="player-club">{l.club}</span>}
               </span>
             </span>
