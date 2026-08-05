@@ -578,6 +578,37 @@ main > div:not(.page) {
   text-transform: none;
 }
 
+/* ---------- Statut d'enregistrement (autosave /profile) ---------- */
+
+.section-status {
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.section-status--saving {
+  color: var(--text-2);
+}
+.section-status--saved {
+  color: var(--up);
+}
+.section-status--error {
+  color: var(--down);
+}
+
+/* ---------- Carte "zone dangereuse" (bordure pointillée) ---------- */
+
+.card--danger {
+  border-style: dashed;
+  border-color: var(--btn-border);
+}
+
+/* ---------- Colonne latérale sticky (/profile) ---------- */
+
+.side-col--sticky {
+  position: sticky;
+  top: 84px;
+}
+
 /* ---------- Jauge de slots de défis ---------- */
 
 .slots {
@@ -624,6 +655,15 @@ main > div:not(.page) {
   width: 44px;
   height: 44px;
   font-size: 15px;
+}
+.avatar--56 {
+  width: 56px;
+  height: 56px;
+  font-size: 19px;
+}
+.avatar--accent {
+  background: var(--accent);
+  color: var(--primary);
 }
 
 .stack {
@@ -1409,6 +1449,10 @@ details.counter form {
 .field select:focus {
   outline: none;
   border-color: var(--primary);
+}
+.field input:disabled {
+  background: var(--bg);
+  color: var(--text-3);
 }
 .field-checkbox {
   display: flex;
