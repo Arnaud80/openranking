@@ -174,6 +174,10 @@ reste appliqué manuellement (cf. section Base de données ci-dessus).
 - Back-office minimal via la table `admin_settings` (interface d'administration graphique prévue
   en itération suivante)
 - Don libre via Ko-fi (bouton "☕ Payer un café" dans le footer) et page `/mentions-legales`
+- Page d'aide centralisée (`/aide`, lien "Aide" dans le bandeau) : calcul du classement ELO (avec
+  tableau de correspondance classement fédéral / ELO de départ), défis, validation des scores,
+  tournois, profil, notifications — remplace l'ancienne page `/comment-ca-marche` (redirigée en
+  permanence vers `/aide#classement-elo`)
 
 ## Prochaines itérations prévues
 

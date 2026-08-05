@@ -1997,3 +1997,59 @@ details.counter form {
 .player-profile-contact-row a:hover {
   color: var(--primary);
 }
+
+/* ---------- Page d'aide (/aide) ---------- */
+
+.help-page section {
+  scroll-margin-top: 84px;
+}
+.help-page h2 {
+  margin-top: 40px;
+}
+.help-page h3 {
+  margin-top: 24px;
+  font-size: 17px;
+}
+
+.help-toc {
+  background: var(--primary-soft);
+  border-radius: 14px;
+  padding: 16px 20px;
+  margin: 24px 0 8px;
+}
+.help-toc ul {
+  margin: 0;
+  padding-left: 20px;
+  columns: 2;
+  column-gap: 24px;
+}
+@media (max-width: 640px) {
+  .help-toc ul {
+    columns: 1;
+  }
+}
+.help-toc a {
+  text-decoration: none;
+}
+.help-toc a:hover {
+  text-decoration: underline;
+}
+
+.help-table-scroll {
+  overflow-x: auto;
+}
+.help-table {
+  border-collapse: collapse;
+  margin: 12px 0 24px;
+  font-size: 14px;
+}
+.help-table th,
+.help-table td {
+  border: 1px solid var(--card-border);
+  padding: 8px 16px;
+  text-align: left;
+}
+.help-table th {
+  background: var(--primary-soft);
+  font-weight: 700;
+}

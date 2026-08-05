@@ -289,6 +289,11 @@ Fait :
     rappel quotidien aux joueurs ayant un match de tournoi à jouer (celui-ci n'existait même pas en
     tant que fonction auparavant). Chaque nouvelle notification suit la convention email existante
     (section 4.10).
+17. ✅ Page d'aide centralisée `/aide` (remplace `/comment-ca-marche`, lien "Aide" ajouté au bandeau) :
+    calcul du classement ELO reformulé avec un exemple chiffré, tableau de correspondance classement
+    fédéral / ELO de départ, défis, validation des scores, tournois, profil, notifications — chaque
+    section a une ancre, la carte "Un classement transparent" de l'accueil renvoie directement vers
+    la section ELO. Ancienne URL redirigée en permanence, pas de lien mort.
 
 Connu, pas encore corrigé :
 - Au moins un match antérieur au 2026-07-29 (avant l'introduction de l'ordre de stockage stable

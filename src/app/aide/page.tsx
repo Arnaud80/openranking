@@ -1,0 +1,267 @@
+import { kFactorFor, expectedScore } from "@/lib/elo";
+import { createClient } from "@/lib/supabase/server";
+
+export const metadata = {
+  title: "Aide — Openranking",
+  description:
+    "Toute l'aide Openranking : calcul du classement ELO, défis, validation des scores, tournois, profil et notifications.",
+};
+
+async function getBaremeFederal() {
+  const supabase = createClient();
+  const { data } = await supabase
+    .from("federal_ranking_elo_mapping")
+    .select("classement_federal, elo_initial")
+    .order("elo_initial", { ascending: true });
+  return data ?? [];
+}
+
+export default async function AidePage() {
+  const bareme = await getBaremeFederal();
+
+  // Exemple chiffré pour la section ELO : un joueur à 1200 face à un joueur
+  // à 1400, tous deux sous les 20 matchs joués (K = 32).
+  const eloOutsider = 1200;
+  const eloFavori = 1400;
+  const kExemple = kFactorFor(0);
+  const probaFavori = expectedScore(eloFavori, eloOutsider);
+  const gainFavoriAttendu = Math.round(kExemple * (1 - probaFavori));
+  const perteFavoriSurprise = Math.round(kExemple * (0 - probaFavori));
+  const gainOutsiderSurprise = Math.round(kExemple * (1 - (1 - probaFavori)));
+  const perteOutsiderAttendue = Math.round(kExemple * (0 - (1 - probaFavori)));
+
+  return (
+    <div className="help-page">
+      <h1>Aide</h1>
+      <p className="page-intro">
+        Tout ce qu&apos;il faut savoir pour utiliser Openranking : calcul du classement, défis,
+        validation des scores, tournois, profil et notifications.
+      </p>
+
+      <nav className="help-toc" aria-label="Sommaire">
+        <ul>
+          <li>
+            <a href="#classement-elo">Comment fonctionne le classement ELO</a>
+          </li>
+          <li>
+            <a href="#defis">Défis</a>
+          </li>
+          <li>
+            <a href="#scores">Saisie et validation d&apos;un score</a>
+          </li>
+          <li>
+            <a href="#tournois">Tournois</a>
+          </li>
+          <li>
+            <a href="#profil">Mon profil</a>
+          </li>
+          <li>
+            <a href="#notifications">Notifications par email</a>
+          </li>
+          <li>
+            <a href="#contact">Besoin d&apos;aide ?</a>
+          </li>
+        </ul>
+      </nav>
+
+      <section id="classement-elo">
+        <h2>Comment fonctionne le classement ELO</h2>
+        <p>
+          Openranking utilise le système <strong>ELO</strong>, popularisé aux échecs : après
+          chaque match, les deux joueurs échangent des points de classement. Avant le match,
+          l&apos;écart entre les deux ELO permet de calculer un pronostic — la probabilité de
+          victoire attendue de chaque joueur. Le nombre de points échangés dépend ensuite de ce
+          que le résultat confirme ou contredit ce pronostic :
+        </p>
+        <ul>
+          <li>Une victoire attendue (vous étiez favori) ne rapporte que peu de points.</li>
+          <li>Une victoire surprise (vous étiez outsider) en rapporte beaucoup.</li>
+          <li>Symétriquement, une défaite surprise coûte cher, une défaite attendue coûte peu.</li>
+        </ul>
+
+        <h3>Exemple concret</h3>
+        <p>
+          Un joueur à {eloOutsider} ELO affronte un joueur à {eloFavori} ELO, tous deux avec moins
+          de 20 matchs joués (K = {kExemple}). Le joueur à {eloFavori} est favori, avec environ{" "}
+          {Math.round(probaFavori * 100)}% de chances de gagner calculées par la formule :
+        </p>
+        <ul>
+          <li>
+            S&apos;il gagne comme prévu, il ne gagne que <strong>{gainFavoriAttendu} points</strong>.
+          </li>
+          <li>
+            S&apos;il perd contre l&apos;outsider, il en perd <strong>{Math.abs(perteFavoriSurprise)} points</strong>.
+          </li>
+          <li>
+            Le joueur à {eloOutsider}, lui, gagne <strong>{gainOutsiderSurprise} points</strong> en cas de
+            victoire surprise, et n&apos;en perd que <strong>{Math.abs(perteOutsiderAttendue)}</strong>{" "}
+            en cas de défaite attendue.
+          </li>
+        </ul>
+        <p className="text-note">
+          Formule utilisée pour la probabilité de victoire de A face à B :
+        </p>
+        <div className="formula">E = 1 / (1 + 10^((Rb−Ra)/400))</div>
+
+        <h3>Le K-factor</h3>
+        <p>
+          Le K-factor règle l&apos;ampleur des variations de points, et dépend de
+          l&apos;expérience de chaque joueur (calculé indépendamment pour chacun des deux
+          adversaires) :
+        </p>
+        <ul>
+          <li>
+            <strong>K = {kFactorFor(0)}</strong> pour un joueur ayant joué moins de 20 matchs — le
+            temps de trouver rapidement son vrai niveau.
+          </li>
+          <li>
+            <strong>K = {kFactorFor(20)}</strong> au-delà de 20 matchs joués — le classement
+            devient plus stable.
+          </li>
+        </ul>
+
+        <h3>ELO de départ</h3>
+        <p>
+          À l&apos;inscription, votre ELO initial est calculé à partir de votre{" "}
+          <strong>classement fédéral déclaré</strong> (FFT), via le tableau de correspondance
+          ci-dessous. Si aucun classement n&apos;est déclaré ou reconnu, l&apos;ELO de départ par
+          défaut est de <strong>1200</strong> points.
+        </p>
+
+        <h3>Tableau de correspondance classement fédéral / ELO de départ</h3>
+        <div className="help-table-scroll">
+          <table className="help-table">
+            <thead>
+              <tr>
+                <th>Classement fédéral</th>
+                <th>ELO de départ</th>
+              </tr>
+            </thead>
+            <tbody>
+              {bareme.map((ligne) => (
+                <tr key={ligne.classement_federal}>
+                  <td>{ligne.classement_federal}</td>
+                  <td>{ligne.elo_initial}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="defis">
+        <h2>Défis</h2>
+        <p>Vous pouvez défier directement n&apos;importe quel autre joueur du classement :</p>
+        <ul>
+          <li>Jusqu&apos;à 3 défis envoyés en attente de réponse simultanément.</li>
+          <li>
+            Jusqu&apos;à 3 matchs actifs issus de défis en même temps (à jouer ou en attente de
+            validation du score).
+          </li>
+          <li>
+            Impossible de défier un joueur avec qui vous avez déjà un défi en attente ou un match
+            actif en cours, dans un sens comme dans l&apos;autre.
+          </li>
+          <li>
+            L&apos;adversaire peut accepter ou refuser votre défi ; en cas d&apos;acceptation, un
+            match est créé. Vous pouvez annuler vous-même un défi que vous avez envoyé tant
+            qu&apos;il est encore en attente.
+          </li>
+          <li>Un défi non traité par son destinataire expire après 72h.</li>
+        </ul>
+      </section>
+
+      <section id="scores">
+        <h2>Saisie et validation d&apos;un score</h2>
+        <p>
+          Après un match — issu d&apos;un défi ou d&apos;un tournoi — le score doit être saisi
+          puis validé avant d&apos;impacter le classement ELO :
+        </p>
+        <ol>
+          <li>
+            Un des deux joueurs saisit le score et désigne qui a gagné ; le format attendu est
+            celui du tennis en 2 sets gagnants (ex. <strong>6-4 3-6 7-5</strong>), avec le score
+            du tie-break entre parenthèses le cas échéant (ex. <strong>7-6(4)</strong>).
+            L&apos;application vérifie que le score saisi correspond bien au vainqueur déclaré.
+          </li>
+          <li>L&apos;adversaire est notifié et peut valider ce score, le contester en soumettant sa propre proposition, ou le mettre en litige.</li>
+          <li>Si l&apos;adversaire ne réagit pas sous 72h, le score est validé automatiquement.</li>
+          <li>
+            Un match mis <strong>en litige</strong> est annulé : il n&apos;est comptabilisé dans
+            le classement ELO d&apos;aucun des deux joueurs.
+          </li>
+          <li>
+            En cas d&apos;abandon en cours de match, cochez « Abandon en cours de match » : le
+            vainqueur est alors automatiquement l&apos;autre joueur, quel que soit le score au
+            moment de l&apos;abandon.
+          </li>
+        </ol>
+      </section>
+
+      <section id="tournois">
+        <h2>Tournois</h2>
+        <p>Deux formats de tournoi sont proposés :</p>
+        <ul>
+          <li><strong>Poule</strong> (round-robin) : chaque participant affronte tous les autres.</li>
+          <li><strong>Élimination directe</strong> : tableau à élimination directe.</li>
+        </ul>
+        <p>
+          L&apos;organisateur peut inviter des joueurs déjà inscrits sur Openranking, inviter par
+          email un joueur qui n&apos;a pas encore de compte, ou partager un lien
+          d&apos;inscription. Une date limite d&apos;inscription optionnelle peut être définie :
+          une fois passée, le tableau ou les poules sont générés dès que l&apos;organisateur
+          revisite la page du tournoi. Une fois généré, les inscriptions sont verrouillées.
+        </p>
+        <p>
+          Chaque match de tournoi suit la même logique de score que les défis directs (voir
+          ci-dessus), à une différence près : l&apos;organisateur peut saisir et valider
+          directement un score au nom des deux joueurs, sans étape de validation par
+          l&apos;adversaire.
+        </p>
+      </section>
+
+      <section id="profil">
+        <h2>Mon profil</h2>
+        <p>Depuis « Mon profil », vous pouvez :</p>
+        <ul>
+          <li>
+            Modifier votre pseudo, prénom, nom et classement fédéral déclaré — chaque champ
+            s&apos;enregistre automatiquement, sans bouton « Enregistrer ».
+          </li>
+          <li>
+            Renseigner vos coordonnées de contact (téléphone, WhatsApp, Facebook) et choisir votre
+            moyen de contact préféré, visible par les autres joueurs connectés. L&apos;email de
+            contact reprend toujours votre email de connexion.
+          </li>
+          <li>Modifier votre mot de passe.</li>
+          <li>Renseigner votre numéro de licence fédérale, qui n&apos;est jamais visible publiquement.</li>
+          <li>
+            Supprimer votre compte : vos données personnelles sont effacées, mais votre historique
+            de matchs déjà validés reste visible (affiché sous « Joueur supprimé ») afin de
+            préserver le classement et l&apos;historique des autres joueurs.
+          </li>
+        </ul>
+      </section>
+
+      <section id="notifications">
+        <h2>Notifications par email</h2>
+        <p>
+          Openranking vous envoie un email lors des principales actions qui vous concernent :
+          réception d&apos;un défi ou réponse à celui-ci, proposition ou validation d&apos;un
+          score, invitation à un tournoi. Ces emails contiennent un lien direct vers
+          l&apos;action à effectuer.
+        </p>
+      </section>
+
+      <section id="contact">
+        <h2>Besoin d&apos;aide ?</h2>
+        <p>
+          Vous ne trouvez pas de réponse à votre question ? Écrivez à{" "}
+          <a href="mailto:contact@openranking.fr">contact@openranking.fr</a>. Pour toute question
+          sur les données personnelles ou les mentions légales, consultez la page{" "}
+          <a href="/mentions-legales">Mentions légales</a>.
+        </p>
+      </section>
+    </div>
+  );
+}

@@ -214,7 +214,7 @@ is resolvable).
 **ELO engine** (`src/lib/elo.ts`): pure functions only (`expectedScore`, `kFactorFor`,
 `computeNewRatings`), unit-tested in `src/lib/elo.test.ts`. The K-factor is deliberately public and
 transparent per the product requirements: 32 below 20 matches played, 16 above (also documented
-user-facing on `/comment-ca-marche`). Initial ELO on profile creation is derived from the player's
+user-facing on `/aide#classement-elo`). Initial ELO on profile creation is derived from the player's
 declared French federal ranking via the `federal_ranking_elo_mapping` table.
 
 **Business rules live in `src/lib`, not inline in pages**, and read their tunable thresholds from
@@ -550,6 +550,29 @@ Messenger link) and a `CopyButton` (`src/components/copy-button.tsx`, `navigator
 it — this is a deliberate exception to the "contact info stays plain text, no tel:/wa.me links"
 caveat noted above for the tournament participant list, because clickable contact links are exactly
 what was asked for on this surface.
+
+**Help page** (`/aide`, added 2026-08-05, replaces the old standalone `/comment-ca-marche`):
+`src/app/aide/page.tsx` is a single page covering every topic a player might need help with — ELO
+calculation (with a worked numeric example computed live from `expectedScore`/`kFactorFor` rather
+than hardcoded, so it can't drift from the actual engine), the federal-ranking/ELO correspondence
+table (fetched server-side from `federal_ranking_elo_mapping`, same table `/profile` reads from —
+not hardcoded, so an admin-side edit to that table is reflected here automatically), défis, score
+validation/litige/abandon, tournois, profil, and notifications — each its own `<section id="…">`
+with a top-of-page `.help-toc` linking to it. `/comment-ca-marche` only ever covered the ELO
+section; everything else here is new consolidated content, not a port. `next.config.mjs` has a
+permanent redirect from `/comment-ca-marche` to `/aide#classement-elo` for old bookmarks/links (the
+homepage's "Comment ça marche →" card, `src/app/page.tsx`, now links straight to
+`/aide#classement-elo`, no round-trip through the redirect). `.help-page section { scroll-margin-top:
+84px }` (`globals.css`) exists so an anchor jump lands below the sticky 64px header instead of
+hiding the heading under it — same 84px figure as `.side-col--sticky`'s `top` on `/profile`, both
+just "header height + a bit of breathing room", not otherwise related. `HeaderNav`'s shared `items`
+array (`src/components/header-nav.tsx`) gained an "Aide" entry — it renders in both the desktop nav
+and the mobile `HeaderMenu` dropdown automatically since both consume the same array, no separate
+wiring needed. **When shipping a new feature or changing a rule documented here (défis caps, score
+delays, tournament formats, profile fields, etc.), update the matching section of `/aide` in the
+same change** — this page exists specifically to stay in sync with what the product actually does,
+unlike this file or the PRD which developers read but players never see; a stale `/aide` misleads
+end users directly, not just future Claude sessions.
 
 **Convention: every score-entry surface goes through `ScoreEntryForm`** (established 2026-07-25) —
 `src/components/score-entry-form.tsx` is the shared client component behind self-entry ("Mes matchs
