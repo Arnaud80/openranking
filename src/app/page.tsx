@@ -510,7 +510,7 @@ export default async function HomePage({
               fédéral déclaré.
             </p>
             <div className="formula">E = 1 / (1 + 10^((Rb−Ra)/400))</div>
-            <Link href="/comment-ca-marche">Comment ça marche →</Link>
+            <Link href="/aide#classement-elo">Comment ça marche →</Link>
           </section>
         </div>
       </div>
