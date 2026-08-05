@@ -361,7 +361,13 @@ run with an active user session:
   `contre_proposition` with a non-null `score_propose` (i.e. actually awaiting a reaction, not
   "Mes matchs à jouer" waiting for a first entry) and calls `relancerOuValiderAuto` on each; that
   function had existed since before 2026-07-24 with **zero callers anywhere**, same gap
-  `proposerScore` once had.
+  `proposerScore` once had. Each match is wrapped in its own try/catch (returns
+  `{ traites, echecs }`, not just a single count) — confirmed necessary in preprod 2026-08-05, where
+  one match with an unparseable legacy `score_propose` (the known pre-2026-07-29 row, cf. its
+  dedicated caveat further down) threw and silently aborted the whole batch before this fix, meaning
+  every other eligible match that day got neither its reminder nor its auto-validation. Follow the
+  same per-row isolation in any future batch that loops over more than one item — a single bad row
+  must never take down the rest of the run.
 - `runTournamentDrawBatch` (`tournaments.ts`, new) — sweeps every tournament past its
   `date_limite_inscription` with no matches yet and calls `autoGenerateIfDeadlinePassed` on each, so
   the draw no longer depends on the **organizer's own visit** to `/tournaments/[id]` (still called
@@ -720,7 +726,15 @@ there's no reliable way to tell from the row alone whether it needs re-flipping 
 inspecting `score_propose`/`joueur1_id`/`vainqueur_id` in the Supabase table editor (confirmed still
 broken on at least one seeded match as of 2026-07-31 despite an earlier, mistaken claim that the
 winner-first display change would self-correct it — it didn't, and no backfill has been run since a
-blind one risks flipping the newer, already-correct rows created after 2026-07-29).
+blind one risks flipping the newer, already-correct rows created after 2026-07-29). **This same row
+is what `vainqueurScore` chokes on** — confirmed 2026-08-05 via a dry-run of `/api/cron` on preprod
+(`scoresRelanceOuValidation` came back `{"ok":false,"erreur":"Score invalide : impossible de
+déterminer le vainqueur."}`): `relancerOuValiderAuto` computes `vainqueurScore(match.score_propose,
+...)`, gets `null` back for this unparseable legacy score, and throws. `runScoreValidationBatch`
+(`matches.ts`) now catches per-match rather than letting one bad row abort every other match in the
+same run (see "Scheduled batches" below) — but the underlying row itself is still not fixed, so
+expect this specific match to keep showing up as one `echecs` count on every run until it's corrected
+by hand in the Supabase table editor (or a deliberate, reviewed backfill is written for it).
 
 **Abandon en cours de match** (added 2026-07-30): a checkbox on `ScoreEntryForm` reveals a "Qui a
 abandonné ?" toggle; when set, the winner is unconditionally the other player
