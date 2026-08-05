@@ -423,7 +423,15 @@ design-handoff package, check `globals.css` for an existing class before adding 
 redesign needed only a handful of true additions (`.section-status*`, `.card--danger`,
 `.side-col--sticky`, `.avatar--56`, `.avatar--accent`, `.field input:disabled`); everything else
 (cards, grid, pills, fields) already existed and was reused as-is, per the handoff's own instruction
-not to duplicate the design system.
+not to duplicate the design system. **"Mes derniers matchs"** (added 2026-08-05, same day) sits in
+the sidebar between the profile-summary card and Trophées: reuses `getPlayerRecentMatches(user.id, 5)`
+(`src/lib/player-profile.ts` — same function backing `/players/[id]`'s "Derniers matchs", not a
+separate query) plus `PlayerHoverCard` for the opponent name, `resultatBadge()`/`formatDate()` from
+`format.ts` — identical rendering to `/players/[id]` and to "Mes derniers matchs" on `/challenges`,
+just capped at 5 instead of 10. Its "Historique complet →" link (same inline-styled-`Link`-in-
+`card-head-row` pattern as the homepage's "Classement complet →"/"Tout voir →") points to
+`/players/{user.id}` — the user's own public profile — since that's the only surface that shows more
+than 5 matches (up to 10) today; there is no dedicated full match-history page.
 
 Account deletion (`deleteAccount(userId)`) is **anonymize-in-place + ban, never a hard delete**:
 `matches.joueur1_id`/`joueur2_id`, `challenges.challenger_id`/`opponent_id`, and
