@@ -117,6 +117,32 @@ est loggé à la place (`[batch:dry-run]` / `[email:dry-run]`, visibles dans les
 Cron lui-même n'utilise jamais ce paramètre, l'exécution planifiée quotidienne reste donc toujours
 réelle.
 
+`staging.openranking.fr` et les URLs Vercel Preview sont protégées par le Deployment Protection
+(SSO) — un appel direct (curl, script) sans session Vercel se heurte à l'écran de connexion avant
+même d'atteindre l'app. Pour tester manuellement malgré ça, générer un secret "Protection Bypass for
+Automation" (Project Settings > Deployment Protection sur Vercel) et le passer en en-tête
+`x-vercel-protection-bypass`, en plus du `CRON_SECRET` :
+
+```bash
+curl -s \
+  -H "x-vercel-protection-bypass: <VERCEL_AUTOMATION_BYPASS_SECRET>" \
+  -H "Authorization: Bearer <CRON_SECRET>" \
+  "https://staging.openranking.fr/api/cron?dryRun=1"
+```
+
+Même chose sur la production (`openranking.fr`, pas de Deployment Protection dessus mais le secret
+ne gêne pas), en gardant `dryRun=1` tant qu'on veut rester sans effet réel :
+
+```bash
+curl -s \
+  -H "x-vercel-protection-bypass: <VERCEL_AUTOMATION_BYPASS_SECRET>" \
+  -H "Authorization: Bearer <CRON_SECRET>" \
+  "https://openranking.fr/api/cron?dryRun=1"
+```
+
+Retirer `?dryRun=1` (ou le passer à `dryRun=0`/l'omettre) déclenche une exécution réelle — à ne faire
+qu'une fois le comportement vérifié en dry-run.
+
 ## Stratégie de branches et environnements
 
 | Branche | Environnement | Déploiement |
@@ -153,6 +179,11 @@ environnements Preview et Production :
 - `NEXT_PUBLIC_SITE_URL` — optionnel, sinon déduit de l'en-tête `Host` de la requête.
 - `CRON_SECRET` — protège `/api/cron` (cf. section "Batchs planifiés" ci-dessus). Généré soi-même
   (ex. `openssl rand -hex 32`), à définir sur Vercel uniquement, jamais dans `.env.local`.
+- `VERCEL_AUTOMATION_BYPASS_SECRET` — généré par Vercel (Project Settings > Deployment Protection >
+  Protection Bypass for Automation), pas par l'app : le code ne le lit jamais, seule la couche
+  Deployment Protection de Vercel le vérifie. Sert uniquement à contourner le mur SSO en curl/script
+  sur `staging.openranking.fr` (cf. section "Batchs planifiés" ci-dessus) — sans lui, un appel externe
+  à cette URL est bloqué avant d'atteindre l'app, protection ou pas côté `/api/cron`.
 
 Les migrations DB automatisées en CI/CD (`SUPABASE_DB_URL`) ne sont pas encore en place : le schéma
 reste appliqué manuellement (cf. section Base de données ci-dessus).
