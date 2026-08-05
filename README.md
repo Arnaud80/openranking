@@ -117,6 +117,10 @@ est loggé à la place (`[batch:dry-run]` / `[email:dry-run]`, visibles dans les
 Cron lui-même n'utilise jamais ce paramètre, l'exécution planifiée quotidienne reste donc toujours
 réelle.
 
+En exécution réelle uniquement (jamais en dry-run), un rapport récapitulatif (une ligne par batch,
+succès avec le détail des compteurs ou échec avec le message d'erreur) est envoyé à
+`contact@openranking.fr` une fois les cinq batches terminés, qu'ils aient réussi ou non.
+
 `staging.openranking.fr` et les URLs Vercel Preview sont protégées par le Deployment Protection
 (SSO) — un appel direct (curl, script) sans session Vercel se heurte à l'écran de connexion avant
 même d'atteindre l'app. Pour tester manuellement malgré ça, générer un secret "Protection Bypass for
@@ -130,14 +134,15 @@ curl -s \
   "https://staging.openranking.fr/api/cron?dryRun=1"
 ```
 
-Même chose sur la production (`openranking.fr`, pas de Deployment Protection dessus mais le secret
-ne gêne pas), en gardant `dryRun=1` tant qu'on veut rester sans effet réel :
+Même chose sur la production (`www.openranking.fr` — pas `openranking.fr`, qui redirige vers `www`
+en 308 et fait perdre les en-têtes de la requête ; pas de Deployment Protection sur `www` non plus
+mais le secret ne gêne pas), en gardant `dryRun=1` tant qu'on veut rester sans effet réel :
 
 ```bash
 curl -s \
   -H "x-vercel-protection-bypass: <VERCEL_AUTOMATION_BYPASS_SECRET>" \
   -H "Authorization: Bearer <CRON_SECRET>" \
-  "https://openranking.fr/api/cron?dryRun=1"
+  "https://www.openranking.fr/api/cron?dryRun=1"
 ```
 
 Retirer `?dryRun=1` (ou le passer à `dryRun=0`/l'omettre) déclenche une exécution réelle — à ne faire
