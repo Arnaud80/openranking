@@ -19,6 +19,7 @@ import {
   updateMaxParticipants,
 } from "@/lib/tournaments";
 import type { BracketResult, Pool } from "@/lib/tournament-seeding";
+import { ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
 import { facebookLiens, formatDate, formatElo, formatPeriode, initiales, libelleContact, nomAffiche } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { scoreDuPointDeVue } from "@/lib/score";
@@ -350,7 +351,7 @@ export default async function TournamentDetailPage({
     .map((p: any) => ({
       userId: p.user_id,
       nom: nomAffiche(profils.get(p.user_id)),
-      elo: eloParUserId.get(p.user_id) ?? 1200,
+      elo: eloParUserId.get(p.user_id) ?? ELO_INITIAL_PAR_DEFAUT,
     }));
 
   const seuilGeneration = tournoi.format === "poule" ? tournoi.pool_size ?? 4 : 2;
@@ -409,7 +410,7 @@ export default async function TournamentDetailPage({
       .map((p: any) => ({
         userId: p.user_id,
         nom: nomAffiche(profils.get(p.user_id)),
-        elo: eloParUserId.get(p.user_id) ?? 1200,
+        elo: eloParUserId.get(p.user_id) ?? ELO_INITIAL_PAR_DEFAUT,
         classementFederal: profils.get(p.user_id)?.classement_federal ?? null,
       })),
   }));
@@ -429,7 +430,7 @@ export default async function TournamentDetailPage({
     .map((p: any) => ({
       userId: p.user_id,
       nom: nomAffiche(profils.get(p.user_id)),
-      elo: eloParUserId.get(p.user_id) ?? 1200,
+      elo: eloParUserId.get(p.user_id) ?? ELO_INITIAL_PAR_DEFAUT,
       classementFederal: profils.get(p.user_id)?.classement_federal ?? null,
       bracketPosition: p.bracket_position,
       teteDeSerie: p.tete_de_serie,
@@ -593,7 +594,7 @@ export default async function TournamentDetailPage({
                     : undefined
                 }
               >
-                ELO {formatElo(eloParUserId.get(p.user_id) ?? 1200)}
+                ELO {formatElo(eloParUserId.get(p.user_id) ?? ELO_INITIAL_PAR_DEFAUT)}
               </span>
               {profils.get(p.user_id)?.contact_prefere === "facebook"
                 ? (() => {
