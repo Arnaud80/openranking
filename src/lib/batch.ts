@@ -18,8 +18,14 @@ import { expireStaleTournamentInvites, runTournamentDrawBatch, sendTournamentMat
  * Chaque batch est isolé dans son propre try/catch — une erreur dans l'un
  * (ex. un envoi d'email qui échoue de façon inattendue, un cas non prévu en
  * base) ne doit pas empêcher les autres de tourner. Le résumé renvoyé liste
- * le résultat ou l'erreur de chacun, loggé par la route et utile pour le
- * suivi (logs Vercel).
+ * le résultat (le détail complet renvoyé par la fonction — `count`,
+ * `traites`/`echecs`, `generes`... selon le batch, pas juste un nombre
+ * unique, cf. `runScoreValidationBatch` qui distingue les deux) ou l'erreur
+ * de chacun, loggé par la route et utile pour le suivi (logs Vercel). Ce
+ * try/catch par batch protège contre une fonction qui échoue entièrement ;
+ * il ne remplace pas l'isolement par ligne à l'intérieur d'un même batch
+ * (ex. un seul match au score illisible ne doit pas non plus faire échouer
+ * tous les autres matchs du même batch, cf. `runScoreValidationBatch`).
  *
  * `dryRun` (passé depuis `?dryRun=1` sur `/api/cron`) traverse les cinq
  * batches : aucune écriture réelle (statuts de défi/invitation, ELO, tirage
@@ -33,9 +39,12 @@ import { expireStaleTournamentInvites, runTournamentDrawBatch, sendTournamentMat
 export async function runAllBatches(dryRun = false) {
   const supabase = createAdminClient();
 
-  const resultats: Record<string, { ok: true; count: number } | { ok: false; erreur: string }> = {};
+  const resultats: Record<string, { ok: true; [detail: string]: unknown } | { ok: false; erreur: string }> = {};
 
-  const taches: [string, () => Promise<number | { traites: number } | { generes: number }>][] = [
+  const taches: [
+    string,
+    () => Promise<number | { traites: number; echecs: number } | { generes: number }>
+  ][] = [
     ["defisExpires", () => autoRefuseExpiredChallenges(supabase, dryRun)],
     ["scoresRelanceOuValidation", () => runScoreValidationBatch(supabase, dryRun)],
     ["tirageTournois", () => runTournamentDrawBatch(supabase, dryRun)],
@@ -46,8 +55,7 @@ export async function runAllBatches(dryRun = false) {
   for (const [nom, tache] of taches) {
     try {
       const resultat = await tache();
-      const count = typeof resultat === "number" ? resultat : Object.values(resultat)[0];
-      resultats[nom] = { ok: true, count };
+      resultats[nom] = { ok: true, ...(typeof resultat === "number" ? { count: resultat } : resultat) };
     } catch (err) {
       resultats[nom] = { ok: false, erreur: err instanceof Error ? err.message : String(err) };
     }
