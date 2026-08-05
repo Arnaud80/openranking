@@ -13,6 +13,7 @@ import { formatElo, heuresRestantes, initiales, nomAffiche, resultatBadge } from
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { scoreDuPointDeVue, vainqueurAbandon, vainqueurScore } from "@/lib/score";
 import { ScoreEntryForm } from "@/components/score-entry-form";
+import { PlayerHoverCard } from "@/components/player-hover-card";
 
 async function accepter(formData: FormData) {
   "use server";
@@ -327,7 +328,7 @@ export default async function ChallengesPage({
               <span className="avatar avatar--44">{initiales(nom)}</span>
               <div className="cr-body">
                 <div className="cr-name">
-                  {nom}
+                  <PlayerHoverCard userId={c.challenger_id}>{nom}</PlayerHoverCard>
                   {(elo !== null || autresInfos.length > 0) && (
                     <span className="sub">
                       {" · "}
@@ -397,7 +398,9 @@ export default async function ChallengesPage({
           return (
             <div key={c.id} className="card sent-card">
               <div className="card-head-row">
-                <div className="sent-name">{nomAffiche(opponent)}</div>
+                <div className="sent-name">
+                  <PlayerHoverCard userId={c.opponent_id}>{nomAffiche(opponent)}</PlayerHoverCard>
+                </div>
                 <span className={`badge ${statutBadge}`}>{statutLabel}</span>
               </div>
               <div className="sent-meta">
@@ -439,11 +442,19 @@ export default async function ChallengesPage({
             <div key={m.id} className="card card--primary score-card">
               <div className="score-row">
                 <div>
-                  <div className="score-title">{nomAffiche(profils.get(m.propose_par_id))} a saisi un score</div>
+                  <div className="score-title">
+                    <PlayerHoverCard userId={m.propose_par_id}>{nomAffiche(profils.get(m.propose_par_id))}</PlayerHoverCard>{" "}
+                    a saisi un score
+                  </div>
                   <div className="score-value">
                     {scoreAffiche}{" "}
                     <span className="sub">
-                      — victoire de {nomAffiche(profils.get(vainqueurId ?? ""))}
+                      — victoire de{" "}
+                      {vainqueurId ? (
+                        <PlayerHoverCard userId={vainqueurId}>{nomAffiche(profils.get(vainqueurId))}</PlayerHoverCard>
+                      ) : (
+                        nomAffiche(undefined)
+                      )}
                       {m.abandon_par_id ? " (abandon)" : ""}
                     </span>
                   </div>
@@ -492,7 +503,9 @@ export default async function ChallengesPage({
           return (
             <div key={m.id} className="card" style={{ marginBottom: 14 }}>
               <div className="card-head-row">
-                <div className="score-title">vs {nomAffiche(profils.get(adversaireId))}</div>
+                <div className="score-title">
+                  vs <PlayerHoverCard userId={adversaireId}>{nomAffiche(profils.get(adversaireId))}</PlayerHoverCard>
+                </div>
                 {m.tournament && <span className="badge badge--gray">{m.tournament.nom}</span>}
               </div>
               <div style={{ marginTop: 10 }}>
@@ -525,7 +538,9 @@ export default async function ChallengesPage({
           return (
             <div key={m.id} className="card recent-match-card">
               <div className="card-head-row">
-                <div className="sent-name">vs {nomAffiche(profils.get(adversaireId))}</div>
+                <div className="sent-name">
+                  vs <PlayerHoverCard userId={adversaireId}>{nomAffiche(profils.get(adversaireId))}</PlayerHoverCard>
+                </div>
                 <span
                   className={`badge ${victoire ? "badge--accent" : "badge--gray"}`}
                   title={`${victoire ? "Victoire" : "Défaite"}${abandon ? " par abandon" : ""}`}
