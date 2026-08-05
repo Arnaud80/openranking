@@ -110,6 +110,13 @@ chaque fonction. Protégé par la variable d'env `CRON_SECRET` (voir `.env.examp
 `Authorization: Bearer <CRON_SECRET>`, et la route la vérifie elle-même. Sans cette variable, la
 route reste appelable par n'importe qui — à définir avant de compter dessus en production.
 
+Pour tester un déclenchement manuel (préprod ou prod) sans toucher aux vraies données ni spammer de
+vrais utilisateurs, ajouter `?dryRun=1` à l'URL (`GET /api/cron?dryRun=1`) : les cinq batches
+tournent normalement (lectures, décisions) mais aucune écriture ni aucun email réel n'a lieu, tout
+est loggé à la place (`[batch:dry-run]` / `[email:dry-run]`, visibles dans les logs Vercel). Vercel
+Cron lui-même n'utilise jamais ce paramètre, l'exécution planifiée quotidienne reste donc toujours
+réelle.
+
 ## Stratégie de branches et environnements
 
 | Branche | Environnement | Déploiement |
