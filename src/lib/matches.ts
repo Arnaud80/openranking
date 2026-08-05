@@ -257,11 +257,22 @@ export async function relancerOuValiderAuto(
  * fois et n'avait jusqu'ici aucun appelant (cf. CLAUDE.md) ; c'est ce
  * balayage, exécuté par le job planifié (src/lib/batch.ts), qui en fait un
  * mécanisme réellement actif. `dryRun` : cf. relancerOuValiderAuto.
+ *
+ * Chaque match est traité dans son propre try/catch — un `score_propose`
+ * illisible sur un seul match (typiquement le match antérieur au 2026-07-29
+ * déjà documenté comme cassé, cf. CLAUDE.md) ne doit pas empêcher tous les
+ * autres matchs, valides eux, de recevoir leur relance/validation auto.
+ * Confirmé en préprod (2026-08-05) : sans cet isolement, une erreur
+ * "Score invalide : impossible de déterminer le vainqueur." sur ce match
+ * historique faisait échouer tout le batch d'un coup. Les échecs sont
+ * comptés et loggés (matchId + message) plutôt que silencieusement avalés,
+ * pour rester visibles dans les logs Vercel et dans la réponse JSON de
+ * `/api/cron`.
  */
 export async function runScoreValidationBatch(
   supabase: AnySupabaseClient = createAdminClient(),
   dryRun = false
-): Promise<{ traites: number }> {
+): Promise<{ traites: number; echecs: number }> {
   const { data: matches, error } = await supabase
     .from("matches")
     .select("id")
@@ -269,11 +280,22 @@ export async function runScoreValidationBatch(
     .not("score_propose", "is", null);
   if (error) throw error;
 
+  let traites = 0;
+  let echecs = 0;
   for (const match of matches ?? []) {
-    await relancerOuValiderAuto(match.id, supabase, dryRun);
+    try {
+      await relancerOuValiderAuto(match.id, supabase, dryRun);
+      traites++;
+    } catch (err) {
+      echecs++;
+      console.error(
+        `[batch] relancerOuValiderAuto a échoué pour le match ${match.id} :`,
+        err instanceof Error ? err.message : err
+      );
+    }
   }
 
-  return { traites: (matches ?? []).length };
+  return { traites, echecs };
 }
 
 /**
