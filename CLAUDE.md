@@ -149,7 +149,7 @@ selector. All of these are optional except pseudo/email/password, same as on `/p
 is passed through `signUp()`'s `options.data` (snake_case keys: `prenom`, `nom`, `telephone`,
 `whatsapp_meme_numero`, `facebook`, `contact_prefere`, `numero_licence`, alongside the pre-existing
 `user_name`/`classement_federal`) and picked up by `handle_new_user()` (`schema.sql`, migration
-`015_signup_profile_fields.sql`) at account-creation time — **not** written after the fact via a
+`016_signup_profile_fields.sql`) at account-creation time — **not** written after the fact via a
 `/profile`-style Server Action, since at signup there is no session yet to call one with. The
 client-side contact-preference guard in `SignupForm` (reject submission if `contact_prefere` points
 at an empty field) mirrors `modifierCoordonnees`'s guard on `/profile` — kept in sync if that guard
