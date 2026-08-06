@@ -234,6 +234,13 @@ export default async function AidePage() {
           directement un score au nom des deux joueurs, sans étape de validation par
           l&apos;adversaire.
         </p>
+        <p>
+          L&apos;organisateur peut à tout moment supprimer définitivement son tournoi (bouton
+          « Supprimer le tournoi » dans la zone dangereuse du mode édition). Les participants
+          inscrits en sont informés par email. Les matchs déjà validés restent dans l&apos;historique
+          et le classement des joueurs concernés, seul leur rattachement à ce tournoi disparaît ; les
+          matchs encore en attente d&apos;un résultat sont annulés.
+        </p>
       </section>
 
       <section id="profil">

@@ -110,6 +110,10 @@
 - L'organisateur peut saisir et clôturer directement le résultat d'un match de son tournoi, sans
   passer par la validation à deux joueurs (utile en cas d'arbitrage sur place).
 - L'organisateur peut s'inscrire à son propre tournoi.
+- L'organisateur peut supprimer définitivement son tournoi (« Zone dangereuse » sur la page du
+  tournoi) : les participants inscrits sont prévenus par email, les matchs en attente d'un résultat
+  sont annulés, et les matchs déjà validés restent dans l'historique/le classement des joueurs
+  concernés (seul le rattachement au tournoi disparaît).
 - Rappels quotidiens automatiques aux joueurs ayant un match à jouer (job planifié, cf. section 10).
 - Page tournoi : liste des joueurs, tableau/poules, résultats.
 
