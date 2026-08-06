@@ -7,6 +7,7 @@ import {
   cancelEmailInvite,
   confirmRegistration,
   declineInvite,
+  deleteTournament,
   generateMatches,
   getInvitationLink,
   inviteByEmail,
@@ -31,6 +32,7 @@ import { TournamentInvitePanel } from "@/components/tournament-invite-panel";
 import { InvitationLinkBox } from "@/components/invitation-link-box";
 import { ScoreEntryForm } from "@/components/score-entry-form";
 import { saisirScoreOrganisateur } from "@/lib/matches";
+import { DeleteTournamentButton } from "@/components/delete-tournament-button";
 
 async function rejoindreOuvert(formData: FormData) {
   "use server";
@@ -135,6 +137,30 @@ async function retirerParticipant(formData: FormData) {
   revalidatePath(`/tournaments/${tournamentId}`);
 }
 
+/** Suppression du tournoi par l'organisateur — même pattern try/catch +
+ * redirect `?erreur=` que supprimerMonCompte (src/app/profile/page.tsx) :
+ * l'erreur "Non autorisé" de la RPC delete_tournament est une erreur métier
+ * attendue (accès direct à l'URL sans être l'organisateur), pas un crash. */
+async function supprimerLeTournoi(formData: FormData) {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+  const tournamentId = String(formData.get("tournament_id"));
+
+  try {
+    await deleteTournament(tournamentId, user.id);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Impossible de supprimer le tournoi.";
+    redirect(`/tournaments/${tournamentId}?erreur=${encodeURIComponent(message)}`);
+  }
+
+  revalidatePath("/tournaments");
+  redirect("/tournaments");
+}
+
 async function inviterJoueurs(formData: FormData) {
   "use server";
   const supabase = createClient();
@@ -228,7 +254,7 @@ export default async function TournamentDetailPage({
   searchParams,
 }: {
   params: { id: string };
-  searchParams: { edit?: string; invite_echecs?: string; created?: string; join?: string };
+  searchParams: { edit?: string; invite_echecs?: string; created?: string; join?: string; erreur?: string };
 }) {
   const supabase = createClient();
   let user = null;
@@ -498,6 +524,12 @@ export default async function TournamentDetailPage({
         </div>
       )}
 
+      {searchParams.erreur && (
+        <div className="card" style={{ marginBottom: 20, borderColor: "var(--down)" }}>
+          <p className="text-note">{searchParams.erreur}</p>
+        </div>
+      )}
+
       {estInvite && (
         <div className="card card--soft" style={{ marginBottom: 20 }}>
           <div className="list-heading">Vous êtes invité à ce tournoi</div>
@@ -723,6 +755,19 @@ export default async function TournamentDetailPage({
               )}
             </>
           )}
+        </div>
+      )}
+
+      {isEditMode && (
+        <div className="card card--danger" style={{ marginBottom: 20 }}>
+          <h2 className="section-title section-title--sm" style={{ color: "var(--down)", marginBottom: 8 }}>
+            Zone dangereuse
+          </h2>
+          <p className="text-note" style={{ margin: "0 0 14px" }}>
+            Supprime définitivement ce tournoi. Les participants inscrits en seront informés par
+            email.
+          </p>
+          <DeleteTournamentButton tournamentId={tournoi.id} action={supprimerLeTournoi} />
         </div>
       )}
 
