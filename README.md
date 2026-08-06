@@ -213,7 +213,7 @@ reste appliqué manuellement (cf. section Base de données ci-dessus).
 - Validation des scores avec logique rappels / contre-proposition / litige
 - Tournois en mode poule ou élimination directe (création, invitations par joueur déjà inscrit /
   email / lien partageable, inscription, génération et affichage du tableau ou des poules,
-  désinscription)
+  désinscription, suppression par l'organisateur)
 - Trophées et gamification (paliers défis/victoires/tournois créés/participations/distance,
   attribués automatiquement après chaque action concernée, affichés sur `/profile`)
 - Back-office minimal via la table `admin_settings` (interface d'administration graphique prévue
