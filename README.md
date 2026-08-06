@@ -201,8 +201,9 @@ reste appliqué manuellement (cf. section Base de données ci-dessus).
   spécial)
 - Profil utilisateur + déclaration du classement fédéral tennis via une liste déroulante (dès
   l'inscription ou depuis `/profile`, calcul de l'ELO initial correspondant ; 1100 par défaut si non
-  communiqué) ; coordonnées de contact facultatives (téléphone, WhatsApp, Facebook) avec un moyen de
-  contact préféré, visibles par les autres joueurs connectés ; suppression de compte en libre-service
+  communiqué) ; nom, prénom et coordonnées de contact facultatives (téléphone, WhatsApp, Facebook,
+  numéro de licence) saisissables dès l'inscription ou depuis `/profile`, avec un moyen de contact
+  préféré, visibles par les autres joueurs connectés ; suppression de compte en libre-service
   (anonymisation, l'historique de matchs/classement des autres joueurs est préservé)
 - Page de profil public par joueur (`/players/[id]`) et carte d'identification au survol de son nom
   (classement, tournois, défis) avec lien de contact cliquable et copie en un clic des coordonnées
@@ -212,7 +213,7 @@ reste appliqué manuellement (cf. section Base de données ci-dessus).
 - Validation des scores avec logique rappels / contre-proposition / litige
 - Tournois en mode poule ou élimination directe (création, invitations par joueur déjà inscrit /
   email / lien partageable, inscription, génération et affichage du tableau ou des poules,
-  désinscription)
+  désinscription, suppression par l'organisateur)
 - Trophées et gamification (paliers défis/victoires/tournois créés/participations/distance,
   attribués automatiquement après chaque action concernée, affichés sur `/profile`)
 - Back-office minimal via la table `admin_settings` (interface d'administration graphique prévue
