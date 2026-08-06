@@ -40,7 +40,7 @@
   connecter, et une politique de mot de passe moderne (12+ caractères, majuscule, minuscule, chiffre,
   caractère spécial). Le numéro de téléphone reste stocké dans le profil (contact WhatsApp) mais
   n'est plus utilisé comme moyen d'authentification.
-- Données de profil : nom, prénom, pseudo, email, téléphone, WhatsApp, Facebook, sports pratiqués, club, numéro de licence, classement fédéral (récupération automatique **à évaluer par fédération** — FFT expose des données publiques, à confirmer pour badminton/tennis de table). Téléphone, WhatsApp et Facebook sont facultatifs, éditables depuis "Mon profil", et existent pour permettre aux partenaires de jeu de contacter le joueur.
+- Données de profil : nom, prénom, pseudo, email, téléphone, WhatsApp, Facebook, sports pratiqués, club, numéro de licence, classement fédéral (récupération automatique **à évaluer par fédération** — FFT expose des données publiques, à confirmer pour badminton/tennis de table). Nom, prénom, téléphone, WhatsApp, Facebook, moyen de contact préféré et numéro de licence sont tous facultatifs et se saisissent dès le formulaire d'inscription (`/signup`) aussi bien que depuis "Mon profil" ; ils existent pour permettre aux partenaires de jeu de contacter le joueur.
 - Moyen de contact préféré : un choix unique parmi email / téléphone / WhatsApp / Facebook, visible par les autres joueurs connectés (pas par un visiteur anonyme). Remplace une précédente intention de confidentialité granulaire par champ (privé / amis / public), jamais implémentée et abandonnée au profit de ce modèle plus simple.
 - Page de profil public par joueur (`/players/[id]`) et carte d'identification au survol du nom d'un
   joueur partout où il apparaît (classement, tournois, défis) : identité, club, ELO (avec classement
@@ -312,6 +312,12 @@ Fait :
     de catégories séparées — sans référence au genre, et mettre en avant l'avantage concret : un
     vivier unique facilite la recherche d'un adversaire), résumé de l'encart ELO de l'accueil
     simplifié (formule et K-factor retirés du teaser, renvoyés vers `/aide#classement-elo`).
+19. ✅ Formulaire d'inscription (`/signup`, section 4.1) aligné sur "Mon profil" : prénom, nom,
+    téléphone, WhatsApp (case "même numéro"), pseudo Facebook, moyen de contact préféré et numéro de
+    licence sont désormais saisissables dès la création du compte, en plus du classement fédéral déjà
+    collecté — tous facultatifs, tous modifiables ensuite depuis "Mon profil". Auparavant, seuls
+    pseudo/email/mot de passe/classement fédéral étaient demandés à l'inscription et tout le reste
+    restait à saisir après coup.
 
 Connu, pas encore corrigé :
 - Au moins un match antérieur au 2026-07-29 (avant l'introduction de l'ordre de stockage stable

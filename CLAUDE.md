@@ -141,6 +141,23 @@ only the fallback path (no `user_name` supplied, e.g. some OAuth providers) gets
 `<email-local-part>_<id-fragment>` suffix — don't assume every pseudo is suffixed. Password policy
 (12+ chars, upper/lower/digit/special) lives in `src/lib/password.ts`, unit-tested.
 
+**`/signup` collects the same profile fields `/profile` edits, not just pseudo/email/password**
+(`src/components/signup-form.tsx`, extended 2026-08-06) — prénom, nom, téléphone, WhatsApp (same
+"même numéro" checkbox as `CoordonneesAutosave`, not a separate field), pseudo Facebook, moyen de
+contact préféré, and numéro de licence, in addition to the pre-existing classement fédéral
+selector. All of these are optional except pseudo/email/password, same as on `/profile`. Everything
+is passed through `signUp()`'s `options.data` (snake_case keys: `prenom`, `nom`, `telephone`,
+`whatsapp_meme_numero`, `facebook`, `contact_prefere`, `numero_licence`, alongside the pre-existing
+`user_name`/`classement_federal`) and picked up by `handle_new_user()` (`schema.sql`, migration
+`015_signup_profile_fields.sql`) at account-creation time — **not** written after the fact via a
+`/profile`-style Server Action, since at signup there is no session yet to call one with. The
+client-side contact-preference guard in `SignupForm` (reject submission if `contact_prefere` points
+at an empty field) mirrors `modifierCoordonnees`'s guard on `/profile` — kept in sync if that guard
+changes. OAuth never supplies any of these keys, so OAuth accounts still get `null` for all of them,
+same as before this change; they remain editable from `/profile` either way. `whatsapp` is derived
+server-side in the trigger from `telephone` + `whatsapp_meme_numero`, never sent as its own value —
+same rule as `modifierCoordonnees`.
+
 **Login page shows a subset of the OAuth providers `handleLogin()` supports**: the `providers`
 array in `src/app/login/page.tsx` — not the `handleLogin(provider: "google" | "facebook" |
 "twitter")` handler itself, which is provider-agnostic and already correct for all three — is
