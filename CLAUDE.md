@@ -361,6 +361,24 @@ validation delay) rather than hardcoding them:
   `tournaments.date_limite_inscription` (nullable `date`, migration `007_registration_deadline.sql`)
   is an optional registration deadline set at creation or from the edit panel; `autoGenerateIfDeadlinePassed`
   calls it a day passed if `today > date_limite_inscription`.
+  `deleteTournament` (added 2026-08-06, migration `015_tournament_deletion.sql`) lets the organizer
+  permanently delete their own tournament from the "Zone dangereuse" card on `/tournaments/[id]`
+  (edit mode, `DeleteTournamentButton` — same confirm-modal-via-`createPortal` pattern as
+  `DeleteAccountButton`). There is no DELETE RLS policy on `tournaments`; deletion goes entirely
+  through the `delete_tournament` security-definer RPC (checks `auth.uid() = organisateur_id`,
+  same shape as `remove_tournament_participant`), which first flips every non-terminal match of the
+  tournament (`statut` outside `valide`/`valide_auto`/`annule`) to `annule` — mirrors `deleteAccount`
+  canceling the user's own in-progress matches — before deleting the row. This is safe specifically
+  because `matches.tournament_id` is `on delete set null`, not cascade (`schema.sql`): a tournament's
+  already-validated matches, and the ELO they already produced, survive the delete and simply lose
+  their tournament label; only `tournament_participants`/`tournament_invites`/`tournament_pools`
+  (all `on delete cascade`) actually disappear. `deleteTournament` (the `src/lib` wrapper) reads the
+  active-participant list *before* calling the RPC — `tournament_participants` is gone once the
+  cascade fires, so that's the only point where it can still be read — and emails each one (organizer
+  excluded) that the tournament was deleted, same notification convention as every other
+  status-changing action in this file; the CTA points at the homepage rather than the now-gone
+  `/tournaments/{id}`. No confirmation-required blocking on already-validated matches was added —
+  deliberately, since the schema's `set null` choice already makes that case non-destructive.
 
 **Scheduled batches** (`src/lib/batch.ts`, `src/app/api/cron/route.ts`, `vercel.json`, added
 2026-08-05): the time-based mechanics documented above — 72h auto-refuse of pending challenges, the

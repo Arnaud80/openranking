@@ -337,6 +337,47 @@ export async function registerOrganizer(tournamentId: string, organizerId: strin
   if (error) throw error;
 }
 
+/** Supprime le tournoi — réservé à l'organisateur, via la RPC security
+ * definer delete_tournament (migration 015 : aucune policy DELETE n'existe
+ * sur tournaments, cf. schema.sql). La liste des participants actifs est lue
+ * AVANT l'appel RPC, car tournament_participants est en "on delete cascade"
+ * et disparaît avec le tournoi — impossible de la retrouver après coup pour
+ * notifier qui que ce soit. Chaque participant actif (hors organisateur, qui
+ * vient de faire l'action lui-même) reçoit un email : contrairement à
+ * generateMatches ci-dessous, il n'y a plus de page de tournoi à pointer une
+ * fois supprimé, le CTA renvoie donc vers l'accueil plutôt que
+ * /tournaments/{id}. */
+export async function deleteTournament(tournamentId: string, organizerId: string) {
+  const supabase = createClient();
+
+  const { data: tournoi } = await supabase.from("tournaments").select("nom").eq("id", tournamentId).single();
+  const { data: participantsData } = await supabase
+    .from("tournament_participants")
+    .select("user_id")
+    .eq("tournament_id", tournamentId)
+    .neq("statut", "retire")
+    .neq("user_id", organizerId);
+
+  const { error } = await supabase.rpc("delete_tournament", { p_tournament_id: tournamentId });
+  if (error) throw error;
+
+  await Promise.all(
+    (participantsData ?? []).map(async (p) => {
+      const email = await getUserEmail(p.user_id);
+      await sendEmail(
+        email,
+        `Tournoi annulé — ${tournoi?.nom ?? ""}`,
+        emailTemplate(
+          "Le tournoi a été supprimé",
+          `Le tournoi <strong>${tournoi?.nom ?? ""}</strong> a été supprimé par son organisateur. Vos matchs déjà validés dans ce tournoi restent dans votre historique ; les matchs en attente ont été annulés.`,
+          siteOrigin(),
+          "Voir Openranking"
+        )
+      );
+    })
+  );
+}
+
 /** Persiste le tirage calculé (seedPools ou seedBracket, cf.
  * src/lib/tournament-seeding.ts) via la RPC security definer
  * generate_tournament_matches, puis notifie chaque participant actif que le
