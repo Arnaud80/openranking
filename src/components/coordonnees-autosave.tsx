@@ -93,10 +93,7 @@ export function CoordonneesAutosave({
         <label className="field">
           <span>Email</span>
           <input type="email" value={email} disabled />
-          <span className="text-note">
-            Cet email est aussi votre email de connexion — pour le changer, changez votre email de
-            connexion.
-          </span>
+          <span className="text-note">Cet email est aussi votre email de connexion.</span>
         </label>
         <label className="field">
           <span>Téléphone</span>
@@ -125,7 +122,7 @@ export function CoordonneesAutosave({
           <span>Pseudo Facebook</span>
           <input
             type="text"
-            placeholder="ex: arnaud.duhamel"
+            placeholder="ex: prenom.nom"
             value={facebook}
             onChange={(e) => {
               setFacebook(e.target.value);
