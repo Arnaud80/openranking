@@ -220,7 +220,11 @@ adding a new status-changing action to `challenges.ts`/`matches.ts`/`tournaments
 party should be notified about, wire in an email the same way** — it's the established convention
 across every such action in this list, not something to add only when asked.
 Also wired into the batch functions added 2026-08-05 (see "Scheduled batches" below):
-`autoRefuseExpiredChallenges` (challenger notified their challenge expired),
+`autoRefuseExpiredChallenges` (both challenger and opponent notified their
+challenge expired — the opponent side was added 2026-08-23; before that only
+the challenger heard about it, on the reasoning that the opponent "hadn't
+decided anything" and didn't need telling, which the user overturned to match
+the convention below),
 `relancerOuValiderAuto` (both the reminder branch — the player who hasn't reacted yet — and the
 auto-validate branch — both players, since nobody clicked "valider" — previously had *no* email at
 all despite the function's name implying a reminder was sent), `generateMatches` (every active
