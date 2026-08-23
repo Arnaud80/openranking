@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import packageJson from "../../package.json";
 
 const RESEND_API_KEY = process.env.RESEND_API_KEY;
 const FROM = "Openranking <no-reply@openranking.fr>";
@@ -63,6 +64,6 @@ export function emailTemplate(titre: string, messageHtml: string, ctaHref: strin
   <p style="margin-top: 24px;">
     <a href="${ctaHref}" style="display:inline-block; background:#1c3d2e; color:#fff; padding:10px 20px; border-radius:8px; text-decoration:none; font-weight:600;">${ctaLabel}</a>
   </p>
-  <p style="margin-top: 32px; font-size: 12px; color: #888;">Openranking — classement ELO communautaire</p>
+  <p style="margin-top: 32px; font-size: 12px; color: #888;">Openranking v${packageJson.version} — classement ELO communautaire, mixte, gratuit et transparent.</p>
 </div>`;
 }
