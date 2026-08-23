@@ -259,9 +259,11 @@ export default async function AidePage() {
           <li>Modifier votre mot de passe.</li>
           <li>Renseigner votre numéro de licence fédérale, qui n&apos;est jamais visible publiquement.</li>
           <li>
-            Supprimer votre compte : vos données personnelles sont effacées, mais votre historique
-            de matchs déjà validés reste visible (affiché sous « Joueur supprimé ») afin de
-            préserver le classement et l&apos;historique des autres joueurs.
+            Supprimer votre compte : vos données personnelles sont effacées et vous disparaissez du
+            classement public (vous n&apos;êtes plus compté dans le nombre total de joueurs
+            Openranking), mais votre historique de matchs déjà validés reste visible dans celui des
+            autres joueurs (affiché sous « Joueur supprimé ») afin de préserver leur classement et
+            leur historique.
           </li>
         </ul>
       </section>
