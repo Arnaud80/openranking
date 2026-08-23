@@ -325,10 +325,11 @@ export async function refuseChallenge(challengeId: string, opponentId: string) {
  * que par l'adversaire lui-même, donc sans session utilisateur active — le
  * client service-role est requis par défaut (aucun des deux joueurs n'a de
  * session pour satisfaire la RLS "Un utilisateur gère le statut de ses
- * propres défis"). Ne notifie que le challenger : c'est lui qui doit savoir
- * que son défi n'a abouti à rien et qu'il peut en relancer un ; contrairement
- * à un refus explicite, l'adversaire n'a rien décidé et n'a pas besoin d'un
- * rappel de ce qu'il n'a pas fait.
+ * propres défis"). Notifie les deux joueurs (ajouté 2026-08-23) : le
+ * challenger, qui peut relancer un défi, et l'opponent, informé que le défi
+ * qu'il n'a pas traité est désormais clos — même convention que partout
+ * ailleurs dans ce fichier (cf. CLAUDE.md "Application notification
+ * emails").
  *
  * `dryRun` (propagé depuis `?dryRun=1` sur `/api/cron`, cf. src/lib/batch.ts)
  * saute l'update et n'envoie aucun email réel — sert à vérifier en préprod
@@ -359,10 +360,12 @@ export async function autoRefuseExpiredChallenges(
       if (updateError) throw updateError;
     }
 
-    const [profils, challengerEmail] = await Promise.all([
-      getPublicProfiles([challenge.opponent_id]),
+    const [profils, challengerEmail, opponentEmail] = await Promise.all([
+      getPublicProfiles([challenge.challenger_id, challenge.opponent_id]),
       getUserEmail(challenge.challenger_id),
+      getUserEmail(challenge.opponent_id),
     ]);
+    const challengerNom = nomAffiche(profils.get(challenge.challenger_id));
     const opponentNom = nomAffiche(profils.get(challenge.opponent_id));
     await sendEmail(
       challengerEmail,
@@ -372,6 +375,17 @@ export async function autoRefuseExpiredChallenges(
         `<strong>${opponentNom}</strong> n'a pas répondu à votre défi dans le délai imparti. Il est automatiquement refusé, vous pouvez en lancer un autre.`,
         `${siteOrigin()}/challenges/new`,
         "Lancer un défi"
+      ),
+      dryRun
+    );
+    await sendEmail(
+      opponentEmail,
+      `Le défi de ${challengerNom} a expiré`,
+      emailTemplate(
+        "Défi expiré",
+        `Vous n'avez pas répondu au défi de <strong>${challengerNom}</strong> dans le délai imparti. Il est automatiquement clos.`,
+        `${siteOrigin()}/challenges`,
+        "Voir mes défis"
       ),
       dryRun
     );
