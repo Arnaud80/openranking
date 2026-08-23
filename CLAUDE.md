@@ -650,6 +650,21 @@ fix needed. Opponent/invite pickers (`challenges/new`, `tournaments/new`, `tourn
 out `is_deleted` profiles — a deleted account can't respond to a challenge/invite, so it shouldn't
 be offered as a target.
 
+**Deleted accounts are excluded from the public ranking and the homepage player count** (added
+2026-08-23, migration `017_exclude_deleted_players_from_ranking.sql`) — since `sport_profiles` is
+left intact by `deleteAccount` (it still feeds other players' ELO history, cf. above) and has no
+`is_deleted` column of its own, excluding a deleted account from `/classement` requires joining
+`sport_profiles` to `public.users`, which isn't publicly readable — same constraint as
+`get_public_profiles`, solved the same way: two new security-definer RPCs in `schema.sql`,
+`get_classement_tennis(p_limit)` (used by `getClassement()`, `src/lib/classement.ts`, replacing the
+old direct `sport_profiles` select) and `count_active_players(p_sport)` (used by the "Joueurs
+openranking" stat card, `src/app/page.tsx`), both filtering `u.is_deleted = false` server-side
+before ordering/limiting. Filtering client-side after fetching the top 50 was deliberately rejected
+— it would silently shrink or misorder the top 50 whenever a deleted account used to rank inside it,
+since there'd be no way to backfill the players who'd have been pushed into the top 50 otherwise.
+This only removes the deleted player themselves from ranking/count — their already-validated match
+history stays visible to their opponents under "Joueur supprimé" (`nomAffiche()`, unchanged).
+
 **Convention: every ELO display gets a `classement_federal` hover tooltip** (established
 2026-07-25) — a plain `title={classementFederal ? \`Classement fédéral : ${classementFederal}\` :
 undefined}` on the element showing `formatElo(...)`, `undefined` (not an empty string) when not

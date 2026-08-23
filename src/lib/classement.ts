@@ -26,20 +26,25 @@ export type Classement = {
 };
 
 /**
- * Classement public tennis : requête Supabase existante (sport_profiles +
- * users.pseudo), top 50, enrichie des deltas ELO calculés depuis elo_history.
+ * Classement public tennis : top 50 via la RPC get_classement_tennis
+ * (security definer, cf. supabase/schema.sql), qui exclut déjà les comptes
+ * supprimés (is_deleted = true) — un simple filtrage côté client après
+ * `.limit(50)` casserait la pagination dès qu'un compte du top est
+ * supprimé, cf. commentaire de la RPC. Enrichi des deltas ELO calculés
+ * depuis elo_history.
  */
 export async function getClassement(afficher: number): Promise<Classement> {
   const supabase = createClient();
 
-  const { data } = await supabase
-    .from("sport_profiles")
-    .select("id, user_id, elo_rating, elo_k_factor, nb_matchs_joues")
-    .eq("sport", "tennis")
-    .order("elo_rating", { ascending: false })
-    .limit(50);
+  const { data } = await supabase.rpc("get_classement_tennis", { p_limit: 50 });
 
-  const rows = (data ?? []) as any[];
+  const rows = ((data ?? []) as any[]).map((r) => ({
+    id: r.profile_id,
+    user_id: r.user_id,
+    elo_rating: r.elo_rating,
+    elo_k_factor: r.elo_k_factor,
+    nb_matchs_joues: r.nb_matchs_joues,
+  }));
   const shown = rows.slice(0, afficher);
 
   // Lecture publique du pseudo/nom/club via get_public_profiles : une

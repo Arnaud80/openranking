@@ -204,15 +204,17 @@ export default async function HomePage({
   // Compteurs globaux (bande "OpenRanking en chiffres") — comptes agrégés,
   // aucune identité de tournoi/défi exposée, donc pas de filtrage RLS
   // supplémentaire à faire ici (contrairement à la liste de tournois
-  // ci-dessus, qui expose des tournois individuels).
+  // ci-dessus, qui expose des tournois individuels). Le total de joueurs
+  // exclut les comptes supprimés via la RPC count_active_players (cf.
+  // supabase/schema.sql) — sport_profiles n'a pas de colonne is_deleted.
   const [
-    { count: joueursCount },
+    { data: joueursCount },
     { count: defisRealisesCount },
     { count: defisEnCoursCount },
     { count: tournoisPublicsCount },
     { count: tournoisPrivesCount },
   ] = await Promise.all([
-    supabase.from("sport_profiles").select("id", { count: "exact", head: true }).eq("sport", "tennis"),
+    supabase.rpc("count_active_players", { p_sport: "tennis" }),
     supabase
       .from("challenges")
       .select("id", { count: "exact", head: true })
