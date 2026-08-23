@@ -677,6 +677,51 @@ as $$
 $$;
 
 -- ============================================================
+-- CLASSEMENT PUBLIC ET COMPTEUR DE JOUEURS — EXCLUSION DES COMPTES SUPPRIMÉS
+-- ============================================================
+-- Un compte supprimé (is_deleted = true) doit disparaître du classement et
+-- du total "Joueurs openranking" affiché en page d'accueil, mais son
+-- sport_profiles reste intact (il alimente toujours l'ELO/l'historique des
+-- adversaires qu'il a affrontés). Ce filtrage nécessite donc de rejoindre
+-- public.users, illisible publiquement — même contrainte que
+-- get_public_profiles ci-dessus, résolue de la même façon plutôt que par un
+-- over-fetch + filtrage côté client, qui casserait la pagination du top 50
+-- dès qu'un compte du top est supprimé.
+create or replace function public.get_classement_tennis(p_limit integer)
+returns table (
+  profile_id uuid,
+  user_id uuid,
+  elo_rating numeric,
+  elo_k_factor integer,
+  nb_matchs_joues integer
+)
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select sp.id, sp.user_id, sp.elo_rating, sp.elo_k_factor, sp.nb_matchs_joues
+  from public.sport_profiles sp
+  join public.users u on u.id = sp.user_id
+  where sp.sport = 'tennis' and u.is_deleted = false
+  order by sp.elo_rating desc
+  limit p_limit;
+$$;
+
+create or replace function public.count_active_players(p_sport text)
+returns bigint
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select count(*)
+  from public.sport_profiles sp
+  join public.users u on u.id = sp.user_id
+  where sp.sport = p_sport and u.is_deleted = false;
+$$;
+
+-- ============================================================
 -- GAMIFICATION — CALCUL ET ATTRIBUTION DES TROPHÉES
 -- ============================================================
 -- Recalcule les compteurs d'un joueur (défis relevés, victoires, tournois

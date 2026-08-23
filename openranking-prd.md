@@ -48,7 +48,7 @@
   déclarées (pas seulement le moyen préféré) avec lien cliquable (mailto/tel/wa.me/Messenger) et
   picto pour copier directement dans le presse-papier — gated de la même façon que le reste des
   coordonnées (visible pour les joueurs connectés uniquement).
-- Suppression de compte en libre-service depuis "Mon profil" : anonymisation des données personnelles + bannissement du compte, jamais une suppression physique de la ligne — l'historique de matchs/défis/tournois des autres joueurs reste intact (affiché sous "Joueur supprimé"). Bloquée tant que le joueur organise un tournoi non terminé ; ses défis en attente et matchs en cours sont annulés/refusés automatiquement à la suppression.
+- Suppression de compte en libre-service depuis "Mon profil" : anonymisation des données personnelles + bannissement du compte, jamais une suppression physique de la ligne — l'historique de matchs/défis/tournois des autres joueurs reste intact (affiché sous "Joueur supprimé"). Bloquée tant que le joueur organise un tournoi non terminé ; ses défis en attente et matchs en cours sont annulés/refusés automatiquement à la suppression. Le compte supprimé disparaît du classement public et n'est plus compté dans le total de joueurs Openranking (`get_classement_tennis`/`count_active_players`, RPC security definer, cf. `supabase/schema.sql`) — seul son historique de matchs déjà validés reste visible chez ses anciens adversaires.
 
 ### 4.2 Système de classement ELO
 - Un ELO indépendant par sport (tennis pour le MVP ; badminton / ping-pong en V2).
