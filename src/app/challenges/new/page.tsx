@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { createChallenge, getChallengeSlotsInfo } from "@/lib/challenges";
 import { nomAffiche } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
+import { verifierCompatibiliteDefi } from "@/lib/matching-preferences";
 import { ChallengeOpponentForm } from "@/components/challenge-opponent-form";
 
 async function envoyerDefi(formData: FormData) {
@@ -84,16 +85,28 @@ export default async function NewChallengePage({
 
   // Lecture publique du pseudo/nom via get_public_profiles : une jointure
   // imbriquée classique sur public.users renvoie null pour quiconque n'est
-  // pas soi-même (RLS self-only), cf. supabase/schema.sql.
-  const profils = await getPublicProfiles((joueursData ?? []).map((j) => j.user_id));
+  // pas soi-même (RLS self-only), cf. supabase/schema.sql. On y inclut aussi
+  // son propre profil pour évaluer la compatibilité de mixité ci-dessous.
+  const profils = await getPublicProfiles([...(joueursData ?? []).map((j) => j.user_id), user.id]);
+  const moiCompat = { sexe: profils.get(user.id)?.sexe ?? null, preferenceMixite: profils.get(user.id)?.preference_mixite ?? "peu_importe" };
   const joueurs = (joueursData ?? [])
-    .filter((j) => !adversairesDejaEngages.has(j.user_id) && !profils.get(j.user_id)?.is_deleted)
+    .filter(
+      (j) =>
+        !adversairesDejaEngages.has(j.user_id) &&
+        !profils.get(j.user_id)?.is_deleted &&
+        verifierCompatibiliteDefi(moiCompat, {
+          sexe: profils.get(j.user_id)?.sexe ?? null,
+          preferenceMixite: profils.get(j.user_id)?.preference_mixite ?? "peu_importe",
+        }) === null
+    )
     .map((j: any) => ({
       userId: j.user_id,
       nom: nomAffiche(profils.get(j.user_id)),
       pseudo: profils.get(j.user_id)?.pseudo ?? "",
       elo: Number(j.elo_rating),
       classementFederal: profils.get(j.user_id)?.classement_federal ?? null,
+      sexe: profils.get(j.user_id)?.sexe ?? null,
+      avatarUrl: profils.get(j.user_id)?.avatar_url ?? null,
     }));
 
   return (

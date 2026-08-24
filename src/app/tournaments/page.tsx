@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
-import { formatDate, formatPeriode, initiales, nomAffiche, resultatBadge } from "@/lib/format";
+import { redirect } from "next/navigation";
+import { formatDate, formatPeriode, nomAffiche, resultatBadge } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { scoreDuPointDeVue } from "@/lib/score";
+import { verifierCompatibiliteInscription } from "@/lib/tournaments";
+import { Avatar } from "@/components/avatar";
 
 async function rejoindre(formData: FormData) {
   "use server";
@@ -13,14 +16,26 @@ async function rejoindre(formData: FormData) {
   } = await supabase.auth.getUser();
   if (!user) return;
 
+  const tournamentId = String(formData.get("tournament_id"));
+  try {
+    await verifierCompatibiliteInscription(supabase, tournamentId, user.id);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Impossible de rejoindre ce tournoi.";
+    redirect(`/tournaments?erreur=${encodeURIComponent(message)}`);
+  }
+
   await supabase.from("tournament_participants").upsert({
-    tournament_id: String(formData.get("tournament_id")),
+    tournament_id: tournamentId,
     user_id: user.id,
   });
   revalidatePath("/tournaments");
 }
 
-export default async function TournamentsPage() {
+export default async function TournamentsPage({
+  searchParams,
+}: {
+  searchParams: { erreur?: string };
+}) {
   const supabase = createClient();
   const {
     data: { user },
@@ -73,8 +88,10 @@ export default async function TournamentsPage() {
       ...(t.tournament_participants ?? []).map((p: any) => p.user_id),
     ]),
     ...mesMatchs.flatMap((m) => [m.joueur1_id, m.joueur2_id]),
+    user?.id,
   ];
   const profils = await getPublicProfiles(profileIds);
+  const moiSexe = user ? profils.get(user.id)?.sexe ?? null : null;
 
   return (
     <div className="page page--narrow">
@@ -84,6 +101,12 @@ export default async function TournamentsPage() {
           + Créer un tournoi
         </Link>
       </div>
+
+      {searchParams.erreur && (
+        <div className="card" style={{ marginBottom: 18 }}>
+          <p className="text-note">{searchParams.erreur}</p>
+        </div>
+      )}
 
       <div className="tournament-grid">
         {(tournois ?? []).length === 0 && (
@@ -98,6 +121,7 @@ export default async function TournamentsPage() {
           const meta = [
             t.format === "poule" ? "Poule" : "Élimination directe",
             ouvert ? "Ouvert" : "Privé",
+            t.mixite === "mixte" ? null : t.mixite === "masculin" ? "Masculin" : "Féminin",
             formatPeriode(t.date_debut, t.date_fin),
             `organisé par ${nomAffiche(profils.get(t.organisateur_id))}`,
             `créé le ${formatDate(t.created_at)}`,
@@ -107,6 +131,7 @@ export default async function TournamentsPage() {
           const visibles = participants.slice(0, 3);
           const reste = participants.length - visibles.length;
           const matchsPoule = mesMatchs.filter((m) => m.tournament_id === t.id);
+          const moiIncompatible = t.mixite !== "mixte" && moiSexe !== (t.mixite === "masculin" ? "M" : "F");
 
           return (
             <div key={t.id} className="card tournament-card">
@@ -123,9 +148,7 @@ export default async function TournamentsPage() {
               <div className="enroll-row">
                 <div className="stack">
                   {visibles.map((p: any) => (
-                    <span key={p.user_id} className="avatar">
-                      {initiales(nomAffiche(profils.get(p.user_id)))}
-                    </span>
+                    <Avatar key={p.user_id} url={profils.get(p.user_id)?.avatar_url} nom={nomAffiche(profils.get(p.user_id))} size={30} />
                   ))}
                   {reste > 0 && <span className="avatar avatar--more">+{reste}</span>}
                 </div>
@@ -168,12 +191,18 @@ export default async function TournamentsPage() {
                 ouvert &&
                 t.inscriptions_ouvertes &&
                 (user ? (
+                  moiIncompatible ? (
+                    <p className="text-note" style={{ paddingTop: 16 }}>
+                      Réservé aux personnes de sexe {t.mixite === "masculin" ? "masculin" : "féminin"}.
+                    </p>
+                  ) : (
                   <form action={rejoindre} className="mt-auto" style={{ paddingTop: 16 }}>
                     <input type="hidden" name="tournament_id" value={t.id} />
                     <button className="cta cta--primary" type="submit">
                       Rejoindre le tournoi
                     </button>
                   </form>
+                  )
                 ) : (
                   <Link href="/login" className="cta cta--primary mt-auto">
                     Se connecter pour rejoindre

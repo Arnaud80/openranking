@@ -18,11 +18,13 @@ import {
   unregisterSelf,
   updateDateLimiteInscription,
   updateMaxParticipants,
+  verifierCompatibiliteInscription,
 } from "@/lib/tournaments";
 import type { BracketResult, Pool } from "@/lib/tournament-seeding";
 import { ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
-import { facebookLiens, formatDate, formatElo, formatPeriode, initiales, libelleContact, nomAffiche } from "@/lib/format";
+import { facebookLiens, formatDate, formatElo, formatPeriode, libelleContact, nomAffiche } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
+import { Avatar } from "@/components/avatar";
 import { scoreDuPointDeVue } from "@/lib/score";
 import { TournamentPools } from "@/components/tournament-pools";
 import { PlayerHoverCard } from "@/components/player-hover-card";
@@ -42,7 +44,12 @@ async function rejoindreOuvert(formData: FormData) {
   } = await supabase.auth.getUser();
   if (!user) return;
   const tournamentId = String(formData.get("tournament_id"));
-  await joinOpenTournament(tournamentId, user.id);
+  try {
+    await joinOpenTournament(tournamentId, user.id);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Impossible de rejoindre ce tournoi.";
+    redirect(`/tournaments/${tournamentId}?erreur=${encodeURIComponent(message)}`);
+  }
   revalidatePath(`/tournaments/${tournamentId}`);
 }
 
@@ -63,6 +70,12 @@ async function rejoindreViaLien(formData: FormData) {
   } = await supabase.auth.getUser();
   if (!user) return;
   const tournamentId = String(formData.get("tournament_id"));
+  try {
+    await verifierCompatibiliteInscription(supabase, tournamentId, user.id);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Impossible de rejoindre ce tournoi.";
+    redirect(`/tournaments/${tournamentId}?erreur=${encodeURIComponent(message)}`);
+  }
   await supabase
     .from("tournament_participants")
     .upsert({ tournament_id: tournamentId, user_id: user.id, statut: "inscrit" });
@@ -78,7 +91,12 @@ async function validerInscription(formData: FormData) {
   } = await supabase.auth.getUser();
   if (!user) return;
   const tournamentId = String(formData.get("tournament_id"));
-  await confirmRegistration(tournamentId, user.id);
+  try {
+    await confirmRegistration(tournamentId, user.id);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Impossible de confirmer l'inscription.";
+    redirect(`/tournaments/${tournamentId}?erreur=${encodeURIComponent(message)}`);
+  }
   revalidatePath(`/tournaments/${tournamentId}`);
 }
 
@@ -117,7 +135,12 @@ async function inscrireOrganisateur(formData: FormData) {
   } = await supabase.auth.getUser();
   if (!user) return;
   const tournamentId = String(formData.get("tournament_id"));
-  await registerOrganizer(tournamentId, user.id);
+  try {
+    await registerOrganizer(tournamentId, user.id);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Impossible de vous inscrire à ce tournoi.";
+    redirect(`/tournaments/${tournamentId}?erreur=${encodeURIComponent(message)}`);
+  }
   revalidatePath(`/tournaments/${tournamentId}`);
 }
 
@@ -350,16 +373,32 @@ export default async function TournamentDetailPage({
     ...(invitesEnAttente ?? []).map((inv: any) => inv.invited_user_id),
     ...matchs.flatMap((m: any) => [m.joueur1_id, m.joueur2_id]),
     ...eligibleData_.map((j: any) => j.user_id),
+    user?.id,
   ]);
+  // Sexe du visiteur courant, pour masquer proactivement le bouton
+  // "Rejoindre"/"S'inscrire" quand la mixité du tournoi ne convient pas —
+  // verifierCompatibiliteInscription reste le garde-fou serveur en dernier
+  // recours (accès direct au formulaire, changement de mixité entre-temps).
+  const moiIncompatible =
+    tournoi.mixite !== "mixte" &&
+    user != null &&
+    profils.get(user.id)?.sexe !== (tournoi.mixite === "masculin" ? "M" : "F");
 
+  // Un joueur dont le sexe ne correspond pas à la mixité du tournoi
+  // (masculin/féminin) n'est pas proposé à l'invitation — même logique
+  // proactive que le sélecteur d'adversaire des défis, cf. CLAUDE.md.
   const eligibleJoueurs = eligibleData_
     .filter((j: any) => !profils.get(j.user_id)?.is_deleted)
+    .filter(
+      (j: any) => tournoi.mixite === "mixte" || profils.get(j.user_id)?.sexe === (tournoi.mixite === "masculin" ? "M" : "F")
+    )
     .map((j: any) => ({
       userId: j.user_id,
       nom: nomAffiche(profils.get(j.user_id)),
       pseudo: profils.get(j.user_id)?.pseudo ?? "",
       elo: Number(j.elo_rating),
       classementFederal: profils.get(j.user_id)?.classement_federal ?? null,
+      avatarUrl: profils.get(j.user_id)?.avatar_url ?? null,
     }));
 
   const moi = user ? participants.find((p: any) => p.user_id === user.id) : undefined;
@@ -488,7 +527,8 @@ export default async function TournamentDetailPage({
             <PlayerHoverCard userId={tournoi.organisateur_id}>{nomAffiche(profils.get(tournoi.organisateur_id))}</PlayerHoverCard>{" "}
             ·{" "}
             {tournoi.format === "poule" ? "Poule" : "Élimination directe"} ·{" "}
-            {tournoi.type === "ouvert" ? "Ouvert" : "Privé"}
+            {tournoi.type === "ouvert" ? "Ouvert" : "Privé"} ·{" "}
+            {tournoi.mixite === "mixte" ? "Mixte" : tournoi.mixite === "masculin" ? "Masculin" : "Féminin"}
             {formatPeriode(tournoi.date_debut, tournoi.date_fin) && ` · ${formatPeriode(tournoi.date_debut, tournoi.date_fin)}`}
             {!hasMatches &&
               tournoi.date_limite_inscription &&
@@ -570,21 +610,35 @@ export default async function TournamentDetailPage({
         </form>
       )}
       {user && !peutRejoindreViaLien && tournoi.type === "ouvert" && !moi && tournoi.inscriptions_ouvertes && (
-        <form action={rejoindreOuvert} style={{ marginBottom: 20 }}>
-          <input type="hidden" name="tournament_id" value={tournoi.id} />
-          <button className="cta cta--primary" type="submit">
-            Rejoindre le tournoi
-          </button>
-        </form>
+        moiIncompatible ? (
+          <p className="text-note" style={{ marginBottom: 20 }}>
+            Ce tournoi est réservé aux personnes de sexe {tournoi.mixite === "masculin" ? "masculin" : "féminin"} —
+            vous ne pouvez pas vous y inscrire.
+          </p>
+        ) : (
+          <form action={rejoindreOuvert} style={{ marginBottom: 20 }}>
+            <input type="hidden" name="tournament_id" value={tournoi.id} />
+            <button className="cta cta--primary" type="submit">
+              Rejoindre le tournoi
+            </button>
+          </form>
+        )
       )}
 
       {isOrganisateur && !peutRejoindreViaLien && (!moi || moi.statut === "retire") && !hasMatches && (
-        <form action={inscrireOrganisateur} style={{ marginBottom: 20 }}>
-          <input type="hidden" name="tournament_id" value={tournoi.id} />
-          <button className="cta cta--primary" type="submit">
-            S&apos;inscrire à mon tournoi
-          </button>
-        </form>
+        moiIncompatible ? (
+          <p className="text-note" style={{ marginBottom: 20 }}>
+            Ce tournoi est réservé aux personnes de sexe {tournoi.mixite === "masculin" ? "masculin" : "féminin"} —
+            vous ne pouvez pas vous y inscrire.
+          </p>
+        ) : (
+          <form action={inscrireOrganisateur} style={{ marginBottom: 20 }}>
+            <input type="hidden" name="tournament_id" value={tournoi.id} />
+            <button className="cta cta--primary" type="submit">
+              S&apos;inscrire à mon tournoi
+            </button>
+          </form>
+        )
       )}
 
       {peutSeDesinscrire && (
@@ -614,7 +668,7 @@ export default async function TournamentDetailPage({
         <div className="participant-list">
           {participantsActifs.map((p: any) => (
             <div key={p.user_id} className="participant-row">
-              <span className="avatar avatar--30">{initiales(nomAffiche(profils.get(p.user_id)))}</span>
+              <Avatar url={profils.get(p.user_id)?.avatar_url} nom={nomAffiche(profils.get(p.user_id))} size={30} />
               <span>
                 <PlayerHoverCard userId={p.user_id}>{nomAffiche(profils.get(p.user_id))}</PlayerHoverCard>
               </span>

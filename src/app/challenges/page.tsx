@@ -9,11 +9,12 @@ import {
   refuseChallenge,
 } from "@/lib/challenges";
 import { contreProposer, mettreEnLitige, proposerScore, validerScore } from "@/lib/matches";
-import { formatElo, heuresRestantes, initiales, nomAffiche, resultatBadge } from "@/lib/format";
+import { formatElo, heuresRestantes, nomAffiche, resultatBadge } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { scoreDuPointDeVue, vainqueurAbandon, vainqueurScore } from "@/lib/score";
 import { ScoreEntryForm } from "@/components/score-entry-form";
 import { PlayerHoverCard } from "@/components/player-hover-card";
+import { Avatar } from "@/components/avatar";
 
 async function accepter(formData: FormData) {
   "use server";
@@ -325,7 +326,7 @@ export default async function ChallengesPage({
           const challengerAtCap = challengerActifs ? challengerActifs.count >= challengerActifs.max : false;
           return (
             <div key={c.id} className="card challenge-received">
-              <span className="avatar avatar--44">{initiales(nom)}</span>
+              <Avatar url={challenger?.avatar_url} nom={nom} size={44} />
               <div className="cr-body">
                 <div className="cr-name">
                   <PlayerHoverCard userId={c.challenger_id}>{nom}</PlayerHoverCard>

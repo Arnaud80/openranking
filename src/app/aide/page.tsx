@@ -179,6 +179,11 @@ export default async function AidePage() {
             actif en cours, dans un sens comme dans l&apos;autre.
           </li>
           <li>
+            Si vous (ou l&apos;adversaire) avez choisi de ne participer qu&apos;à des rencontres
+            non-mixtes depuis « Mon profil », le défi n&apos;est possible qu&apos;entre personnes
+            du même genre.
+          </li>
+          <li>
             L&apos;adversaire peut accepter ou refuser votre défi ; en cas d&apos;acceptation, un
             match est créé. Vous pouvez annuler vous-même un défi que vous avez envoyé tant
             qu&apos;il est encore en attente.
@@ -222,6 +227,12 @@ export default async function AidePage() {
           <li><strong>Élimination directe</strong> : tableau à élimination directe.</li>
         </ul>
         <p>
+          À la création, l&apos;organisateur choisit si le tournoi est <strong>Mixte</strong>{" "}
+          (par défaut), <strong>Masculin</strong> ou <strong>Féminin</strong> — ce choix est
+          définitif. Seuls les joueurs du genre correspondant peuvent ensuite s&apos;y inscrire ou
+          y être invités.
+        </p>
+        <p>
           L&apos;organisateur peut inviter des joueurs déjà inscrits sur Openranking, inviter par
           email un joueur qui n&apos;a pas encore de compte, ou partager un lien
           d&apos;inscription. Une date limite d&apos;inscription optionnelle peut être définie :
@@ -250,6 +261,18 @@ export default async function AidePage() {
           <li>
             Modifier votre pseudo, prénom, nom et classement fédéral déclaré — chaque champ
             s&apos;enregistre automatiquement, sans bouton « Enregistrer ».
+          </li>
+          <li>
+            Ajouter une photo de profil (recadrable, affichée en cercle) : si vous vous êtes
+            inscrit(e) via Google ou Facebook, votre photo est reprise automatiquement à la
+            première connexion. Vous pouvez à tout moment la remplacer par un fichier de votre
+            choix, ou reprendre la photo d&apos;un autre compte Google/Facebook lié.
+          </li>
+          <li>
+            Indiquer votre genre (Féminin/Masculin) — utilisé uniquement pour signaler à vos
+            partenaires si une rencontre est mixte ou non — et choisir si vous souhaitez
+            participer à des rencontres mixtes ou uniquement non-mixtes (voir « Défis » et
+            « Tournois » ci-dessus).
           </li>
           <li>
             Renseigner vos coordonnées de contact (téléphone, WhatsApp, Facebook) et choisir votre

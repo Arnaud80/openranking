@@ -23,6 +23,10 @@ create table public.users (
   club text,
   numero_licence text,
   classement_federal text, -- ex: "15/1", "NC" pour la FFT
+  avatar_url text, -- URL externe (OAuth) ou du bucket Storage "avatars" (upload) — cf. CLAUDE.md
+  avatar_source text check (avatar_source is null or avatar_source in ('google', 'facebook', 'twitter', 'upload')),
+  sexe text check (sexe is null or sexe in ('F', 'M')), -- nullable en base, "obligatoire" appliqué côté app, cf. CLAUDE.md
+  preference_mixite text not null default 'peu_importe' check (preference_mixite in ('peu_importe', 'non_mixte')),
   visibilite jsonb not null default '{"nom": "amis", "telephone": "prive", "email": "prive"}'::jsonb, -- scaffold non utilisé côté code, cf. CLAUDE.md
   is_blocked boolean not null default false,
   blocked_message text,
@@ -118,6 +122,7 @@ create table public.tournaments (
   date_limite_inscription date, -- dernier jour où les inscriptions sont prises en compte (inclus) ; passé cette date, le tirage (poules/tableau) est généré automatiquement, cf. autoGenerateIfDeadlinePassed dans src/lib/tournaments.ts
   max_participants integer,
   pool_size integer check (pool_size is null or pool_size between 3 and 5), -- taille de poule choisie (format 'poule' uniquement)
+  mixite text not null default 'mixte' check (mixite in ('mixte', 'masculin', 'feminin')), -- fixé à la création, non modifiable ensuite — cf. CLAUDE.md
   lien_invitation text unique default uuid_generate_v4()::text, -- token du lien d'inscription partageable (/tournaments/join/[token])
   inscriptions_ouvertes boolean not null default true,
   created_at timestamptz not null default now()
@@ -491,6 +496,10 @@ declare
   v_facebook text;
   v_contact_prefere text;
   v_numero_licence text;
+  v_avatar_url text;
+  v_avatar_source text;
+  v_sexe text;
+  v_preference_mixite text;
 begin
   if new.raw_user_meta_data->>'user_name' is not null then
     v_pseudo := new.raw_user_meta_data->>'user_name';
@@ -514,6 +523,21 @@ begin
   v_contact_prefere := nullif(new.raw_user_meta_data->>'contact_prefere', '');
   v_numero_licence := nullif(new.raw_user_meta_data->>'numero_licence', '');
 
+  -- Genre + préférence de mixité : saisis dès /signup (jamais fournis par
+  -- OAuth). "Obligatoire" côté produit est appliqué côté app, pas par une
+  -- contrainte NOT NULL ici — cf. la caveat dans CLAUDE.md sur ce choix.
+  v_sexe := nullif(new.raw_user_meta_data->>'sexe', '');
+  v_preference_mixite := coalesce(nullif(new.raw_user_meta_data->>'preference_mixite', ''), 'peu_importe');
+
+  -- Photo de profil : jamais fournie par /signup (email/mot de passe), donc
+  -- ces clés ne sont présentes que pour un compte créé via OAuth. Le nom de
+  -- la clé varie selon le fournisseur (avatar_url la plupart du temps,
+  -- picture pour certains) — on prend la première présente.
+  v_avatar_url := nullif(coalesce(new.raw_user_meta_data->>'avatar_url', new.raw_user_meta_data->>'picture'), '');
+  if v_avatar_url is not null then
+    v_avatar_source := new.raw_app_meta_data->>'provider';
+  end if;
+
   -- Même garde-fou de cohérence que modifierCoordonnees côté /profile : le
   -- moyen de contact préféré doit pointer vers un champ effectivement
   -- renseigné (email l'est toujours à l'inscription).
@@ -527,11 +551,12 @@ begin
 
   insert into public.users (
     id, pseudo, email, prenom, nom, telephone, whatsapp, facebook, contact_prefere,
-    numero_licence, classement_federal
+    numero_licence, classement_federal, avatar_url, avatar_source, sexe, preference_mixite
   )
   values (
     new.id, v_pseudo, new.email, v_prenom, v_nom, v_telephone, v_whatsapp, v_facebook,
-    v_contact_prefere, v_numero_licence, v_classement_federal
+    v_contact_prefere, v_numero_licence, v_classement_federal, v_avatar_url, v_avatar_source,
+    v_sexe, v_preference_mixite
   )
   on conflict (id) do nothing;
 
@@ -652,6 +677,9 @@ returns table (
   nom text,
   club text,
   classement_federal text,
+  avatar_url text,
+  sexe text,
+  preference_mixite text,
   email text,
   telephone text,
   whatsapp text,
@@ -666,6 +694,7 @@ stable
 as $$
   select
     u.id, u.pseudo, u.prenom, u.nom, u.club, u.classement_federal,
+    u.avatar_url, u.sexe, u.preference_mixite,
     case when auth.uid() is not null then u.email else null end,
     case when auth.uid() is not null then u.telephone else null end,
     case when auth.uid() is not null then u.whatsapp else null end,
@@ -1098,3 +1127,25 @@ begin
     values (v_match.tournament_id, v_next_round, v_next_position, v_match.vainqueur_id, v_partner_id, 'en_attente');
 end;
 $$;
+
+-- ============================================================
+-- STOCKAGE DES PHOTOS DE PROFIL
+-- ============================================================
+-- Bucket public en lecture (les photos sont visibles partout où un joueur
+-- apparaît, comme pseudo/ELO) ; limite de taille/type au niveau du bucket
+-- comme filet de sécurité — le client redimensionne déjà l'image à 512×512
+-- avant l'envoi (src/components/avatar-upload-card.tsx). Chemin de stockage :
+-- avatars/{user_id}/avatar.jpg — chaque utilisateur ne peut écrire que dans
+-- son propre dossier (premier segment du chemin = auth.uid()).
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('avatars', 'avatars', true, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do nothing;
+
+drop policy if exists "Lecture publique des avatars" on storage.objects;
+create policy "Lecture publique des avatars" on storage.objects
+  for select using (bucket_id = 'avatars');
+
+drop policy if exists "Chacun gère son propre avatar" on storage.objects;
+create policy "Chacun gère son propre avatar" on storage.objects
+  for all using (bucket_id = 'avatars' and auth.uid()::text = (storage.foldername(name))[1])
+  with check (bucket_id = 'avatars' and auth.uid()::text = (storage.foldername(name))[1]);
