@@ -32,11 +32,15 @@ export function TournamentWizard({
   const [maxParticipants, setMaxParticipants] = useState("");
   const [format, setFormat] = useState<"poule" | "elimination_directe">("poule");
   const [poolSize, setPoolSize] = useState(4);
+  const [mixite, setMixite] = useState<"mixte" | "masculin" | "feminin">("mixte");
   const [selectedPlayers, setSelectedPlayers] = useState<string[]>([]);
   const [emails, setEmails] = useState<string[]>([]);
   const [emailInput, setEmailInput] = useState("");
   const [emailError, setEmailError] = useState<string | null>(null);
   const [lienToken, setLienToken] = useState<string | null>(null);
+
+  const joueursCompatibles =
+    mixite === "mixte" ? joueurs : joueurs.filter((j) => j.sexe === (mixite === "masculin" ? "M" : "F"));
 
   const isPrivate = type === "prive";
   const steps: StepKey[] = isPrivate ? ["infos", "format", "invitations", "recap"] : ["infos", "format", "recap"];
@@ -73,6 +77,17 @@ export function TournamentWizard({
 
   function removeEmail(email: string) {
     setEmails((prev) => prev.filter((e) => e !== email));
+  }
+
+  function changerMixite(valeur: "mixte" | "masculin" | "feminin") {
+    setMixite(valeur);
+    // Un joueur déjà sélectionné peut devenir incompatible si l'organisateur
+    // revient en arrière et resserre la mixité après avoir choisi ses invités.
+    if (valeur !== "mixte") {
+      const sexeAttendu = valeur === "masculin" ? "M" : "F";
+      const parId = new Map(joueurs.map((j) => [j.userId, j.sexe]));
+      setSelectedPlayers((prev) => prev.filter((id) => parId.get(id) === sexeAttendu));
+    }
   }
 
   return (
@@ -118,6 +133,37 @@ export function TournamentWizard({
                   Ouvert
                 </button>
               </div>
+            </div>
+
+            <div className="field">
+              <span>Mixité</span>
+              <div className="pill-toggle">
+                <button
+                  type="button"
+                  className={`pill pill--sm ${mixite === "mixte" ? "pill--primary" : "pill--outline"}`}
+                  onClick={() => changerMixite("mixte")}
+                >
+                  Mixte
+                </button>
+                <button
+                  type="button"
+                  className={`pill pill--sm ${mixite === "masculin" ? "pill--primary" : "pill--outline"}`}
+                  onClick={() => changerMixite("masculin")}
+                >
+                  Masculin
+                </button>
+                <button
+                  type="button"
+                  className={`pill pill--sm ${mixite === "feminin" ? "pill--primary" : "pill--outline"}`}
+                  onClick={() => changerMixite("feminin")}
+                >
+                  Féminin
+                </button>
+              </div>
+              <p className="text-note">
+                Ne pourront s&apos;inscrire que les joueurs du genre choisi (hors &quot;Mixte&quot;). Ce choix est
+                définitif une fois le tournoi créé.
+              </p>
             </div>
 
             <div className="field-row">
@@ -207,10 +253,20 @@ export function TournamentWizard({
           <div className="stack-col">
             <div>
               <div className="list-heading">Joueurs OpenRanking</div>
-              {joueurs.length === 0 ? (
-                <p className="text-note">Aucun autre joueur inscrit pour le moment.</p>
+              {mixite !== "mixte" && (
+                <p className="text-note">
+                  Seuls les joueurs {mixite === "masculin" ? "masculins" : "féminins"} sont proposés (tournoi{" "}
+                  {mixite === "masculin" ? "masculin" : "féminin"}).
+                </p>
+              )}
+              {joueursCompatibles.length === 0 ? (
+                <p className="text-note">Aucun autre joueur compatible inscrit pour le moment.</p>
               ) : (
-                <PlayerSearchPicker joueurs={joueurs} selected={selectedPlayers} onChange={setSelectedPlayers} />
+                <PlayerSearchPicker
+                  joueurs={joueursCompatibles}
+                  selected={selectedPlayers}
+                  onChange={setSelectedPlayers}
+                />
               )}
             </div>
 
@@ -273,6 +329,10 @@ export function TournamentWizard({
               <strong>{isPrivate ? "Privé" : "Ouvert"}</strong>
             </div>
             <div className="recap-row">
+              <span>Mixité</span>
+              <strong>{mixite === "mixte" ? "Mixte" : mixite === "masculin" ? "Masculin" : "Féminin"}</strong>
+            </div>
+            <div className="recap-row">
               <span>Dates</span>
               <strong>
                 {dateDebut || "?"} → {dateFin || "?"}
@@ -311,6 +371,7 @@ export function TournamentWizard({
       {/* État accumulé, toujours transmis quel que soit l'écran affiché */}
       <input type="hidden" name="nom" value={nom} />
       <input type="hidden" name="type" value={type} />
+      <input type="hidden" name="mixite" value={mixite} />
       <input type="hidden" name="date_debut" value={dateDebut} />
       <input type="hidden" name="date_fin" value={dateFin} />
       <input type="hidden" name="date_limite_inscription" value={dateLimiteInscription} />

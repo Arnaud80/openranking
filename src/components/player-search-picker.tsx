@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { formatElo, initiales } from "@/lib/format";
+import { formatElo } from "@/lib/format";
+import { Avatar } from "./avatar";
 
 /** Après un ajout, le bouton "Changer"/"×" peut apparaître exactement là où
  * le doigt/curseur vient de cliquer (la liste de suggestions est remplacée
@@ -17,6 +18,8 @@ export type SearchableJoueur = {
   pseudo: string;
   elo: number;
   classementFederal: string | null;
+  sexe?: "F" | "M" | null;
+  avatarUrl?: string | null;
 };
 
 /** Recherche + sélection de joueurs par prénom, nom ou pseudo, avec puces
@@ -40,6 +43,7 @@ export function PlayerSearchPicker({
 
   const selectedSet = new Set(selected);
   const nomParUserId = new Map(joueurs.map((j) => [j.userId, j.nom]));
+  const avatarParUserId = new Map(joueurs.map((j) => [j.userId, j.avatarUrl]));
 
   const requete = query.trim().toLowerCase();
   const suggestions =
@@ -68,7 +72,7 @@ export function PlayerSearchPicker({
     const id = selected[0];
     return (
       <div className="player-pick-row player-pick-row--selected">
-        <span className="avatar avatar--30">{initiales(nomParUserId.get(id) ?? "")}</span>
+        <Avatar url={avatarParUserId.get(id)} nom={nomParUserId.get(id) ?? ""} size={30} />
         <span className="player-pick-name">{nomParUserId.get(id) ?? id}</span>
         <button type="button" className="pill pill--outline pill--sm" onClick={() => retirer(id)}>
           Changer
@@ -89,8 +93,11 @@ export function PlayerSearchPicker({
         <div className="player-pick-list">
           {suggestions.map((j) => (
             <div key={j.userId} className="player-pick-row" onClick={() => ajouter(j.userId)}>
-              <span className="avatar avatar--30">{initiales(j.nom)}</span>
-              <span className="player-pick-name">{j.nom}</span>
+              <Avatar url={j.avatarUrl} nom={j.nom} size={30} />
+              <span className="player-pick-name">
+                {j.nom}
+                {j.sexe && <span className="text-note"> · {j.sexe === "F" ? "Féminin" : "Masculin"}</span>}
+              </span>
               <span
                 className="text-note"
                 title={j.classementFederal ? `Classement fédéral : ${j.classementFederal}` : undefined}
