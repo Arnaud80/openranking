@@ -44,13 +44,15 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   }
 
   let nomJoueur: string | null = null;
+  let avatarUrl: string | null = null;
   if (user) {
     const { data: profil } = await supabase
       .from("users")
-      .select("pseudo, prenom, nom")
+      .select("pseudo, prenom, nom, avatar_url")
       .eq("id", user.id)
       .maybeSingle();
     nomJoueur = profil ? nomAffiche(profil) : user.email ?? null;
+    avatarUrl = profil?.avatar_url ?? null;
   }
 
   return (
@@ -75,7 +77,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </span>
             {user && (
               <Link href="/profile" className="header-avatar" title="Mon profil">
-                {initiales(nomJoueur)}
+                {avatarUrl ? <img src={avatarUrl} alt="" /> : initiales(nomJoueur)}
               </Link>
             )}
             <span className="header-action-inline">

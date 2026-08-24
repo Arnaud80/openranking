@@ -282,6 +282,12 @@ button {
   color: var(--primary);
   filter: brightness(1.05);
 }
+.header-avatar img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
 
 /* ---------- Gabarits de page ---------- */
 
@@ -664,6 +670,12 @@ main > div:not(.page) {
 .avatar--accent {
   background: var(--accent);
   color: var(--primary);
+}
+.avatar img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
 }
 
 .stack {

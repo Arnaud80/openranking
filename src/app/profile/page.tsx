@@ -6,6 +6,9 @@ import { DeleteAccountButton } from "@/components/delete-account-button";
 import { IdentityCard } from "@/components/identity-card";
 import { CoordonneesAutosave } from "@/components/coordonnees-autosave";
 import { LicenseCard } from "@/components/license-card";
+import { GenrePreferencesCard } from "@/components/genre-preferences-card";
+import { AvatarUploadCard } from "@/components/avatar-upload-card";
+import { Avatar } from "@/components/avatar";
 import { PlayerHoverCard } from "@/components/player-hover-card";
 import type { SaveResult } from "@/components/profile-status";
 import { deleteAccount } from "@/lib/account";
@@ -16,7 +19,6 @@ import { getPublicProfiles } from "@/lib/public-profiles";
 import {
   normaliserPseudoFacebook,
   nomAffiche,
-  initiales,
   formatElo,
   formatDate,
   resultatBadge,
@@ -180,6 +182,85 @@ async function modifierNumeroLicence(numeroLicence: string): Promise<SaveResult>
   return { ok: true };
 }
 
+/** Enregistre la photo uploadée depuis /profile (AvatarUploadCard) — le
+ * fichier est déjà recadré/redimensionné et téléversé côté navigateur avant
+ * cet appel (le client a la session pour écrire dans son propre dossier du
+ * bucket "avatars", cf. les policies storage.objects dans schema.sql) ; on
+ * ne fait ici que persister l'URL publique. Vérifie que l'URL pointe bien
+ * vers le dossier de l'utilisateur courant dans ce bucket, en garde-fou
+ * contre une requête manipulée qui tenterait d'enregistrer une URL externe
+ * arbitraire comme si elle venait d'un upload. */
+async function enregistrerPhoto(url: string): Promise<SaveResult> {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, erreur: "Vous n'êtes plus connecté(e)." };
+
+  if (!url.includes(`/avatars/${user.id}/`)) {
+    return { ok: false, erreur: "Photo invalide." };
+  }
+
+  const { error } = await supabase
+    .from("users")
+    .update({ avatar_url: url, avatar_source: "upload" })
+    .eq("id", user.id);
+  if (error) return { ok: false, erreur: "Impossible d'enregistrer la photo." };
+  return { ok: true };
+}
+
+/** Reprend la photo d'un tiers OAuth déjà lié au compte — relit
+ * `user.identities` côté serveur (jamais une URL fournie par le client) pour
+ * ne jamais faire confiance à une valeur qui n'aurait pas été vérifiée. */
+async function synchroniserPhotoDepuisTiers(provider: string): Promise<SaveResult> {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, erreur: "Vous n'êtes plus connecté(e)." };
+
+  const identite = user.identities?.find((i) => i.provider === provider);
+  const avatarUrl = (identite?.identity_data?.avatar_url ?? identite?.identity_data?.picture) as string | undefined;
+  if (!avatarUrl) {
+    return { ok: false, erreur: "Aucune photo disponible pour ce compte." };
+  }
+
+  const { error } = await supabase
+    .from("users")
+    .update({ avatar_url: avatarUrl, avatar_source: provider })
+    .eq("id", user.id);
+  if (error) return { ok: false, erreur: "Impossible de mettre à jour la photo." };
+  return { ok: true };
+}
+
+async function modifierSexe(sexe: "F" | "M"): Promise<SaveResult> {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, erreur: "Vous n'êtes plus connecté(e)." };
+
+  const { error } = await supabase.from("users").update({ sexe }).eq("id", user.id);
+  if (error) return { ok: false, erreur: "Impossible d'enregistrer le genre." };
+  return { ok: true };
+}
+
+async function modifierPreferenceMixite(preferenceMixite: "peu_importe" | "non_mixte"): Promise<SaveResult> {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, erreur: "Vous n'êtes plus connecté(e)." };
+
+  const { error } = await supabase.from("users").update({ preference_mixite: preferenceMixite }).eq("id", user.id);
+  if (error) return { ok: false, erreur: "Impossible d'enregistrer la préférence." };
+  return { ok: true };
+}
+
 async function supprimerMonCompte() {
   "use server";
   const supabase = createClient();
@@ -234,6 +315,18 @@ export default async function ProfilePage({
 
   const nomComplet = nomAffiche(profil);
 
+  // Tiers OAuth liés au compte qui exposent une photo différente de celle
+  // actuellement utilisée — proposés comme source alternative dans
+  // AvatarUploadCard ("Utiliser ma photo Google/Facebook").
+  const LIBELLES_PROVIDER: Record<string, string> = { google: "Google", facebook: "Facebook", twitter: "X" };
+  const identitesAvecPhoto = (user.identities ?? [])
+    .map((i) => ({
+      provider: i.provider,
+      avatarUrl: (i.identity_data?.avatar_url ?? i.identity_data?.picture) as string | undefined,
+    }))
+    .filter((i) => i.avatarUrl && i.avatarUrl !== profil?.avatar_url && LIBELLES_PROVIDER[i.provider])
+    .map((i) => ({ provider: i.provider, libelle: LIBELLES_PROVIDER[i.provider] }));
+
   return (
     <div className="page page--wide">
       <div className="page-head">
@@ -249,6 +342,17 @@ export default async function ProfilePage({
       <div className="main-grid">
         <div className="stack-col" style={{ gap: 18 }}>
           <div className="card">
+            <AvatarUploadCard
+              userId={user.id}
+              nom={nomComplet}
+              avatarUrlInitial={profil?.avatar_url ?? null}
+              identitesAvecPhoto={identitesAvecPhoto}
+              enregistrerPhoto={enregistrerPhoto}
+              synchroniserPhotoDepuisTiers={synchroniserPhotoDepuisTiers}
+            />
+          </div>
+
+          <div className="card">
             <IdentityCard
               pseudoInitial={profil?.pseudo ?? ""}
               prenomInitial={profil?.prenom ?? ""}
@@ -256,6 +360,15 @@ export default async function ProfilePage({
               savePseudo={modifierPseudo}
               savePrenom={modifierPrenom}
               saveNom={modifierNom}
+            />
+          </div>
+
+          <div className="card">
+            <GenrePreferencesCard
+              sexeInitial={(profil?.sexe as "F" | "M" | null) ?? ""}
+              preferenceMixiteInitial={(profil?.preference_mixite as "peu_importe" | "non_mixte") ?? "peu_importe"}
+              saveSexe={modifierSexe}
+              savePreferenceMixite={modifierPreferenceMixite}
             />
           </div>
 
@@ -296,7 +409,7 @@ export default async function ProfilePage({
         <div className="side-col side-col--sticky">
           <div className="card card--primary">
             <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-              <span className="avatar avatar--56 avatar--accent">{initiales(nomComplet)}</span>
+              <Avatar url={profil?.avatar_url} nom={nomComplet} size={56} accent />
               <div>
                 <div style={{ fontWeight: 800, fontSize: 17 }}>{nomComplet}</div>
                 <div style={{ fontSize: 13, color: "rgba(255,255,255,0.7)" }}>@{profil?.pseudo}</div>

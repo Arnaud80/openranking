@@ -5,10 +5,27 @@ import { seedBracket, seedPools, type BracketResult, type Pool, type SeedablePla
 import { siteOrigin } from "@/lib/site";
 import { emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
 import { ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
+import { getPublicProfiles } from "@/lib/public-profiles";
+import { verifierCompatibiliteTournoi } from "@/lib/matching-preferences";
 
 export * from "@/lib/tournament-seeding";
 
 type AnySupabaseClient = ReturnType<typeof createClient> | ReturnType<typeof createAdminClient>;
+
+/** Vérifie que le sexe du joueur correspond à la mixité du tournoi (fixée à
+ * sa création, cf. `mixite` sur `tournaments`) avant toute inscription ou
+ * invitation — appelé par joinOpenTournament, confirmRegistration,
+ * registerOrganizer et inviteExistingPlayer. Lève directement l'erreur
+ * plutôt que de renvoyer un booléen : chaque appelant se contente de la
+ * laisser remonter, même pattern que les autres gardes-fous de ce fichier. */
+export async function verifierCompatibiliteInscription(supabase: AnySupabaseClient, tournamentId: string, userId: string) {
+  const { data: tournoi } = await supabase.from("tournaments").select("mixite").eq("id", tournamentId).single();
+  if (!tournoi) return; // tournoi introuvable : l'appelant lèvera sa propre erreur juste après
+
+  const profils = await getPublicProfiles([userId]);
+  const erreur = verifierCompatibiliteTournoi(tournoi.mixite, profils.get(userId)?.sexe ?? null);
+  if (erreur) throw new Error(erreur);
+}
 
 /** Crée un tournoi. `lienInvitation`, si fourni, est le token pré-généré côté
  * assistant de création (étape "Invitations") plutôt que de laisser la
@@ -19,6 +36,7 @@ export async function createTournament(params: {
   type: "prive" | "ouvert";
   format: "poule" | "elimination_directe";
   poolSize: number | null;
+  mixite: "mixte" | "masculin" | "feminin";
   dateDebut: string | null;
   dateFin: string | null;
   dateLimiteInscription: string | null;
@@ -35,6 +53,7 @@ export async function createTournament(params: {
       type: params.type,
       format: params.format,
       pool_size: params.format === "poule" ? params.poolSize : null,
+      mixite: params.mixite,
       date_debut: params.dateDebut,
       date_fin: params.dateFin,
       date_limite_inscription: params.dateLimiteInscription,
@@ -56,6 +75,8 @@ export async function createTournament(params: {
  * désormais aussi le joueur invité par email. */
 export async function inviteExistingPlayer(tournamentId: string, userId: string) {
   const supabase = createClient();
+  await verifierCompatibiliteInscription(supabase, tournamentId, userId);
+
   const { error } = await supabase.rpc("invite_existing_player", {
     p_tournament_id: tournamentId,
     p_user_id: userId,
@@ -175,6 +196,7 @@ export async function declineInvite(tournamentId: string, userId: string) {
  * rien à faire de ce côté. */
 export async function confirmRegistration(tournamentId: string, userId: string) {
   const supabase = createClient();
+  await verifierCompatibiliteInscription(supabase, tournamentId, userId);
 
   const { data: moi } = await supabase.from("users").select("email").eq("id", userId).maybeSingle();
   if (moi?.email) {
@@ -236,6 +258,7 @@ export async function joinOpenTournament(tournamentId: string, userId: string) {
   if (tournament.type !== "ouvert") {
     throw new Error("Ce tournoi n'est pas ouvert aux inscriptions libres");
   }
+  await verifierCompatibiliteInscription(supabase, tournamentId, userId);
 
   const { error } = await supabase
     .from("tournament_participants")
@@ -331,6 +354,8 @@ export async function updateDateLimiteInscription(tournamentId: string, dateLimi
  * lui-même à un tournoi"). */
 export async function registerOrganizer(tournamentId: string, organizerId: string) {
   const supabase = createClient();
+  await verifierCompatibiliteInscription(supabase, tournamentId, organizerId);
+
   const { error } = await supabase
     .from("tournament_participants")
     .upsert({ tournament_id: tournamentId, user_id: organizerId, statut: "inscrit" });

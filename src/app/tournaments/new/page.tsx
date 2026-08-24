@@ -23,6 +23,7 @@ async function creerTournoi(formData: FormData) {
   const maxParticipants = Number(formData.get("max_participants") || 0) || null;
   const format = String(formData.get("format") || "poule") as "poule" | "elimination_directe";
   const poolSize = Number(formData.get("pool_size") || 4) || null;
+  const mixite = String(formData.get("mixite") || "mixte") as "mixte" | "masculin" | "feminin";
   const lienInvitation = String(formData.get("lien_invitation") || "") || undefined;
 
   const tournoi = await createTournament({
@@ -31,6 +32,7 @@ async function creerTournoi(formData: FormData) {
     type,
     format,
     poolSize: format === "poule" ? poolSize : null,
+    mixite,
     dateDebut,
     dateFin,
     dateLimiteInscription,
@@ -94,6 +96,8 @@ export default async function NewTournamentPage() {
       pseudo: profils.get(j.user_id)?.pseudo ?? "",
       elo: Number(j.elo_rating),
       classementFederal: profils.get(j.user_id)?.classement_federal ?? null,
+      sexe: profils.get(j.user_id)?.sexe ?? null,
+      avatarUrl: profils.get(j.user_id)?.avatar_url ?? null,
     }));
 
   return (
