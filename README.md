@@ -205,15 +205,21 @@ reste appliqué manuellement (cf. section Base de données ci-dessus).
   numéro de licence) saisissables dès l'inscription ou depuis `/profile`, avec un moyen de contact
   préféré, visibles par les autres joueurs connectés ; suppression de compte en libre-service
   (anonymisation, l'historique de matchs/classement des autres joueurs est préservé)
+- Photo de profil circulaire, recadrable : reprise automatiquement du compte Google/Facebook à la
+  première connexion, ou téléversée/remplacée depuis `/profile` (redimensionnée à 512×512 avant
+  envoi, stockée dans le bucket Supabase Storage `avatars`)
+- Genre (Féminin/Masculin, obligatoire) et préférence de mixité ("peu importe" ou "uniquement
+  non-mixte") déclarés depuis `/signup` ou `/profile` ; un défi ou une inscription à un tournoi qui
+  violerait la préférence de l'un des deux joueurs est bloqué
 - Page de profil public par joueur (`/players/[id]`) et carte d'identification au survol de son nom
   (classement, tournois, défis) avec lien de contact cliquable et copie en un clic des coordonnées
 - Classement ELO public avec K-factor transparent (page d'accueil)
 - Défis directs (limite de 3 défis en attente + 3 matchs en cours en parallèle, annulation par le
   challenger, pas de double invitation à la même personne, délai de réponse 72h)
 - Validation des scores avec logique rappels / contre-proposition / litige
-- Tournois en mode poule ou élimination directe (création, invitations par joueur déjà inscrit /
-  email / lien partageable, inscription, génération et affichage du tableau ou des poules,
-  désinscription, suppression par l'organisateur)
+- Tournois en mode poule ou élimination directe, mixte/masculin/féminin (choisi à la création,
+  définitif) (création, invitations par joueur déjà inscrit / email / lien partageable, inscription,
+  génération et affichage du tableau ou des poules, désinscription, suppression par l'organisateur)
 - Trophées et gamification (paliers défis/victoires/tournois créés/participations/distance,
   attribués automatiquement après chaque action concernée, affichés sur `/profile`)
 - Back-office minimal via la table `admin_settings` (interface d'administration graphique prévue
