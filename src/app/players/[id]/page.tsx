@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { getPlayerProfile, getPlayerRecentMatches } from "@/lib/player-profile";
 import { getPublicProfiles } from "@/lib/public-profiles";
-import { formatDate, formatElo, initiales, lienContact, nomAffiche, resultatBadge } from "@/lib/format";
+import { formatDate, formatElo, lienContact, nomAffiche, resultatBadge } from "@/lib/format";
 import { CopyButton } from "@/components/copy-button";
 import { PlayerHoverCard } from "@/components/player-hover-card";
+import { Avatar } from "@/components/avatar";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -44,7 +45,7 @@ export default async function PlayerProfilePage({ params }: { params: { id: stri
       <div className="page page--narrow">
         <div className="page-head">
           <div className="player-profile-head">
-            <span className="avatar avatar--44">{initiales(nom)}</span>
+            <Avatar url={profile.avatar_url} nom={nom} size={44} />
             <div className="player-profile-name">{nom}</div>
           </div>
           <Link href="/classement" className="pill pill--outline pill--sm">
@@ -66,9 +67,14 @@ export default async function PlayerProfilePage({ params }: { params: { id: stri
     <div className="page page--narrow">
       <div className="page-head">
         <div className="player-profile-head">
-          <span className="avatar avatar--44">{initiales(nom)}</span>
+          <Avatar url={profile.avatar_url} nom={nom} size={44} />
           <div>
-            <div className="player-profile-name">{nom}</div>
+            <div className="player-profile-name">
+              {nom}
+              {profile.sexe && (
+                <span className="text-note"> · {profile.sexe === "F" ? "Féminin" : "Masculin"}</span>
+              )}
+            </div>
             {profile.club && <div className="player-profile-club">{profile.club}</div>}
           </div>
         </div>

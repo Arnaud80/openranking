@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { getPlayerProfile, type PlayerProfile } from "@/lib/player-profile";
-import { formatElo, initiales, lienContact, nomAffiche } from "@/lib/format";
+import { formatElo, lienContact, nomAffiche } from "@/lib/format";
 import { CopyButton } from "@/components/copy-button";
+import { Avatar } from "@/components/avatar";
 
 // Cache mémoire partagé entre toutes les cartes de la page : plusieurs
 // occurrences du même joueur (classement + "Mes derniers matchs" par
@@ -119,7 +120,7 @@ export function PlayerHoverCard({ userId, children }: { userId: string; children
             {data && (
               <>
                 <div className="player-card-head">
-                  <span className="avatar avatar--30">{initiales(nomAffiche(data.profile))}</span>
+                  <Avatar url={data.profile.avatar_url} nom={nomAffiche(data.profile)} size={30} />
                   <div>
                     <div className="player-card-name">{nomAffiche(data.profile)}</div>
                     {data.profile.club && <div className="player-card-club">{data.profile.club}</div>}

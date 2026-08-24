@@ -7,6 +7,9 @@ export type PublicProfile = {
   nom: string | null;
   club: string | null;
   classement_federal: string | null;
+  avatar_url: string | null;
+  sexe: "F" | "M" | null;
+  preference_mixite: "peu_importe" | "non_mixte";
   email: string | null;
   telephone: string | null;
   whatsapp: string | null;

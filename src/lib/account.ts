@@ -86,6 +86,8 @@ export async function deleteAccount(userId: string): Promise<void> {
       contact_prefere: null,
       club: null,
       numero_licence: null,
+      avatar_url: null,
+      avatar_source: null,
       is_deleted: true,
       deleted_at: new Date().toISOString(),
     })

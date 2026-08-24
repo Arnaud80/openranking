@@ -844,6 +844,86 @@ idempotent (`ON CONFLICT DO NOTHING`), so re-running it is safe. The seeded play
 real OAuth identity behind them, so they can't actually be used to log in — they're for populating
 the ranking/UI, not for auth testing.
 
+**Photo de profil, genre et préférence de mixité** (added 2026-08-24, migration
+`018_profil_photo_genre_mixite.sql`): `public.users` gained `avatar_url`/`avatar_source`
+(`'google'|'facebook'|'twitter'|'upload'`), `sexe` (`'F'|'M'`, nullable), and `preference_mixite`
+(`'peu_importe'|'non_mixte'`, default `'peu_importe'`); `public.tournaments` gained `mixite`
+(`'mixte'|'masculin'|'feminin'`, default `'mixte'`). **`sexe` is deliberately nullable at the DB
+level even though the product treats it as mandatory** — `handle_new_user()` inserts the
+`public.users` row on OAuth login with no intermediate form, so nothing can guarantee a value at
+insert time for that path; "mandatory" is enforced app-side instead, at the exact points that need
+it (`verifierCompatibiliteDefi`/`verifierCompatibiliteTournoi`, `src/lib/matching-preferences.ts`,
+pure and unit-tested like `score.ts`) rather than via a `NOT NULL` constraint that would break every
+OAuth signup. `/signup` (`signup-form.tsx`) makes `sexe` a required field (no empty option) so the
+email/password path is always populated; OAuth accounts can navigate the site normally with
+`sexe = null` until they visit `/profile` — only the matching-relevant actions (create/accept a
+challenge, register for a tournament) block with a redirect to `/profile`, deliberately not a global
+onboarding gate/middleware for what will only affect new OAuth accounts once the backfill below has
+run.
+
+**Photo capture**: OAuth (`handle_new_user()`) reads
+`coalesce(raw_user_meta_data->>'avatar_url', raw_user_meta_data->>'picture')` plus the provider name
+from `raw_app_meta_data->>'provider'` — no bytes stored, just the external CDN URL referenced
+directly. Upload (email/password accounts, or replacing a third-party photo) goes through
+`AvatarUploadCard` (`src/components/avatar-upload-card.tsx`, client): file picked → rejected client-side
+above 8 MB before even loading it → cropped circular via **`react-easy-crop`** (`cropShape="round"`,
+the only new dependency this feature added) → exported to a `<canvas>`, resized to 512×512, encoded
+JPEG ~0.85 — this resize is what guarantees a photo is never stored oversized, independent of the
+source file size — → uploaded directly from the browser (session-scoped client, not the server one)
+to Supabase Storage bucket `avatars` at the fixed path `{user_id}/avatar.jpg` (`upsert: true`, so a
+new upload always overwrites rather than accumulating orphaned files) → the Server Action
+`enregistrerPhoto` (`src/app/profile/page.tsx`) persists the public URL (with a `?v=<timestamp>`
+query param for cache-busting, since the filename itself never changes) after checking it actually
+points at that user's own folder in that bucket — defense-in-depth against a tampered request
+claiming an arbitrary external URL was an upload. **"Use a linked third party's photo instead"**:
+`/profile` reads `user.identities` server-side (never a client-supplied URL) and offers a button per
+linked OAuth identity whose `identity_data.avatar_url`/`.picture` differs from the current photo;
+`synchroniserPhotoDepuisTiers(provider)` re-derives the URL from `identities` at call time rather
+than trusting anything passed in. Storage bucket + RLS policies (public read, write scoped to
+`auth.uid()::text = (storage.foldername(name))[1]`) live in both `supabase/schema.sql` (fresh
+installs) and the migration. **`Avatar`** (`src/components/avatar.tsx`) is the shared circular
+render — an `<img>` when `avatar_url` is set, falling back to the pre-existing `initiales()` — reused
+everywhere a `.avatar` span used to render initials directly (header, `/profile` sidebar,
+`PlayerHoverCard`, `RankingTable`, `PlayerSearchPicker`, tournament participant lists, `/players/[id]`,
+`/challenges`); don't reintroduce a bare `<span className="avatar">{initiales(...)}</span>`, use this
+component. `deleteAccount` (`src/lib/account.ts`) nulls `avatar_url`/`avatar_source` along with the
+other personal fields on anonymization — the object itself is left in the Storage bucket (no path
+is referenced by anything once the column is null), a deliberate, low-cost gap rather than added
+cleanup complexity.
+
+**Matching preference enforcement**: `createChallenge` **and** `acceptChallenge`
+(`src/lib/challenges.ts`) both call `verifierCompatibiliteDefi` — checked at send time *and* again
+at accept time, same double-check pattern as the 3-challenge/3-match caps, in case a preference
+changed in between. `/challenges/new`'s opponent picker filters out incompatible players
+server-side before rendering (`PlayerSearchPicker`'s `SearchableJoueur` gained an optional `sexe`
+badge shown in the list). For tournaments, `verifierCompatibiliteInscription` (`src/lib/tournaments.ts`,
+exported) wraps `verifierCompatibiliteTournoi` and is called by every self-/organizer-driven write
+that adds a participant: `joinOpenTournament`, `confirmRegistration`, `registerOrganizer`,
+`inviteExistingPlayer`, **and** the two inline join paths that bypass the `src/lib` layer
+(`rejoindreViaLien` and `rejoindre` in `src/app/tournaments/[id]/page.tsx` /
+`src/app/tournaments/page.tsx` respectively — both directly `upsert` into `tournament_participants`
+without going through `joinOpenTournament`, so each needed the check added explicitly rather than
+inheriting it). Every Server Action calling one of these now wraps it in try/catch +
+`redirect(...?erreur=...)` (several of these — `rejoindreOuvert`, `validerInscription`,
+`inscrireOrganisateur` — previously let the underlying function's throw crash the render, since
+nothing could throw there before this feature). The "Rejoindre"/"S'inscrire" buttons and the
+organizer's invite-candidate list are also hidden/filtered proactively (`moiIncompatible` computed
+server-side from `get_public_profiles`) — same "disable before the user tries" convention as the
+challenge slot caps. **Tournament mixité is fixed at creation, never editable afterward** — the edit
+panel has no control for it — deliberately, to avoid a tournament's mixité changing after
+participants of the "wrong" sex are already registered; out of scope for what was asked, which only
+covers the creation step.
+
+**Backfill (migration 018)**: prod's real users were confirmed all masculine at the time (checked via
+the Supabase MCP `execute_sql` tool, not guessed) — a single `update ... set sexe = 'M' where sexe is
+null` covers them. Préprod additionally flips 9 specific seeded demo accounts
+(`supabase/seed_preprod.sql`) to `'F'` by UUID, derived from their first name (Camille, Léa, Julie,
+Sarah, Manon, Clara, Emma, Chloé, Laura) — this `update ... where id in (...)` is a no-op on prod
+since those UUIDs don't exist there, so the same migration file applies cleanly to both environments
+without a per-environment variant. `tournaments.mixite` needed no separate backfill: `add column ...
+not null default 'mixte'` on an existing table already retro-fills every existing row in the same
+statement.
+
 ## Conventions & known gotchas
 
 - **Keep README.md, this file, and `openranking-prd.md` in sync with what's actually shipped.**

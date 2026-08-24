@@ -41,6 +41,17 @@
   caractère spécial). Le numéro de téléphone reste stocké dans le profil (contact WhatsApp) mais
   n'est plus utilisé comme moyen d'authentification.
 - Données de profil : nom, prénom, pseudo, email, téléphone, WhatsApp, Facebook, sports pratiqués, club, numéro de licence, classement fédéral (récupération automatique **à évaluer par fédération** — FFT expose des données publiques, à confirmer pour badminton/tennis de table). Nom, prénom, téléphone, WhatsApp, Facebook, moyen de contact préféré et numéro de licence sont tous facultatifs et se saisissent dès le formulaire d'inscription (`/signup`) aussi bien que depuis "Mon profil" ; ils existent pour permettre aux partenaires de jeu de contacter le joueur.
+- **Photo de profil**, affichée en cercle partout où un joueur apparaît : reprise automatiquement du
+  compte OAuth (Google/Facebook) à la première connexion, ou téléversée par le joueur (compte
+  email/mot de passe, ou remplacement d'une photo tierce) avec recadrage circulaire et
+  redimensionnement systématique avant enregistrement (jamais de fichier volumineux stocké). Un
+  joueur ayant lié plusieurs comptes OAuth peut resynchroniser sa photo depuis celui de son choix,
+  à tout moment.
+- **Genre** (Féminin/Masculin) — obligatoire, utilisé uniquement pour indiquer aux partenaires si une
+  rencontre est mixte ou non, jamais pour scinder le classement (cf. "classement mixte" ci-dessous,
+  positionnement inchangé) — et **préférence de mixité** ("mixtes ou non-mixtes" par défaut, ou
+  "uniquement non-mixtes"). Un défi ou une inscription à un tournoi qui violerait la préférence de
+  l'un des deux joueurs est bloqué (cf. sections 4.3/4.4).
 - Moyen de contact préféré : un choix unique parmi email / téléphone / WhatsApp / Facebook, visible par les autres joueurs connectés (pas par un visiteur anonyme). Remplace une précédente intention de confidentialité granulaire par champ (privé / amis / public), jamais implémentée et abandonnée au profit de ce modèle plus simple.
 - Page de profil public par joueur (`/players/[id]`) et carte d'identification au survol du nom d'un
   joueur partout où il apparaît (classement, tournois, défis) : identité, club, ELO (avec classement
@@ -75,6 +86,9 @@
   de matchs actifs pour qu'une acceptation soit possible.
 - Un joueur ne peut pas avoir plus d'un défi/match actif à la fois avec la même personne (pas de
   double invitation tant que le premier n'est pas résolu).
+- Un défi entre deux joueurs de genre différent est **bloqué** si l'un des deux a choisi "uniquement
+  non-mixtes" dans son profil (aussi revérifié à l'acceptation, au cas où la préférence aurait changé
+  entre l'envoi et la réponse).
 - Le challenger peut annuler lui-même un défi envoyé tant qu'il est encore en attente de réponse.
 - Délai de réponse : 72h, refus automatique passé ce délai.
 - Saisie du score après le match, validation par les deux joueurs. Format unique : match en 2 sets
@@ -100,7 +114,12 @@
   de match est affiché (page "Défis", tableaux et poules de tournoi).
 
 ### 4.4 Tournois
-- Création : nom, type (privé/ouvert), invitation par liste de contacts ou lien partageable, dates début/fin, nombre max d'inscrits, date limite d'inscription optionnelle.
+- Création : nom, type (privé/ouvert), mixité (mixte/masculin/féminin — mixte par défaut, choix
+  définitif une fois le tournoi créé), invitation par liste de contacts ou lien partageable, dates
+  début/fin, nombre max d'inscrits, date limite d'inscription optionnelle. Un tournoi masculin ou
+  féminin ne peut recevoir d'inscription ou d'invitation que de joueurs du genre correspondant — pas
+  d'impact sur l'algorithme de tirage lui-même, qui continue de s'appliquer à la liste des inscrits
+  telle quelle.
 - Deux formats : poule (round-robin) et élimination directe.
 - Pour l'élimination directe : clôture des inscriptions par l'organisateur, génération du tableau selon classement fédéral puis ELO Openranking en fallback.
 - Si une date limite d'inscription est définie, le tirage (tableau ou poules) et les premiers matchs
@@ -322,6 +341,16 @@ Fait :
     collecté — tous facultatifs, tous modifiables ensuite depuis "Mon profil". Auparavant, seuls
     pseudo/email/mot de passe/classement fédéral étaient demandés à l'inscription et tout le reste
     restait à saisir après coup.
+
+20. ✅ Photo de profil (section 4.1) : reprise automatique du compte OAuth (Google/Facebook) à la
+    première connexion, upload + recadrage circulaire pour les autres comptes, resynchronisation
+    possible depuis un autre tiers lié à tout moment ; stockage dans le bucket Supabase Storage
+    `avatars`, image toujours redimensionnée à 512×512 avant enregistrement. Genre (Féminin/Masculin,
+    obligatoire) et préférence de mixité ("mixtes ou non-mixtes" par défaut / "uniquement
+    non-mixtes") ajoutés au profil et à `/signup` — appliqués aux défis (blocage strict, section 4.3)
+    et aux tournois (choix mixte/masculin/féminin fixé à la création, section 4.4). Comptes existants
+    rattrapés à "Masculin" en production (composition réelle connue du club à ce jour) et déduits du
+    prénom pour les données de démonstration en préprod.
 
 Connu, pas encore corrigé :
 - Au moins un match antérieur au 2026-07-29 (avant l'introduction de l'ordre de stockage stable
