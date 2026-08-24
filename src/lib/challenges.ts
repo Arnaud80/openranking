@@ -1,9 +1,14 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getPublicProfiles } from "@/lib/public-profiles";
+import { getPublicProfiles, type PublicProfile } from "@/lib/public-profiles";
 import { formatDate, nomAffiche } from "@/lib/format";
 import { emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
 import { siteOrigin } from "@/lib/site";
+import { verifierCompatibiliteDefi } from "@/lib/matching-preferences";
+
+function versJoueurCompatibilite(profil: PublicProfile | undefined) {
+  return { sexe: profil?.sexe ?? null, preferenceMixite: profil?.preference_mixite ?? "peu_importe" };
+}
 
 type AnySupabaseClient = ReturnType<typeof createClient> | ReturnType<typeof createAdminClient>;
 
@@ -127,6 +132,13 @@ export async function createChallenge(params: {
     throw new Error("Vous avez déjà un match de défi en cours avec ce joueur.");
   }
 
+  const profilsAvant = await getPublicProfiles([params.challengerId, params.opponentId]);
+  const erreurCompatibilite = verifierCompatibiliteDefi(
+    versJoueurCompatibilite(profilsAvant.get(params.challengerId)),
+    versJoueurCompatibilite(profilsAvant.get(params.opponentId))
+  );
+  if (erreurCompatibilite) throw new Error(erreurCompatibilite);
+
   const { data, error } = await supabase
     .from("challenges")
     .insert({
@@ -190,6 +202,16 @@ export async function acceptChallenge(challengeId: string) {
       `Un des deux joueurs a déjà ${challengerActifs.max} matchs de défi en attente de résultat. Il doit d'abord en terminer un avant de pouvoir accepter ce défi.`
     );
   }
+
+  // Re-vérifié à l'acceptation (pas seulement à l'envoi) : la préférence de
+  // mixité de l'un des deux joueurs a pu changer entre-temps, même logique
+  // que les plafonds de défis/matchs actifs ci-dessus.
+  const profilsAvant = await getPublicProfiles([challenge.challenger_id, challenge.opponent_id]);
+  const erreurCompatibilite = verifierCompatibiliteDefi(
+    versJoueurCompatibilite(profilsAvant.get(challenge.challenger_id)),
+    versJoueurCompatibilite(profilsAvant.get(challenge.opponent_id))
+  );
+  if (erreurCompatibilite) throw new Error(erreurCompatibilite);
 
   const { error: acceptError } = await supabase
     .from("challenges")

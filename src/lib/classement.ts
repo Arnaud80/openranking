@@ -9,6 +9,8 @@ export type LigneClassement = {
   nom: string;
   club: string | null;
   classementFederal: string | null;
+  avatarUrl: string | null;
+  sexe: "F" | "M" | null;
   elo: number;
   k: number;
   matchs: number;
@@ -83,6 +85,8 @@ export async function getClassement(afficher: number): Promise<Classement> {
       nom: nomAffiche(profil),
       club: profil?.club ?? null,
       classementFederal: profil?.classement_federal ?? null,
+      avatarUrl: profil?.avatar_url ?? null,
+      sexe: profil?.sexe ?? null,
       elo: Number(r.elo_rating),
       k: Number(r.elo_k_factor),
       matchs: r.nb_matchs_joues,

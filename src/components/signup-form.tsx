@@ -36,6 +36,8 @@ export function SignupForm({ bareme }: { bareme: BaremeClassementFederal[] }) {
   const [pseudo, setPseudo] = useState("");
   const [prenom, setPrenom] = useState("");
   const [nom, setNom] = useState("");
+  const [sexe, setSexe] = useState<"F" | "M" | "">("");
+  const [preferenceMixite, setPreferenceMixite] = useState<"peu_importe" | "non_mixte">("peu_importe");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -58,6 +60,9 @@ export function SignupForm({ bareme }: { bareme: BaremeClassementFederal[] }) {
 
     if (!pseudoTrimmed) {
       formErrors.push("Le pseudo est obligatoire.");
+    }
+    if (!sexe) {
+      formErrors.push("Le genre est obligatoire.");
     }
     const passwordCheck = validatePassword(password);
     formErrors.push(...passwordCheck.errors);
@@ -111,6 +116,8 @@ export function SignupForm({ bareme }: { bareme: BaremeClassementFederal[] }) {
             user_name: pseudoTrimmed,
             prenom: prenom.trim(),
             nom: nom.trim(),
+            sexe,
+            preference_mixite: preferenceMixite,
             telephone: telephoneTrim,
             whatsapp_meme_numero: whatsappMemeNumero,
             facebook: facebookNormalise ?? "",
@@ -174,6 +181,50 @@ export function SignupForm({ bareme }: { bareme: BaremeClassementFederal[] }) {
             <span>Nom (facultatif)</span>
             <input type="text" value={nom} onChange={(e) => setNom(e.target.value)} />
           </label>
+        </div>
+
+        <div className="field">
+          <span>Genre</span>
+          <div className="pill-toggle">
+            <button
+              type="button"
+              className={`pill pill--sm ${sexe === "F" ? "pill--primary" : "pill--outline"}`}
+              onClick={() => setSexe("F")}
+            >
+              Féminin
+            </button>
+            <button
+              type="button"
+              className={`pill pill--sm ${sexe === "M" ? "pill--primary" : "pill--outline"}`}
+              onClick={() => setSexe("M")}
+            >
+              Masculin
+            </button>
+          </div>
+          <p style={{ color: "var(--text-3)", fontSize: "0.85rem" }}>
+            Cette information est utilisée uniquement pour indiquer à vos partenaires s&apos;il
+            s&apos;agit d&apos;une rencontre mixte ou non.
+          </p>
+        </div>
+
+        <div className="field">
+          <span>Je souhaite participer à des rencontres :</span>
+          <div className="pill-toggle">
+            <button
+              type="button"
+              className={`pill pill--sm ${preferenceMixite === "peu_importe" ? "pill--primary" : "pill--outline"}`}
+              onClick={() => setPreferenceMixite("peu_importe")}
+            >
+              Mixtes ou non-mixtes (peu importe)
+            </button>
+            <button
+              type="button"
+              className={`pill pill--sm ${preferenceMixite === "non_mixte" ? "pill--primary" : "pill--outline"}`}
+              onClick={() => setPreferenceMixite("non_mixte")}
+            >
+              Uniquement non-mixtes
+            </button>
+          </div>
         </div>
 
         <label htmlFor="email">Email</label>

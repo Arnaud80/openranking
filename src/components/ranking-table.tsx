@@ -1,6 +1,7 @@
-import { formatDelta, formatElo, initiales } from "@/lib/format";
+import { formatDelta, formatElo } from "@/lib/format";
 import type { LigneClassement } from "@/lib/classement";
 import { PlayerHoverCard } from "@/components/player-hover-card";
+import { Avatar } from "@/components/avatar";
 
 /**
  * Corps du classement public (colonnes + lignes), partagé entre l'accueil
@@ -41,7 +42,7 @@ export function RankingTable({
               {hasHistory && move && <span className={`rank-move rank-move--${dir}`}>{move}</span>}
             </span>
             <span className="player-cell">
-              <span className="avatar avatar--30">{initiales(l.nom)}</span>
+              <Avatar url={l.avatarUrl} nom={l.nom} size={30} />
               <span>
                 <PlayerHoverCard userId={l.userId}>
                   <span className="player-name">{l.nom}</span>
