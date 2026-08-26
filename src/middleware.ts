@@ -33,7 +33,24 @@ export async function middleware(request: NextRequest) {
     }
   );
 
-  await supabase.auth.getUser();
+  try {
+    await supabase.auth.getUser();
+  } catch {
+    // Cookie de session illisible par @supabase/ssr (ex. "Invalid UTF-8
+    // sequence" levé au décodage lors de _recoverAndRefresh/_initialize) —
+    // observé en production 2026-08-26 : un cookie sb-* corrompu ou périmé
+    // plantait alors TOUT le middleware (MIDDLEWARE_INVOCATION_FAILED, 500
+    // sur absolument toutes les pages, y compris /favicon.ico) pour ce seul
+    // visiteur, sans aucun moyen de s'en sortir seul à part vider son cache
+    // manuellement. On efface les cookies d'auth Supabase pour repartir sur
+    // une session propre au prochain chargement, plutôt que de laisser
+    // planter la requête.
+    for (const cookie of request.cookies.getAll()) {
+      if (cookie.name.startsWith("sb-")) {
+        response.cookies.delete(cookie.name);
+      }
+    }
+  }
 
   return response;
 }
