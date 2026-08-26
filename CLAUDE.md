@@ -926,6 +926,22 @@ statement.
 
 ## Conventions & known gotchas
 
+- **`src/middleware.ts` must never let `supabase.auth.getUser()` throw uncaught** — a real
+  production incident (2026-08-26, `MIDDLEWARE_INVOCATION_FAILED`, 500 on every single route
+  including `/favicon.ico`) was caused by a stale/corrupted `sb-*` auth cookie in one visitor's
+  browser: `@supabase/ssr`'s cookie decoder throws a plain `Error: Invalid UTF-8 sequence` (from
+  `stringFromBase64URL`/`stringFromUTF8`, `node_modules/@supabase/ssr/.../utils/base64url.js`) when
+  it can't decode a cookie's value, and nothing caught it — crashing the middleware, and therefore
+  every page, for that one visitor with no way to self-recover short of manually clearing cookies.
+  Confirmed via Vercel runtime logs (`source: "middleware"`, `Invalid UTF-8 sequence`, matching stack
+  through `_recoverAndRefresh`/`_initialize`) and reproduced locally with a crafted cookie
+  (`Cookie: sb-<ref>-auth-token=base64--A`, where `-A` is the base64url of the single invalid UTF-8
+  byte `0xf8`) — confirmed the exact same crash without the fix, and confirmed the fix (wrap
+  `getUser()` in try/catch, clear every `sb-`-prefixed cookie on catch, continue as anonymous
+  instead of crashing) returns 200 and clears the cookie instead. This was **not** caused by any
+  app-level bug in this codebase and can affect any visitor at any time (a stale session cookie
+  surviving a Supabase-side change, browser corruption, etc.) — don't assume it's specific to a
+  particular feature or migration just because it surfaces right after a deploy.
 - **Keep README.md, this file, and `openranking-prd.md` in sync with what's actually shipped.**
   This has already drifted once: tournament elimination-mode + the full invitation system
   (existing player / email / shareable link) and the `SUPABASE_SERVICE_ROLE_KEY` Vercel secret were
