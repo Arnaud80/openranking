@@ -1861,6 +1861,12 @@ details.counter form {
 
 .player-hover-trigger {
   cursor: pointer;
+  /* Le déclencheur est un <a> (cf. player-hover-card.tsx) : on neutralise la
+     couleur globale des liens pour qu'il garde exactement la couleur de son
+     contexte — sinon les noms deviennent vert foncé sur les fonds sombres
+     (.card--primary, .score-card) où ils étaient clairs. */
+  color: inherit;
+  text-decoration: none;
   border-bottom: 1px dotted currentColor;
   opacity: 0.92;
 }
@@ -1970,6 +1976,9 @@ details.counter form {
   gap: 16px;
 }
 .player-profile-name {
+  /* Portée par un <h1> (cf. players/[id]/page.tsx) : on annule les marges par
+     défaut du navigateur, la mise en page est gérée par .player-profile-head. */
+  margin: 0;
   font-size: 22px;
   font-weight: 900;
 }

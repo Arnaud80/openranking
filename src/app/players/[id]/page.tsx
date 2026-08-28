@@ -5,7 +5,8 @@ import { formatDate, formatElo, lienContact, nomAffiche, resultatBadge } from "@
 import { CopyButton } from "@/components/copy-button";
 import { PlayerHoverCard } from "@/components/player-hover-card";
 import { Avatar } from "@/components/avatar";
-import { canonique } from "@/lib/seo";
+import { absoluteUrl, canonique } from "@/lib/seo";
+import { JsonLd } from "@/components/json-ld";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -18,9 +19,28 @@ const LIBELLES: Record<"email" | "telephone" | "whatsapp" | "facebook", { icone:
 
 export async function generateMetadata({ params }: { params: { id: string } }) {
   const data = UUID_RE.test(params.id) ? await getPlayerProfile(params.id) : null;
+  if (!data) return { title: "Joueur introuvable", robots: { index: false, follow: false } };
+
+  const nom = nomAffiche(data.profile);
+  // Un compte supprimé est anonymisé en "Joueur supprimé" : rien à indexer.
+  if (data.profile.is_deleted) return { title: nom, robots: { index: false, follow: false } };
+
+  const details = [
+    data.stats ? `ELO ${data.stats.elo}` : null,
+    data.stats ? `${data.stats.nbMatchsJoues} match${data.stats.nbMatchsJoues > 1 ? "s" : ""} joué${data.stats.nbMatchsJoues > 1 ? "s" : ""}` : null,
+    data.stats ? `${data.stats.victoires} victoire${data.stats.victoires > 1 ? "s" : ""} / ${data.stats.defaites} défaite${data.stats.defaites > 1 ? "s" : ""}` : null,
+    data.profile.club,
+  ].filter(Boolean);
+
+  const description = details.length
+    ? `${nom} — ${details.join(", ")}. Classement ELO tennis et derniers matchs sur Openranking.`
+    : `${nom} — profil et classement ELO tennis sur Openranking.`;
+
   return {
     ...canonique(`/players/${params.id}`),
-    title: data ? nomAffiche(data.profile) : "Joueur introuvable",
+    title: nom,
+    description,
+    openGraph: { title: nom, description, type: "profile" },
   };
 }
 
@@ -50,7 +70,7 @@ export default async function PlayerProfilePage({ params }: { params: { id: stri
         <div className="page-head">
           <div className="player-profile-head">
             <Avatar url={profile.avatar_url} nom={nom} size={44} />
-            <div className="player-profile-name">{nom}</div>
+            <h1 className="player-profile-name">{nom}</h1>
           </div>
           <Link href="/classement" className="pill pill--outline pill--sm">
             ← Classement
@@ -69,17 +89,34 @@ export default async function PlayerProfilePage({ params }: { params: { id: stri
 
   return (
     <div className="page page--narrow">
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@type": "ProfilePage",
+          url: absoluteUrl(`/players/${params.id}`),
+          mainEntity: {
+            "@type": "Person",
+            name: nom,
+            ...(profile.avatar_url ? { image: profile.avatar_url } : {}),
+            ...(profile.club ? { memberOf: { "@type": "SportsOrganization", name: profile.club } } : {}),
+            ...(stats ? { description: `Joueur de tennis amateur — ELO ${stats.elo}, ${stats.nbMatchsJoues} matchs joués.` } : {}),
+          },
+        }}
+      />
       <div className="page-head">
         <div className="player-profile-head">
           <Avatar url={profile.avatar_url} nom={nom} size={44} />
           <div>
-            <div className="player-profile-name">
-              {nom}
-              {profile.sexe && (
-                <span className="text-note"> · {profile.sexe === "F" ? "Féminin" : "Masculin"}</span>
-              )}
-            </div>
-            {profile.club && <div className="player-profile-club">{profile.club}</div>}
+            {/* Le genre et le club sortent du <h1> : ils ne font pas partie du
+                titre de la page tel qu'un moteur doit le lire. */}
+            <h1 className="player-profile-name">{nom}</h1>
+            {(profile.sexe || profile.club) && (
+              <div className="player-profile-club">
+                {[profile.sexe ? (profile.sexe === "F" ? "Féminin" : "Masculin") : null, profile.club]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </div>
+            )}
           </div>
         </div>
         <Link href="/classement" className="pill pill--outline pill--sm">
@@ -88,7 +125,7 @@ export default async function PlayerProfilePage({ params }: { params: { id: stri
       </div>
 
       <div className="card">
-        <div className="list-heading">ELO tennis</div>
+        <h2 className="list-heading">ELO tennis</h2>
         {stats ? (
           <div className="player-profile-stats">
             <div className="stat-tile">
@@ -121,7 +158,7 @@ export default async function PlayerProfilePage({ params }: { params: { id: stri
       </div>
 
       <div className="card" style={{ marginTop: 20 }}>
-        <div className="list-heading">Contact</div>
+        <h2 className="list-heading">Contact</h2>
         {contactRows.length > 0 ? (
           <div className="player-profile-contacts">
             {contactRows.map((row) => {
@@ -157,7 +194,7 @@ export default async function PlayerProfilePage({ params }: { params: { id: stri
 
       {stats && (
         <div className="card" style={{ marginTop: 20 }}>
-          <div className="list-heading">Derniers matchs</div>
+          <h2 className="list-heading">Derniers matchs</h2>
           <div className="section-gap">
             {derniersMatchs.length === 0 && <p className="text-note">Aucun match terminé pour le moment.</p>}
             {derniersMatchs.map((m) => (
