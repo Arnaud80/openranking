@@ -180,6 +180,18 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </div>
         </header>
         <main>{children}</main>
+        {/* Maillage interne : c'est ce bloc, présent sur chaque page, qui
+            transmet de l'autorité aux pages éditoriales — sans lui elles ne
+            seraient liées depuis nulle part. */}
+        <nav className="footer-nav" aria-label="Plan du site">
+          <Link href="/classement">Classement ELO</Link>
+          <Link href="/tournaments">Tournois</Link>
+          <Link href="/aide">Aide</Link>
+          <Link href="/classement-elo-tennis">Le classement ELO au tennis</Link>
+          <Link href="/equivalence-classement-fft-elo">Équivalence FFT / ELO</Link>
+          <Link href="/trouver-un-partenaire-de-tennis">Trouver un partenaire</Link>
+          <Link href="/tournois-tennis-amateur">Organiser un tournoi</Link>
+        </nav>
         <footer className="site-footer">
           <span>Openranking v{packageJson.version} — classement ELO communautaire, mixte, gratuit et transparent.</span>
           <span className="footer-links">
