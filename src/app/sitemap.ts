@@ -12,6 +12,12 @@ const PAGES_STATIQUES: { path: string; priority: number; changeFrequency: "daily
   { path: "/", priority: 1, changeFrequency: "daily" },
   { path: "/classement", priority: 0.9, changeFrequency: "daily" },
   { path: "/aide", priority: 0.8, changeFrequency: "monthly" },
+  // Pages éditoriales (src/app/(marketing)) — toute nouvelle page publique
+  // doit être ajoutée ici, cf. CLAUDE.md.
+  { path: "/classement-elo-tennis", priority: 0.8, changeFrequency: "monthly" },
+  { path: "/equivalence-classement-fft-elo", priority: 0.8, changeFrequency: "monthly" },
+  { path: "/trouver-un-partenaire-de-tennis", priority: 0.7, changeFrequency: "monthly" },
+  { path: "/tournois-tennis-amateur", priority: 0.7, changeFrequency: "monthly" },
   { path: "/tournaments", priority: 0.7, changeFrequency: "daily" },
   { path: "/signup", priority: 0.6, changeFrequency: "yearly" },
   { path: "/mentions-legales", priority: 0.2, changeFrequency: "yearly" },

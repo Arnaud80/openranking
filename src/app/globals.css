@@ -1351,6 +1351,31 @@ details.counter form {
   gap: 20px;
 }
 
+/* Liens de maillage interne, au-dessus du pied de page (cf. layout.tsx).
+   Mêmes largeur et gouttières que .site-footer pour rester aligné. */
+.footer-nav {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 32px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  font-size: 12.5px;
+}
+.footer-nav a {
+  color: var(--text-3);
+  text-decoration: none;
+}
+.footer-nav a:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}
+@media (max-width: 900px) {
+  .footer-nav {
+    padding: 0 16px 12px;
+  }
+}
+
 /* ---------- Responsive ---------- */
 
 @media (max-width: 900px) {
