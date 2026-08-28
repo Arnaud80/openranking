@@ -393,6 +393,13 @@ export default async function AidePage() {
           sur les données personnelles ou les mentions légales, consultez la page{" "}
           <a href="/mentions-legales">Mentions légales</a>.
         </p>
+        <p>
+          Pour aller plus loin :{" "}
+          <a href="/classement-elo-tennis">le classement ELO au tennis</a>,{" "}
+          <a href="/equivalence-classement-fft-elo">l&apos;équivalence avec le classement FFT</a>,{" "}
+          <a href="/trouver-un-partenaire-de-tennis">trouver un partenaire de jeu</a> et{" "}
+          <a href="/tournois-tennis-amateur">organiser un tournoi amateur</a>.
+        </p>
       </section>
     </div>
   );

@@ -223,6 +223,10 @@ Les fondations SEO sont générées par Next à partir de `src/lib/seo.ts` (cons
   `noindex`, tout comme les profils de comptes supprimés et les tournois privés.
 - Le nom d'un joueur est un vrai lien vers sa fiche `/players/[id]` partout dans l'application
   (`PlayerHoverCard`) : c'est ce qui rend ces pages découvrables par un moteur.
+- `src/app/(marketing)/` — pages éditoriales : `/classement-elo-tennis`,
+  `/equivalence-classement-fft-elo`, `/trouver-un-partenaire-de-tennis`,
+  `/tournois-tennis-amateur`. Liées depuis `.footer-nav` (présent sur chaque page) et depuis
+  `/aide`. **Une nouvelle page éditoriale doit être ajoutée à `.footer-nav` et au sitemap.**
 
 À faire une fois côté dashboard, hors dépôt :
 
