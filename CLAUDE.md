@@ -1002,6 +1002,30 @@ visiteur non connecté voit « Classement ELO du tennis amateur » suivi d'un pa
 `.page-intro`, le joueur connecté garde « Bonjour, {prénom} » et aucun intro. Avant 2026-08-28 le
 H1 public était le mot « Bienvenue », sans aucun mot-clé. Ne pas unifier les deux.
 
+**Pages éditoriales — `src/app/(marketing)/`** (ajoutées 2026-08-28) : quatre pages de contenu
+statiques visant des requêtes réelles — `/classement-elo-tennis` (page pilier ELO),
+`/equivalence-classement-fft-elo` (tableau de correspondance FFT/ELO), `/trouver-un-partenaire-de-tennis`
+(système de défis + mixité), `/tournois-tennis-amateur` (formats, invitations, liste des tournois
+ouverts). Groupe de routes sans layout : il n'existe que pour les regrouper dans l'arborescence, il
+n'ajoute rien au DOM (les pages restent donc des enfants directs de `<main>` et héritent bien du
+gabarit `main > div:not(.page)`). **Pas de MDX ni de CMS** — du TSX comme le reste du projet.
+Elles réutilisent `.help-page` / `.help-table` / `.page-intro` de `/aide` plus `CtaInscription`
+(`src/app/(marketing)/cta.tsx`, lui-même bâti sur `.card--soft` + `.pill--accent`) ; aucune classe
+CSS nouvelle en dehors de `.footer-nav`.
+
+**Ces pages doivent compléter `/aide`, jamais la dupliquer** : `/aide` reste la référence produit
+pour un joueur déjà inscrit, les pages `(marketing)` visent l'acquisition. Les liens croisés
+existent dans les deux sens (section `#contact` de `/aide` → les quatre pages, et chaque page →
+la section `/aide` correspondante) ; les garder si l'une des deux bouge. Les valeurs chiffrées
+(barème fédéral, ELO par défaut, K-factor, exemple de gain de points) y sont **lues depuis la base
+ou calculées par `src/lib/elo.ts`**, jamais écrites en dur — même discipline que `/aide`, pour la
+même raison : un chiffre recopié à la main finit par diverger du moteur réel.
+
+**`.footer-nav` (`src/app/layout.tsx`)** est le bloc de liens au-dessus du pied de page. C'est le
+seul maillage interne vers les pages éditoriales : sans lui elles ne seraient liées depuis nulle
+part et n'auraient aucune autorité. **Ajouter une nouvelle page éditoriale = l'ajouter à la fois à
+`.footer-nav` et à `PAGES_STATIQUES` dans `sitemap.ts`.**
+
 ## Conventions & known gotchas
 
 - **`src/middleware.ts` must never let `supabase.auth.getUser()` throw uncaught** — a real

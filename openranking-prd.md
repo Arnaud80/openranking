@@ -368,7 +368,10 @@ Fait :
     ajoutée à `/aide`, et balisage schema.org sur l'ensemble du site (site, aide, classement, fiches
     joueur, tournois ouverts). La page « Mentions légales » documente désormais l'indexation
     publique des fiches joueur et les moyens de s'y opposer.
-    Restent à faire : pages d'atterrissage éditoriales et optimisation des Core Web Vitals.
+    Quatre pages éditoriales ajoutées ensuite (`/classement-elo-tennis`,
+    `/equivalence-classement-fft-elo`, `/trouver-un-partenaire-de-tennis`,
+    `/tournois-tennis-amateur`), liées depuis chaque page du site via un bloc de navigation en pied
+    de page. Reste à faire : optimisation des Core Web Vitals (images, cache, temps de réponse).
 
 Connu, pas encore corrigé :
 - Au moins un match antérieur au 2026-07-29 (avant l'introduction de l'ordre de stockage stable
