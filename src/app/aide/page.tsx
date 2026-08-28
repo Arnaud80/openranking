@@ -1,8 +1,10 @@
+import { canonique } from "@/lib/seo";
 import { kFactorFor, expectedScore } from "@/lib/elo";
 import { getBaremeClassementFederal } from "@/lib/federal-ranking";
 
 export const metadata = {
-  title: "Aide — Openranking",
+  ...canonique("/aide"),
+  title: "Aide",
   description:
     "Toute l'aide Openranking : calcul du classement ELO, défis, validation des scores, tournois, profil et notifications.",
 };

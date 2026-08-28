@@ -191,6 +191,7 @@
 - **Sécurité** : chiffrement des données sensibles au repos et en transit (TLS), conformité RGPD (le service traite des données personnelles d'utilisateurs européens), gestion des consentements, droit à l'oubli — **implémenté** via la suppression de compte en libre-service sur "Mon profil" (anonymisation + bannissement, cf. §4.1).
 - **Performance** : temps de réponse < 300ms sur les pages clés, recalcul ELO asynchrone si besoin.
 - **Scalabilité** : architecture permettant l'ajout futur d'autres sports sans refonte.
+- **Visibilité (SEO)** : le site doit être découvrable et indexable par les moteurs de recherche — `robots.txt` et `sitemap.xml` générés, metadata et Open Graph propres à chaque page, URL canoniques, contenu public accessible sans compte. Seule la production est indexable ; préprod et previews sont en `noindex`. **Partiellement implémenté** (fondations techniques livrées, cf. §10).
 - **Disponibilité** : cible 99.5% (site communautaire, pas de criticité vie/mort, mais dispo raisonnable attendue).
 - **Hébergement** : privilégier une offre **gratuite** pour le MVP (ex. tiers gratuits Vercel/Supabase/Neon selon stack retenue) ; à défaut, **GCP** comme cible par défaut (Cloud Run, Cloud SQL).
 
@@ -351,6 +352,15 @@ Fait :
     et aux tournois (choix mixte/masculin/féminin fixé à la création, section 4.4). Comptes existants
     rattrapés à "Masculin" en production (composition réelle connue du club à ce jour) et déduits du
     prénom pour les données de démonstration en préprod.
+
+21. ✅ Fondations de référencement naturel : `robots.txt` et `sitemap.xml` générés par Next
+    (le sitemap couvre les pages publiques, un lien par joueur et les tournois ouverts), gabarit de
+    titre et description au niveau du layout, Open Graph/Twitter avec image de partage générée par
+    `next/og`, URL canonique déclarée page par page, favicon et manifest. Seule la production est
+    indexable (`VERCEL_ENV === "production"`) ; préprod et previews renvoient `noindex` et un
+    `robots.txt` interdisant tout. Restent à faire : maillage interne vers les profils joueurs
+    (aujourd'hui orphelins pour un moteur), données structurées JSON-LD, réécriture des contenus
+    d'accueil/classement et pages d'atterrissage éditoriales.
 
 Connu, pas encore corrigé :
 - Au moins un match antérieur au 2026-07-29 (avant l'introduction de l'ordre de stockage stable

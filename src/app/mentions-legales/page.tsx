@@ -1,5 +1,8 @@
+import { canonique } from "@/lib/seo";
+
 export const metadata = {
-  title: "Mentions légales — Openranking",
+  ...canonique("/mentions-legales"),
+  title: "Mentions légales",
   description: "Éditeur, hébergement, données personnelles et dons via Ko-fi.",
 };
 

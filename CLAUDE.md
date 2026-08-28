@@ -924,6 +924,40 @@ without a per-environment variant. `tournaments.mixite` needed no separate backf
 not null default 'mixte'` on an existing table already retro-fills every existing row in the same
 statement.
 
+**SEO — fondations** (ajoutées 2026-08-28) : `src/lib/seo.ts` centralise `SITE_URL`
+(`NEXT_PUBLIC_SITE_URL`, sinon `https://openranking.fr`), `SITE_NAME`, `IS_INDEXABLE`
+(`process.env.VERCEL_ENV === "production"` — même condition que le badge PRÉPROD du layout),
+`absoluteUrl()` et `canonique()`. **Ne pas y utiliser `siteOrigin()`** (`src/lib/site.ts`) : celui-ci
+lit `headers()`, ce qui basculerait `sitemap.ts`/`robots.ts` en rendu dynamique — ces deux routes
+doivent rester `○ (Static)` dans le récapitulatif de `npm run build`, c'est le contrôle le plus
+rapide qu'on n'a rien cassé. Pour la même raison, `src/app/sitemap.ts` passe par un **troisième**
+client Supabase, `createPublicClient()` (`src/lib/supabase/public.ts`) — `supabase-js` sans cookies,
+à côté de `server.ts` (cookies) et `client.ts` (navigateur) ; à réserver aux lectures publiques hors
+session, puisqu'il est anonyme au regard de toute RLS `auth.uid()`. Le sitemap liste les joueurs via
+la RPC existante **`get_classement_tennis(p_limit)`** avec une limite large : elle est `security
+definer`, appelable par le rôle `anon`, et exclut déjà `is_deleted` côté serveur — un select direct
+sur `sport_profiles` ne le pourrait pas (`public.users` n'est pas lisible publiquement), même
+contrainte que `get_public_profiles`. Seuls les tournois `type = 'ouvert'` y figurent.
+
+**Convention : le canonical se déclare page par page, jamais dans le layout racine.** Un
+`alternates: { canonical: "/" }` dans `src/app/layout.tsx` est **hérité tel quel** par toutes les
+pages filles (Next ne le recalcule pas depuis l'URL courante) : `/aide` et `/classement` se
+déclaraient ainsi comme des copies de l'accueil, ce qui demande à Google de les désindexer — pire
+que pas de canonical du tout. Bug introduit et corrigé le même jour, détecté seulement en
+inspectant le HTML rendu, pas au build. Chaque page fait donc `...canonique("/son-chemin")` en tête
+de son `metadata` (ou de son `generateMetadata`), et le layout n'en déclare aucun — idem pour
+`openGraph.url`, que `canonique()` pose aussi. **Toute nouvelle page publique doit appeler
+`canonique()` et être ajoutée à `PAGES_STATIQUES` dans `sitemap.ts`.** Le layout fournit en
+revanche le `title.template` (`%s — Openranking`), donc le titre d'une page fille est court
+(`title: "Aide"`, pas `"Aide — Openranking"` — sinon le suffixe est doublé).
+
+`src/middleware.ts`'s matcher exclut aussi les ressources SEO (`robots.txt`, `sitemap.xml`,
+`manifest.webmanifest`, icônes, `opengraph-image`, `twitter-image`) : sans ça chaque requête sur
+l'une d'elles déclenchait un aller-retour réseau `supabase.auth.getUser()` et posait des cookies
+`sb-*` sur des réponses qui doivent rester cachables par le CDN. `src/app/opengraph-image.tsx`
+(réexporté par `twitter-image.tsx`) génère l'image de partage 1200×630 via `next/og`, **sans**
+`runtime = "edge"` — avec, la route passait en dynamique et était recalculée à chaque partage.
+
 ## Conventions & known gotchas
 
 - **`src/middleware.ts` must never let `supabase.auth.getUser()` throw uncaught** — a real
