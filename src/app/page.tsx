@@ -7,6 +7,7 @@ import { RankingTable } from "@/components/ranking-table";
 import { PlayerHoverCard } from "@/components/player-hover-card";
 import { acceptChallenge, refuseChallenge } from "@/lib/challenges";
 import { getPublicProfiles } from "@/lib/public-profiles";
+import { canonique } from "@/lib/seo";
 import {
   formatDelta,
   formatElo,
@@ -15,6 +16,8 @@ import {
   jourAbrege,
   nomAffiche,
 } from "@/lib/format";
+
+export const metadata = canonique("/");
 
 /** Polyline de l'historique ELO, projetée dans le viewBox 200×60 du design. */
 function sparklinePoints(values: number[]): string {

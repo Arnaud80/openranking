@@ -5,6 +5,7 @@ import { formatDate, formatElo, lienContact, nomAffiche, resultatBadge } from "@
 import { CopyButton } from "@/components/copy-button";
 import { PlayerHoverCard } from "@/components/player-hover-card";
 import { Avatar } from "@/components/avatar";
+import { canonique } from "@/lib/seo";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -17,7 +18,10 @@ const LIBELLES: Record<"email" | "telephone" | "whatsapp" | "facebook", { icone:
 
 export async function generateMetadata({ params }: { params: { id: string } }) {
   const data = UUID_RE.test(params.id) ? await getPlayerProfile(params.id) : null;
-  return { title: data ? `${nomAffiche(data.profile)} — Openranking` : "Joueur introuvable — Openranking" };
+  return {
+    ...canonique(`/players/${params.id}`),
+    title: data ? nomAffiche(data.profile) : "Joueur introuvable",
+  };
 }
 
 export default async function PlayerProfilePage({ params }: { params: { id: string } }) {
