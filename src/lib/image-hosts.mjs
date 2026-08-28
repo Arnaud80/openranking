@@ -1,0 +1,60 @@
+/**
+ * Hôtes d'où proviennent les photos de profil, source unique partagée entre
+ * `next.config.mjs` (images.remotePatterns) et `src/components/avatar.tsx`
+ * (choix entre next/image et un <img> brut).
+ *
+ * Fichier volontairement en .mjs plutôt qu'en .ts : `next.config.mjs` ne peut
+ * pas importer de TypeScript, et dupliquer la liste des deux côtés la ferait
+ * fatalement diverger — une photo servie depuis un hôte absent de
+ * remotePatterns fait échouer next/image (image cassée, pas de dégradation).
+ *
+ * Origines possibles, cf. CLAUDE.md "Photo de profil" :
+ * - Supabase Storage (bucket `avatars`) — deux projets, préprod et prod, d'où
+ *   le joker sur le sous-domaine ;
+ * - Google (identité OAuth) ;
+ * - Facebook (identité OAuth) — les CDN fbcdn ont des noms d'hôtes variables
+ *   par région, d'où le joker là aussi.
+ */
+export const HOTES_IMAGES_DISTANTES = [
+  { protocol: "https", hostname: "**.supabase.co", pathname: "/storage/v1/object/public/**" },
+  { protocol: "https", hostname: "lh3.googleusercontent.com" },
+  { protocol: "https", hostname: "platform-lookaside.fbsbx.com" },
+  { protocol: "https", hostname: "**.fbcdn.net" },
+];
+
+/** `**.exemple.fr` correspond à `a.exemple.fr` comme à `a.b.exemple.fr`. */
+function hostnameCorrespond(motif, hostname) {
+  if (!motif.startsWith("**.")) return motif === hostname;
+  const suffixe = motif.slice(2); // ".exemple.fr"
+  return hostname.endsWith(suffixe);
+}
+
+/** `/prefixe/**` correspond à tout chemin commençant par `/prefixe/`. */
+function pathnameCorrespond(motif, pathname) {
+  if (motif === undefined) return true;
+  if (!motif.endsWith("/**")) return motif === pathname;
+  return pathname.startsWith(motif.slice(0, -2));
+}
+
+/**
+ * L'URL peut-elle passer par next/image ? Sinon on retombe sur un <img> brut :
+ * une photo issue d'un hôte inattendu doit rester affichée, pas disparaître.
+ *
+ * Le chemin est vérifié autant que l'hôte, pour coller exactement à ce que
+ * `remotePatterns` accepte : une URL que ce helper laisserait passer mais que
+ * Next refuserait donnerait une image cassée plutôt qu'un repli.
+ */
+export function hoteOptimisable(url) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  return HOTES_IMAGES_DISTANTES.some(
+    (h) =>
+      `${h.protocol}:` === u.protocol &&
+      hostnameCorrespond(h.hostname, u.hostname) &&
+      pathnameCorrespond(h.pathname, u.pathname)
+  );
+}

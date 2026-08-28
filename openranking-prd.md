@@ -371,7 +371,12 @@ Fait :
     Quatre pages éditoriales ajoutées ensuite (`/classement-elo-tennis`,
     `/equivalence-classement-fft-elo`, `/trouver-un-partenaire-de-tennis`,
     `/tournois-tennis-amateur`), liées depuis chaque page du site via un bloc de navigation en pied
-    de page. Reste à faire : optimisation des Core Web Vitals (images, cache, temps de réponse).
+    de page. Enfin, optimisation des Core Web Vitals : les photos de profil, stockées en 512×512 mais
+    affichées entre 30 et 56 px, sont désormais redimensionnées et servies en format moderne
+    (environ 60 Ko économisés par photo affichée), et les ressources statiques ont un cache
+    explicite. Non retenu volontairement : la suppression du double appel d'authentification
+    (middleware puis layout), dont le gain ne justifie pas le risque sur le chemin critique
+    d'authentification.
 
 Connu, pas encore corrigé :
 - Au moins un match antérieur au 2026-07-29 (avant l'introduction de l'ordre de stockage stable

@@ -9,6 +9,7 @@ import { HeaderMenu } from "@/components/header-menu";
 import { initiales, nomAffiche } from "@/lib/format";
 import { IS_INDEXABLE, SITE_NAME, SITE_URL } from "@/lib/seo";
 import { JsonLd } from "@/components/json-ld";
+import { PhotoProfil } from "@/components/avatar";
 import packageJson from "../../package.json";
 import "./globals.css";
 
@@ -146,7 +147,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </span>
             {user && (
               <Link href="/profile" className="header-avatar" title="Mon profil">
-                {avatarUrl ? <img src={avatarUrl} alt="" /> : initiales(nomJoueur)}
+                {avatarUrl ? <PhotoProfil url={avatarUrl} taille={36} /> : initiales(nomJoueur)}
               </Link>
             )}
             <span className="header-action-inline">
