@@ -56,5 +56,11 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  // Les ressources SEO/statiques sont exclues : sans ça, chaque requête sur
+  // /robots.txt, /sitemap.xml ou une icône déclenche un aller-retour réseau
+  // supabase.auth.getUser() avant la moindre réponse, et pose des cookies
+  // sb-* sur des réponses qui devraient rester cachables par le CDN.
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|manifest.webmanifest|icon.svg|apple-icon.png|opengraph-image|twitter-image).*)",
+  ],
 };

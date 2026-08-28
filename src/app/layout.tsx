@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { HeaderNav } from "@/components/header-nav";
 import { HeaderMenu } from "@/components/header-menu";
 import { initiales, nomAffiche } from "@/lib/format";
+import { IS_INDEXABLE, SITE_NAME, SITE_URL } from "@/lib/seo";
 import packageJson from "../../package.json";
 import "./globals.css";
 
@@ -23,13 +24,56 @@ const archivo = Archivo({
   display: "swap",
 });
 
+const DESCRIPTION =
+  "Classement ELO gratuit et transparent pour le tennis amateur : défiez des joueurs de votre niveau, " +
+  "enregistrez vos scores, suivez votre progression et organisez vos tournois.";
+
 export const metadata: Metadata = {
-  title: "Openranking",
-  description: "Classement ELO communautaire pour le tennis amateur",
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: `${SITE_NAME} — Classement ELO du tennis amateur`,
+    // Les pages filles n'ont plus qu'à déclarer leur titre court : le suffixe
+    // « — Openranking » est ajouté automatiquement.
+    template: `%s — ${SITE_NAME}`,
+  },
+  description: DESCRIPTION,
+  applicationName: SITE_NAME,
+  keywords: [
+    "classement ELO tennis",
+    "tennis amateur",
+    "classement tennis",
+    "défi tennis",
+    "tournoi tennis amateur",
+    "partenaire de tennis",
+  ],
+  openGraph: {
+    type: "website",
+    locale: "fr_FR",
+    siteName: SITE_NAME,
+    title: `${SITE_NAME} — Classement ELO du tennis amateur`,
+    description: DESCRIPTION,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: `${SITE_NAME} — Classement ELO du tennis amateur`,
+    description: DESCRIPTION,
+  },
+  // Préprod et previews sont derrière le SSO Vercel, mais on pose le noindex
+  // explicitement plutôt que de s'en remettre à cette protection.
+  robots: IS_INDEXABLE
+    ? {
+        index: true,
+        follow: true,
+        googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 },
+      }
+    : { index: false, follow: false },
+  verification: process.env.GOOGLE_SITE_VERIFICATION
+    ? { google: process.env.GOOGLE_SITE_VERIFICATION }
+    : undefined,
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const isProduction = process.env.VERCEL_ENV === "production";
+  const isProduction = IS_INDEXABLE;
 
   const supabase = createClient();
   let user = null;

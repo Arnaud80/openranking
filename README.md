@@ -181,7 +181,15 @@ environnements Preview et Production :
   runtime (pas au build) pour l'invitation par email d'un joueur non encore inscrit à un tournoi
   (`src/lib/supabase/admin.ts`, Supabase Auth Admin `inviteUserByEmail`) ; absent, cette invitation
   échoue en production (le build passe quand même, la variable n'étant lue qu'à l'exécution).
-- `NEXT_PUBLIC_SITE_URL` — optionnel, sinon déduit de l'en-tête `Host` de la requête.
+- `NEXT_PUBLIC_SITE_URL` — optionnel pour les liens d'email (sinon déduit de l'en-tête `Host`),
+  mais **fortement recommandé en Production** : c'est lui qui fixe le domaine canonique utilisé
+  par `metadataBase`, les balises `<link rel="canonical">` et le `sitemap.xml`
+  (`src/lib/seo.ts`). Sans lui, ces URLs retombent sur la valeur par défaut
+  `https://openranking.fr` — à aligner sur le domaine réellement servi (apex ou `www`).
+- `GOOGLE_SITE_VERIFICATION` — optionnel, code de vérification Google Search Console (méthode
+  « balise HTML »), injecté dans `<meta name="google-site-verification">`. À définir sur le
+  scope Production uniquement : préprod et previews sont en `noindex` (cf. section
+  "Référencement (SEO)" ci-dessous).
 - `CRON_SECRET` — protège `/api/cron` (cf. section "Batchs planifiés" ci-dessus). Généré soi-même
   (ex. `openssl rand -hex 32`), à définir sur Vercel uniquement, jamais dans `.env.local`.
 - `VERCEL_AUTOMATION_BYPASS_SECRET` — généré par Vercel (Project Settings > Deployment Protection >
@@ -192,6 +200,30 @@ environnements Preview et Production :
 
 Les migrations DB automatisées en CI/CD (`SUPABASE_DB_URL`) ne sont pas encore en place : le schéma
 reste appliqué manuellement (cf. section Base de données ci-dessus).
+
+## Référencement (SEO)
+
+Les fondations SEO sont générées par Next à partir de `src/lib/seo.ts` (constantes `SITE_URL`,
+`SITE_NAME`, `IS_INDEXABLE`, helpers `absoluteUrl()` et `canonique()`) :
+
+- `src/app/robots.ts` → `/robots.txt` — **hors production, tout est interdit au crawl**
+  (`IS_INDEXABLE` vaut `process.env.VERCEL_ENV === "production"`). En production, les pages
+  réservées aux utilisateurs connectés (`/profile`, `/challenges`, `/login`…) sont en `Disallow`.
+- `src/app/sitemap.ts` → `/sitemap.xml` — pages statiques + une URL par joueur (`/players/[id]`)
+  + les tournois ouverts. Revalidé toutes les heures.
+- `src/app/opengraph-image.tsx` / `twitter-image.tsx` — image de partage 1200×630 générée par
+  `next/og`, sans fichier binaire à maintenir.
+- `src/app/manifest.ts`, `src/app/favicon.ico`, `src/app/icon.svg`, `src/app/apple-icon.png`.
+- Metadata : le layout racine porte le gabarit de titre, la description, Open Graph et Twitter ;
+  **chaque page déclare son propre `canonique("/son-chemin")`** (cf. CLAUDE.md).
+
+À faire une fois côté dashboard, hors dépôt :
+
+1. Fixer le domaine canonique dans Vercel (redirection 308 entre `openranking.fr` et
+   `www.openranking.fr`) et aligner `NEXT_PUBLIC_SITE_URL` dessus.
+2. Déclarer le site dans Google Search Console, vérifier via `GOOGLE_SITE_VERIFICATION`, puis
+   soumettre `https://openranking.fr/sitemap.xml`. La vérification ne peut se faire que sur la
+   production : préprod et previews sont derrière le SSO Vercel.
 
 ## Périmètre de cette itération (Itération 1)
 
@@ -225,6 +257,9 @@ reste appliqué manuellement (cf. section Base de données ci-dessus).
 - Back-office minimal via la table `admin_settings` (interface d'administration graphique prévue
   en itération suivante)
 - Don libre via Ko-fi (bouton "☕ Payer un café" dans le footer) et page `/mentions-legales`
+- Fondations de référencement naturel : `robots.txt` et `sitemap.xml` générés, metadata/Open
+  Graph par page, URL canoniques, image de partage, favicon et manifest (cf. section
+  "Référencement (SEO)" ci-dessus)
 - Page d'aide centralisée (`/aide`, lien "Aide" dans le bandeau) : calcul du classement ELO (avec
   tableau de correspondance classement fédéral / ELO de départ), défis, validation des scores,
   tournois, profil, notifications — remplace l'ancienne page `/comment-ca-marche` (redirigée en

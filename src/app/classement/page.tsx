@@ -1,9 +1,11 @@
 import { createClient } from "@/lib/supabase/server";
 import { getClassement } from "@/lib/classement";
 import { RankingTable } from "@/components/ranking-table";
+import { canonique } from "@/lib/seo";
 
 export const metadata = {
-  title: "Classement — Openranking",
+  ...canonique("/classement"),
+  title: "Classement",
 };
 
 export default async function ClassementPage() {

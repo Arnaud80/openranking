@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { canonique } from "@/lib/seo";
 
 export const metadata = {
-  title: "Compte supprimé — Openranking",
+  ...canonique("/compte-supprime"),
+  title: "Compte supprimé",
   description: "Confirmation de suppression de compte.",
 };
 
