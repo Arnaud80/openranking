@@ -982,9 +982,25 @@ mêmes chemins sont en `Disallow` dans `robots.ts` — les deux sont complément
 le `Disallow` économise du budget de crawl, le `noindex` couvre une URL découverte autrement.
 
 **`src/components/json-ld.tsx`** rend les données structurées schema.org côté serveur. Utilisé sur
-`/players/[id]` (`ProfilePage` + `Person`). Les valeurs viennent toujours de la base, jamais d'une
-saisie non contrôlée, et `<` est échappé pour qu'une valeur contenant `</script>` ne puisse pas
+le layout racine (`WebSite` + `SportsOrganization`, dans un `@graph`), `/aide` (`FAQPage`),
+`/classement` (`ItemList` des joueurs classés), `/players/[id]` (`ProfilePage` + `Person`) et
+`/tournaments/[id]` (`SportsEvent`, **uniquement pour un tournoi `ouvert`** — un tournoi privé étant
+en `noindex`, le décrire n'aurait pas de sens). Les valeurs viennent toujours de la base, jamais
+d'une saisie non contrôlée, et `<` est échappé pour qu'une valeur contenant `</script>` ne puisse pas
 refermer la balise.
+
+**La FAQ de `/aide` a une seule source, le tableau `FAQ` en tête de `src/app/aide/page.tsx`** — il
+alimente à la fois la section `#faq` visible et le JSON-LD `FAQPage`. Le balisage schema.org n'est
+légitime que si la question et sa réponse sont réellement affichées sur la page : **ne jamais
+ajouter une entrée au JSON-LD sans qu'elle soit rendue**, ni l'inverse ; écrire l'entrée une seule
+fois dans ce tableau suffit pour les deux. Les valeurs chiffrées y sont interpolées depuis
+`ELO_INITIAL_PAR_DEFAUT`/`kFactorFor()` plutôt qu'écrites en dur, même raison que l'exemple chiffré
+plus haut dans la page : la FAQ ne peut pas dériver du moteur réel.
+
+**Le H1 public de l'accueil est distinct de celui d'un joueur connecté** (`src/app/page.tsx`) : le
+visiteur non connecté voit « Classement ELO du tennis amateur » suivi d'un paragraphe
+`.page-intro`, le joueur connecté garde « Bonjour, {prénom} » et aucun intro. Avant 2026-08-28 le
+H1 public était le mot « Bienvenue », sans aucun mot-clé. Ne pas unifier les deux.
 
 ## Conventions & known gotchas
 

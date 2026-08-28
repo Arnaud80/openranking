@@ -363,8 +363,12 @@ Fait :
     défis) — ces pages n'étaient auparavant atteignables que par une carte affichée au survol, donc
     invisibles pour un moteur. Titres et descriptions propres à chaque page publique, `noindex` sur
     les pages réservées aux comptes connectés, données structurées sur les fiches joueur.
-    Restent à faire : réécriture des contenus d'accueil/classement, données structurées sur l'aide
-    et les tournois, pages d'atterrissage éditoriales, et optimisation des Core Web Vitals.
+    Contenus et données structurées ensuite : titre public de l'accueil porteur de sens (c'était le
+    mot « Bienvenue »), introduction explicative sur le classement, section « Questions fréquentes »
+    ajoutée à `/aide`, et balisage schema.org sur l'ensemble du site (site, aide, classement, fiches
+    joueur, tournois ouverts). La page « Mentions légales » documente désormais l'indexation
+    publique des fiches joueur et les moyens de s'y opposer.
+    Restent à faire : pages d'atterrissage éditoriales et optimisation des Core Web Vitals.
 
 Connu, pas encore corrigé :
 - Au moins un match antérieur au 2026-07-29 (avant l'introduction de l'ordre de stockage stable
