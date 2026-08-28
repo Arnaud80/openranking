@@ -8,6 +8,7 @@ import { HeaderNav } from "@/components/header-nav";
 import { HeaderMenu } from "@/components/header-menu";
 import { initiales, nomAffiche } from "@/lib/format";
 import { IS_INDEXABLE, SITE_NAME, SITE_URL } from "@/lib/seo";
+import { JsonLd } from "@/components/json-ld";
 import packageJson from "../../package.json";
 import "./globals.css";
 
@@ -102,6 +103,30 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="fr">
       <body className={archivo.className}>
+        <JsonLd
+          data={{
+            "@context": "https://schema.org",
+            "@graph": [
+              {
+                "@type": "WebSite",
+                "@id": `${SITE_URL}/#website`,
+                url: SITE_URL,
+                name: SITE_NAME,
+                description: DESCRIPTION,
+                inLanguage: "fr-FR",
+                publisher: { "@id": `${SITE_URL}/#organization` },
+              },
+              {
+                "@type": "SportsOrganization",
+                "@id": `${SITE_URL}/#organization`,
+                name: SITE_NAME,
+                url: SITE_URL,
+                sport: "Tennis",
+                email: "contact@openranking.fr",
+              },
+            ],
+          }}
+        />
         <header className="site-header">
           <div className="brand">
             <Link href="/" className="brand-link">
