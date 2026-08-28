@@ -958,6 +958,34 @@ l'une d'elles déclenchait un aller-retour réseau `supabase.auth.getUser()` et 
 (réexporté par `twitter-image.tsx`) génère l'image de partage 1200×630 via `next/og`, **sans**
 `runtime = "edge"` — avec, la route passait en dynamique et était recalculée à chaque partage.
 
+**Maillage interne — `PlayerHoverCard` est un vrai lien** (changé 2026-08-28) :
+`src/components/player-hover-card.tsx` rendait son déclencheur dans un `<span tabIndex={0}>`, et la
+carte elle-même via `createPortal` au survol, côté client uniquement. Aucun `<a href="/players/…">`
+n'existait donc dans le HTML servi : **toutes les pages `/players/[id]` étaient orphelines pour un
+moteur**, y compris depuis le classement public — le seul lien serveur venait de `/profile`, qui est
+protégé par auth. Le déclencheur est maintenant un `<Link href={`/players/${userId}`}>`, ce qui
+corrige d'un coup les 30+ points d'appel (classement, accueil, tableau/poules de tournoi, liste des
+participants, `/challenges`, `/players/[id]`). Le survol ouvre toujours la carte ; le clic navigue
+vers le profil, ce que la carte proposait déjà via son propre lien — l'ancien `onClick` qui
+basculait l'ouverture a disparu. `.player-hover-trigger` (`globals.css`) porte pour cela
+`color: inherit` et `text-decoration: none` : sans ça la règle globale `a { color: var(--primary) }`
+repeindrait les noms en vert foncé sur les fonds sombres (`.card--primary`, `.score-card`) où ils
+doivent rester clairs. **Ne pas remettre de `<span>` ici**, et vérifier l'absence d'ancre imbriquée
+(`document.querySelectorAll('a a')`) si un nom de joueur est un jour placé à l'intérieur d'un lien.
+
+**Convention : toute page non publique porte `robots: { index: false, follow: false }`.** Concerné :
+`/login` (via `src/app/login/layout.tsx` — la page est un Client Component et ne peut donc pas
+exporter de `metadata`, ce layout minimal n'existe que pour ça), `/profile`, `/challenges`,
+`/challenges/new`, `/tournaments/new`, `/tournaments/join/[token]`, `/compte-supprime`, un profil de
+compte supprimé (`is_deleted`) et un tournoi `type != 'ouvert'` (dans son `generateMetadata`). Les
+mêmes chemins sont en `Disallow` dans `robots.ts` — les deux sont complémentaires, pas redondants :
+le `Disallow` économise du budget de crawl, le `noindex` couvre une URL découverte autrement.
+
+**`src/components/json-ld.tsx`** rend les données structurées schema.org côté serveur. Utilisé sur
+`/players/[id]` (`ProfilePage` + `Person`). Les valeurs viennent toujours de la base, jamais d'une
+saisie non contrôlée, et `<` est échappé pour qu'une valeur contenant `</script>` ne puisse pas
+refermer la balise.
+
 ## Conventions & known gotchas
 
 - **`src/middleware.ts` must never let `supabase.auth.getUser()` throw uncaught** — a real

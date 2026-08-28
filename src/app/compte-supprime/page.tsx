@@ -3,6 +3,7 @@ import { canonique } from "@/lib/seo";
 
 export const metadata = {
   ...canonique("/compte-supprime"),
+  robots: { index: false, follow: false },
   title: "Compte supprimé",
   description: "Confirmation de suppression de compte.",
 };

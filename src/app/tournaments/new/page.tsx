@@ -72,6 +72,8 @@ async function creerTournoi(formData: FormData) {
   redirect(`/tournaments/${tournoi.id}?${params.toString()}`);
 }
 
+export const metadata = { robots: { index: false, follow: false } };
+
 export default async function NewTournamentPage() {
   const supabase = createClient();
   const {

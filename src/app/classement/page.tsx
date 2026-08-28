@@ -5,7 +5,9 @@ import { canonique } from "@/lib/seo";
 
 export const metadata = {
   ...canonique("/classement"),
-  title: "Classement",
+  title: "Classement ELO tennis",
+  description:
+    "Le classement ELO public des joueurs de tennis amateur Openranking : ELO, K-factor, nombre de matchs et progression, mis à jour après chaque match validé.",
 };
 
 export default async function ClassementPage() {

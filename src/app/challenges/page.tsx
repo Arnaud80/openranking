@@ -111,6 +111,8 @@ async function litige(formData: FormData) {
   revalidatePath("/challenges");
 }
 
+export const metadata = { robots: { index: false, follow: false } };
+
 export default async function ChallengesPage({
   searchParams,
 }: {

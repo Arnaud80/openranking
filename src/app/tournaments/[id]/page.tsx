@@ -35,6 +35,30 @@ import { InvitationLinkBox } from "@/components/invitation-link-box";
 import { ScoreEntryForm } from "@/components/score-entry-form";
 import { saisirScoreOrganisateur } from "@/lib/matches";
 import { DeleteTournamentButton } from "@/components/delete-tournament-button";
+import { canonique } from "@/lib/seo";
+import { createPublicClient } from "@/lib/supabase/public";
+
+export async function generateMetadata({ params }: { params: { id: string } }) {
+  // Client anonyme : le titre d'un tournoi ne dépend pas du visiteur, et la
+  // RLS de `tournaments` autorise la lecture publique.
+  const { data: tournoi } = await createPublicClient()
+    .from("tournaments")
+    .select("nom, format, type, mixite")
+    .eq("id", params.id)
+    .maybeSingle();
+
+  if (!tournoi) return { title: "Tournoi introuvable", robots: { index: false, follow: false } };
+
+  const format = tournoi.format === "poule" ? "poules" : "élimination directe";
+  return {
+    ...canonique(`/tournaments/${params.id}`),
+    title: tournoi.nom,
+    description: `${tournoi.nom} — tournoi de tennis amateur en ${format} sur Openranking : participants, tableau et résultats.`,
+    // Un tournoi privé ne doit pas être exposé aux moteurs, même si la RLS
+    // laisse lire sa fiche.
+    ...(tournoi.type === "ouvert" ? {} : { robots: { index: false, follow: false } }),
+  };
+}
 
 async function rejoindreOuvert(formData: FormData) {
   "use server";

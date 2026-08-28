@@ -283,6 +283,8 @@ async function supprimerMonCompte() {
   redirect("/compte-supprime");
 }
 
+export const metadata = { robots: { index: false, follow: false } };
+
 export default async function ProfilePage({
   searchParams,
 }: {
