@@ -228,6 +228,13 @@ Les fondations SEO sont générées par Next à partir de `src/lib/seo.ts` (cons
   `/tournois-tennis-amateur`. Liées depuis `.footer-nav` (présent sur chaque page) et depuis
   `/aide`. **Une nouvelle page éditoriale doit être ajoutée à `.footer-nav` et au sitemap.**
 
+Côté performance (les Core Web Vitals sont un critère de classement) :
+
+- Les photos de profil passent par `next/image` (`PhotoProfil`, `src/components/avatar.tsx`) :
+  servies à 32/64 px au lieu du fichier 512×512 d'origine, en format moderne. Les hôtes autorisés
+  sont listés une seule fois dans `src/lib/image-hosts.mjs`, partagé avec `next.config.mjs`.
+- `Cache-Control` explicite sur les ressources statiques de `public/`.
+
 À faire une fois côté dashboard, hors dépôt :
 
 1. Fixer le domaine canonique dans Vercel (redirection 308 entre `openranking.fr` et
