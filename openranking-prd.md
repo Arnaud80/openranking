@@ -358,9 +358,13 @@ Fait :
     titre et description au niveau du layout, Open Graph/Twitter avec image de partage générée par
     `next/og`, URL canonique déclarée page par page, favicon et manifest. Seule la production est
     indexable (`VERCEL_ENV === "production"`) ; préprod et previews renvoient `noindex` et un
-    `robots.txt` interdisant tout. Restent à faire : maillage interne vers les profils joueurs
-    (aujourd'hui orphelins pour un moteur), données structurées JSON-LD, réécriture des contenus
-    d'accueil/classement et pages d'atterrissage éditoriales.
+    `robots.txt` interdisant tout. Maillage interne corrigé dans la foulée : le nom d'un joueur est
+    désormais un vrai lien vers sa fiche partout dans l'application (classement, accueil, tournois,
+    défis) — ces pages n'étaient auparavant atteignables que par une carte affichée au survol, donc
+    invisibles pour un moteur. Titres et descriptions propres à chaque page publique, `noindex` sur
+    les pages réservées aux comptes connectés, données structurées sur les fiches joueur.
+    Restent à faire : réécriture des contenus d'accueil/classement, données structurées sur l'aide
+    et les tournois, pages d'atterrissage éditoriales, et optimisation des Core Web Vitals.
 
 Connu, pas encore corrigé :
 - Au moins un match antérieur au 2026-07-29 (avant l'introduction de l'ordre de stockage stable

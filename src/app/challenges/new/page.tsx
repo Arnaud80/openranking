@@ -28,6 +28,8 @@ async function envoyerDefi(formData: FormData) {
   redirect("/challenges");
 }
 
+export const metadata = { robots: { index: false, follow: false } };
+
 export default async function NewChallengePage({
   searchParams,
 }: {

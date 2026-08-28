@@ -216,6 +216,11 @@ Les fondations SEO sont générées par Next à partir de `src/lib/seo.ts` (cons
 - `src/app/manifest.ts`, `src/app/favicon.ico`, `src/app/icon.svg`, `src/app/apple-icon.png`.
 - Metadata : le layout racine porte le gabarit de titre, la description, Open Graph et Twitter ;
   **chaque page déclare son propre `canonique("/son-chemin")`** (cf. CLAUDE.md).
+- `src/components/json-ld.tsx` — données structurées schema.org (fiches joueur : `ProfilePage`).
+- Les pages réservées aux comptes connectés (`/profile`, `/challenges`, `/login`…) sont en
+  `noindex`, tout comme les profils de comptes supprimés et les tournois privés.
+- Le nom d'un joueur est un vrai lien vers sa fiche `/players/[id]` partout dans l'application
+  (`PlayerHoverCard`) : c'est ce qui rend ces pages découvrables par un moteur.
 
 À faire une fois côté dashboard, hors dépôt :
 
