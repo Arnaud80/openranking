@@ -1026,6 +1026,39 @@ seul maillage interne vers les pages éditoriales : sans lui elles ne seraient l
 part et n'auraient aucune autorité. **Ajouter une nouvelle page éditoriale = l'ajouter à la fois à
 `.footer-nav` et à `PAGES_STATIQUES` dans `sitemap.ts`.**
 
+**Photos de profil servies via `next/image`** (2026-08-28) : les fichiers stockés font 512×512
+(cf. « Photo capture » ci-dessus) alors qu'ils s'affichent entre 30 et 56 px — une page de classement
+téléchargeait donc ~60 Ko par joueur pour une pastille de 30 px (mesuré : 59 495 octets contre
+1 408 octets une fois optimisé en ×2, soit 42× moins). `PhotoProfil` (`src/components/avatar.tsx`,
+exporté à part pour que `layout.tsx` s'en serve aussi sur l'avatar du bandeau) rend un
+`next/image`, **sans prop `sizes`** : la passer ferait basculer Next sur les largeurs responsives
+(jusqu'à 3840 px) au lieu du ×1/×2 tiré de `images.imageSizes`.
+
+**`src/lib/image-hosts.mjs` est la source unique des hôtes d'images distantes**, partagée entre
+`next.config.mjs` (`images.remotePatterns`) et `avatar.tsx` (`hoteOptimisable()`). En `.mjs`
+délibérément : `next.config.mjs` ne peut pas importer de TypeScript, et dupliquer la liste la ferait
+diverger. `hoteOptimisable()` doit accepter **exactement** ce que `remotePatterns` accepte, chemin
+compris — une URL qu'il laisserait passer mais que Next refuserait donnerait une image cassée au
+lieu du repli en `<img>` brut. `src/lib/image-hosts.test.ts` verrouille ça (sous-domaines Supabase
+des deux projets, CDN Google/Facebook, rejet d'un domaine sosie type
+`evil-supabase.co.attaquant.fr`). **Ajouter un hôte = l'ajouter dans ce fichier uniquement**, et
+compléter le test.
+
+**Un en-tête `Cache-Control` dans `next.config.mjs` ne doit viser que `public/`** : `icon.svg`,
+`favicon.ico` et `apple-icon.png` sont des routes de métadonnées servies par Next, qui pose déjà son
+propre `Cache-Control` — une règle `headers()` sur ces chemins produit **deux en-têtes concurrents**
+sur la même réponse (constaté et retiré le jour même). Seul `/brand/:chemin*` en a une.
+
+**Le double appel `supabase.auth.getUser()` (middleware puis layout) n'a pas été supprimé**, bien
+qu'il coûte deux allers-retours réseau vers Supabase avant le moindre octet de HTML. Propager
+l'identité du middleware vers le layout via un en-tête de requête est faisable, mais un en-tête
+peut être fabriqué par le client : il faudrait le réécrire *systématiquement* dans le middleware, y
+compris pour un visiteur anonyme, sous peine d'usurpation d'identité dans le bandeau. Le gain
+(l'affichage d'un nom et d'un avatar) ne justifie pas ce risque sur le chemin critique
+d'authentification — d'autant que ce fichier a déjà causé un incident de production (cf. plus bas).
+`getClaims()`, qui validerait le JWT localement sans appel réseau, n'existe pas dans
+`@supabase/supabase-js@2.45.0` : à reconsidérer lors d'une future montée de version, isolément.
+
 ## Conventions & known gotchas
 
 - **`src/middleware.ts` must never let `supabase.auth.getUser()` throw uncaught** — a real
