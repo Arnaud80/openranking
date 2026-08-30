@@ -51,7 +51,7 @@ export function PlayerHoverCard({ userId, children }: { userId: string; children
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<PlayerProfile | null | undefined>(undefined);
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
-  const triggerRef = useRef<HTMLSpanElement>(null);
+  const triggerRef = useRef<HTMLAnchorElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout>>();
 
   function ouvrir() {
@@ -90,21 +90,25 @@ export function PlayerHoverCard({ userId, children }: { userId: string; children
 
   return (
     <>
-      <span
+      {/* Le déclencheur est un vrai <a href="/players/…">, pas un <span> :
+          c'est la seule chose qui rend les profils joueurs découvrables par un
+          moteur de recherche. La carte étant rendue dans un portail au survol
+          (côté client uniquement), aucun lien vers /players/[id] n'existait
+          jusqu'ici dans le HTML servi — ces pages étaient donc orphelines, y
+          compris depuis le classement public. Le survol ouvre toujours la
+          carte ; le clic navigue désormais vers le profil complet, ce que la
+          carte proposait déjà via son propre lien. */}
+      <Link
+        href={`/players/${userId}`}
         ref={triggerRef}
         className="player-hover-trigger"
-        tabIndex={0}
         onMouseEnter={ouvrir}
         onMouseLeave={fermerAvecDelai}
         onFocus={ouvrir}
         onBlur={fermerAvecDelai}
-        onClick={(e) => {
-          e.stopPropagation();
-          open ? setOpen(false) : ouvrir();
-        }}
       >
         {children}
-      </span>
+      </Link>
       {open &&
         coords &&
         typeof document !== "undefined" &&

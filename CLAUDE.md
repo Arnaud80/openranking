@@ -924,6 +924,141 @@ without a per-environment variant. `tournaments.mixite` needed no separate backf
 not null default 'mixte'` on an existing table already retro-fills every existing row in the same
 statement.
 
+**SEO — fondations** (ajoutées 2026-08-28) : `src/lib/seo.ts` centralise `SITE_URL`
+(`NEXT_PUBLIC_SITE_URL`, sinon `https://openranking.fr`), `SITE_NAME`, `IS_INDEXABLE`
+(`process.env.VERCEL_ENV === "production"` — même condition que le badge PRÉPROD du layout),
+`absoluteUrl()` et `canonique()`. **Ne pas y utiliser `siteOrigin()`** (`src/lib/site.ts`) : celui-ci
+lit `headers()`, ce qui basculerait `sitemap.ts`/`robots.ts` en rendu dynamique — ces deux routes
+doivent rester `○ (Static)` dans le récapitulatif de `npm run build`, c'est le contrôle le plus
+rapide qu'on n'a rien cassé. Pour la même raison, `src/app/sitemap.ts` passe par un **troisième**
+client Supabase, `createPublicClient()` (`src/lib/supabase/public.ts`) — `supabase-js` sans cookies,
+à côté de `server.ts` (cookies) et `client.ts` (navigateur) ; à réserver aux lectures publiques hors
+session, puisqu'il est anonyme au regard de toute RLS `auth.uid()`. Le sitemap liste les joueurs via
+la RPC existante **`get_classement_tennis(p_limit)`** avec une limite large : elle est `security
+definer`, appelable par le rôle `anon`, et exclut déjà `is_deleted` côté serveur — un select direct
+sur `sport_profiles` ne le pourrait pas (`public.users` n'est pas lisible publiquement), même
+contrainte que `get_public_profiles`. Seuls les tournois `type = 'ouvert'` y figurent.
+
+**Convention : le canonical se déclare page par page, jamais dans le layout racine.** Un
+`alternates: { canonical: "/" }` dans `src/app/layout.tsx` est **hérité tel quel** par toutes les
+pages filles (Next ne le recalcule pas depuis l'URL courante) : `/aide` et `/classement` se
+déclaraient ainsi comme des copies de l'accueil, ce qui demande à Google de les désindexer — pire
+que pas de canonical du tout. Bug introduit et corrigé le même jour, détecté seulement en
+inspectant le HTML rendu, pas au build. Chaque page fait donc `...canonique("/son-chemin")` en tête
+de son `metadata` (ou de son `generateMetadata`), et le layout n'en déclare aucun — idem pour
+`openGraph.url`, que `canonique()` pose aussi. **Toute nouvelle page publique doit appeler
+`canonique()` et être ajoutée à `PAGES_STATIQUES` dans `sitemap.ts`.** Le layout fournit en
+revanche le `title.template` (`%s — Openranking`), donc le titre d'une page fille est court
+(`title: "Aide"`, pas `"Aide — Openranking"` — sinon le suffixe est doublé).
+
+`src/middleware.ts`'s matcher exclut aussi les ressources SEO (`robots.txt`, `sitemap.xml`,
+`manifest.webmanifest`, icônes, `opengraph-image`, `twitter-image`) : sans ça chaque requête sur
+l'une d'elles déclenchait un aller-retour réseau `supabase.auth.getUser()` et posait des cookies
+`sb-*` sur des réponses qui doivent rester cachables par le CDN. `src/app/opengraph-image.tsx`
+(réexporté par `twitter-image.tsx`) génère l'image de partage 1200×630 via `next/og`, **sans**
+`runtime = "edge"` — avec, la route passait en dynamique et était recalculée à chaque partage.
+
+**Maillage interne — `PlayerHoverCard` est un vrai lien** (changé 2026-08-28) :
+`src/components/player-hover-card.tsx` rendait son déclencheur dans un `<span tabIndex={0}>`, et la
+carte elle-même via `createPortal` au survol, côté client uniquement. Aucun `<a href="/players/…">`
+n'existait donc dans le HTML servi : **toutes les pages `/players/[id]` étaient orphelines pour un
+moteur**, y compris depuis le classement public — le seul lien serveur venait de `/profile`, qui est
+protégé par auth. Le déclencheur est maintenant un `<Link href={`/players/${userId}`}>`, ce qui
+corrige d'un coup les 30+ points d'appel (classement, accueil, tableau/poules de tournoi, liste des
+participants, `/challenges`, `/players/[id]`). Le survol ouvre toujours la carte ; le clic navigue
+vers le profil, ce que la carte proposait déjà via son propre lien — l'ancien `onClick` qui
+basculait l'ouverture a disparu. `.player-hover-trigger` (`globals.css`) porte pour cela
+`color: inherit` et `text-decoration: none` : sans ça la règle globale `a { color: var(--primary) }`
+repeindrait les noms en vert foncé sur les fonds sombres (`.card--primary`, `.score-card`) où ils
+doivent rester clairs. **Ne pas remettre de `<span>` ici**, et vérifier l'absence d'ancre imbriquée
+(`document.querySelectorAll('a a')`) si un nom de joueur est un jour placé à l'intérieur d'un lien.
+
+**Convention : toute page non publique porte `robots: { index: false, follow: false }`.** Concerné :
+`/login` (via `src/app/login/layout.tsx` — la page est un Client Component et ne peut donc pas
+exporter de `metadata`, ce layout minimal n'existe que pour ça), `/profile`, `/challenges`,
+`/challenges/new`, `/tournaments/new`, `/tournaments/join/[token]`, `/compte-supprime`, un profil de
+compte supprimé (`is_deleted`) et un tournoi `type != 'ouvert'` (dans son `generateMetadata`). Les
+mêmes chemins sont en `Disallow` dans `robots.ts` — les deux sont complémentaires, pas redondants :
+le `Disallow` économise du budget de crawl, le `noindex` couvre une URL découverte autrement.
+
+**`src/components/json-ld.tsx`** rend les données structurées schema.org côté serveur. Utilisé sur
+le layout racine (`WebSite` + `SportsOrganization`, dans un `@graph`), `/aide` (`FAQPage`),
+`/classement` (`ItemList` des joueurs classés), `/players/[id]` (`ProfilePage` + `Person`) et
+`/tournaments/[id]` (`SportsEvent`, **uniquement pour un tournoi `ouvert`** — un tournoi privé étant
+en `noindex`, le décrire n'aurait pas de sens). Les valeurs viennent toujours de la base, jamais
+d'une saisie non contrôlée, et `<` est échappé pour qu'une valeur contenant `</script>` ne puisse pas
+refermer la balise.
+
+**La FAQ de `/aide` a une seule source, le tableau `FAQ` en tête de `src/app/aide/page.tsx`** — il
+alimente à la fois la section `#faq` visible et le JSON-LD `FAQPage`. Le balisage schema.org n'est
+légitime que si la question et sa réponse sont réellement affichées sur la page : **ne jamais
+ajouter une entrée au JSON-LD sans qu'elle soit rendue**, ni l'inverse ; écrire l'entrée une seule
+fois dans ce tableau suffit pour les deux. Les valeurs chiffrées y sont interpolées depuis
+`ELO_INITIAL_PAR_DEFAUT`/`kFactorFor()` plutôt qu'écrites en dur, même raison que l'exemple chiffré
+plus haut dans la page : la FAQ ne peut pas dériver du moteur réel.
+
+**Le H1 public de l'accueil est distinct de celui d'un joueur connecté** (`src/app/page.tsx`) : le
+visiteur non connecté voit « Classement ELO du tennis amateur » suivi d'un paragraphe
+`.page-intro`, le joueur connecté garde « Bonjour, {prénom} » et aucun intro. Avant 2026-08-28 le
+H1 public était le mot « Bienvenue », sans aucun mot-clé. Ne pas unifier les deux.
+
+**Pages éditoriales — `src/app/(marketing)/`** (ajoutées 2026-08-28) : quatre pages de contenu
+statiques visant des requêtes réelles — `/classement-elo-tennis` (page pilier ELO),
+`/equivalence-classement-fft-elo` (tableau de correspondance FFT/ELO), `/trouver-un-partenaire-de-tennis`
+(système de défis + mixité), `/tournois-tennis-amateur` (formats, invitations, liste des tournois
+ouverts). Groupe de routes sans layout : il n'existe que pour les regrouper dans l'arborescence, il
+n'ajoute rien au DOM (les pages restent donc des enfants directs de `<main>` et héritent bien du
+gabarit `main > div:not(.page)`). **Pas de MDX ni de CMS** — du TSX comme le reste du projet.
+Elles réutilisent `.help-page` / `.help-table` / `.page-intro` de `/aide` plus `CtaInscription`
+(`src/app/(marketing)/cta.tsx`, lui-même bâti sur `.card--soft` + `.pill--accent`) ; aucune classe
+CSS nouvelle en dehors de `.footer-nav`.
+
+**Ces pages doivent compléter `/aide`, jamais la dupliquer** : `/aide` reste la référence produit
+pour un joueur déjà inscrit, les pages `(marketing)` visent l'acquisition. Les liens croisés
+existent dans les deux sens (section `#contact` de `/aide` → les quatre pages, et chaque page →
+la section `/aide` correspondante) ; les garder si l'une des deux bouge. Les valeurs chiffrées
+(barème fédéral, ELO par défaut, K-factor, exemple de gain de points) y sont **lues depuis la base
+ou calculées par `src/lib/elo.ts`**, jamais écrites en dur — même discipline que `/aide`, pour la
+même raison : un chiffre recopié à la main finit par diverger du moteur réel.
+
+**`.footer-nav` (`src/app/layout.tsx`)** est le bloc de liens au-dessus du pied de page. C'est le
+seul maillage interne vers les pages éditoriales : sans lui elles ne seraient liées depuis nulle
+part et n'auraient aucune autorité. **Ajouter une nouvelle page éditoriale = l'ajouter à la fois à
+`.footer-nav` et à `PAGES_STATIQUES` dans `sitemap.ts`.**
+
+**Photos de profil servies via `next/image`** (2026-08-28) : les fichiers stockés font 512×512
+(cf. « Photo capture » ci-dessus) alors qu'ils s'affichent entre 30 et 56 px — une page de classement
+téléchargeait donc ~60 Ko par joueur pour une pastille de 30 px (mesuré : 59 495 octets contre
+1 408 octets une fois optimisé en ×2, soit 42× moins). `PhotoProfil` (`src/components/avatar.tsx`,
+exporté à part pour que `layout.tsx` s'en serve aussi sur l'avatar du bandeau) rend un
+`next/image`, **sans prop `sizes`** : la passer ferait basculer Next sur les largeurs responsives
+(jusqu'à 3840 px) au lieu du ×1/×2 tiré de `images.imageSizes`.
+
+**`src/lib/image-hosts.mjs` est la source unique des hôtes d'images distantes**, partagée entre
+`next.config.mjs` (`images.remotePatterns`) et `avatar.tsx` (`hoteOptimisable()`). En `.mjs`
+délibérément : `next.config.mjs` ne peut pas importer de TypeScript, et dupliquer la liste la ferait
+diverger. `hoteOptimisable()` doit accepter **exactement** ce que `remotePatterns` accepte, chemin
+compris — une URL qu'il laisserait passer mais que Next refuserait donnerait une image cassée au
+lieu du repli en `<img>` brut. `src/lib/image-hosts.test.ts` verrouille ça (sous-domaines Supabase
+des deux projets, CDN Google/Facebook, rejet d'un domaine sosie type
+`evil-supabase.co.attaquant.fr`). **Ajouter un hôte = l'ajouter dans ce fichier uniquement**, et
+compléter le test.
+
+**Un en-tête `Cache-Control` dans `next.config.mjs` ne doit viser que `public/`** : `icon.svg`,
+`favicon.ico` et `apple-icon.png` sont des routes de métadonnées servies par Next, qui pose déjà son
+propre `Cache-Control` — une règle `headers()` sur ces chemins produit **deux en-têtes concurrents**
+sur la même réponse (constaté et retiré le jour même). Seul `/brand/:chemin*` en a une.
+
+**Le double appel `supabase.auth.getUser()` (middleware puis layout) n'a pas été supprimé**, bien
+qu'il coûte deux allers-retours réseau vers Supabase avant le moindre octet de HTML. Propager
+l'identité du middleware vers le layout via un en-tête de requête est faisable, mais un en-tête
+peut être fabriqué par le client : il faudrait le réécrire *systématiquement* dans le middleware, y
+compris pour un visiteur anonyme, sous peine d'usurpation d'identité dans le bandeau. Le gain
+(l'affichage d'un nom et d'un avatar) ne justifie pas ce risque sur le chemin critique
+d'authentification — d'autant que ce fichier a déjà causé un incident de production (cf. plus bas).
+`getClaims()`, qui validerait le JWT localement sans appel réseau, n'existe pas dans
+`@supabase/supabase-js@2.45.0` : à reconsidérer lors d'une future montée de version, isolément.
+
 ## Conventions & known gotchas
 
 - **`src/middleware.ts` must never let `supabase.auth.getUser()` throw uncaught** — a real

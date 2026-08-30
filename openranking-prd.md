@@ -191,6 +191,7 @@
 - **Sécurité** : chiffrement des données sensibles au repos et en transit (TLS), conformité RGPD (le service traite des données personnelles d'utilisateurs européens), gestion des consentements, droit à l'oubli — **implémenté** via la suppression de compte en libre-service sur "Mon profil" (anonymisation + bannissement, cf. §4.1).
 - **Performance** : temps de réponse < 300ms sur les pages clés, recalcul ELO asynchrone si besoin.
 - **Scalabilité** : architecture permettant l'ajout futur d'autres sports sans refonte.
+- **Visibilité (SEO)** : le site doit être découvrable et indexable par les moteurs de recherche — `robots.txt` et `sitemap.xml` générés, metadata et Open Graph propres à chaque page, URL canoniques, contenu public accessible sans compte. Seule la production est indexable ; préprod et previews sont en `noindex`. **Partiellement implémenté** (fondations techniques livrées, cf. §10).
 - **Disponibilité** : cible 99.5% (site communautaire, pas de criticité vie/mort, mais dispo raisonnable attendue).
 - **Hébergement** : privilégier une offre **gratuite** pour le MVP (ex. tiers gratuits Vercel/Supabase/Neon selon stack retenue) ; à défaut, **GCP** comme cible par défaut (Cloud Run, Cloud SQL).
 
@@ -351,6 +352,31 @@ Fait :
     et aux tournois (choix mixte/masculin/féminin fixé à la création, section 4.4). Comptes existants
     rattrapés à "Masculin" en production (composition réelle connue du club à ce jour) et déduits du
     prénom pour les données de démonstration en préprod.
+
+21. ✅ Fondations de référencement naturel : `robots.txt` et `sitemap.xml` générés par Next
+    (le sitemap couvre les pages publiques, un lien par joueur et les tournois ouverts), gabarit de
+    titre et description au niveau du layout, Open Graph/Twitter avec image de partage générée par
+    `next/og`, URL canonique déclarée page par page, favicon et manifest. Seule la production est
+    indexable (`VERCEL_ENV === "production"`) ; préprod et previews renvoient `noindex` et un
+    `robots.txt` interdisant tout. Maillage interne corrigé dans la foulée : le nom d'un joueur est
+    désormais un vrai lien vers sa fiche partout dans l'application (classement, accueil, tournois,
+    défis) — ces pages n'étaient auparavant atteignables que par une carte affichée au survol, donc
+    invisibles pour un moteur. Titres et descriptions propres à chaque page publique, `noindex` sur
+    les pages réservées aux comptes connectés, données structurées sur les fiches joueur.
+    Contenus et données structurées ensuite : titre public de l'accueil porteur de sens (c'était le
+    mot « Bienvenue »), introduction explicative sur le classement, section « Questions fréquentes »
+    ajoutée à `/aide`, et balisage schema.org sur l'ensemble du site (site, aide, classement, fiches
+    joueur, tournois ouverts). La page « Mentions légales » documente désormais l'indexation
+    publique des fiches joueur et les moyens de s'y opposer.
+    Quatre pages éditoriales ajoutées ensuite (`/classement-elo-tennis`,
+    `/equivalence-classement-fft-elo`, `/trouver-un-partenaire-de-tennis`,
+    `/tournois-tennis-amateur`), liées depuis chaque page du site via un bloc de navigation en pied
+    de page. Enfin, optimisation des Core Web Vitals : les photos de profil, stockées en 512×512 mais
+    affichées entre 30 et 56 px, sont désormais redimensionnées et servies en format moderne
+    (environ 60 Ko économisés par photo affichée), et les ressources statiques ont un cache
+    explicite. Non retenu volontairement : la suppression du double appel d'authentification
+    (middleware puis layout), dont le gain ne justifie pas le risque sur le chemin critique
+    d'authentification.
 
 Connu, pas encore corrigé :
 - Au moins un match antérieur au 2026-07-29 (avant l'introduction de l'ordre de stockage stable

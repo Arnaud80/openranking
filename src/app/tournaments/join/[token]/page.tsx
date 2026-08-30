@@ -8,6 +8,8 @@ import { resolveInvitationToken } from "@/lib/tournaments";
  * tournoi complète, qui affiche déjà tout (participants, lien, etc.) et sait
  * proposer le bouton "Rejoindre" via ?join=<token> (cf. rejoindreViaLien
  * dans tournaments/[id]/page.tsx). */
+export const metadata = { robots: { index: false, follow: false } };
+
 export default async function JoinTournamentPage({ params }: { params: { token: string } }) {
   const resolved = await resolveInvitationToken(params.token);
   if (!resolved) {

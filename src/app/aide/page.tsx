@@ -1,8 +1,68 @@
-import { kFactorFor, expectedScore } from "@/lib/elo";
+import { canonique } from "@/lib/seo";
+import { kFactorFor, expectedScore, ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
+import { JsonLd } from "@/components/json-ld";
 import { getBaremeClassementFederal } from "@/lib/federal-ranking";
 
+/**
+ * Questions fréquentes — source unique du bloc visible et du JSON-LD `FAQPage`
+ * plus bas. Le balisage schema.org n'est légitime que si la question et sa
+ * réponse sont réellement affichées sur la page : garder les deux en phase en
+ * ne les écrivant qu'une fois ici.
+ */
+const FAQ: { question: string; reponse: string }[] = [
+  {
+    question: "Openranking est-il gratuit ?",
+    reponse:
+      "Oui, entièrement, et sans publicité. Le site est financé par des dons libres, via le lien « Payer un café » en pied de page.",
+  },
+  {
+    question: "Faut-il être licencié pour s'inscrire ?",
+    reponse:
+      "Non. La licence et le classement fédéral sont facultatifs. Déclarer votre classement fédéral sert uniquement à calculer un ELO de départ cohérent ; sans lui, vous démarrez à " +
+      `${ELO_INITIAL_PAR_DEFAUT}.`,
+  },
+  {
+    question: "Comment mon classement de départ est-il déterminé ?",
+    reponse:
+      "Il est déduit de votre classement fédéral si vous le déclarez, selon le tableau de correspondance publié sur cette page. Sans classement déclaré, votre ELO de départ est de " +
+      `${ELO_INITIAL_PAR_DEFAUT}. Une fois votre premier match validé, votre ELO ne dépend plus que de vos résultats : modifier votre classement fédéral ne le réinitialise pas.`,
+  },
+  {
+    question: "Combien de points rapporte une victoire ?",
+    reponse:
+      "Cela dépend de l'écart de niveau. Battre un adversaire mieux classé rapporte davantage que battre plus faible, et perdre contre plus faible coûte davantage. Le nombre de points en jeu est aussi proportionnel au K-factor : " +
+      `${kFactorFor(0)} tant que vous avez joué moins de 20 matchs, ${kFactorFor(20)} ensuite.`,
+  },
+  {
+    question: "Femmes et hommes sont-ils classés ensemble ?",
+    reponse:
+      "Oui, tout le monde figure dans un classement unique, sans catégories séparées. Un vivier unique rend beaucoup plus facile la recherche d'un adversaire de son niveau. Chacun peut néanmoins indiquer dans son profil ne vouloir jouer que des rencontres non mixtes : les défis et inscriptions incompatibles sont alors bloqués.",
+  },
+  {
+    question: "Que se passe-t-il si mon adversaire ne valide pas le score ?",
+    reponse:
+      "Un rappel lui est envoyé, puis le score proposé est validé automatiquement au bout de 72 heures sans réaction de sa part.",
+  },
+  {
+    question: "Et si nous ne sommes pas d'accord sur le score ?",
+    reponse:
+      "Votre adversaire peut contre-proposer un autre score, ou déclarer un litige. Un match en litige est exclu du calcul du classement tant qu'il n'est pas résolu : il n'affecte l'ELO d'aucun des deux joueurs.",
+  },
+  {
+    question: "Combien de défis puis-je avoir en cours ?",
+    reponse:
+      "Jusqu'à 3 défis envoyés en attente de réponse, et jusqu'à 3 matchs en cours en parallèle. Ces deux plafonds sont indépendants. Un défi sans réponse expire au bout de 72 heures.",
+  },
+  {
+    question: "Puis-je supprimer mon compte ?",
+    reponse:
+      "Oui, depuis « Mon profil », sans passer par le support. Vos données personnelles sont effacées et votre nom est remplacé par « Joueur supprimé ». Les matchs déjà validés restent visibles pour vos adversaires : ils font partie de leur propre historique de classement.",
+  },
+];
+
 export const metadata = {
-  title: "Aide — Openranking",
+  ...canonique("/aide"),
+  title: "Aide",
   description:
     "Toute l'aide Openranking : calcul du classement ELO, défis, validation des scores, tournois, profil et notifications.",
 };
@@ -51,6 +111,9 @@ export default async function AidePage() {
           </li>
           <li>
             <a href="#notifications">Notifications par email</a>
+          </li>
+          <li>
+            <a href="#faq">Questions fréquentes</a>
           </li>
           <li>
             <a href="#contact">Besoin d&apos;aide ?</a>
@@ -301,6 +364,27 @@ export default async function AidePage() {
         </p>
       </section>
 
+      <section id="faq">
+        <h2>Questions fréquentes</h2>
+        {FAQ.map((item) => (
+          <div key={item.question}>
+            <h3>{item.question}</h3>
+            <p>{item.reponse}</p>
+          </div>
+        ))}
+        <JsonLd
+          data={{
+            "@context": "https://schema.org",
+            "@type": "FAQPage",
+            mainEntity: FAQ.map((item) => ({
+              "@type": "Question",
+              name: item.question,
+              acceptedAnswer: { "@type": "Answer", text: item.reponse },
+            })),
+          }}
+        />
+      </section>
+
       <section id="contact">
         <h2>Besoin d&apos;aide ?</h2>
         <p>
@@ -308,6 +392,13 @@ export default async function AidePage() {
           <a href="mailto:contact@openranking.fr">contact@openranking.fr</a>. Pour toute question
           sur les données personnelles ou les mentions légales, consultez la page{" "}
           <a href="/mentions-legales">Mentions légales</a>.
+        </p>
+        <p>
+          Pour aller plus loin :{" "}
+          <a href="/classement-elo-tennis">le classement ELO au tennis</a>,{" "}
+          <a href="/equivalence-classement-fft-elo">l&apos;équivalence avec le classement FFT</a>,{" "}
+          <a href="/trouver-un-partenaire-de-tennis">trouver un partenaire de jeu</a> et{" "}
+          <a href="/tournois-tennis-amateur">organiser un tournoi amateur</a>.
         </p>
       </section>
     </div>

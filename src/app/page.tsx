@@ -7,6 +7,7 @@ import { RankingTable } from "@/components/ranking-table";
 import { PlayerHoverCard } from "@/components/player-hover-card";
 import { acceptChallenge, refuseChallenge } from "@/lib/challenges";
 import { getPublicProfiles } from "@/lib/public-profiles";
+import { canonique } from "@/lib/seo";
 import {
   formatDelta,
   formatElo,
@@ -15,6 +16,8 @@ import {
   jourAbrege,
   nomAffiche,
 } from "@/lib/format";
+
+export const metadata = canonique("/");
 
 /** Polyline de l'historique ELO, projetée dans le viewBox 200×60 du design. */
 function sparklinePoints(values: number[]): string {
@@ -234,9 +237,23 @@ export default async function HomePage({
   return (
     <div className="page page--wide">
       <div className="page-head">
-        <h1 className="page-title">{user ? `Bonjour, ${prenom}` : "Bienvenue"}</h1>
+        {/* Le visiteur non connecté reçoit un vrai titre porteur de sens (pour
+            lui comme pour un moteur) : le H1 public était le mot "Bienvenue".
+            Le joueur connecté garde son accueil personnalisé. */}
+        <h1 className="page-title">
+          {user ? `Bonjour, ${prenom}` : "Classement ELO du tennis amateur"}
+        </h1>
         <div className="page-head-meta">Saison {annee} · Tennis</div>
       </div>
+
+      {!user && (
+        <p className="page-intro">
+          Openranking classe les joueuses et joueurs de tennis amateur sur un ELO unique et
+          transparent, calculé à partir des matchs réellement joués. Défiez un adversaire de votre
+          niveau, saisissez le score à deux, et votre classement se met à jour automatiquement.
+          C&apos;est gratuit et sans publicité.
+        </p>
+      )}
 
       {searchParams.erreur && (
         <div className="card" style={{ marginBottom: 20, borderColor: "var(--down)" }}>
@@ -509,9 +526,19 @@ export default async function HomePage({
             <p>
               Battre un adversaire plus fort que vous rapporte plus de points que battre plus
               faible — et inversement pour une défaite. Aucune formule cachée : tout le calcul est
-              public et expliqué en détail.
+              public et <Link href="/aide#classement-elo">expliqué en détail</Link>, exemple chiffré
+              à l&apos;appui.
             </p>
-            <Link href="/aide#classement-elo">Comment ça marche →</Link>
+            <p>
+              Votre ELO de départ est déduit de votre classement fédéral si vous le déclarez, puis
+              il n&apos;évolue plus que par vos résultats. Un score n&apos;est pris en compte
+              qu&apos;une fois validé par les deux joueurs, et un match contesté est exclu du calcul.
+            </p>
+            <p>
+              Tout le monde figure dans le même classement, sans catégories séparées : un vivier
+              unique, c&apos;est un adversaire de votre niveau bien plus facile à trouver.{" "}
+              <Link href="/aide#classement-mixte">En savoir plus sur la mixité</Link>.
+            </p>
           </section>
         </div>
       </div>
