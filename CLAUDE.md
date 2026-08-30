@@ -431,17 +431,34 @@ run with an active user session:
 `createClient()`, unchanged for every pre-existing caller) so the batch versions above can pass in
 the admin client instead — **don't** add a second, duplicate implementation for the batch case,
 inject the client into the existing function like this pattern. Each RPC these functions call
-(`generate_tournament_matches`, `apply_elo_update`) checks `auth.uid() = <owner>` internally; with
-the service-role client `auth.uid()` is `null`, and `null <> x` evaluates to `null`, which a
-PL/pgSQL `IF` treats as false — so the check is silently skipped rather than raising. This is a
-deliberate, accepted side-channel for trusted server-side batch code only (the service-role key is
-never exposed to the client) — don't "fix" it by adding an explicit service-role bypass to these
-RPCs, and don't reuse this null-`auth.uid()` behavior to justify calling a security-definer RPC from
-the admin client anywhere a real user should have been the one authorizing the action.
-`CRON_SECRET` (`.env.example`) gates the route in production — Vercel Cron sends it automatically as
-`Authorization: Bearer $CRON_SECRET` once the env var is set on the Vercel project (not `.env.local`)
-— but the route itself does the check, Vercel doesn't enforce it. Left unset, `/api/cron` is callable
-by anyone; set it before relying on this in production.
+(`generate_tournament_matches`, `apply_elo_update`, `close_match_with_result`) checks
+`auth.uid() = <owner>` internally, and the batch (service-role client) is distinguished from a real
+user by `public.est_appel_service_role()` — which reads the JWT claim `role = 'service_role'`, not by
+the accident of a `null` `auth.uid()`. **This changed in migration `019_security_hardening.sql`
+(2026-08-30) and the old reasoning was a real vulnerability, not a "deliberate side-channel"**: the
+guards used `if auth.uid() <> owner`, and for the `anon` role `auth.uid()` is also `null`, so
+`null <> x` was `null` and the `IF` never raised — combined with the fact that these functions had
+**no `REVOKE`** (they defaulted to `EXECUTE TO PUBLIC`), any anonymous caller with only the public
+anon key could invoke `apply_elo_update`/`delete_tournament`/etc. and rewrite any player's ELO or
+delete any tournament. 019 fixes this two ways: (a) `est_appel_service_role()` in every guard
+(`if not est_appel_service_role() and (auth.uid() is null or auth.uid() <> owner)`), and (b) an
+explicit `revoke execute ... from public` + `grant ... to authenticated, service_role` on every write
+function. **When adding a new security-definer write function, follow both**: guard with
+`est_appel_service_role()` (never rely on the `null`-`auth.uid()` behavior) and add the
+`revoke`/`grant` pair — a function left callable by `anon` is the exact hole 019 closed. Column-level
+tampering is blocked by `BEFORE UPDATE` triggers that key on transaction-local flags
+(`app.autoriser_ecriture_elo` set by `apply_elo_update`, `app.autoriser_transition_match` by
+`close_match_with_result`, `app.autoriser_seeding` by `generate_tournament_matches`) — so the ELO
+close path now goes through `close_match_with_result` (a definer RPC) instead of a direct
+`matches` update in `applyEloAndClose`, and the `sport_profiles`/`matches`/`users`/
+`tournament_participants` competitive/sensitive columns can't be written directly by a player.
+`CRON_SECRET` (`.env.example`) gates the route — Vercel Cron sends it automatically as
+`Authorization: Bearer $CRON_SECRET` once the env var is set on the Vercel project (not `.env.local`).
+**As of migration 019's app changes, `/api/cron` fails closed in production** (`VERCEL_ENV ===
+"production"` or `NODE_ENV === "production"`): if `CRON_SECRET` is unset it returns `503` instead of
+running the batch, and the secret comparison is constant-time. Previously an unset secret left the
+route world-callable (mass-mail / DB-mutation DoS). Set `CRON_SECRET` on the Vercel project before
+relying on the cron in production.
 
 **`?dryRun=1` on `/api/cron`** (added 2026-08-05, same day): a real, side-effect-free dry run, not
 just email suppression — every DB write these five batches would otherwise make (marking a
@@ -503,9 +520,35 @@ table's UPDATE RLS policy was extended with the same `OR exists(... tournaments.
 auth.uid() ...)` clause in the same migration, scoped to `matches.tournament_id` so plain
 challenge-born matches (no tournament) are unaffected.
 
+**Security hardening — migration `019_security_hardening.sql` (2026-08-30)**: a full security audit
+found and closed a class of authorization bypasses. The headline was **C1** (anonymous RPC bypass,
+see the batch section above) but the migration also: made the `sport_profiles` UPDATE column-safe
+(a player could set their own `elo_rating`/`nb_matchs_joues` — now blocked by
+`trg_protege_sport_profile`, `elo_rating` editable only pre-match and within the barème); made the
+`matches` UPDATE column-safe (a player could set `statut='valide'`/`vainqueur_id` directly, skipping
+the propose→validate state machine — now blocked by `trg_protege_match`, closure only via
+`close_match_with_result`); added `WITH CHECK` + `trg_protege_user` to `users` (self-un-delete /
+un-block / `id` rewrite blocked); tightened `tournament_participants` INSERT to require an open+open
+tournament, organizer, or a real invite (gate-crashing private tournaments — the link path now goes
+through `join_via_lien`); bounded `get_public_profiles` (≤200 ids/call) and `get_classement_tennis`
+(≤500) against bulk PII scraping; added ELO bounds to `apply_elo_update`; validated bracket-match
+players in `generate_tournament_matches`; and hardened `handle_new_user`'s `avatar_source`. **App
+layer, same change**: participation/auth checks added to the `valider`/`litige`/`saisirScore`
+server actions and to `acceptChallenge`/`validerScore`/`mettreEnLitige`/`proposerScore`/
+`contreProposer`/`saisirScoreOrganisateur` (they take the acting user id and verify it); a replay
+guard in `applyEloAndClose` (a terminal match can't be re-validated); open-redirect validation
+(`src/lib/safe-redirect.ts`, used by `/login` + `/auth/callback` — never trust `?next=` raw); a real
+origin check in `enregistrerPhoto`; HTML escaping of user data in emails (`echapperHtml` in
+`src/lib/email.ts`); pinned Supabase image hosts (no more `**.supabase.co` wildcard); and security
+headers (CSP + `frame-ancestors 'none'` etc.) in `next.config.mjs`. **When touching any
+security-definer function, RLS policy, or a `src/lib` write path, keep this posture** — don't
+reintroduce a direct terminal `matches` write, a column-blind `sport_profiles`/`users` update, an
+unescaped user value in an email, or an RPC callable by `anon`.
+
 **RLS shape**: `sport_profiles`, `tournaments`, and `matches` are publicly readable (public ranking
 + public tournament browsing) but writes are scoped to the owning user(s) — for `matches`, the two
-players **or the organizer of the match's tournament** (see `apply_elo_update` above). `elo_history`,
+players **or the organizer of the match's tournament** (see `apply_elo_update` above), and terminal
+validation goes through `close_match_with_result` (migration 019). `elo_history`,
 `trophies`, and `admin_settings` are read-only from the client entirely; the only writer is the
 security-definer RPC / future back-office. **`public.users` itself is NOT publicly readable** —
 only `auth.uid() = id` can select their own row. A nested PostgREST join like
@@ -1061,6 +1104,40 @@ d'authentification — d'autant que ce fichier a déjà causé un incident de pr
 
 ## Conventions & known gotchas
 
+- **Sécurité par défaut — checklist obligatoire pour tout nouveau développement** (posture établie
+  par l'audit du 2026-08-30, migration `019_security_hardening.sql`). Ne pas traiter la sécurité
+  comme une passe finale ; l'appliquer en écrivant le code :
+  1. **Autorisation côté serveur, toujours.** La RLS est le dernier rempart, jamais le seul. Chaque
+     Server Action fait `getUser()` et vérifie que l'utilisateur agissant possède/participe à la
+     ressource — ne jamais faire confiance à un `id` (matchId/challengeId/tournamentId/userId) fourni
+     par le client. Une fonction `src/lib` qui écrit prend l'`userId` de l'appelant et le revérifie
+     (cf. `validerScore`/`mettreEnLitige`/`acceptChallenge`/`saisirScoreOrganisateur`).
+  2. **Nouvelle fonction `security definer` → `revoke execute ... from anon, public` puis
+     `grant ... to authenticated, service_role`.** Révoquer de `public` seul NE SUFFIT PAS (Supabase
+     accorde `EXECUTE` à `anon` explicitement) — c'était la faille C1. Distinguer le batch de
+     l'anonyme par `public.est_appel_service_role()` (claim JWT), jamais par un `auth.uid()` NULL.
+     Exception : une vraie fonction de lecture publique (navigation/pré-login) reste ouverte à `anon`
+     (ex. `get_public_profiles`, `get_classement_tennis`, `pseudo_disponible`).
+  3. **Colonne sensible/compétitive → protéger par trigger `BEFORE UPDATE`**, pas seulement par
+     policy (RLS ne fait pas de granularité colonne). Cf. `trg_protege_sport_profile` (ELO),
+     `trg_protege_match` (statut validé/vainqueur), `trg_protege_user` (suppression/blocage/id),
+     `trg_protege_seeding_participant` (tirage). Une écriture légitime pose un drapeau
+     transaction-local (`set_config('app.autoriser_*','on',true)`) reconnu par le trigger.
+  4. **Redirection depuis un `?next=` / une valeur externe → `cheminInterneSur()`**
+     (`src/lib/safe-redirect.ts`). Jamais `redirect(next)` / `router.push(next)` sur une valeur brute.
+  5. **Donnée utilisateur dans le HTML d'un email → `echapperHtml()`** (`src/lib/email.ts`). Le
+     sujet reste en texte brut (pas de HTML), le corps est échappé autour du balisage voulu.
+  6. **URL/hôte accepté depuis le client (avatar, image, webhook…) → valider l'origine exacte**
+     (`new URL()` + comparaison d'`origin`), pas un `includes()` de sous-chaîne ; et n'élargir la
+     liste d'hôtes d'images que dans `src/lib/image-hosts.mjs` (jamais de joker large type
+     `**.supabase.co` qui couvrirait tout tenant).
+  7. **Après toute évolution schéma/RLS/RPC → relancer le linter sécurité Supabase**
+     (`get_advisors type=security` via MCP, ou l'onglet Advisors) : **aucune fonction d'écriture ne
+     doit apparaître exécutable par `anon`**. Répliquer toute correction DB dans **`schema.sql` ET**
+     la migration (cf. la règle doc-sync). `handle_new_user` et les autres fonctions de trigger ne
+     doivent pas être exécutables en RPC (`revoke ... from anon, authenticated, public`).
+  8. **`/api/cron` et tout endpoint sensible échouent FERMÉ** (401/503) si leur secret manque en
+     production — jamais ouvert par défaut ; comparaison de secret à temps constant.
 - **`src/middleware.ts` must never let `supabase.auth.getUser()` throw uncaught** — a real
   production incident (2026-08-26, `MIDDLEWARE_INVOCATION_FAILED`, 500 on every single route
   including `/favicon.ico`) was caused by a stale/corrupted `sb-*` auth cookie in one visitor's

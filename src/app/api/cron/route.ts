@@ -1,7 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
+import { timingSafeEqual } from "crypto";
 import { runAllBatches } from "@/lib/batch";
 
 export const dynamic = "force-dynamic";
+
+/** Comparaison à temps constant de deux chaînes (évite un oracle temporel sur
+ * le secret cron). Renvoie false si les longueurs diffèrent. */
+function comparaisonConstante(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return timingSafeEqual(bufA, bufB);
+}
 
 /**
  * Déclenchée par Vercel Cron (cf. vercel.json, exécution quotidienne) pour
@@ -22,7 +32,17 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(request: NextRequest) {
   const cronSecret = process.env.CRON_SECRET;
-  if (cronSecret && request.headers.get("authorization") !== `Bearer ${cronSecret}`) {
+  const enProduction = process.env.VERCEL_ENV === "production" || process.env.NODE_ENV === "production";
+
+  // Fail-closed : hors développement local, la route refuse de tourner si
+  // CRON_SECRET n'est pas configurée (faille M2 : sans ce garde, la route
+  // devenait monde-callable et déclenchait des mutations + emails de masse).
+  if (enProduction && !cronSecret) {
+    return NextResponse.json({ erreur: "CRON_SECRET non configurée" }, { status: 503 });
+  }
+
+  const header = request.headers.get("authorization") ?? "";
+  if (cronSecret && !comparaisonConstante(header, `Bearer ${cronSecret}`)) {
     return NextResponse.json({ erreur: "Non autorisé" }, { status: 401 });
   }
 

@@ -32,6 +32,34 @@ contient les évolutions incrémentales appliquées après coup sur une base dé
 `005_public_profile_lookup.sql`, `006_public_profile_lookup_club.sql`), à exécuter dans le même
 éditeur, sur chaque environnement (préprod puis prod) une fois validées.
 
+## Sécurité
+
+La sécurité est **par défaut**, pas une étape finale. Modèle et règles à respecter pour tout
+nouveau développement (cf. `supabase/migrations/019_security_hardening.sql`, audit du 2026-08-30) :
+
+- **Toute autorisation est vérifiée côté serveur.** La RLS Postgres est le dernier rempart, jamais
+  le seul : chaque Server Action vérifie `getUser()` et que l'utilisateur agissant est bien
+  propriétaire/participant de la ressource (ne jamais faire confiance à un `id` fourni par le
+  client). Les fonctions `src/lib` qui écrivent prennent l'`userId` de l'appelant et le revérifient.
+- **Fonctions `security definer` : toujours `revoke execute ... from anon, public` puis
+  `grant ... to authenticated, service_role`.** Supabase accorde `EXECUTE` à `anon` **explicitement**
+  (pas seulement via `PUBLIC`), donc révoquer de `public` seul ne suffit pas — c'était la faille
+  critique corrigée par la migration 019. Le batch service-role est distingué de l'anonyme par
+  `public.est_appel_service_role()` (claim JWT `role='service_role'`), **jamais** par le hasard d'un
+  `auth.uid()` NULL.
+- **Colonnes sensibles protégées par trigger, pas seulement par policy** : ELO/matchs joués
+  (`sport_profiles`), statut validé/vainqueur (`matches`), suppression/blocage (`users`), tirage
+  (`tournament_participants`) ne sont modifiables que par le circuit serveur dédié.
+- **Redirections** : toute destination `?next=` passe par `cheminInterneSur()`
+  (`src/lib/safe-redirect.ts`) — jamais de redirection vers une URL brute (open redirect).
+- **Emails** : toute donnée utilisateur interpolée dans le HTML d'un email passe par
+  `echapperHtml()` (`src/lib/email.ts`).
+- **Après toute évolution de schéma/RLS/RPC**, relancer le linter de sécurité Supabase
+  (`get_advisors type=security` via le MCP, ou l'onglet Advisors du dashboard) : aucune fonction
+  d'écriture ne doit apparaître comme exécutable par `anon`.
+- **Protection contre les mots de passe compromis** (HaveIBeenPwned) : à activer dans le dashboard
+  Supabase (Authentication > Policies > Leaked password protection) — signalé par l'advisor.
+
 ## Emails d'authentification (SMTP)
 
 Le service d'email intégré de Supabase (offre gratuite) est limité à 2 emails d'authentification
