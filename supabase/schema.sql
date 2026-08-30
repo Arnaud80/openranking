@@ -289,7 +289,10 @@ create policy "Les utilisateurs peuvent lire leur propre profil complet"
 
 create policy "Un utilisateur peut modifier son propre profil"
   on public.users for update
-  using (auth.uid() = id);
+  using (auth.uid() = id)
+  with check (auth.uid() = id);
+  -- Colonnes sensibles (id, is_deleted/deleted_at, is_blocked/blocked_message)
+  -- protégées en plus par le trigger trg_protege_user (cf. plus bas).
 
 create policy "Sport profiles lisibles publiquement (classement public)"
   on public.sport_profiles for select
@@ -325,9 +328,34 @@ create policy "Inscriptions aux tournois lisibles publiquement"
   on public.tournament_participants for select
   using (true);
 
+-- INSERT encadré (cf. migration 019, failles H3/H7) : uniquement pour soi, et
+-- seulement si le tournoi est ouvert et accepte encore les inscriptions, OU si
+-- on en est l'organisateur, OU si on y est réellement invité (ligne
+-- tournament_invites par user_id ou par email). Le canal "lien partageable"
+-- passe par join_via_lien (security definer, cf. plus bas).
 create policy "Un utilisateur s'inscrit lui-même à un tournoi"
   on public.tournament_participants for insert
-  with check (auth.uid() = user_id);
+  with check (
+    auth.uid() = user_id
+    and exists (
+      select 1 from public.tournaments t
+      where t.id = tournament_id
+        and (
+          (t.type = 'ouvert' and t.inscriptions_ouvertes = true
+            and (t.date_limite_inscription is null or t.date_limite_inscription >= current_date))
+          or t.organisateur_id = auth.uid()
+          or exists (
+            select 1 from public.tournament_invites i
+            where i.tournament_id = t.id
+              and (
+                i.invited_user_id = auth.uid()
+                or (i.channel = 'email'
+                    and i.invited_email = (select u.email from public.users u where u.id = auth.uid()))
+              )
+          )
+        )
+    )
+  );
 
 create policy "Un utilisateur modifie sa propre inscription"
   on public.tournament_participants for update
@@ -335,7 +363,9 @@ create policy "Un utilisateur modifie sa propre inscription"
   with check (auth.uid() = user_id);
   -- Note : inviter un tiers, le retirer, ou générer les poules/le tableau
   -- passe par des fonctions security definer (cf. plus bas) — la policy
-  -- self-service ci-dessus ne permet d'agir que sur sa propre ligne.
+  -- self-service ci-dessus ne permet d'agir que sur sa propre ligne. Le tirage
+  -- (pool_id/bracket_position/tete_de_serie) est en plus protégé par le trigger
+  -- trg_protege_seeding_participant (cf. plus bas).
 
 create policy "Poules lisibles publiquement"
   on public.tournament_pools for select using (true);
@@ -380,7 +410,7 @@ create policy "L'organisateur ou l'invité met à jour le statut de l'invitation
     auth.uid() = invited_user_id
     or exists (select 1 from public.tournaments t where t.id = tournament_id and t.organisateur_id = auth.uid())
     or (
-      channel = 'email'
+      channel = 'email' and invited_user_id is null
       and invited_email = (select u.email from public.users u where u.id = auth.uid())
     )
   );
@@ -536,6 +566,14 @@ begin
   v_avatar_url := nullif(coalesce(new.raw_user_meta_data->>'avatar_url', new.raw_user_meta_data->>'picture'), '');
   if v_avatar_url is not null then
     v_avatar_source := new.raw_app_meta_data->>'provider';
+    -- Faille M7 : ne conserver l'avatar de métadonnée que si le provider est
+    -- reconnu (OAuth). Un signup email/mot de passe a provider='email', hors du
+    -- CHECK de la colonne avatar_source — on ignore alors l'avatar plutôt que
+    -- de faire échouer tout le trigger (donc l'inscription) en 500.
+    if v_avatar_source is null or v_avatar_source not in ('google', 'facebook', 'twitter') then
+      v_avatar_url := null;
+      v_avatar_source := null;
+    end if;
   end if;
 
   -- Même garde-fou de cohérence que modifierCoordonnees côté /profile : le
@@ -607,8 +645,12 @@ begin
     raise exception 'Match introuvable';
   end if;
 
-  if auth.uid() <> v_match.joueur1_id
-     and auth.uid() <> v_match.joueur2_id
+  -- Garde explicite (cf. migration 019, faille C1) : le batch service-role est
+  -- distingué du rôle anon par est_appel_service_role(), plus par le hasard du
+  -- NULL. `is distinct from` traite auth.uid() NULL comme "différent".
+  if not public.est_appel_service_role()
+     and auth.uid() is distinct from v_match.joueur1_id
+     and auth.uid() is distinct from v_match.joueur2_id
      and not exists (
        select 1 from public.tournaments t
        where t.id = v_match.tournament_id and t.organisateur_id = auth.uid()
@@ -617,10 +659,21 @@ begin
     raise exception 'Non autorisé';
   end if;
 
+  -- Bornes (faille H1) : défense en profondeur contre un client compromis.
+  if p_new_elo is null or p_new_elo < 100 or p_new_elo > 4000 then
+    raise exception 'ELO hors bornes autorisées';
+  end if;
+  if p_nb_matchs_joues is null or p_nb_matchs_joues < 0 then
+    raise exception 'Nombre de matchs invalide';
+  end if;
+
   select * into v_profile from public.sport_profiles where id = p_sport_profile_id;
   if v_profile is null or (v_profile.user_id <> v_match.joueur1_id and v_profile.user_id <> v_match.joueur2_id) then
     raise exception 'Profil sportif hors de ce match';
   end if;
+
+  -- Autorise le trigger protege_colonnes_competitives_sport_profile (faille C2).
+  perform set_config('app.autoriser_ecriture_elo', 'on', true);
 
   update public.sport_profiles
     set elo_rating = p_new_elo, nb_matchs_joues = p_nb_matchs_joues
@@ -702,7 +755,8 @@ as $$
     case when auth.uid() is not null then u.contact_prefere else null end,
     u.is_deleted
   from public.users u
-  where u.id = any(p_user_ids);
+  -- Borne anti-scraping (faille H4) : au plus 200 profils par appel.
+  where u.id = any(p_user_ids[1:200]);
 $$;
 
 -- ============================================================
@@ -734,7 +788,8 @@ as $$
   join public.users u on u.id = sp.user_id
   where sp.sport = 'tennis' and u.is_deleted = false
   order by sp.elo_rating desc
-  limit p_limit;
+  -- Borne serveur (faille L1) : empêche un dump massif via un p_limit énorme.
+  limit least(coalesce(p_limit, 50), 500);
 $$;
 
 create or replace function public.count_active_players(p_sport text)
@@ -836,7 +891,8 @@ begin
   if v_tournament is null then
     raise exception 'Tournoi introuvable';
   end if;
-  if auth.uid() <> v_tournament.organisateur_id then
+  if not public.est_appel_service_role()
+     and (auth.uid() is null or auth.uid() <> v_tournament.organisateur_id) then
     raise exception 'Non autorisé';
   end if;
 
@@ -881,7 +937,8 @@ begin
   if v_tournament is null then
     raise exception 'Tournoi introuvable';
   end if;
-  if auth.uid() <> v_tournament.organisateur_id then
+  if not public.est_appel_service_role()
+     and (auth.uid() is null or auth.uid() <> v_tournament.organisateur_id) then
     raise exception 'Non autorisé';
   end if;
   if exists (select 1 from public.matches where tournament_id = p_tournament_id) then
@@ -918,7 +975,8 @@ begin
   if v_tournament is null then
     raise exception 'Tournoi introuvable';
   end if;
-  if auth.uid() <> v_tournament.organisateur_id then
+  if not public.est_appel_service_role()
+     and (auth.uid() is null or auth.uid() <> v_tournament.organisateur_id) then
     raise exception 'Non autorisé';
   end if;
 
@@ -967,12 +1025,16 @@ begin
   if v_tournament is null then
     raise exception 'Tournoi introuvable';
   end if;
-  if auth.uid() <> v_tournament.organisateur_id then
+  if not public.est_appel_service_role()
+     and (auth.uid() is null or auth.uid() <> v_tournament.organisateur_id) then
     raise exception 'Non autorisé';
   end if;
   if exists (select 1 from public.matches where tournament_id = p_tournament_id) then
     raise exception 'Les matchs ont déjà été générés pour ce tournoi';
   end if;
+
+  -- Autorise le trigger protege_seeding_participant (faille H7).
+  perform set_config('app.autoriser_seeding', 'on', true);
 
   if v_tournament.format = 'poule' then
     if p_pools is null then
@@ -1025,6 +1087,22 @@ begin
       )
     ) then
       raise exception 'Un joueur du tableau n''est pas inscrit à ce tournoi';
+    end if;
+
+    -- Faille H2b : valider aussi les deux joueurs de CHAQUE match du tableau,
+    -- pas seulement la liste "entries".
+    if exists (
+      select 1 from jsonb_array_elements(p_bracket->'matches') m
+      cross join lateral (values ((m->>'joueur1UserId')::uuid), ((m->>'joueur2UserId')::uuid)) as j(uid)
+      where j.uid is not null
+        and not exists (
+          select 1 from public.tournament_participants tp
+          where tp.tournament_id = p_tournament_id
+            and tp.user_id = j.uid
+            and tp.statut in ('invite', 'inscrit')
+        )
+    ) then
+      raise exception 'Un joueur d''un match du tableau n''est pas inscrit à ce tournoi';
     end if;
 
     for v_entry in select * from jsonb_array_elements(p_bracket->'entries')
@@ -1149,3 +1227,255 @@ drop policy if exists "Chacun gère son propre avatar" on storage.objects;
 create policy "Chacun gère son propre avatar" on storage.objects
   for all using (bucket_id = 'avatars' and auth.uid()::text = (storage.foldername(name))[1])
   with check (bucket_id = 'avatars' and auth.uid()::text = (storage.foldername(name))[1]);
+
+-- ============================================================
+-- DURCISSEMENT DE SÉCURITÉ (cf. supabase/migrations/019_security_hardening.sql)
+-- ============================================================
+-- Ces objets sont déclarés en fin de fichier mais référencés par des fonctions
+-- définies plus haut (apply_elo_update, generate_tournament_matches...) : en
+-- PL/pgSQL la résolution des appels de fonction est différée à l'exécution,
+-- donc l'ordre de déclaration dans ce script d'installation complète n'a pas
+-- d'importance. Toute modification ici doit être répliquée dans la migration.
+
+-- L'appel courant provient-il du client service-role (batch planifié) ?
+create or replace function public.est_appel_service_role()
+returns boolean
+language sql
+stable
+set search_path = public
+as $$
+  select coalesce(
+    nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role',
+    ''
+  ) = 'service_role';
+$$;
+
+-- C2 — sport_profiles : colonnes compétitives (elo_rating/elo_k_factor/
+-- nb_matchs_joues) non modifiables directement par un joueur ; seul
+-- apply_elo_update (qui pose le drapeau) ou le batch service-role le peuvent.
+-- elo_rating reste réglable AVANT le premier match (dérivation du classement
+-- fédéral sur /profile), borné au barème.
+create or replace function public.protege_colonnes_competitives_sport_profile()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if public.est_appel_service_role()
+     or coalesce(current_setting('app.autoriser_ecriture_elo', true), '') = 'on' then
+    return new;
+  end if;
+  if new.nb_matchs_joues is distinct from old.nb_matchs_joues then
+    raise exception 'nb_matchs_joues ne peut être modifié que via apply_elo_update';
+  end if;
+  if new.elo_k_factor is distinct from old.elo_k_factor then
+    raise exception 'elo_k_factor ne peut être modifié que via apply_elo_update';
+  end if;
+  if new.elo_rating is distinct from old.elo_rating then
+    if old.nb_matchs_joues <> 0 or new.nb_matchs_joues <> 0 then
+      raise exception 'elo_rating figé après le premier match';
+    end if;
+    if new.elo_rating < 900 or new.elo_rating > 2200 then
+      raise exception 'elo_rating de départ hors barème';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_protege_sport_profile on public.sport_profiles;
+create trigger trg_protege_sport_profile
+  before update on public.sport_profiles
+  for each row execute function public.protege_colonnes_competitives_sport_profile();
+
+-- H8/M5 — matches : un joueur ne peut pas poser statut='valide'/'valide_auto'
+-- ni vainqueur_id en écriture directe ; la validation passe par
+-- close_match_with_result (qui pose le drapeau). Les autres transitions et
+-- score_propose restent autorisées.
+create or replace function public.protege_transitions_match()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if public.est_appel_service_role()
+     or coalesce(current_setting('app.autoriser_transition_match', true), '') = 'on' then
+    return new;
+  end if;
+  if new.statut in ('valide', 'valide_auto') and old.statut is distinct from new.statut then
+    raise exception 'La validation d''un score passe par close_match_with_result';
+  end if;
+  if new.vainqueur_id is distinct from old.vainqueur_id then
+    raise exception 'vainqueur_id est déterminé par le circuit de validation, pas modifiable directement';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_protege_match on public.matches;
+create trigger trg_protege_match
+  before update on public.matches
+  for each row execute function public.protege_transitions_match();
+
+-- H5 — users : colonnes sensibles (id, suppression, blocage) réservées au
+-- serveur (deleteAccount via service-role).
+create or replace function public.protege_colonnes_sensibles_user()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if public.est_appel_service_role() then
+    return new;
+  end if;
+  if new.id is distinct from old.id then
+    raise exception 'id non modifiable';
+  end if;
+  if new.is_deleted is distinct from old.is_deleted
+     or new.deleted_at is distinct from old.deleted_at then
+    raise exception 'Le statut de suppression du compte est géré par le serveur';
+  end if;
+  if new.is_blocked is distinct from old.is_blocked
+     or new.blocked_message is distinct from old.blocked_message then
+    raise exception 'Le statut de blocage est réservé à la modération';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_protege_user on public.users;
+create trigger trg_protege_user
+  before update on public.users
+  for each row execute function public.protege_colonnes_sensibles_user();
+
+-- H7 — tournament_participants : le tirage (poule/position/tête de série) n'est
+-- modifiable que par generate_tournament_matches (qui pose le drapeau).
+create or replace function public.protege_seeding_participant()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if public.est_appel_service_role()
+     or coalesce(current_setting('app.autoriser_seeding', true), '') = 'on' then
+    return new;
+  end if;
+  if new.pool_id is distinct from old.pool_id
+     or new.bracket_position is distinct from old.bracket_position
+     or new.tete_de_serie is distinct from old.tete_de_serie then
+    raise exception 'Le tirage (poule/position/tête de série) est géré par l''organisateur';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_protege_seeding_participant on public.tournament_participants;
+create trigger trg_protege_seeding_participant
+  before update on public.tournament_participants
+  for each row execute function public.protege_seeding_participant();
+
+-- H8/M5 — Clôture d'un match (statut terminal + vainqueur) via définisseur,
+-- appelée par applyEloAndClose après calcul ELO.
+create or replace function public.close_match_with_result(
+  p_match_id uuid,
+  p_vainqueur_id uuid,
+  p_statut text
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_match public.matches;
+begin
+  if p_statut not in ('valide', 'valide_auto') then
+    raise exception 'Statut de clôture invalide';
+  end if;
+
+  select * into v_match from public.matches where id = p_match_id;
+  if v_match is null then
+    raise exception 'Match introuvable';
+  end if;
+
+  if not public.est_appel_service_role()
+     and auth.uid() is distinct from v_match.joueur1_id
+     and auth.uid() is distinct from v_match.joueur2_id
+     and not exists (
+       select 1 from public.tournaments t
+       where t.id = v_match.tournament_id and t.organisateur_id = auth.uid()
+     )
+  then
+    raise exception 'Non autorisé';
+  end if;
+
+  if p_vainqueur_id is distinct from v_match.joueur1_id
+     and p_vainqueur_id is distinct from v_match.joueur2_id then
+    raise exception 'Le vainqueur doit être un des deux joueurs du match';
+  end if;
+
+  perform set_config('app.autoriser_transition_match', 'on', true);
+
+  update public.matches
+    set statut = p_statut, vainqueur_id = p_vainqueur_id, updated_at = now()
+    where id = p_match_id;
+end;
+$$;
+
+-- H3 — Rejoindre un tournoi via son lien partageable (token validé côté serveur).
+create or replace function public.join_via_lien(p_tournament_id uuid, p_token text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_tournament public.tournaments;
+begin
+  if auth.uid() is null then
+    raise exception 'Non authentifié';
+  end if;
+
+  select * into v_tournament from public.tournaments where id = p_tournament_id;
+  if v_tournament is null then
+    raise exception 'Tournoi introuvable';
+  end if;
+  if p_token is null or v_tournament.lien_invitation is distinct from p_token then
+    raise exception 'Lien d''invitation invalide';
+  end if;
+  if not v_tournament.inscriptions_ouvertes
+     or (v_tournament.date_limite_inscription is not null
+         and v_tournament.date_limite_inscription < current_date) then
+    raise exception 'Les inscriptions sont fermées';
+  end if;
+
+  insert into public.tournament_participants (tournament_id, user_id, statut)
+    values (p_tournament_id, auth.uid(), 'inscrit')
+  on conflict (tournament_id, user_id) do update set statut = 'inscrit';
+end;
+$$;
+
+-- C1/M6 — Verrouillage des privilèges d'exécution : retire l'exécution par
+-- PUBLIC (donc anon) sur les fonctions d'écriture, puis la ré-accorde à
+-- authenticated + service_role. Les fonctions de lecture publique
+-- (get_public_profiles, get_classement_tennis, count_active_players,
+-- pseudo_disponible) restent volontairement ouvertes à anon.
+revoke execute on function public.apply_elo_update(uuid, uuid, numeric, integer) from public;
+revoke execute on function public.close_match_with_result(uuid, uuid, text) from public;
+revoke execute on function public.invite_existing_player(uuid, uuid) from public;
+revoke execute on function public.remove_tournament_participant(uuid, uuid) from public;
+revoke execute on function public.delete_tournament(uuid) from public;
+revoke execute on function public.generate_tournament_matches(uuid, jsonb, jsonb) from public;
+revoke execute on function public.advance_tournament_bracket(uuid) from public;
+revoke execute on function public.check_and_award_trophies(uuid) from public;
+revoke execute on function public.join_via_lien(uuid, text) from public;
+
+grant execute on function public.apply_elo_update(uuid, uuid, numeric, integer) to authenticated, service_role;
+grant execute on function public.close_match_with_result(uuid, uuid, text) to authenticated, service_role;
+grant execute on function public.invite_existing_player(uuid, uuid) to authenticated, service_role;
+grant execute on function public.remove_tournament_participant(uuid, uuid) to authenticated, service_role;
+grant execute on function public.delete_tournament(uuid) to authenticated, service_role;
+grant execute on function public.generate_tournament_matches(uuid, jsonb, jsonb) to authenticated, service_role;
+grant execute on function public.advance_tournament_bracket(uuid) to authenticated, service_role;
+grant execute on function public.check_and_award_trophies(uuid) to authenticated, service_role;
+grant execute on function public.join_via_lien(uuid, text) to authenticated, service_role;

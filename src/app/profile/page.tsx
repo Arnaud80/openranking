@@ -198,7 +198,23 @@ async function enregistrerPhoto(url: string): Promise<SaveResult> {
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, erreur: "Vous n'êtes plus connecté(e)." };
 
-  if (!url.includes(`/avatars/${user.id}/`)) {
+  // Validation d'origine stricte (faille M3) : `url.includes()` ne contrôlait
+  // que la sous-chaîne du chemin, pas l'hôte — `https://attaquant.tld/avatars/
+  // <mon-uid>/x.jpg` passait et était rendu (en <img> brut) à tous les
+  // visiteurs (pixel traçant/contenu arbitraire). On exige désormais l'origine
+  // exacte du projet Supabase + le chemin du bucket propre à l'utilisateur.
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+  let urlValide = false;
+  try {
+    const u = new URL(url);
+    const origineAttendue = new URL(supabaseUrl).origin;
+    urlValide =
+      u.origin === origineAttendue &&
+      u.pathname.startsWith(`/storage/v1/object/public/avatars/${user.id}/`);
+  } catch {
+    urlValide = false;
+  }
+  if (!urlValide) {
     return { ok: false, erreur: "Photo invalide." };
   }
 

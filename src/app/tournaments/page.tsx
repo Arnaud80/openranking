@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { formatDate, formatPeriode, nomAffiche, resultatBadge } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { scoreDuPointDeVue } from "@/lib/score";
-import { verifierCompatibiliteInscription } from "@/lib/tournaments";
+import { joinOpenTournament } from "@/lib/tournaments";
 import { Avatar } from "@/components/avatar";
 import { canonique } from "@/lib/seo";
 
@@ -26,16 +26,14 @@ async function rejoindre(formData: FormData) {
 
   const tournamentId = String(formData.get("tournament_id"));
   try {
-    await verifierCompatibiliteInscription(supabase, tournamentId, user.id);
+    // Passe par joinOpenTournament (qui vérifie type='ouvert' + mixité) plutôt
+    // qu'un upsert direct : l'upsert direct permettait de s'inscrire à
+    // n'importe quel tournoi, y compris privé (faille H3).
+    await joinOpenTournament(tournamentId, user.id);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Impossible de rejoindre ce tournoi.";
     redirect(`/tournaments?erreur=${encodeURIComponent(message)}`);
   }
-
-  await supabase.from("tournament_participants").upsert({
-    tournament_id: tournamentId,
-    user_id: user.id,
-  });
   revalidatePath("/tournaments");
 }
 

@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPublicProfiles, type PublicProfile } from "@/lib/public-profiles";
 import { formatDate, nomAffiche } from "@/lib/format";
-import { emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
+import { echapperHtml, emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
 import { siteOrigin } from "@/lib/site";
 import { verifierCompatibiliteDefi } from "@/lib/matching-preferences";
 
@@ -163,7 +163,7 @@ export async function createChallenge(params: {
     `Nouveau défi de ${challengerNom}`,
     emailTemplate(
       "Vous avez reçu un défi",
-      `<strong>${challengerNom}</strong> vous a défié sur Openranking. ${echeance ? `Répondez avant le ${echeance}.` : "Répondez avant l'expiration du défi."}`,
+      `<strong>${echapperHtml(challengerNom)}</strong> vous a défié sur Openranking. ${echeance ? `Répondez avant le ${echeance}.` : "Répondez avant l'expiration du défi."}`,
       `${siteOrigin()}/challenges`,
       "Voir le défi"
     )
@@ -182,16 +182,22 @@ export async function createChallenge(params: {
  * `getActiveChallengeMatchesInfo` — donc l'acceptation est bloquée tant que
  * l'un des deux n'en a pas terminé un.
  */
-export async function acceptChallenge(challengeId: string) {
+export async function acceptChallenge(challengeId: string, opponentId: string) {
   const supabase = createClient();
 
   const { data: challenge, error: fetchError } = await supabase
     .from("challenges")
     .select("*")
     .eq("id", challengeId)
+    .eq("opponent_id", opponentId)
+    .eq("statut", "pending")
     .single();
 
-  if (fetchError || !challenge) throw fetchError ?? new Error("Défi introuvable");
+  // Seul le joueur défié (opponent_id) peut accepter, et seulement tant que le
+  // défi est "pending". Sans ce garde, le challenger pouvait auto-accepter son
+  // propre défi et fabriquer un match que l'adversaire n'a jamais validé
+  // (faille H2).
+  if (fetchError || !challenge) throw fetchError ?? new Error("Défi introuvable ou déjà traité.");
 
   const [challengerActifs, opponentActifs] = await Promise.all([
     getActiveChallengeMatchesInfo(challenge.challenger_id),
@@ -213,12 +219,16 @@ export async function acceptChallenge(challengeId: string) {
   );
   if (erreurCompatibilite) throw new Error(erreurCompatibilite);
 
-  const { error: acceptError } = await supabase
+  const { data: accepted, error: acceptError } = await supabase
     .from("challenges")
     .update({ statut: "accepted" })
-    .eq("id", challengeId);
+    .eq("id", challengeId)
+    .eq("opponent_id", opponentId)
+    .eq("statut", "pending")
+    .select("id");
 
   if (acceptError) throw acceptError;
+  if (!accepted || accepted.length === 0) throw new Error("Défi introuvable ou déjà traité.");
 
   // Création du match associé
   const { data: match, error: matchError } = await supabase
@@ -246,7 +256,7 @@ export async function acceptChallenge(challengeId: string) {
     `${opponentNom} a accepté votre défi`,
     emailTemplate(
       "Défi accepté",
-      `<strong>${opponentNom}</strong> a accepté votre défi. Le match est lancé, à vous de jouer !`,
+      `<strong>${echapperHtml(opponentNom)}</strong> a accepté votre défi. Le match est lancé, à vous de jouer !`,
       `${siteOrigin()}/challenges`,
       "Voir le match"
     )
@@ -291,7 +301,7 @@ export async function cancelChallenge(challengeId: string, challengerId: string)
     `${challengerNom} a annulé son défi`,
     emailTemplate(
       "Défi annulé",
-      `<strong>${challengerNom}</strong> a annulé le défi qu'il vous avait envoyé.`,
+      `<strong>${echapperHtml(challengerNom)}</strong> a annulé le défi qu'il vous avait envoyé.`,
       `${siteOrigin()}/challenges`,
       "Voir mes défis"
     )
@@ -331,7 +341,7 @@ export async function refuseChallenge(challengeId: string, opponentId: string) {
     `${opponentNom} a refusé votre défi`,
     emailTemplate(
       "Défi refusé",
-      `<strong>${opponentNom}</strong> a refusé votre défi. Vous pouvez en lancer un autre.`,
+      `<strong>${echapperHtml(opponentNom)}</strong> a refusé votre défi. Vous pouvez en lancer un autre.`,
       `${siteOrigin()}/challenges/new`,
       "Lancer un défi"
     )
@@ -394,7 +404,7 @@ export async function autoRefuseExpiredChallenges(
       `Votre défi envoyé à ${opponentNom} a expiré`,
       emailTemplate(
         "Défi expiré",
-        `<strong>${opponentNom}</strong> n'a pas répondu à votre défi dans le délai imparti. Il est automatiquement refusé, vous pouvez en lancer un autre.`,
+        `<strong>${echapperHtml(opponentNom)}</strong> n'a pas répondu à votre défi dans le délai imparti. Il est automatiquement refusé, vous pouvez en lancer un autre.`,
         `${siteOrigin()}/challenges/new`,
         "Lancer un défi"
       ),
@@ -405,7 +415,7 @@ export async function autoRefuseExpiredChallenges(
       `Le défi de ${challengerNom} a expiré`,
       emailTemplate(
         "Défi expiré",
-        `Vous n'avez pas répondu au défi de <strong>${challengerNom}</strong> dans le délai imparti. Il est automatiquement clos.`,
+        `Vous n'avez pas répondu au défi de <strong>${echapperHtml(challengerNom)}</strong> dans le délai imparti. Il est automatiquement clos.`,
         `${siteOrigin()}/challenges`,
         "Voir mes défis"
       ),
