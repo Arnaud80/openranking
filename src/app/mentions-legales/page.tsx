@@ -1,5 +1,8 @@
+import { canonique } from "@/lib/seo";
+
 export const metadata = {
-  title: "Mentions légales — Openranking",
+  ...canonique("/mentions-legales"),
+  title: "Mentions légales",
   description: "Éditeur, hébergement, données personnelles et dons via Ko-fi.",
 };
 
@@ -63,6 +66,29 @@ export default function MentionsLegalesPage() {
           <strong>Ko-fi Labs Limited</strong> — traitement des dons (voir ci-dessous)
         </li>
       </ul>
+      <h2>Visibilité publique de votre profil</h2>
+      <p>
+        Openranking est un classement public : votre profil de joueur (nom ou pseudo affiché, photo
+        si vous en avez ajouté une, club, genre, classement ELO et historique des matchs terminés)
+        est consultable par toute personne visitant le site, sans compte, et{" "}
+        <strong>peut être indexé par les moteurs de recherche</strong> — votre fiche joueur est donc
+        susceptible d&apos;apparaître dans les résultats de recherche sur votre nom. C&apos;est la
+        finalité même du service : permettre à d&apos;autres joueurs de situer votre niveau et de
+        vous proposer une rencontre.
+      </p>
+      <p>
+        Vos coordonnées de contact (email, téléphone, WhatsApp, profil Facebook) ne sont en revanche{" "}
+        <strong>jamais visibles sans être connecté</strong> et ne sont donc pas accessibles aux
+        moteurs de recherche. Votre numéro de licence n&apos;est jamais affiché publiquement, quel
+        que soit le visiteur.
+      </p>
+      <p>
+        Si vous ne souhaitez pas apparaître publiquement, écrivez à{" "}
+        <a href="mailto:contact@openranking.fr">contact@openranking.fr</a> ou supprimez votre compte
+        depuis la page « Mon profil » : votre nom est alors remplacé par « Joueur supprimé » et votre
+        fiche est retirée du classement public et des moteurs de recherche.
+      </p>
+
       <p>
         Conformément au Règlement Général sur la Protection des Données (RGPD), vous disposez d&apos;un
         droit d&apos;accès, de rectification et de suppression de vos données. Vous pouvez supprimer

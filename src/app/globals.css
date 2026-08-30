@@ -79,6 +79,10 @@ button {
   display: flex;
   align-items: center;
   gap: 12px;
+  /* Seul poste autorisé à rétrécir : si le header manque malgré tout de
+     place (contenu plus large que prévu par les paliers ci-dessous), c'est
+     le nom qui est tronqué, jamais la page qui défile horizontalement. */
+  min-width: 0;
 }
 
 .brand-link {
@@ -87,6 +91,7 @@ button {
   gap: 12px;
   color: #fff;
   text-decoration: none;
+  min-width: 0;
 }
 .brand-link:hover {
   color: #fff;
@@ -96,12 +101,17 @@ button {
   width: 26px;
   height: 26px;
   display: block;
+  flex: none;
 }
 
 .brand-wordmark {
   font-weight: 900;
   font-size: 19px;
   letter-spacing: 0.02em;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .brand-wordmark span {
   color: var(--accent);
@@ -121,6 +131,7 @@ button {
   display: flex;
   gap: 4px;
   align-self: stretch;
+  flex: none;
 }
 .main-nav a {
   display: flex;
@@ -145,6 +156,7 @@ button {
   display: flex;
   align-items: center;
   gap: 14px;
+  flex: none;
 }
 
 .sport-chip {
@@ -231,6 +243,7 @@ button {
   top: calc(100% + 8px);
   right: 0;
   min-width: 170px;
+  max-width: calc(100vw - 24px);
   background: #fff;
   border: 1px solid var(--card-border);
   border-radius: 12px;
@@ -1351,6 +1364,31 @@ details.counter form {
   gap: 20px;
 }
 
+/* Liens de maillage interne, au-dessus du pied de page (cf. layout.tsx).
+   Mêmes largeur et gouttières que .site-footer pour rester aligné. */
+.footer-nav {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 32px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  font-size: 12.5px;
+}
+.footer-nav a {
+  color: var(--text-3);
+  text-decoration: none;
+}
+.footer-nav a:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}
+@media (max-width: 900px) {
+  .footer-nav {
+    padding: 0 16px 12px;
+  }
+}
+
 /* ---------- Responsive ---------- */
 
 @media (max-width: 900px) {
@@ -1390,11 +1428,31 @@ details.counter form {
 }
 
 /* Repli progressif du header dans le picto ☰ : plutôt qu'un seuil unique,
-   on replie d'abord le poste le moins prioritaire (Connexion/Déconnexion),
-   puis la nav elle-même si l'espace continue de manquer. Le panneau du
-   menu contient toujours les deux (cf. layout.tsx), seule leur copie
-   inline est masquée palier par palier. */
-@media (max-width: 640px) {
+   on replie d'abord le poste le moins prioritaire, puis le suivant, au fil
+   des paliers. Le panneau du menu contient toujours nav + action de compte
+   (cf. layout.tsx), seule leur copie inline est masquée palier par palier.
+
+   Les seuils sont calés sur la largeur réellement occupée par le header
+   dans son cas le plus large (badge PRÉPROD de préprod + utilisateur
+   connecté, donc avatar + « Déconnexion »), avec une marge : sous 900px le
+   header mesure ~686px, ~601px sans le badge, ~519px une fois l'action
+   repliée dans le ☰, ~460px sans le préfixe « OPEN », ~260px sans la nav.
+   Chaque palier doit donc se déclencher au-dessus du coût du palier
+   précédent — sinon le header déborde et c'est toute la page qui défile
+   latéralement (bug corrigé le 2026-08-28 : débordement entre ~440 et
+   ~620px, le header-right sortait à 542px pour un viewport de 519px). */
+
+/* Le badge PRÉPROD est de la décoration d'environnement (absent en prod) :
+   c'est le premier poste sacrifié, ce qui aligne aussi le comportement de
+   préprod sur celui de la production en dessous de ce palier. */
+@media (max-width: 700px) {
+  .env-badge {
+    display: none;
+  }
+}
+
+/* Puis l'action de compte (Connexion/Déconnexion) rejoint le picto ☰. */
+@media (max-width: 620px) {
   .site-header {
     padding: 0 12px;
     gap: 8px;
@@ -1407,16 +1465,18 @@ details.counter form {
   }
 }
 
-/* En dessous de ~440px, la nav elle-même rejoint le menu replié : il ne
-   reste inline que le logo, l'avatar (si connecté) et le picto ☰. */
-@media (max-width: 440px) {
-  .nav-inline {
-    display: none;
-  }
-  .env-badge {
-    display: none;
-  }
+/* Puis le préfixe « OPEN » du logo, pour garder la nav inline le plus
+   longtemps possible — elle est plus utile qu'un mot du wordmark. */
+@media (max-width: 540px) {
   .brand-wordmark-prefix {
+    display: none;
+  }
+}
+
+/* En dessous de ~470px, la nav elle-même rejoint le menu replié : il ne
+   reste inline que le logo, l'avatar (si connecté) et le picto ☰. */
+@media (max-width: 470px) {
+  .nav-inline {
     display: none;
   }
 }
@@ -1861,6 +1921,12 @@ details.counter form {
 
 .player-hover-trigger {
   cursor: pointer;
+  /* Le déclencheur est un <a> (cf. player-hover-card.tsx) : on neutralise la
+     couleur globale des liens pour qu'il garde exactement la couleur de son
+     contexte — sinon les noms deviennent vert foncé sur les fonds sombres
+     (.card--primary, .score-card) où ils étaient clairs. */
+  color: inherit;
+  text-decoration: none;
   border-bottom: 1px dotted currentColor;
   opacity: 0.92;
 }
@@ -1970,6 +2036,9 @@ details.counter form {
   gap: 16px;
 }
 .player-profile-name {
+  /* Portée par un <h1> (cf. players/[id]/page.tsx) : on annule les marges par
+     défaut du navigateur, la mise en page est gérée par .player-profile-head. */
+  margin: 0;
   font-size: 22px;
   font-weight: 900;
 }

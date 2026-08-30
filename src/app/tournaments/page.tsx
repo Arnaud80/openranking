@@ -7,6 +7,14 @@ import { getPublicProfiles } from "@/lib/public-profiles";
 import { scoreDuPointDeVue } from "@/lib/score";
 import { verifierCompatibiliteInscription } from "@/lib/tournaments";
 import { Avatar } from "@/components/avatar";
+import { canonique } from "@/lib/seo";
+
+export const metadata = {
+  ...canonique("/tournaments"),
+  title: "Tournois de tennis amateur",
+  description:
+    "Les tournois de tennis amateur ouverts sur Openranking : poules ou élimination directe, inscription libre, résultats et classement ELO mis à jour automatiquement.",
+};
 
 async function rejoindre(formData: FormData) {
   "use server";

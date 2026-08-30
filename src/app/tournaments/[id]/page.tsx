@@ -35,6 +35,31 @@ import { InvitationLinkBox } from "@/components/invitation-link-box";
 import { ScoreEntryForm } from "@/components/score-entry-form";
 import { saisirScoreOrganisateur } from "@/lib/matches";
 import { DeleteTournamentButton } from "@/components/delete-tournament-button";
+import { absoluteUrl, canonique } from "@/lib/seo";
+import { JsonLd } from "@/components/json-ld";
+import { createPublicClient } from "@/lib/supabase/public";
+
+export async function generateMetadata({ params }: { params: { id: string } }) {
+  // Client anonyme : le titre d'un tournoi ne dépend pas du visiteur, et la
+  // RLS de `tournaments` autorise la lecture publique.
+  const { data: tournoi } = await createPublicClient()
+    .from("tournaments")
+    .select("nom, format, type, mixite")
+    .eq("id", params.id)
+    .maybeSingle();
+
+  if (!tournoi) return { title: "Tournoi introuvable", robots: { index: false, follow: false } };
+
+  const format = tournoi.format === "poule" ? "poules" : "élimination directe";
+  return {
+    ...canonique(`/tournaments/${params.id}`),
+    title: tournoi.nom,
+    description: `${tournoi.nom} — tournoi de tennis amateur en ${format} sur Openranking : participants, tableau et résultats.`,
+    // Un tournoi privé ne doit pas être exposé aux moteurs, même si la RLS
+    // laisse lire sa fiche.
+    ...(tournoi.type === "ouvert" ? {} : { robots: { index: false, follow: false } }),
+  };
+}
 
 async function rejoindreOuvert(formData: FormData) {
   "use server";
@@ -519,6 +544,23 @@ export default async function TournamentDetailPage({
 
   return (
     <div className="page page--narrow">
+      {/* Un tournoi privé n'est pas exposé aux moteurs (cf. generateMetadata) :
+          inutile de le décrire en données structurées. */}
+      {tournoi.type === "ouvert" && (
+        <JsonLd
+          data={{
+            "@context": "https://schema.org",
+            "@type": "SportsEvent",
+            name: tournoi.nom,
+            url: absoluteUrl(`/tournaments/${params.id}`),
+            sport: "Tennis",
+            eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
+            organizer: { "@type": "Person", name: nomAffiche(profils.get(tournoi.organisateur_id)) },
+            ...(tournoi.date_debut ? { startDate: tournoi.date_debut } : {}),
+            ...(tournoi.date_fin ? { endDate: tournoi.date_fin } : {}),
+          }}
+        />
+      )}
       <div className="page-head">
         <div>
           <h1 className="page-title">{tournoi.nom}</h1>
