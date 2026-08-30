@@ -20,7 +20,47 @@ const nextConfig = {
     ];
   },
   async headers() {
+    // Content-Security-Policy : `script-src`/`style-src` autorisent
+    // 'unsafe-inline' car Next (App Router) injecte des scripts inline de
+    // hydratation sans nonce, et l'app utilise de nombreux attributs `style`
+    // inline. Le durcissement réellement utile ici : frame-ancestors 'none'
+    // (anti-clickjacking sur les actions destructives en un clic), object-src
+    // 'none', base-uri 'self', et un img-src/connect-src restreints. Passer à
+    // un CSP à nonce (script-src strict) est un chantier séparé (middleware),
+    // volontairement hors de ce lot.
+    const hotesImages = [
+      "https://PROD_PROJECT_REF.supabase.co",
+      "https://PREPROD_PROJECT_REF.supabase.co",
+      "https://lh3.googleusercontent.com",
+      "https://platform-lookaside.fbsbx.com",
+      "https://*.fbcdn.net",
+    ].join(" ");
+    const csp = [
+      "default-src 'self'",
+      "base-uri 'self'",
+      "object-src 'none'",
+      "frame-ancestors 'none'",
+      "form-action 'self'",
+      `img-src 'self' data: ${hotesImages}`,
+      "font-src 'self'",
+      "style-src 'self' 'unsafe-inline'",
+      "script-src 'self' 'unsafe-inline'",
+      "connect-src 'self' https://*.supabase.co",
+    ].join("; ");
+
     return [
+      {
+        // En-têtes de sécurité sur toutes les routes.
+        source: "/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: csp },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), interest-cohort=()" },
+        ],
+      },
       {
         // Ressources statiques de public/ : elles n'ont pas d'empreinte dans
         // leur nom (contrairement aux fichiers de /_next/static, déjà en

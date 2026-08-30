@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { seedBracket, seedPools, type BracketResult, type Pool, type SeedablePlayer } from "@/lib/tournament-seeding";
 import { siteOrigin } from "@/lib/site";
-import { emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
+import { echapperHtml, emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
 import { ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { verifierCompatibiliteTournoi } from "@/lib/matching-preferences";
@@ -90,7 +90,7 @@ export async function inviteExistingPlayer(tournamentId: string, userId: string)
     `Invitation au tournoi ${tournoi?.nom ?? ""}`.trim(),
     emailTemplate(
       "Invitation à un tournoi",
-      `Vous avez été invité(e) à participer au tournoi <strong>${tournoi?.nom ?? ""}</strong> sur Openranking.`,
+      `Vous avez été invité(e) à participer au tournoi <strong>${echapperHtml(tournoi?.nom)}</strong> sur Openranking.`,
       `${siteOrigin()}/tournaments/${tournamentId}`,
       "Voir le tournoi"
     )
@@ -140,6 +140,19 @@ export async function regenerateInvitationLink(tournamentId: string): Promise<st
   const { error } = await supabase.from("tournaments").update({ lien_invitation: token }).eq("id", tournamentId);
   if (error) throw error;
   return `${siteOrigin()}/tournaments/join/${token}`;
+}
+
+/** Rejoint un tournoi via son lien partageable. Passe par la fonction security
+ * definer join_via_lien (migration 019) qui valide le token côté serveur puis
+ * inscrit l'appelant — la policy INSERT de tournament_participants ne peut pas
+ * vérifier le token elle-même (faille H3, gate-crashing de tournois privés). */
+export async function joinViaLien(tournamentId: string, token: string) {
+  const supabase = createClient();
+  const { error } = await supabase.rpc("join_via_lien", {
+    p_tournament_id: tournamentId,
+    p_token: token,
+  });
+  if (error) throw error;
 }
 
 export async function resolveInvitationToken(token: string): Promise<{ tournamentId: string } | null> {
@@ -394,7 +407,7 @@ export async function deleteTournament(tournamentId: string, organizerId: string
         `Tournoi annulé — ${tournoi?.nom ?? ""}`,
         emailTemplate(
           "Le tournoi a été supprimé",
-          `Le tournoi <strong>${tournoi?.nom ?? ""}</strong> a été supprimé par son organisateur. Vos matchs déjà validés dans ce tournoi restent dans votre historique ; les matchs en attente ont été annulés.`,
+          `Le tournoi <strong>${echapperHtml(tournoi?.nom)}</strong> a été supprimé par son organisateur. Vos matchs déjà validés dans ce tournoi restent dans votre historique ; les matchs en attente ont été annulés.`,
           siteOrigin(),
           "Voir Openranking"
         )
@@ -462,7 +475,7 @@ export async function generateMatches(
         `Tirage disponible — ${tournoi?.nom ?? "votre tournoi"}`,
         emailTemplate(
           "Le tirage est disponible",
-          `Le tirage du tournoi <strong>${tournoi?.nom ?? ""}</strong> a été généré. Consultez vos matchs à jouer.`,
+          `Le tirage du tournoi <strong>${echapperHtml(tournoi?.nom)}</strong> a été généré. Consultez vos matchs à jouer.`,
           `${siteOrigin()}/tournaments/${tournamentId}`,
           "Voir le tournoi"
         ),
@@ -653,7 +666,7 @@ export async function expireStaleTournamentInvites(
       `Invitation expirée — ${tournamentNom}`,
       emailTemplate(
         "Invitation expirée",
-        `La date limite d'inscription du tournoi <strong>${tournamentNom}</strong> est passée sans réponse de votre part. L'invitation est expirée.`,
+        `La date limite d'inscription du tournoi <strong>${echapperHtml(tournamentNom)}</strong> est passée sans réponse de votre part. L'invitation est expirée.`,
         `${siteOrigin()}/tournaments`,
         "Voir les tournois"
       ),
@@ -709,7 +722,7 @@ export async function sendTournamentMatchReminders(
           `Rappel — un match vous attend (${tournamentNom})`,
           emailTemplate(
             "Un match de tournoi vous attend",
-            `Vous avez un match à jouer dans le tournoi <strong>${tournamentNom}</strong>. Une fois joué, saisissez le score sur Openranking.`,
+            `Vous avez un match à jouer dans le tournoi <strong>${echapperHtml(tournamentNom)}</strong>. Une fois joué, saisissez le score sur Openranking.`,
             `${siteOrigin()}/tournaments/${match.tournament_id}`,
             "Voir le tournoi"
           ),

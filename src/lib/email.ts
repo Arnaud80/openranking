@@ -56,13 +56,34 @@ export async function getUserEmail(userId: string): Promise<string | null> {
   return data?.email ?? null;
 }
 
-/** Gabarit HTML partagé par toutes les notifications applicatives. */
+/**
+ * Échappe les caractères HTML d'une valeur contrôlée par l'utilisateur avant
+ * de l'interpoler dans le HTML d'un email (faille H6). Sans ça, un pseudo/nom/
+ * nom de tournoi tel que `<a href="https://evil">…</a>` était injecté brut dans
+ * un email envoyé depuis no-reply@openranking.fr — phishing haute-crédibilité.
+ * À appliquer à toute donnée saisie par un utilisateur ; le balisage voulu du
+ * template (ex. `<strong>`) est ajouté APRÈS l'échappement, autour de la valeur.
+ */
+export function echapperHtml(valeur: string | null | undefined): string {
+  return String(valeur ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/** Gabarit HTML partagé par toutes les notifications applicatives. `titre` et
+ * `ctaLabel` sont du texte d'affichage (jamais du HTML voulu) : ils sont
+ * échappés ici, ce qui couvre les cas où un nom de joueur y figure. `messageHtml`
+ * contient du balisage voulu (`<strong>`) : ses valeurs utilisateur doivent être
+ * échappées par l'appelant via echapperHtml avant interpolation. */
 export function emailTemplate(titre: string, messageHtml: string, ctaHref: string, ctaLabel: string): string {
   return `<div style="font-family: -apple-system, Helvetica, Arial, sans-serif; max-width: 480px; margin: 0 auto; color: #1a1a1a;">
-  <h1 style="font-size: 20px; margin-bottom: 12px;">${titre}</h1>
+  <h1 style="font-size: 20px; margin-bottom: 12px;">${echapperHtml(titre)}</h1>
   <p style="font-size: 15px; line-height: 1.5;">${messageHtml}</p>
   <p style="margin-top: 24px;">
-    <a href="${ctaHref}" style="display:inline-block; background:#1c3d2e; color:#fff; padding:10px 20px; border-radius:8px; text-decoration:none; font-weight:600;">${ctaLabel}</a>
+    <a href="${encodeURI(ctaHref)}" style="display:inline-block; background:#1c3d2e; color:#fff; padding:10px 20px; border-radius:8px; text-decoration:none; font-weight:600;">${echapperHtml(ctaLabel)}</a>
   </p>
   <p style="margin-top: 32px; font-size: 12px; color: #888;">Openranking v${packageJson.version} — classement ELO communautaire, mixte, gratuit et transparent.</p>
 </div>`;

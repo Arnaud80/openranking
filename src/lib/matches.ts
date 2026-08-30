@@ -4,7 +4,7 @@ import { computeNewRatings } from "@/lib/elo";
 import { awardTrophies } from "@/lib/trophies";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { nomAffiche } from "@/lib/format";
-import { emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
+import { echapperHtml, emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
 import { siteOrigin } from "@/lib/site";
 import { scoreDuPointDeVue, scoreErreur, scoreErreurAbandon, vainqueurAbandon, vainqueurScore } from "@/lib/score";
 
@@ -39,10 +39,12 @@ async function notifierAdversaire(
 ) {
   const [profils, email] = await Promise.all([getPublicProfiles([auteurId]), getUserEmail(destinataireId)]);
   const nomAuteur = nomAffiche(profils.get(auteurId));
+  // Sujet en texte brut (nom non échappé) ; corps en HTML (nom échappé, faille
+  // H6). Le titre passé à emailTemplate est rééchappé par emailTemplate lui-même.
   await sendEmail(
     email,
     sujet(nomAuteur),
-    emailTemplate(sujet(nomAuteur), message(nomAuteur), cta.href, cta.label),
+    emailTemplate(sujet(nomAuteur), message(echapperHtml(nomAuteur)), cta.href, cta.label),
     dryRun
   );
 }
@@ -79,6 +81,10 @@ export async function proposerScore(
     .eq("id", matchId)
     .single();
   if (fetchError || !matchAvant) throw fetchError ?? new Error("Match introuvable");
+
+  if (proposePar !== matchAvant.joueur1_id && proposePar !== matchAvant.joueur2_id) {
+    throw new Error("Non autorisé");
+  }
 
   let vainqueurId: string;
   if (abandonParId) {
@@ -125,8 +131,8 @@ export async function proposerScore(
 
   const delaiHeures = await delaiValidationScoreHeures(supabase);
   const profils = await getPublicProfiles([vainqueurId, perdantId]);
-  const vainqueurNom = nomAffiche(profils.get(vainqueurId));
-  const perdantNom = nomAffiche(profils.get(perdantId));
+  const vainqueurNom = echapperHtml(nomAffiche(profils.get(vainqueurId)));
+  const perdantNom = echapperHtml(nomAffiche(profils.get(perdantId)));
   await notifierAdversaire(
     adversaireId,
     proposePar,
@@ -147,11 +153,18 @@ export async function proposerScore(
  * abandon (match.abandon_par_id), le vainqueur est l'autre joueur, sans
  * dériver du score.
  */
-export async function validerScore(matchId: string) {
+export async function validerScore(matchId: string, userId: string) {
   const supabase = createClient();
 
   const { data: match, error } = await supabase.from("matches").select("*").eq("id", matchId).single();
   if (error || !match) throw error ?? new Error("Match introuvable");
+
+  // Seul un des deux joueurs peut valider un score (défense en profondeur en
+  // plus de la RLS : l'action appelante ne tourne pas forcément avec une
+  // session, cf. src/app/challenges/page.tsx).
+  if (userId !== match.joueur1_id && userId !== match.joueur2_id) {
+    throw new Error("Non autorisé");
+  }
 
   const vainqueurId = match.abandon_par_id
     ? vainqueurAbandon(match.abandon_par_id, match.joueur1_id, match.joueur2_id)
@@ -322,6 +335,10 @@ export async function contreProposer(
     .single();
   if (fetchError || !matchAvant) throw fetchError ?? new Error("Match introuvable");
 
+  if (proposePar !== matchAvant.joueur1_id && proposePar !== matchAvant.joueur2_id) {
+    throw new Error("Non autorisé");
+  }
+
   let vainqueurId: string;
   if (abandonParId) {
     const erreurAbandon = scoreErreurAbandon(score);
@@ -362,8 +379,8 @@ export async function contreProposer(
 
   const delaiHeures = await delaiValidationScoreHeures(supabase);
   const profils = await getPublicProfiles([vainqueurId, perdantId]);
-  const vainqueurNom = nomAffiche(profils.get(vainqueurId));
-  const perdantNom = nomAffiche(profils.get(perdantId));
+  const vainqueurNom = echapperHtml(nomAffiche(profils.get(vainqueurId)));
+  const perdantNom = echapperHtml(nomAffiche(profils.get(perdantId)));
   await notifierAdversaire(
     matchAvant.propose_par_id,
     proposePar,
@@ -391,12 +408,27 @@ export async function saisirScoreOrganisateur(
   matchId: string,
   score: string,
   vainqueurDeclare: string | null,
-  abandonParId?: string | null
+  abandonParId: string | null | undefined,
+  userId: string
 ) {
   const supabase = createClient();
 
   const { data: match, error } = await supabase.from("matches").select("*").eq("id", matchId).single();
   if (error || !match) throw error ?? new Error("Match introuvable");
+
+  // Seul l'organisateur du tournoi de ce match peut saisir un résultat sans
+  // validation des joueurs (défense en profondeur en plus de la RLS/RPC).
+  if (!match.tournament_id) {
+    throw new Error("Ce match n'appartient à aucun tournoi.");
+  }
+  const { data: tournoi } = await supabase
+    .from("tournaments")
+    .select("organisateur_id")
+    .eq("id", match.tournament_id)
+    .single();
+  if (!tournoi || tournoi.organisateur_id !== userId) {
+    throw new Error("Non autorisé");
+  }
 
   let vainqueurId: string;
   if (abandonParId) {
@@ -434,11 +466,12 @@ export async function saisirScoreOrganisateur(
     ? (await supabase.from("tournaments").select("nom").eq("id", match.tournament_id).single()).data?.nom
     : null;
   const profils = await getPublicProfiles([match.joueur1_id, match.joueur2_id]);
-  const vainqueurNom = nomAffiche(profils.get(vainqueurId));
-  const perdantNom = nomAffiche(profils.get(perdantId));
+  const vainqueurNom = echapperHtml(nomAffiche(profils.get(vainqueurId)));
+  const perdantNom = echapperHtml(nomAffiche(profils.get(perdantId)));
+  const tournamentNomEsc = echapperHtml(tournamentNom);
   const sujet = `Résultat enregistré${tournamentNom ? ` — ${tournamentNom}` : ""}`;
-  const message = `L'organisateur${tournamentNom ? ` du tournoi <strong>${tournamentNom}</strong>` : ""} a déclaré : Victoire de <strong>${vainqueurNom}</strong>${
-    abandonParId ? ` par abandon de <strong>${perdantNom}</strong>` : ` sur le score de <strong>${score}</strong>`
+  const message = `L'organisateur${tournamentNom ? ` du tournoi <strong>${tournamentNomEsc}</strong>` : ""} a déclaré : Victoire de <strong>${vainqueurNom}</strong>${
+    abandonParId ? ` par abandon de <strong>${perdantNom}</strong>` : ` sur le score de <strong>${echapperHtml(score)}</strong>`
   }.`;
 
   await Promise.all(
@@ -457,7 +490,7 @@ export async function saisirScoreOrganisateur(
  * Un joueur met la rencontre en litige : le match est annulé et exclu
  * du calcul du classement ELO.
  */
-export async function mettreEnLitige(matchId: string) {
+export async function mettreEnLitige(matchId: string, userId: string) {
   const supabase = createClient();
 
   const { data: match, error: fetchError } = await supabase
@@ -467,8 +500,21 @@ export async function mettreEnLitige(matchId: string) {
     .single();
   if (fetchError || !match) throw fetchError ?? new Error("Match introuvable");
 
-  const { error } = await supabase.from("matches").update({ statut: "annule" }).eq("id", matchId);
+  if (userId !== match.joueur1_id && userId !== match.joueur2_id) {
+    throw new Error("Non autorisé");
+  }
+
+  // `.select()` pour distinguer une vraie mise à jour d'un no-op RLS (0 ligne) :
+  // sans ça, un appel non autorisé renvoyait error=null et l'email partait
+  // quand même (faille M8, flood d'emails). On ne notifie que si une ligne a
+  // effectivement changé.
+  const { data: updated, error } = await supabase
+    .from("matches")
+    .update({ statut: "annule" })
+    .eq("id", matchId)
+    .select("id");
   if (error) throw error;
+  if (!updated || updated.length === 0) return;
 
   const contestataireId = match.joueur1_id === match.propose_par_id ? match.joueur2_id : match.joueur1_id;
   await notifierAdversaire(
@@ -502,6 +548,20 @@ async function applyEloAndClose(
     .single();
 
   if (!profil1 || !profil2) throw new Error("Profils sportifs introuvables");
+
+  // Garde anti-rejeu : un match déjà terminal ne doit jamais repasser par le
+  // calcul ELO (sinon un participant rejouant l'action "valider" ré-appliquerait
+  // indéfiniment le gain et incrémenterait nb_matchs_joues). Le batch filtre
+  // déjà les matchs terminaux en amont, mais un rejeu direct de validerScore ne
+  // le ferait pas.
+  const { data: statutActuel } = await supabase
+    .from("matches")
+    .select("statut")
+    .eq("id", matchId)
+    .single();
+  if (statutActuel && ["valide", "valide_auto", "annule"].includes(statutActuel.statut)) {
+    throw new Error("Ce match est déjà clôturé.");
+  }
 
   const scoreJoueur1 = vainqueurId === joueur1Id ? 1 : 0;
 
@@ -539,7 +599,17 @@ async function applyEloAndClose(
   });
   if (rpcError2) throw rpcError2;
 
-  await supabase.from("matches").update({ statut: statutFinal, vainqueur_id: vainqueurId }).eq("id", matchId);
+  // Clôture via la fonction security definer close_match_with_result plutôt
+  // qu'un update direct : le trigger protege_transitions_match interdit
+  // désormais à un joueur de poser statut='valide'/vainqueur_id en direct
+  // (cf. migration 019, faille H8/M5). La fonction vérifie l'appelant et pose
+  // le drapeau transaction-local reconnu par le trigger.
+  const { error: closeError } = await supabase.rpc("close_match_with_result", {
+    p_match_id: matchId,
+    p_vainqueur_id: vainqueurId,
+    p_statut: statutFinal,
+  });
+  if (closeError) throw closeError;
 
   // Si ce match appartient à un tableau à élimination directe (round non
   // nul), fait apparaître le match du tour suivant dès que ses deux

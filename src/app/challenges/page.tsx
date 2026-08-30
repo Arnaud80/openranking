@@ -18,9 +18,14 @@ import { Avatar } from "@/components/avatar";
 
 async function accepter(formData: FormData) {
   "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
   const challengeId = String(formData.get("challenge_id"));
   try {
-    await acceptChallenge(challengeId);
+    await acceptChallenge(challengeId, user.id);
   } catch (error) {
     // Erreur métier attendue (ex. limite de matchs en attente de résultat
     // atteinte) : affichée sur la page plutôt que de laisser planter le
@@ -80,7 +85,12 @@ async function proposer(formData: FormData) {
 
 async function valider(formData: FormData) {
   "use server";
-  await validerScore(String(formData.get("match_id")));
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+  await validerScore(String(formData.get("match_id")), user.id);
   revalidatePath("/challenges");
 }
 
@@ -107,7 +117,12 @@ async function contreProposerAction(formData: FormData) {
 
 async function litige(formData: FormData) {
   "use server";
-  await mettreEnLitige(String(formData.get("match_id")));
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+  await mettreEnLitige(String(formData.get("match_id")), user.id);
   revalidatePath("/challenges");
 }
 
