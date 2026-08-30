@@ -9,14 +9,18 @@
  * remotePatterns fait échouer next/image (image cassée, pas de dégradation).
  *
  * Origines possibles, cf. CLAUDE.md "Photo de profil" :
- * - Supabase Storage (bucket `avatars`) — deux projets, préprod et prod, d'où
- *   le joker sur le sous-domaine ;
+ * - Supabase Storage (bucket `avatars`) — les DEUX projets sont épinglés
+ *   explicitement (préprod + prod). Un joker `**.supabase.co` couvrait TOUT
+ *   projet Supabase du net : n'importe qui pouvait déposer une image dans un
+ *   bucket public de son propre projet et la faire optimiser/mettre en cache
+ *   par notre optimiseur (proxy d'images ouvert, faille M4) ;
  * - Google (identité OAuth) ;
  * - Facebook (identité OAuth) — les CDN fbcdn ont des noms d'hôtes variables
- *   par région, d'où le joker là aussi.
+ *   par région, d'où le joker là (domaine Meta, non arbitraire).
  */
 export const HOTES_IMAGES_DISTANTES = [
-  { protocol: "https", hostname: "**.supabase.co", pathname: "/storage/v1/object/public/**" },
+  { protocol: "https", hostname: "PROD_PROJECT_REF.supabase.co", pathname: "/storage/v1/object/public/**" },
+  { protocol: "https", hostname: "PREPROD_PROJECT_REF.supabase.co", pathname: "/storage/v1/object/public/**" },
   { protocol: "https", hostname: "lh3.googleusercontent.com" },
   { protocol: "https", hostname: "platform-lookaside.fbsbx.com" },
   { protocol: "https", hostname: "**.fbcdn.net" },
