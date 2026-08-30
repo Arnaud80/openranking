@@ -1104,6 +1104,40 @@ d'authentification — d'autant que ce fichier a déjà causé un incident de pr
 
 ## Conventions & known gotchas
 
+- **Sécurité par défaut — checklist obligatoire pour tout nouveau développement** (posture établie
+  par l'audit du 2026-08-30, migration `019_security_hardening.sql`). Ne pas traiter la sécurité
+  comme une passe finale ; l'appliquer en écrivant le code :
+  1. **Autorisation côté serveur, toujours.** La RLS est le dernier rempart, jamais le seul. Chaque
+     Server Action fait `getUser()` et vérifie que l'utilisateur agissant possède/participe à la
+     ressource — ne jamais faire confiance à un `id` (matchId/challengeId/tournamentId/userId) fourni
+     par le client. Une fonction `src/lib` qui écrit prend l'`userId` de l'appelant et le revérifie
+     (cf. `validerScore`/`mettreEnLitige`/`acceptChallenge`/`saisirScoreOrganisateur`).
+  2. **Nouvelle fonction `security definer` → `revoke execute ... from anon, public` puis
+     `grant ... to authenticated, service_role`.** Révoquer de `public` seul NE SUFFIT PAS (Supabase
+     accorde `EXECUTE` à `anon` explicitement) — c'était la faille C1. Distinguer le batch de
+     l'anonyme par `public.est_appel_service_role()` (claim JWT), jamais par un `auth.uid()` NULL.
+     Exception : une vraie fonction de lecture publique (navigation/pré-login) reste ouverte à `anon`
+     (ex. `get_public_profiles`, `get_classement_tennis`, `pseudo_disponible`).
+  3. **Colonne sensible/compétitive → protéger par trigger `BEFORE UPDATE`**, pas seulement par
+     policy (RLS ne fait pas de granularité colonne). Cf. `trg_protege_sport_profile` (ELO),
+     `trg_protege_match` (statut validé/vainqueur), `trg_protege_user` (suppression/blocage/id),
+     `trg_protege_seeding_participant` (tirage). Une écriture légitime pose un drapeau
+     transaction-local (`set_config('app.autoriser_*','on',true)`) reconnu par le trigger.
+  4. **Redirection depuis un `?next=` / une valeur externe → `cheminInterneSur()`**
+     (`src/lib/safe-redirect.ts`). Jamais `redirect(next)` / `router.push(next)` sur une valeur brute.
+  5. **Donnée utilisateur dans le HTML d'un email → `echapperHtml()`** (`src/lib/email.ts`). Le
+     sujet reste en texte brut (pas de HTML), le corps est échappé autour du balisage voulu.
+  6. **URL/hôte accepté depuis le client (avatar, image, webhook…) → valider l'origine exacte**
+     (`new URL()` + comparaison d'`origin`), pas un `includes()` de sous-chaîne ; et n'élargir la
+     liste d'hôtes d'images que dans `src/lib/image-hosts.mjs` (jamais de joker large type
+     `**.supabase.co` qui couvrirait tout tenant).
+  7. **Après toute évolution schéma/RLS/RPC → relancer le linter sécurité Supabase**
+     (`get_advisors type=security` via MCP, ou l'onglet Advisors) : **aucune fonction d'écriture ne
+     doit apparaître exécutable par `anon`**. Répliquer toute correction DB dans **`schema.sql` ET**
+     la migration (cf. la règle doc-sync). `handle_new_user` et les autres fonctions de trigger ne
+     doivent pas être exécutables en RPC (`revoke ... from anon, authenticated, public`).
+  8. **`/api/cron` et tout endpoint sensible échouent FERMÉ** (401/503) si leur secret manque en
+     production — jamais ouvert par défaut ; comparaison de secret à temps constant.
 - **`src/middleware.ts` must never let `supabase.auth.getUser()` throw uncaught** — a real
   production incident (2026-08-26, `MIDDLEWARE_INVOCATION_FAILED`, 500 on every single route
   including `/favicon.ico`) was caused by a stale/corrupted `sb-*` auth cookie in one visitor's

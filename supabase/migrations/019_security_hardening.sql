@@ -808,20 +808,23 @@ $$;
 -- ============================================================
 -- C1/M6 — Verrouillage des privilèges d'exécution
 -- ============================================================
--- Retire l'exécution par défaut (PUBLIC → inclut anon) sur toutes les fonctions
--- d'écriture, puis l'accorde explicitement à authenticated + service_role. Les
+-- Retire l'exécution sur toutes les fonctions d'écriture, puis l'accorde
+-- explicitement à authenticated + service_role. IMPORTANT : on révoque de
+-- `anon` ET de `public` — Supabase accorde EXECUTE à `anon` explicitement (via
+-- alter default privileges), pas seulement via PUBLIC, donc `revoke from public`
+-- seul laisse le grant anon en place (le trou C1 resterait ouvert). Les
 -- fonctions de lecture publique (get_public_profiles, get_classement_tennis,
 -- count_active_players, pseudo_disponible) restent volontairement ouvertes à
 -- anon (navigation publique + signup pré-connexion).
-revoke execute on function public.apply_elo_update(uuid, uuid, numeric, integer) from public;
-revoke execute on function public.close_match_with_result(uuid, uuid, text) from public;
-revoke execute on function public.invite_existing_player(uuid, uuid) from public;
-revoke execute on function public.remove_tournament_participant(uuid, uuid) from public;
-revoke execute on function public.delete_tournament(uuid) from public;
-revoke execute on function public.generate_tournament_matches(uuid, jsonb, jsonb) from public;
-revoke execute on function public.advance_tournament_bracket(uuid) from public;
-revoke execute on function public.check_and_award_trophies(uuid) from public;
-revoke execute on function public.join_via_lien(uuid, text) from public;
+revoke execute on function public.apply_elo_update(uuid, uuid, numeric, integer) from anon, public;
+revoke execute on function public.close_match_with_result(uuid, uuid, text) from anon, public;
+revoke execute on function public.invite_existing_player(uuid, uuid) from anon, public;
+revoke execute on function public.remove_tournament_participant(uuid, uuid) from anon, public;
+revoke execute on function public.delete_tournament(uuid) from anon, public;
+revoke execute on function public.generate_tournament_matches(uuid, jsonb, jsonb) from anon, public;
+revoke execute on function public.advance_tournament_bracket(uuid) from anon, public;
+revoke execute on function public.check_and_award_trophies(uuid) from anon, public;
+revoke execute on function public.join_via_lien(uuid, text) from anon, public;
 
 grant execute on function public.apply_elo_update(uuid, uuid, numeric, integer) to authenticated, service_role;
 grant execute on function public.close_match_with_result(uuid, uuid, text) to authenticated, service_role;
@@ -832,3 +835,9 @@ grant execute on function public.generate_tournament_matches(uuid, jsonb, jsonb)
 grant execute on function public.advance_tournament_bracket(uuid) to authenticated, service_role;
 grant execute on function public.check_and_award_trophies(uuid) to authenticated, service_role;
 grant execute on function public.join_via_lien(uuid, text) to authenticated, service_role;
+
+-- handle_new_user est une fonction de TRIGGER, jamais destinée à être
+-- appelée en RPC (le linter Supabase la signalait comme exécutable par
+-- anon/authenticated). Le trigger continue de fonctionner (il tourne avec les
+-- droits du propriétaire de la table), on retire juste l'accès RPC.
+revoke execute on function public.handle_new_user() from anon, authenticated, public;
