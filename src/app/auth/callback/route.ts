@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { cheminInterneSur } from "@/lib/safe-redirect";
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
-  const next = searchParams.get("next") ?? "/";
+  // `next` validé : seul un chemin interne est accepté (cf. faille M1, open
+  // redirect). `${origin}${next}` avec un `next` non validé permettait
+  // `?next=@evil.com` -> `https://openranking.fr@evil.com` (hôte = evil.com).
+  const next = cheminInterneSur(searchParams.get("next"));
 
   if (code) {
     try {

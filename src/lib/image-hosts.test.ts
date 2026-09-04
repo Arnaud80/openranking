@@ -38,11 +38,19 @@ describe("hoteOptimisable", () => {
   });
 
   it("ne se laisse pas abuser par un domaine sosie", () => {
-    // Le joker "**.supabase.co" ne doit correspondre qu'à un vrai sous-domaine,
-    // pas à un domaine attaquant contenant la chaîne.
+    // Un domaine attaquant contenant la chaîne "supabase.co" ne doit pas passer.
     expect(hoteOptimisable("https://evil-supabase.co.attaquant.fr/storage/v1/object/public/x")).toBe(
       false
     );
+  });
+
+  it("refuse un autre projet Supabase que les deux nôtres (faille M4)", () => {
+    // Les hôtes Supabase sont désormais épinglés (préprod + prod), plus de
+    // joker "**.supabase.co" : un projet tiers ne peut plus abuser de
+    // l'optimiseur d'images comme proxy ouvert.
+    expect(
+      hoteOptimisable("https://projetattaquant.supabase.co/storage/v1/object/public/x/huge.png")
+    ).toBe(false);
   });
 
   it("n'expose que des motifs en https", () => {

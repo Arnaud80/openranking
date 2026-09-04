@@ -41,9 +41,14 @@ function sparklinePoints(values: number[]): string {
  * "/" (avec ?erreur= en cas de limite de matchs atteinte, cf. CLAUDE.md). */
 async function accepterDepuisAccueil(formData: FormData) {
   "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
   const challengeId = String(formData.get("challenge_id"));
   try {
-    await acceptChallenge(challengeId);
+    await acceptChallenge(challengeId, user.id);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Impossible d'accepter ce défi.";
     redirect(`/?erreur=${encodeURIComponent(message)}`);

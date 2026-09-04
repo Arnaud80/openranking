@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { cheminInterneSur } from "@/lib/safe-redirect";
 
 // X reste retiré temporairement (demande produit) — le handler handleLogin()
 // gère toujours ce provider, il suffit de le remettre ici. Facebook a été
@@ -37,7 +38,10 @@ function CallbackError() {
  * uniquement utilisé dans des handlers déclenchés côté client. */
 function lireNext(): string {
   if (typeof window === "undefined") return "/";
-  return new URLSearchParams(window.location.search).get("next") ?? "/";
+  // Validé : seul un chemin interne est accepté (cf. faille M1, open redirect).
+  // Un `?next=https://evil.com` non filtré déclencherait une navigation dure
+  // hors du site après une connexion réussie sur le vrai domaine.
+  return cheminInterneSur(new URLSearchParams(window.location.search).get("next"));
 }
 
 export default function LoginPage() {
