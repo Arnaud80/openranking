@@ -1,0 +1,30 @@
+/**
+ * Valide une destination de redirection post-connexion (`?next=`) : seul un
+ * chemin interne absolu est accepté. Empêche l'open redirect (faille M1) —
+ * `?next=https://evil.com`, `?next=//evil.com` ou `?next=@evil.com` renverraient
+ * l'utilisateur fraîchement authentifié vers un site tiers depuis un domaine de
+ * confiance (phishing). Renvoie toujours un chemin commençant par un seul `/`,
+ * `"/"` par défaut.
+ *
+ * Pur (aucun accès à next/headers) pour être importable côté client (login) comme
+ * côté serveur (auth/callback).
+ */
+export function cheminInterneSur(next: string | null | undefined): string {
+  if (!next) return "/";
+  // Doit commencer par un seul `/` (chemin absolu interne), jamais `//` ni `/\`
+  // (interprétés comme des URLs protocol-relative vers un autre hôte), et ne
+  // doit pas contenir de `\` ni de saut de ligne.
+  if (!next.startsWith("/")) return "/";
+  if (next.startsWith("//") || next.startsWith("/\\")) return "/";
+  if (next.includes("\\") || /[\r\n]/.test(next)) return "/";
+  // Rejette une éventuelle forme absolue déguisée (ex. via un caractère de
+  // contrôle) en revérifiant que, résolu contre une origine factice, l'hôte ne
+  // change pas.
+  try {
+    const u = new URL(next, "https://openranking.invalid");
+    if (u.origin !== "https://openranking.invalid") return "/";
+    return u.pathname + u.search + u.hash;
+  } catch {
+    return "/";
+  }
+}

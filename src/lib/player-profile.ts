@@ -4,6 +4,11 @@ import { createClient } from "@/lib/supabase/server";
 import { getPublicProfiles, type PublicProfile } from "@/lib/public-profiles";
 import { scoreDuPointDeVue } from "@/lib/score";
 
+/** Le userId venant du client est interpolé dans des filtres `.or(...)`
+ * PostgREST : on refuse tout ce qui n'est pas un UUID pour éviter une
+ * altération de la sémantique du filtre (faille L2). */
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export type PlayerProfileStats = {
   elo: number;
   k: number;
@@ -41,6 +46,7 @@ export type RecentMatch = {
  * (get_public_profiles, cf. src/lib/public-profiles.ts).
  */
 export async function getPlayerProfile(userId: string): Promise<PlayerProfile | null> {
+  if (!UUID_RE.test(userId)) return null;
   const supabase = createClient();
   const [profils, { data: auth }] = await Promise.all([getPublicProfiles([userId]), supabase.auth.getUser()]);
   const profile = profils.get(userId);
@@ -92,6 +98,7 @@ export async function getPlayerProfile(userId: string): Promise<PlayerProfile | 
  * tournoi) — même requête que "Mes derniers matchs" sur /challenges, cf.
  * CLAUDE.md, réutilisée ici pour /players/[id]. */
 export async function getPlayerRecentMatches(userId: string, limit = 10): Promise<RecentMatch[]> {
+  if (!UUID_RE.test(userId)) return [];
   const supabase = createClient();
   const { data } = await supabase
     .from("matches")

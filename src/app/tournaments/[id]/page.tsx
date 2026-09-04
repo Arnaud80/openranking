@@ -13,6 +13,7 @@ import {
   inviteByEmail,
   inviteExistingPlayer,
   joinOpenTournament,
+  joinViaLien,
   registerOrganizer,
   removeParticipant,
   unregisterSelf,
@@ -95,15 +96,17 @@ async function rejoindreViaLien(formData: FormData) {
   } = await supabase.auth.getUser();
   if (!user) return;
   const tournamentId = String(formData.get("tournament_id"));
+  const token = String(formData.get("join_token") ?? "");
   try {
     await verifierCompatibiliteInscription(supabase, tournamentId, user.id);
+    // Le token est revérifié côté serveur par join_via_lien (security definer) :
+    // l'upsert direct précédent permettait de rejoindre n'importe quel tournoi
+    // privé sans lien valide (faille H3).
+    await joinViaLien(tournamentId, token);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Impossible de rejoindre ce tournoi.";
     redirect(`/tournaments/${tournamentId}?erreur=${encodeURIComponent(message)}`);
   }
-  await supabase
-    .from("tournament_participants")
-    .upsert({ tournament_id: tournamentId, user_id: user.id, statut: "inscrit" });
   revalidatePath(`/tournaments/${tournamentId}`);
   redirect(`/tournaments/${tournamentId}`);
 }
@@ -171,6 +174,11 @@ async function inscrireOrganisateur(formData: FormData) {
 
 async function modifierDateLimiteInscription(formData: FormData) {
   "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
   const tournamentId = String(formData.get("tournament_id"));
   const raw = String(formData.get("date_limite_inscription") || "");
   await updateDateLimiteInscription(tournamentId, raw || null);
@@ -179,6 +187,11 @@ async function modifierDateLimiteInscription(formData: FormData) {
 
 async function retirerParticipant(formData: FormData) {
   "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
   const tournamentId = String(formData.get("tournament_id"));
   const userId = String(formData.get("user_id"));
   await removeParticipant(tournamentId, userId);
@@ -247,6 +260,11 @@ async function inviterJoueurs(formData: FormData) {
 
 async function annulerInvitationEmail(formData: FormData) {
   "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
   const tournamentId = String(formData.get("tournament_id"));
   const inviteId = String(formData.get("invite_id"));
   await cancelEmailInvite(inviteId);
@@ -255,6 +273,11 @@ async function annulerInvitationEmail(formData: FormData) {
 
 async function modifierMaxParticipants(formData: FormData) {
   "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
   const tournamentId = String(formData.get("tournament_id"));
   const raw = String(formData.get("max_participants") || "");
   await updateMaxParticipants(tournamentId, raw ? Number(raw) : null);
@@ -263,6 +286,11 @@ async function modifierMaxParticipants(formData: FormData) {
 
 async function genererMatchs(formData: FormData) {
   "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
   const tournamentId = String(formData.get("tournament_id"));
   const format = String(formData.get("format")) as "poule" | "elimination_directe";
   const poolsRaw = formData.get("pools");
@@ -276,24 +304,34 @@ async function genererMatchs(formData: FormData) {
 /** L'organisateur saisit directement le résultat d'un match de son tournoi
  * — aucune validation par les joueurs n'est nécessaire dans ce cas (cf.
  * saisirScoreOrganisateur, autorisé par la RLS/RPC étendues à l'organisateur
- * du tournoi, migration 009_organizer_score_entry.sql). L'appelant n'est
- * volontairement pas revérifié ici : la RLS/RPC ferait de toute façon
- * échouer l'action pour quiconque n'est ni un des deux joueurs ni
- * l'organisateur du tournoi. */
+ * du tournoi, migration 009_organizer_score_entry.sql). L'appelant est
+ * vérifié explicitement (getUser + contrôle organisateur dans
+ * saisirScoreOrganisateur) : ne pas se reposer uniquement sur la RLS/RPC. */
 async function saisirScoreOrganisateurAction(formData: FormData) {
   "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
   const tournamentId = String(formData.get("tournament_id"));
   const matchId = String(formData.get("match_id"));
   const score = String(formData.get("score") ?? "").trim();
   if (!score) return;
   const vainqueurId = formData.get("vainqueur_id");
   const abandonParId = formData.get("abandon_par_id");
-  await saisirScoreOrganisateur(
-    matchId,
-    score,
-    vainqueurId ? String(vainqueurId) : null,
-    abandonParId ? String(abandonParId) : null
-  );
+  try {
+    await saisirScoreOrganisateur(
+      matchId,
+      score,
+      vainqueurId ? String(vainqueurId) : null,
+      abandonParId ? String(abandonParId) : null,
+      user.id
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Impossible d'enregistrer le score.";
+    redirect(`/tournaments/${tournamentId}?erreur=${encodeURIComponent(message)}`);
+  }
   revalidatePath(`/tournaments/${tournamentId}`);
 }
 
@@ -646,6 +684,7 @@ export default async function TournamentDetailPage({
       {user && peutRejoindreViaLien && (
         <form action={rejoindreViaLien} style={{ marginBottom: 20 }}>
           <input type="hidden" name="tournament_id" value={tournoi.id} />
+          <input type="hidden" name="join_token" value={String(searchParams.join ?? "")} />
           <button className="cta cta--primary" type="submit">
             Rejoindre le tournoi
           </button>
