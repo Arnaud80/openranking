@@ -75,6 +75,77 @@ export async function getActiveChallengeMatchesInfo(userId: string) {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+export type DefiPossibilite = {
+  possible: boolean;
+  /** null quand le défi est possible ; sinon la raison, affichable telle
+   * quelle (bouton désactivé sur la carte de survol, encart sur /players/[id]). */
+  raison: string | null;
+};
+
+/**
+ * Le joueur `challengerId` peut-il défier `opponentId` en l'état ? Réunit en
+ * un seul endroit les règles que `createChallenge` applique de toute façon au
+ * moment de l'envoi : plafond de défis en attente, pas de second défi/match
+ * avec la même personne, compatibilité de mixité, compte supprimé.
+ *
+ * Sert uniquement à désactiver l'action *avant* le clic — même convention que
+ * les plafonds sur `/challenges/new` (cf. CLAUDE.md) : le contrôle bloquant
+ * reste `createChallenge`, qui revérifie tout et peut refuser si l'état a
+ * changé entre l'affichage et la soumission.
+ */
+export async function getDefiPossibilite(
+  challengerId: string,
+  opponentId: string
+): Promise<DefiPossibilite> {
+  if (!UUID_RE.test(opponentId) || !UUID_RE.test(challengerId)) {
+    return { possible: false, raison: "Adversaire invalide." };
+  }
+  if (challengerId === opponentId) {
+    return { possible: false, raison: "Vous ne pouvez pas vous défier vous-même." };
+  }
+
+  const supabase = createClient();
+  const [slots, { count: defiEnCours }, { count: matchActif }, profils] = await Promise.all([
+    getChallengeSlotsInfo(challengerId),
+    supabase
+      .from("challenges")
+      .select("id", { count: "exact", head: true })
+      .eq("statut", "pending")
+      .or(
+        `and(challenger_id.eq.${challengerId},opponent_id.eq.${opponentId}),and(challenger_id.eq.${opponentId},opponent_id.eq.${challengerId})`
+      ),
+    supabase
+      .from("matches")
+      .select("id", { count: "exact", head: true })
+      .not("challenge_id", "is", null)
+      .in("statut", ["en_attente", "contre_proposition", "litige"])
+      .or(
+        `and(joueur1_id.eq.${challengerId},joueur2_id.eq.${opponentId}),and(joueur1_id.eq.${opponentId},joueur2_id.eq.${challengerId})`
+      ),
+    getPublicProfiles([challengerId, opponentId]),
+  ]);
+
+  if (profils.get(opponentId)?.is_deleted) {
+    return { possible: false, raison: "Ce compte a été supprimé." };
+  }
+  if ((defiEnCours ?? 0) > 0 || (matchActif ?? 0) > 0) {
+    return { possible: false, raison: "Vous avez déjà un défi ou un match en cours avec ce joueur." };
+  }
+  if (slots.count >= slots.max) {
+    return {
+      possible: false,
+      raison: `Vous avez déjà ${slots.max} défis en attente de réponse. Annulez-en un depuis la page Défis pour en lancer un nouveau.`,
+    };
+  }
+  const erreurCompatibilite = verifierCompatibiliteDefi(
+    versJoueurCompatibilite(profils.get(challengerId)),
+    versJoueurCompatibilite(profils.get(opponentId))
+  );
+  if (erreurCompatibilite) return { possible: false, raison: erreurCompatibilite };
+
+  return { possible: true, raison: null };
+}
+
 /**
  * Crée un défi en respectant les règles métier :
  * - un joueur ne peut avoir plus de N défis "pending" envoyés simultanément

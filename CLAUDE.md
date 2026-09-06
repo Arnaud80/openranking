@@ -334,6 +334,17 @@ validation delay) rather than hardcoding them:
   email by `blocMessagePersonnel` (`email.ts`, `echapperHtml`-escaped like every user value there),
   and displayed with the challenge on both sides (`.challenge-message`, homepage + `/challenges`).
   The one-click hover-card path deliberately sends no message — it would stop being one click.
+  **`getDefiPossibilite(challengerId, opponentId)`** (`challenges.ts`) is the single source for "can
+  A challenge B right now?" — self, deleted account, existing pending challenge or active
+  challenge-born match in either direction, slot cap, mixité — returning `{possible, raison}` with a
+  user-facing reason. `getPlayerProfile` calls it and exposes the result as `PlayerProfile.defi`
+  (null for an anonymous viewer and on one's own profile), so `PlayerHoverCard` renders "⚔️ Défier"
+  **disabled with the reason** instead of letting the click fail, and `/players/[id]` reads the same
+  value rather than re-implementing the checks — the two surfaces can no longer disagree. Extend
+  that helper, not the call sites, when a new rule gates challenge creation, and keep
+  `createChallenge` as the blocking check (the pre-check can go stale between render and submit).
+  The hover card drops its `profileCache` entry for that player after a successful send, otherwise a
+  second card for the same player on the page would reopen with an enabled button.
   The homepage "Mes défis" card lists **both** received challenges (accept/refuse in one click) and
   sent ones still awaiting a reply; before 2026-09-06 only a single received challenge was shown and
   sent ones were visible as a bare slot count.
