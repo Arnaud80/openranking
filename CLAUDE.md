@@ -315,6 +315,28 @@ validation delay) rather than hardcoding them:
   nulls the whole query result unless you check the `error`. `src/app/challenges/page.tsx` looks up
   match status via a separate `.in("id", matchIds)` query + a `Map`, same pattern as the
   `get_public_profiles` lookups on the same page — don't reach for the embed shorthand here.
+  **Three surfaces create a challenge**, not just `/challenges/new`: the "Défier ce joueur" card on
+  `/players/[id]` (inline Server Action, `?erreur=` redirect, same proactive pre-checks as
+  `/challenges/new` — slot cap, existing challenge/match with that player, mixité — so the reason a
+  challenge is unavailable is shown instead of the button), and a one-click "⚔️ Défier" button in
+  `PlayerHoverCard`. The hover card is a **client** component rendered all over the app, so it goes
+  through `defierJoueur` (`src/lib/challenge-actions.ts`) — a dedicated `"use server"` file, *not*
+  `challenges.ts` marked `"use server"`: that would expose `createChallenge` (which takes an
+  arbitrary `challengerId`) as a browser-callable endpoint letting anyone challenge on another
+  player's behalf. `defierJoueur` always takes the challenger from the session, and calls
+  `revalidatePath("/")` + `revalidatePath("/challenges")` so the "Mes défis" card and the challenges
+  page reflect the new challenge; the hover card adds a `router.refresh()` to re-render the page
+  currently displayed. **`challenges.message`** (nullable text, ≤500 chars, migration
+  `021_challenge_message.sql`) is an optional personal note from the challenger: normalized by
+  `normaliserMessageDefi` (`src/lib/challenge-message.ts` — a **pure** module with no server import,
+  same reason `optionsClassementFederal` lives in `format.ts`: the client-side challenge form imports
+  `MESSAGE_DEFI_MAX` from it and must not pull in `next/headers`), rendered into the notification
+  email by `blocMessagePersonnel` (`email.ts`, `echapperHtml`-escaped like every user value there),
+  and displayed with the challenge on both sides (`.challenge-message`, homepage + `/challenges`).
+  The one-click hover-card path deliberately sends no message — it would stop being one click.
+  The homepage "Mes défis" card lists **both** received challenges (accept/refuse in one click) and
+  sent ones still awaiting a reply; before 2026-09-06 only a single received challenge was shown and
+  sent ones were visible as a bare slot count.
 - `matches.ts` — score lifecycle: propose → validate / counter-propose / dispute, plus
   reminder-then-auto-validate after a time delay (`admin_settings.delai_validation_score_heures`,
   72h by default, counted from `matches.updated_at` — replaced a count-of-reminders rule via

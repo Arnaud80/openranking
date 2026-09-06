@@ -5,6 +5,7 @@ import { getPlayerProfile, getPlayerRecentMatches } from "@/lib/player-profile";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { createChallenge, getChallengeSlotsInfo } from "@/lib/challenges";
 import { verifierCompatibiliteDefi } from "@/lib/matching-preferences";
+import { MESSAGE_DEFI_MAX } from "@/lib/challenge-message";
 import { formatDate, formatElo, lienContact, nomAffiche, resultatBadge } from "@/lib/format";
 import { CopyButton } from "@/components/copy-button";
 import { PlayerHoverCard } from "@/components/player-hover-card";
@@ -26,14 +27,15 @@ async function defier(formData: FormData) {
   // createChallenge la revérifie aussi, mais un id non-UUID ne doit jamais
   // finir tel quel dans un chemin.
   if (!UUID_RE.test(opponentId)) return;
+  const message = String(formData.get("message") ?? "");
   try {
-    await createChallenge({ challengerId: user.id, opponentId, sport: "tennis" });
+    await createChallenge({ challengerId: user.id, opponentId, sport: "tennis", message });
   } catch (error) {
     // Erreur métier attendue (limite atteinte, défi déjà en cours…) :
     // réaffichée sur le profil plutôt que de laisser planter le rendu —
     // même pattern que envoyerDefi sur /challenges/new.
-    const message = error instanceof Error ? error.message : "Impossible d'envoyer le défi.";
-    redirect(`/players/${opponentId}?erreur=${encodeURIComponent(message)}`);
+    const libelle = error instanceof Error ? error.message : "Impossible d'envoyer le défi.";
+    redirect(`/players/${opponentId}?erreur=${encodeURIComponent(libelle)}`);
   }
   redirect("/challenges");
 }
@@ -200,27 +202,9 @@ export default async function PlayerProfilePage({
             )}
           </div>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          {defiPossible && (
-            <form action={defier}>
-              <input type="hidden" name="opponent_id" value={params.id} />
-              <button className="pill pill--primary pill--sm" type="submit">
-                ⚔️ Défier
-              </button>
-            </form>
-          )}
-          {!user && (
-            <Link
-              href={`/login?next=${encodeURIComponent(`/players/${params.id}`)}`}
-              className="pill pill--primary pill--sm"
-            >
-              ⚔️ Défier
-            </Link>
-          )}
-          <Link href="/classement" className="pill pill--outline pill--sm">
-            ← Classement
-          </Link>
-        </div>
+        <Link href="/classement" className="pill pill--outline pill--sm">
+          ← Classement
+        </Link>
       </div>
 
       {searchParams.erreur && (
@@ -228,9 +212,45 @@ export default async function PlayerProfilePage({
           <p className="text-note">{searchParams.erreur}</p>
         </div>
       )}
-      {defiIndisponible && (
+
+      {/* Le défi vit dans sa propre carte plutôt qu'en bouton d'en-tête : le
+          message personnel facultatif a besoin de place, et les trois états
+          (possible / indisponible / visiteur non connecté) se lisent au même
+          endroit. */}
+      {(defiPossible || defiIndisponible || !user) && (
         <div className="card" style={{ marginBottom: 20 }}>
-          <p className="text-note">{defiIndisponible}</p>
+          <h2 className="list-heading">Défier ce joueur</h2>
+          {defiPossible && (
+            <form action={defier} className="stack-col" style={{ marginTop: 12 }}>
+              <input type="hidden" name="opponent_id" value={params.id} />
+              <label className="field">
+                <span>Message personnel (optionnel)</span>
+                <textarea
+                  name="message"
+                  rows={2}
+                  maxLength={MESSAGE_DEFI_MAX}
+                  placeholder="Dispo samedi matin au club ?"
+                />
+                <span className="text-note" style={{ fontWeight: 500 }}>
+                  Joint à l&apos;email de notification et affiché avec le défi.
+                </span>
+              </label>
+              <button className="pill pill--primary pill--sm" type="submit" style={{ alignSelf: "flex-start" }}>
+                ⚔️ Défier {nom}
+              </button>
+            </form>
+          )}
+          {!user && (
+            <p className="text-note" style={{ marginTop: 8 }}>
+              <Link href={`/login?next=${encodeURIComponent(`/players/${params.id}`)}`}>Connectez-vous</Link> pour
+              défier {nom}.
+            </p>
+          )}
+          {defiIndisponible && (
+            <p className="text-note" style={{ marginTop: 8 }}>
+              {defiIndisponible}
+            </p>
+          )}
         </div>
       )}
 

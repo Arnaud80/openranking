@@ -141,7 +141,7 @@ export default async function ChallengesPage({
 
   const { data: recus } = await supabase
     .from("challenges")
-    .select("id, expires_at, distance_km, challenger_id")
+    .select("id, expires_at, distance_km, challenger_id, message")
     .eq("opponent_id", user.id)
     .eq("statut", "pending")
     .order("expires_at", { ascending: true });
@@ -163,7 +163,7 @@ export default async function ChallengesPage({
 
   const { data: envoyes } = await supabase
     .from("challenges")
-    .select("id, statut, expires_at, opponent_id, match_id")
+    .select("id, statut, expires_at, opponent_id, match_id, message")
     .eq("challenger_id", user.id)
     .in("statut", ["pending", "accepted"])
     .order("created_at", { ascending: false });
@@ -363,6 +363,7 @@ export default async function ChallengesPage({
                   )}
                 </div>
                 <div className="countdown">⏱ Expire dans {heuresRestantes(c.expires_at)} h</div>
+                {c.message && <div className="challenge-message">{c.message}</div>}
               </div>
               <div className="actions">
                 {moiAtCap || challengerAtCap ? (
@@ -430,6 +431,7 @@ export default async function ChallengesPage({
                 {elo !== null && autreInfo && " · "}
                 {autreInfo}
               </div>
+              {c.message && <div className="challenge-message">{c.message}</div>}
               {c.statut === "pending" && (
                 <form action={annuler} className="form-inline">
                   <input type="hidden" name="challenge_id" value={c.id} />
