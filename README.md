@@ -131,15 +131,16 @@ variables d'env plus bas) pour qu'ils partent réellement en préprod/prod.
 (`src/app/api/cron/route.ts`), lequel exécute `runAllBatches()` (`src/lib/batch.ts`) : refus
 automatique des défis expirés (72h sans réponse), relance puis validation automatique des scores en
 attente de réaction, génération automatique du tirage des tournois dont la date limite d'inscription
-est dépassée, expiration des invitations de tournoi non traitées, et rappel quotidien aux joueurs
-ayant un match de tournoi à jouer — cf. CLAUDE.md, section "Scheduled batches", pour le détail de
-chaque fonction. Protégé par la variable d'env `CRON_SECRET` (voir `.env.example` et section
+est dépassée, expiration des invitations de tournoi non traitées, rappel quotidien aux joueurs
+ayant un match de tournoi à jouer, et clôture des poules dont tous les matchs sont terminés (filet
+de sécurité de la clôture en temps réel effectuée à la validation du dernier score) — cf. CLAUDE.md,
+section "Scheduled batches", pour le détail de chaque fonction. Protégé par la variable d'env `CRON_SECRET` (voir `.env.example` et section
 "Secrets à configurer" ci-dessous) : Vercel Cron l'envoie automatiquement en
 `Authorization: Bearer <CRON_SECRET>`, et la route la vérifie elle-même. Sans cette variable, la
 route reste appelable par n'importe qui — à définir avant de compter dessus en production.
 
 Pour tester un déclenchement manuel (préprod ou prod) sans toucher aux vraies données ni spammer de
-vrais utilisateurs, ajouter `?dryRun=1` à l'URL (`GET /api/cron?dryRun=1`) : les cinq batches
+vrais utilisateurs, ajouter `?dryRun=1` à l'URL (`GET /api/cron?dryRun=1`) : les six batches
 tournent normalement (lectures, décisions) mais aucune écriture ni aucun email réel n'a lieu, tout
 est loggé à la place (`[batch:dry-run]` / `[email:dry-run]`, visibles dans les logs Vercel). Vercel
 Cron lui-même n'utilise jamais ce paramètre, l'exécution planifiée quotidienne reste donc toujours
@@ -147,7 +148,7 @@ réelle.
 
 En exécution réelle uniquement (jamais en dry-run), un rapport récapitulatif (une ligne par batch,
 succès avec le détail des compteurs ou échec avec le message d'erreur) est envoyé à
-`contact@openranking.fr` une fois les cinq batches terminés, qu'ils aient réussi ou non.
+`contact@openranking.fr` une fois les six batches terminés, qu'ils aient réussi ou non.
 
 `preprod.openranking.fr` et les URLs Vercel Preview sont protégées par le Deployment Protection
 (SSO) — un appel direct (curl, script) sans session Vercel se heurte à l'écran de connexion avant
@@ -298,8 +299,12 @@ Côté performance (les Core Web Vitals sont un critère de classement) :
 - Tournois en mode poule ou élimination directe, mixte/masculin/féminin (choisi à la création,
   définitif) (création, invitations par joueur déjà inscrit / email / lien partageable, inscription,
   génération et affichage du tableau ou des poules, désinscription, suppression par l'organisateur)
-- Trophées et gamification (paliers défis/victoires/tournois créés/participations/distance,
-  attribués automatiquement après chaque action concernée, affichés sur `/profile`)
+- Clôture automatique d'une poule terminée : classement final figé (victoires → confrontation
+  directe → différence de sets → différence de jeux), vainqueur mis en avant sur la page du
+  tournoi, notification par email de tous les joueurs de la poule et de l'organisateur
+- Trophées et gamification (paliers défis/victoires/tournois créés/participations/distance/
+  victoires de poule/podiums de poule, attribués automatiquement après chaque action concernée,
+  affichés sur `/profile`)
 - Back-office minimal via la table `admin_settings` (interface d'administration graphique prévue
   en itération suivante)
 - Don libre via Ko-fi (bouton "☕ Payer un café" dans le footer) et page `/mentions-legales`

@@ -392,7 +392,7 @@ cron/job runner). `runAllBatches()` in `src/lib/batch.ts` is now the single entr
 daily by Vercel Cron (`vercel.json`, `0 3 * * *` — once a day, deliberately not more frequent since
 this is a Hobby-plan-compatible schedule and every underlying delay here is measured in hours/days,
 not minutes) hitting `GET /api/cron` (`src/app/api/cron/route.ts`). It creates **one**
-`createAdminClient()` (service-role) and passes it into five batch functions, since none of these
+`createAdminClient()` (service-role) and passes it into six batch functions, since none of these
 run with an active user session:
 - `autoRefuseExpiredChallenges` (`challenges.ts`, new) — `challenges` rows still `pending` past
   `expires_at` become `expired`.
@@ -425,6 +425,14 @@ run with an active user session:
   match even exists. No `nb_rappels_envoyes`-style counter here — a match stays "to play" until a
   score lands, so every daily run re-sends the reminder for whatever's still outstanding, which is
   exactly the "quotidien" cadence the PRD asked for.
+- `runPoolClosureBatch` (`pools.ts`, added 2026-09-06 — see "Pool completion" below) — sweeps every
+  pool whose participants have no `classement_poule` yet and calls `cloturerPouleSiTerminee` on
+  each (a still-in-progress pool is a cheap no-op, the RPC returns false). Safety net only: the
+  real-time closure happens in `applyEloAndClose`/`mettreEnLitige`/`unregisterSelf` best-effort
+  (their own try/catch — the match write is already committed at that point and must not fail), so
+  this batch exists to catch a closure those hooks missed (crash between match close and closure,
+  or a pool finished through some future uninstrumented path). Per-pool try/catch, returns
+  `{ cloturees, echecs }` — same per-row isolation rule as `runScoreValidationBatch`.
 
 `generateMatches`, `autoGenerateIfDeadlinePassed`, `relancerOuValiderAuto`, and the private
 `applyEloAndClose` all gained an optional trailing `supabase` client parameter (default
@@ -461,7 +469,7 @@ route world-callable (mass-mail / DB-mutation DoS). Set `CRON_SECRET` on the Ver
 relying on the cron in production.
 
 **`?dryRun=1` on `/api/cron`** (added 2026-08-05, same day): a real, side-effect-free dry run, not
-just email suppression — every DB write these five batches would otherwise make (marking a
+just email suppression — every DB write these batches would otherwise make (marking a
 challenge `expired`, incrementing `nb_rappels_envoyes`, the `apply_elo_update`/
 `advance_tournament_bracket`/`check_and_award_trophies` RPCs, `generate_tournament_matches`, the
 `tournament_invites`/`tournament_participants` status flips) is skipped and replaced with a
@@ -475,8 +483,11 @@ unchanged for every non-batch caller) that it must check itself before each writ
 threading goes deep: `autoRefuseExpiredChallenges` → (nothing further) · `runScoreValidationBatch` →
 `relancerOuValiderAuto` → `applyEloAndClose` → `awardTrophies` · `runTournamentDrawBatch` →
 `autoGenerateIfDeadlinePassed` → `generateMatches` · `expireStaleTournamentInvites` → (nothing
-further) · `sendTournamentMatchReminders` → (nothing further, no writes to begin with). Adding a
-**sixth** batch later means adding `dryRun` the same way, all the way down its own call graph — don't
+further) · `sendTournamentMatchReminders` → (nothing further, no writes to begin with) ·
+`runPoolClosureBatch` → `cloturerPouleSiTerminee` → `awardTrophies` (in dry-run,
+`cloturerPouleSiTerminee` never calls the RPC — it would write — and instead re-checks eligibility
+read-only via `pouleCloturable` before logging what it would do). Adding
+**another** batch later means adding `dryRun` the same way, all the way down its own call graph — don't
 add a "global" try/catch-style dry-run wrapper at the `runAllBatches` level instead, the point is that
 each function knows how to simulate itself, since only it knows which calls are the mutating ones.
 `awardTrophies` also gained an optional `supabase` client param for this (previously always created
@@ -501,7 +512,7 @@ for a user-facing or logged message — `String(err)` alone is not safe for thes
 
 **Execution report email** (added 2026-08-05, same day): `runAllBatches` emails a summary to the
 site's public contact address (`contact@openranking.fr`, hardcoded like the footer's Ko-fi link —
-public, non-secret) once all five batches finish, **only when `dryRun` is false** — a dry run
+public, non-secret) once all the batches finish, **only when `dryRun` is false** — a dry run
 shouldn't notify anyone any more than it should write to the DB or email real users, cf. the dry-run
 section above. One line per batch (✅ with its detail — `count`/`traites`+`echecs`/`generes` — or ❌
 with `erreurMessage(err)`), sent regardless of whether every batch succeeded, since a partial-failure
@@ -509,6 +520,48 @@ run is exactly the case worth surfacing. This is the only email in the whole bat
 ignores `dryRun` on the *sending* side while still being gated by it at the call site
 (`envoyerRapportExecution` is simply never invoked in dry-run, rather than being passed a `dryRun`
 flag itself) — don't add a `dryRun` param to it, the guard belongs in `runAllBatches`.
+
+**Pool completion — classement final, emails, trophées** (added 2026-09-06, migration
+`020_pool_completion.sql`): when every match of a pool reaches a terminal status
+(`valide`/`valide_auto`/`annule`, with at least one actually validated), the pool is closed:
+`tournament_participants.classement_poule` (new column, 1 = vainqueur) is written **once** and never
+recomputed. The ranking is computed **inside the security-definer RPC
+`cloturer_poule_si_terminee(p_pool_id)`, SQL-side, never supplied by the client** (same posture as
+019's C1 fix — a client-supplied ranking would let a participant forge their own pool victory):
+victoires, then confrontation directe (only when exactly two players are tied), then set difference,
+then game difference, then `user_id` (deterministic; sets/games are parsed from `score_propose`
+tokens, unreadable tokens — legacy pre-2026-07-29 scores, lenient abandon formats — are skipped
+rather than failing the closure). The RPC is idempotent (returns `true` only for the call that
+actually closed the pool), guarded by `est_appel_service_role()` OR organizer OR
+tournament-participant, has the 019 `revoke`/`grant` pair, and the `classement_poule` column is
+protected by the extended `trg_protege_seeding_participant` trigger (transaction-local flag
+`app.autoriser_classement_poule`) so no direct update can set it. **There is deliberately no TS
+reimplementation of the tie-break rule** — the UI and emails read the persisted ranking, the SQL
+function is the single source of truth (no ELO_INITIAL-style hand-sync pair to maintain).
+`src/lib/pools.ts` wraps it: `cloturerPouleSiTerminee` calls the RPC and, only when the pool was
+closed by that call, emails the final ranking to every pool participant plus the organizer (winner
+highlighted) and re-runs `awardTrophies` for **every pool participant** — `applyEloAndClose` only
+recomputes the two players of the last match, but the pool winner can be a third player.
+`check_and_award_trophies` gained two counters read from `classement_poule`: categories
+`victoire_poule` (rank 1) and `podium_poule` (ranks 1–3), both with the usual 1/5/10/20/50/100
+catalog rows (constraint `trophies_categorie_check` extended). Closure is attempted best-effort
+(own try/catch — the match write is already committed and must not fail) from `applyEloAndClose`
+(its final `matches` select gained `pool_id`), `mettreEnLitige` (a litige→`annule` can be the last
+terminal transition of a pool), and `unregisterSelf` (cancelling matches can complete a pool);
+`runPoolClosureBatch` (see "Scheduled batches" above) is the daily safety net. Migration 020 also
+backfills: it closes pools already complete before the feature existed (inside the migration
+transaction, `set_config('request.jwt.claims', '{"role":"service_role"}', true)` makes
+`est_appel_service_role()` true for the SQL-editor run) and recomputes trophies for the players
+ranked by that backfill — no emails there, notifications are app-side only and concern real-time
+closures. UI: `TournamentPools` shows the live win/loss standings while a pool is in progress and
+switches to the persisted `classement_poule` order once every participant has one — "Terminée"
+badge, 🥇🥈🥉 medals, winner row highlighted (`.pool-standings-row--winner`); `/tournaments/[id]`
+shows a "Tournoi terminé" banner with each pool's winner once **all** pools are closed. The
+standings table also shows **±S/±J columns** (set and game differences, added 2026-09-06 so the
+tie-break is visible) — `diffsSetsJeux` in `tournament-pools.tsx` parses `score_propose` tokens
+with the same reading rules as the SQL (joueur1-first order, unreadable tokens skipped), but this
+is **display only** and a secondary key of the *provisional* in-progress sort: a finished pool's
+order still comes exclusively from the persisted `classement_poule`, never re-derived in TS.
 
 **Why `apply_elo_update` is a security-definer RPC**: a single match update must touch *both*
 players' `sport_profiles` rows, but only one player's session is active when the action runs. The
