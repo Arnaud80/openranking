@@ -294,7 +294,9 @@ Côté performance (les Core Web Vitals sont un critère de classement) :
   (classement, tournois, défis) avec lien de contact cliquable et copie en un clic des coordonnées
 - Classement ELO public avec K-factor transparent (page d'accueil)
 - Défis directs (limite de 3 défis en attente + 3 matchs en cours en parallèle, annulation par le
-  challenger, pas de double invitation à la même personne, délai de réponse 72h)
+  challenger, pas de double invitation à la même personne, délai de réponse 72h), lançables depuis
+  la page dédiée, une fiche joueur ou la carte de survol, avec message personnel facultatif joint à
+  la notification
 - Validation des scores avec logique rappels / contre-proposition / litige
 - Tournois en mode poule ou élimination directe, mixte/masculin/féminin (choisi à la création,
   définitif) (création, invitations par joueur déjà inscrit / email / lien partageable, inscription,

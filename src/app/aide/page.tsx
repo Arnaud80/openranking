@@ -255,6 +255,12 @@ export default async function AidePage() {
             match est créé. Vous pouvez annuler vous-même un défi que vous avez envoyé tant
             qu&apos;il est encore en attente.
           </li>
+          <li>
+            Vous pouvez joindre un message personnel facultatif à votre défi (500 caractères max) :
+            il est repris dans l&apos;email de notification et affiché avec le défi, chez vous comme
+            chez votre adversaire. Le défi lancé en un clic depuis la carte de survol part sans
+            message.
+          </li>
           <li>Un défi non traité par son destinataire expire après 72h.</li>
         </ul>
       </section>

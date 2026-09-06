@@ -2,9 +2,10 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPublicProfiles, type PublicProfile } from "@/lib/public-profiles";
 import { formatDate, nomAffiche } from "@/lib/format";
-import { echapperHtml, emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
+import { blocMessagePersonnel, echapperHtml, emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
 import { siteOrigin } from "@/lib/site";
 import { verifierCompatibiliteDefi } from "@/lib/matching-preferences";
+import { normaliserMessageDefi } from "@/lib/challenge-message";
 
 function versJoueurCompatibilite(profil: PublicProfile | undefined) {
   return { sexe: profil?.sexe ?? null, preferenceMixite: profil?.preference_mixite ?? "peu_importe" };
@@ -94,10 +95,15 @@ export async function createChallenge(params: {
   challengerId: string;
   opponentId: string;
   sport: string;
+  /** Mot facultatif joint à l'invitation, repris dans l'email et affiché
+   * avec le défi des deux côtés. */
+  message?: string | null;
 }) {
   if (!UUID_RE.test(params.opponentId)) {
     throw new Error("Adversaire invalide.");
   }
+
+  const message = normaliserMessageDefi(params.message);
 
   const supabase = createClient();
 
@@ -146,6 +152,7 @@ export async function createChallenge(params: {
       opponent_id: params.opponentId,
       sport: params.sport,
       statut: "pending",
+      message,
     })
     .select()
     .single();
@@ -163,7 +170,8 @@ export async function createChallenge(params: {
     `Nouveau défi de ${challengerNom}`,
     emailTemplate(
       "Vous avez reçu un défi",
-      `<strong>${echapperHtml(challengerNom)}</strong> vous a défié sur Openranking. ${echeance ? `Répondez avant le ${echeance}.` : "Répondez avant l'expiration du défi."}`,
+      `<strong>${echapperHtml(challengerNom)}</strong> vous a défié sur Openranking. ${echeance ? `Répondez avant le ${echeance}.` : "Répondez avant l'expiration du défi."}` +
+        blocMessagePersonnel(message, challengerNom),
       `${siteOrigin()}/challenges`,
       "Voir le défi"
     )

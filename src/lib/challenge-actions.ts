@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createChallenge } from "@/lib/challenges";
 
@@ -18,7 +19,8 @@ import { createChallenge } from "@/lib/challenges";
  * toujours l'utilisateur de la session, jamais un paramètre client.
  */
 export async function defierJoueur(
-  opponentId: string
+  opponentId: string,
+  message?: string | null
 ): Promise<{ ok: true } | { ok: false; erreur: string }> {
   const supabase = createClient();
   const {
@@ -28,15 +30,22 @@ export async function defierJoueur(
   if (user.id === opponentId) return { ok: false, erreur: "Vous ne pouvez pas vous défier vous-même." };
 
   try {
-    await createChallenge({ challengerId: user.id, opponentId, sport: "tennis" });
+    await createChallenge({ challengerId: user.id, opponentId, sport: "tennis", message });
+    // Les encarts qui comptent/listent les défis (carte "Mes défis" de
+    // l'accueil, page /challenges) sont rendus côté serveur : sans cette
+    // invalidation, un défi lancé depuis la carte de survol n'apparaîtrait
+    // qu'au prochain chargement complet. Le composant client complète avec
+    // un router.refresh() pour re-rendre la page en cours.
+    revalidatePath("/");
+    revalidatePath("/challenges");
     return { ok: true };
   } catch (error) {
     // .message d'abord : une erreur Supabase/PostgREST est un objet plain
     // {message, ...}, pas une instance d'Error (cf. CLAUDE.md, erreurMessage).
-    const message =
+    const libelle =
       error && typeof error === "object" && "message" in error && typeof error.message === "string"
         ? error.message
         : "Impossible d'envoyer le défi.";
-    return { ok: false, erreur: message };
+    return { ok: false, erreur: libelle };
   }
 }
