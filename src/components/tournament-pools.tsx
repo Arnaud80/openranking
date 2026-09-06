@@ -25,6 +25,9 @@ export interface PoolMatch {
   joueur2Id: string;
   statut: string;
   vainqueurId: string | null;
+  /** Score stocké (ordre joueur1/joueur2), pour afficher les différences de
+   * sets/jeux — cf. diffsSetsJeux. */
+  scorePropose: string | null;
 }
 
 /** Médaille du podium, ou le rang en clair au-delà. */
@@ -32,13 +35,42 @@ function rangPoule(classement: number): string {
   return classement === 1 ? "🥇" : classement === 2 ? "🥈" : classement === 3 ? "🥉" : `${classement}.`;
 }
 
+/** Différences de sets et de jeux d'un joueur sur ses matchs validés de la
+ * poule — mêmes règles de lecture que cloturer_poule_si_terminee côté SQL :
+ * score stocké dans l'ordre joueur1/joueur2, token illisible ignoré. Purement
+ * informatif (colonnes ±S/±J) : le classement officiel d'une poule terminée
+ * reste celui persisté par la RPC, jamais recalculé ici. */
+function diffsSetsJeux(joues: PoolMatch[], userId: string): { sets: number; jeux: number } {
+  let sets = 0;
+  let jeux = 0;
+  for (const m of joues) {
+    const estJoueur1 = m.joueur1Id === userId;
+    for (const token of (m.scorePropose ?? "").split(/\s+/)) {
+      const paire = token.match(/^(\d+)-(\d+)/);
+      if (!paire) continue;
+      const pour = Number(estJoueur1 ? paire[1] : paire[2]);
+      const contre = Number(estJoueur1 ? paire[2] : paire[1]);
+      if (pour > contre) sets += 1;
+      else if (contre > pour) sets -= 1;
+      jeux += pour - contre;
+    }
+  }
+  return { sets, jeux };
+}
+
+/** "+6" / "0" / "-2" — signe explicite pour une différence. */
+function signe(n: number): string {
+  return n > 0 ? `+${n}` : `${n}`;
+}
+
 /** Tant que la poule est en cours, classement provisoire calculé à la lecture
- * (victoires/défaites sur les matchs validés), sur le même principe que le
- * classement ELO général : rien n'est stocké. Une fois tous les matchs de la
- * poule terminés, le classement OFFICIEL persisté par la RPC
- * cloturer_poule_si_terminee (classementPoule, départage victoires →
- * confrontation directe → sets → jeux, cf. migration 020) fait foi : la
- * poule est marquée « Terminée » et son vainqueur mis en avant. */
+ * (victoires/défaites puis différences de sets/jeux sur les matchs validés),
+ * sur le même principe que le classement ELO général : rien n'est stocké.
+ * Une fois tous les matchs de la poule terminés, le classement OFFICIEL
+ * persisté par la RPC cloturer_poule_si_terminee (classementPoule, départage
+ * victoires → confrontation directe → sets → jeux, cf. migration 020) fait
+ * foi : la poule est marquée « Terminée » et son vainqueur mis en avant. Les
+ * colonnes ±S/±J rendent le départage lisible dans les deux cas. */
 export function TournamentPools({ pools, matches }: { pools: PoolData[]; matches: PoolMatch[] }) {
   if (pools.length === 0) return null;
 
@@ -56,12 +88,16 @@ export function TournamentPools({ pools, matches }: { pools: PoolData[]; matches
                 (m.statut === "valide" || m.statut === "valide_auto")
             );
             const victoires = joues.filter((m) => m.vainqueurId === p.userId).length;
-            return { ...p, victoires, defaites: joues.length - victoires };
+            const diffs = diffsSetsJeux(joues, p.userId);
+            return { ...p, victoires, defaites: joues.length - victoires, diffs };
           })
           .sort((a, b) =>
             terminee
               ? (a.classementPoule ?? 0) - (b.classementPoule ?? 0)
-              : b.victoires - a.victoires || a.defaites - b.defaites
+              : b.victoires - a.victoires ||
+                a.defaites - b.defaites ||
+                b.diffs.sets - a.diffs.sets ||
+                b.diffs.jeux - a.diffs.jeux
           );
 
         return (
@@ -78,8 +114,18 @@ export function TournamentPools({ pools, matches }: { pools: PoolData[]; matches
             <div className="pool-standings">
               <div className="pool-standings-row pool-standings-row--head">
                 <span>Joueur</span>
-                <span className="ta-r">V</span>
-                <span className="ta-r">D</span>
+                <span className="ta-r" title="Victoires">
+                  V
+                </span>
+                <span className="ta-r" title="Défaites">
+                  D
+                </span>
+                <span className="ta-r" title="Différence de sets (départage)">
+                  ±S
+                </span>
+                <span className="ta-r" title="Différence de jeux (départage)">
+                  ±J
+                </span>
               </div>
               {standings.map((p) => (
                 <div
@@ -101,6 +147,12 @@ export function TournamentPools({ pools, matches }: { pools: PoolData[]; matches
                   </span>
                   <span className="ta-r">{p.victoires}</span>
                   <span className="ta-r">{p.defaites}</span>
+                  <span className="ta-r" title="Différence de sets (départage)">
+                    {signe(p.diffs.sets)}
+                  </span>
+                  <span className="ta-r" title="Différence de jeux (départage)">
+                    {signe(p.diffs.jeux)}
+                  </span>
                 </div>
               ))}
             </div>

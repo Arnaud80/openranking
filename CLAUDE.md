@@ -556,7 +556,12 @@ ranked by that backfill — no emails there, notifications are app-side only and
 closures. UI: `TournamentPools` shows the live win/loss standings while a pool is in progress and
 switches to the persisted `classement_poule` order once every participant has one — "Terminée"
 badge, 🥇🥈🥉 medals, winner row highlighted (`.pool-standings-row--winner`); `/tournaments/[id]`
-shows a "Tournoi terminé" banner with each pool's winner once **all** pools are closed.
+shows a "Tournoi terminé" banner with each pool's winner once **all** pools are closed. The
+standings table also shows **±S/±J columns** (set and game differences, added 2026-09-06 so the
+tie-break is visible) — `diffsSetsJeux` in `tournament-pools.tsx` parses `score_propose` tokens
+with the same reading rules as the SQL (joueur1-first order, unreadable tokens skipped), but this
+is **display only** and a secondary key of the *provisional* in-progress sort: a finished pool's
+order still comes exclusively from the persisted `classement_poule`, never re-derived in TS.
 
 **Why `apply_elo_update` is a security-definer RPC**: a single match update must touch *both*
 players' `sport_profiles` rows, but only one player's session is active when the action runs. The
