@@ -91,8 +91,8 @@ export default async function HomePage({
   let monProfil: { profileId: string; elo: number; k: number; matchs: number } | null = null;
   let monRang: number | null = null;
   let monHisto: number[] = [];
-  let envoyesCount = 0;
-  let defiRecu: any = null;
+  let defisEnvoyes: any[] = [];
+  let defisRecus: any[] = [];
   let rencontres: any[] = [];
   let profils = new Map<string, { pseudo: string; prenom: string | null; nom: string | null }>();
 
@@ -136,21 +136,26 @@ export default async function HomePage({
       monHisto = (h ?? []).map((e: any) => Number(e.elo_rating)).slice(-12);
     }
 
-    const { count } = await supabase
+    // Défis envoyés encore en attente de réponse : les lignes elles-mêmes,
+    // pas seulement leur nombre — la carte "Mes défis" les liste maintenant
+    // à côté des défis reçus. Le plafond étant de 3 (cf. CLAUDE.md), la
+    // liste tient aussi lieu de compteur pour les pastilles.
+    const { data: envoyes } = await supabase
       .from("challenges")
-      .select("id", { count: "exact", head: true })
+      .select("id, expires_at, opponent_id, message")
       .eq("challenger_id", user.id)
-      .eq("statut", "pending");
-    envoyesCount = count ?? 0;
+      .eq("statut", "pending")
+      .order("expires_at", { ascending: true });
+    defisEnvoyes = envoyes ?? [];
 
     const { data: recus } = await supabase
       .from("challenges")
-      .select("id, expires_at, challenger_id")
+      .select("id, expires_at, challenger_id, message")
       .eq("opponent_id", user.id)
       .eq("statut", "pending")
       .order("expires_at", { ascending: true })
-      .limit(1);
-    defiRecu = recus?.[0] ?? null;
+      .limit(3);
+    defisRecus = recus ?? [];
 
     const { data: matchs } = await supabase
       .from("matches")
@@ -168,7 +173,8 @@ export default async function HomePage({
     // self-only, cf. CLAUDE.md) — produisait déjà "Joueur vous défie" et "vs
     // Joueur" ici avant d'être corrigé.
     profils = await getPublicProfiles([
-      defiRecu?.challenger_id,
+      ...defisRecus.map((c: any) => c.challenger_id),
+      ...defisEnvoyes.map((c: any) => c.opponent_id),
       ...rencontres.flatMap((m: any) => [m.joueur1_id, m.joueur2_id]),
     ]);
   }
@@ -391,15 +397,15 @@ export default async function HomePage({
               <div className="eyebrow">Mes défis</div>
               <div className="slots">
                 {[0, 1, 2].map((i) => (
-                  <span key={i} className={i < envoyesCount ? "used" : undefined} />
+                  <span key={i} className={i < defisEnvoyes.length ? "used" : undefined} />
                 ))}
               </div>
             </div>
             <div className="text-note">
-              {envoyesCount > 0 ? (
+              {defisEnvoyes.length > 0 ? (
                 <>
                   <strong>
-                    {envoyesCount} défi{envoyesCount > 1 ? "s" : ""} sur 3
+                    {defisEnvoyes.length} défi{defisEnvoyes.length > 1 ? "s" : ""} sur 3
                   </strong>{" "}
                   en cours, envoyés simultanément au maximum.
                 </>
@@ -407,61 +413,92 @@ export default async function HomePage({
                 <>Aucun défi en cours. Vous pouvez en lancer jusqu&apos;à 3 simultanément.</>
               )}
             </div>
-            {defiRecu &&
-              (() => {
-                const challenger = profils.get(defiRecu.challenger_id);
-                const prenomChallenger = challenger?.prenom ?? challenger?.pseudo ?? "Un joueur";
-                return (
-                  <div className="challenge-inline">
-                    <div>
-                      <div className="name">
-                        <PlayerHoverCard userId={defiRecu.challenger_id}>{prenomChallenger}</PlayerHoverCard> vous défie
+            {defisRecus.length > 0 && (
+              <div className="stack-col">
+                <div className="eyebrow eyebrow--sub">À valider</div>
+                {defisRecus.map((defi: any) => {
+                  const challenger = profils.get(defi.challenger_id);
+                  const prenomChallenger = challenger?.prenom ?? challenger?.pseudo ?? "Un joueur";
+                  return (
+                    <div key={defi.id} className="challenge-inline">
+                      <div>
+                        <div className="name">
+                          <PlayerHoverCard userId={defi.challenger_id}>{prenomChallenger}</PlayerHoverCard> vous défie
+                        </div>
+                        <div className="expiry">Expire dans {heuresRestantes(defi.expires_at)} h</div>
+                        {defi.message && <div className="challenge-message">{defi.message}</div>}
                       </div>
-                      <div className="expiry">Expire dans {heuresRestantes(defiRecu.expires_at)} h</div>
+                      <div className="icon-actions">
+                        <form action={accepterDepuisAccueil}>
+                          <input type="hidden" name="challenge_id" value={defi.id} />
+                          <button
+                            type="submit"
+                            className="icon-btn icon-btn--accept"
+                            aria-label={`Accepter le défi de ${prenomChallenger}`}
+                            title="Accepter"
+                          >
+                            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                              <path
+                                d="M4 10.5L8 14.5L16 6"
+                                stroke="currentColor"
+                                strokeWidth="2.2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              />
+                            </svg>
+                          </button>
+                        </form>
+                        <form action={refuserDepuisAccueil}>
+                          <input type="hidden" name="challenge_id" value={defi.id} />
+                          <button
+                            type="submit"
+                            className="icon-btn icon-btn--refuse"
+                            aria-label={`Refuser le défi de ${prenomChallenger}`}
+                            title="Refuser"
+                          >
+                            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                              <path
+                                d="M5 5L15 15M15 5L5 15"
+                                stroke="currentColor"
+                                strokeWidth="2.2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              />
+                            </svg>
+                          </button>
+                        </form>
+                      </div>
                     </div>
-                    <div className="icon-actions">
-                      <form action={accepterDepuisAccueil}>
-                        <input type="hidden" name="challenge_id" value={defiRecu.id} />
-                        <button
-                          type="submit"
-                          className="icon-btn icon-btn--accept"
-                          aria-label="Accepter le défi"
-                          title="Accepter"
-                        >
-                          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                            <path
-                              d="M4 10.5L8 14.5L16 6"
-                              stroke="currentColor"
-                              strokeWidth="2.2"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            />
-                          </svg>
-                        </button>
-                      </form>
-                      <form action={refuserDepuisAccueil}>
-                        <input type="hidden" name="challenge_id" value={defiRecu.id} />
-                        <button
-                          type="submit"
-                          className="icon-btn icon-btn--refuse"
-                          aria-label="Refuser le défi"
-                          title="Refuser"
-                        >
-                          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                            <path
-                              d="M5 5L15 15M15 5L5 15"
-                              stroke="currentColor"
-                              strokeWidth="2.2"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            />
-                          </svg>
-                        </button>
-                      </form>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Défis envoyés : ils n'apparaissaient nulle part sur l'accueil,
+                seul leur nombre était visible via les pastilles — l'adversaire
+                défié et le mot qu'on lui a laissé n'étaient lisibles que sur
+                /challenges. */}
+            {defisEnvoyes.length > 0 && (
+              <div className="stack-col">
+                <div className="eyebrow eyebrow--sub">Envoyés</div>
+                {defisEnvoyes.map((defi: any) => {
+                  const opponent = profils.get(defi.opponent_id);
+                  const prenomOpponent = opponent?.prenom ?? opponent?.pseudo ?? "Un joueur";
+                  return (
+                    <div key={defi.id} className="challenge-inline challenge-inline--sent">
+                      <div>
+                        <div className="name">
+                          Vous défiez <PlayerHoverCard userId={defi.opponent_id}>{prenomOpponent}</PlayerHoverCard>
+                        </div>
+                        <div className="expiry">Réponse attendue sous {heuresRestantes(defi.expires_at)} h</div>
+                        {defi.message && <div className="challenge-message">{defi.message}</div>}
+                      </div>
                     </div>
-                  </div>
-                );
-              })()}
+                  );
+                })}
+              </div>
+            )}
+
             <Link href="/challenges/new" className="cta cta--accent mt-auto">
               Lancer un défi
             </Link>

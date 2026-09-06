@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { getPlayerProfile, type PlayerProfile } from "@/lib/player-profile";
@@ -58,6 +59,7 @@ export function PlayerHoverCard({ userId, children }: { userId: string; children
   });
   const triggerRef = useRef<HTMLAnchorElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout>>();
+  const router = useRouter();
 
   // Envoi du défi en un clic : le retour ({ok} | {ok:false, erreur}) est
   // affiché dans la carte elle-même — les règles métier (plafonds, défi déjà
@@ -66,8 +68,16 @@ export function PlayerHoverCard({ userId, children }: { userId: string; children
   async function envoyerDefi() {
     setDefi({ statut: "envoi", erreur: null });
     const res = await defierJoueur(userId);
-    if (res.ok) setDefi({ statut: "envoye", erreur: null });
-    else setDefi({ statut: "idle", erreur: res.erreur });
+    if (res.ok) {
+      setDefi({ statut: "envoye", erreur: null });
+      // La Server Action a invalidé le cache de "/" et "/challenges" ; ce
+      // refresh re-rend la page actuellement affichée, pour que l'encart
+      // "Mes défis" (compteur + liste des défis envoyés) reflète le nouveau
+      // défi sans rechargement manuel.
+      router.refresh();
+    } else {
+      setDefi({ statut: "idle", erreur: res.erreur });
+    }
   }
 
   function ouvrir() {
@@ -179,7 +189,11 @@ export function PlayerHoverCard({ userId, children }: { userId: string; children
                           return (
                             <div key={row.type} className="player-card-contact-row">
                               {lien ? (
-                                <a href={lien} target={row.type === "facebook" ? "_blank" : undefined} rel="noreferrer">
+                                <a
+                                  href={lien}
+                                  target={row.type === "facebook" || row.type === "email" ? "_blank" : undefined}
+                                  rel="noreferrer"
+                                >
                                   {row.icone} {row.valeur}
                                 </a>
                               ) : (
