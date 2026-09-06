@@ -70,6 +70,11 @@ export function PlayerHoverCard({ userId, children }: { userId: string; children
     const res = await defierJoueur(userId);
     if (res.ok) {
       setDefi({ statut: "envoye", erreur: null });
+      // Le profil en cache dit encore "défi possible" : sans cette purge, une
+      // autre occurrence du même joueur sur la page (classement + derniers
+      // matchs, par exemple) rouvrirait avec un bouton actif alors que le
+      // défi vient de partir.
+      profileCache.delete(userId);
       // La Server Action a invalidé le cache de "/" et "/challenges" ; ce
       // refresh re-rend la page actuellement affichée, pour que l'encart
       // "Mes défis" (compteur + liste des défis envoyés) reflète le nouveau
@@ -214,7 +219,13 @@ export function PlayerHoverCard({ userId, children }: { userId: string; children
                       )
                     )}
 
-                    {data.viewerAuthenticated && data.viewerId !== null && data.viewerId !== userId && (
+                    {/* data.defi est null pour un visiteur non connecté et sur
+                        son propre profil : aucun bouton à afficher. Sinon le
+                        bouton est désactivé quand le défi est impossible (défi
+                        ou match déjà en cours avec ce joueur, plafond atteint,
+                        mixité) plutôt que de laisser découvrir le refus après
+                        le clic — createChallenge revérifie de toute façon. */}
+                    {data.defi && (
                       <div className="player-card-defi">
                         {defi.statut === "envoye" ? (
                           <span className="text-note">
@@ -226,11 +237,14 @@ export function PlayerHoverCard({ userId, children }: { userId: string; children
                               type="button"
                               className="pill pill--primary pill--sm"
                               onClick={envoyerDefi}
-                              disabled={defi.statut === "envoi"}
+                              disabled={defi.statut === "envoi" || !data.defi.possible}
+                              title={data.defi.raison ?? undefined}
                             >
                               {defi.statut === "envoi" ? "Envoi…" : "⚔️ Défier"}
                             </button>
-                            {defi.erreur && <span className="text-note">{defi.erreur}</span>}
+                            {(defi.erreur || data.defi.raison) && (
+                              <span className="text-note">{defi.erreur ?? data.defi.raison}</span>
+                            )}
                           </>
                         )}
                       </div>
