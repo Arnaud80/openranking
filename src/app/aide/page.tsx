@@ -230,7 +230,11 @@ export default async function AidePage() {
 
       <section id="defis">
         <h2>Défis</h2>
-        <p>Vous pouvez défier directement n&apos;importe quel autre joueur du classement :</p>
+        <p>
+          Vous pouvez défier directement n&apos;importe quel autre joueur du classement : depuis la
+          page « Lancer un défi », depuis la carte qui s&apos;affiche au survol du nom d&apos;un
+          joueur (bouton « Défier »), ou depuis sa page de profil.
+        </p>
         <ul>
           <li>Jusqu&apos;à 3 défis envoyés en attente de réponse simultanément.</li>
           <li>
