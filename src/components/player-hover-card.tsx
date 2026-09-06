@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { getPlayerProfile, type PlayerProfile } from "@/lib/player-profile";
+import { defierJoueur } from "@/lib/challenge-actions";
 import { formatElo, lienContact, nomAffiche } from "@/lib/format";
 import { CopyButton } from "@/components/copy-button";
 import { Avatar } from "@/components/avatar";
@@ -51,8 +52,23 @@ export function PlayerHoverCard({ userId, children }: { userId: string; children
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<PlayerProfile | null | undefined>(undefined);
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
+  const [defi, setDefi] = useState<{ statut: "idle" | "envoi" | "envoye"; erreur: string | null }>({
+    statut: "idle",
+    erreur: null,
+  });
   const triggerRef = useRef<HTMLAnchorElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout>>();
+
+  // Envoi du défi en un clic : le retour ({ok} | {ok:false, erreur}) est
+  // affiché dans la carte elle-même — les règles métier (plafonds, défi déjà
+  // en cours, mixité) sont toutes revérifiées côté serveur par
+  // createChallenge, on ne fait que relayer son message d'erreur.
+  async function envoyerDefi() {
+    setDefi({ statut: "envoi", erreur: null });
+    const res = await defierJoueur(userId);
+    if (res.ok) setDefi({ statut: "envoye", erreur: null });
+    else setDefi({ statut: "idle", erreur: res.erreur });
+  }
 
   function ouvrir() {
     clearTimeout(closeTimer.current);
@@ -182,6 +198,28 @@ export function PlayerHoverCard({ userId, children }: { userId: string; children
                           <Link href="/login">Connectez-vous</Link> pour voir les coordonnées de contact.
                         </div>
                       )
+                    )}
+
+                    {data.viewerAuthenticated && data.viewerId !== null && data.viewerId !== userId && (
+                      <div className="player-card-defi">
+                        {defi.statut === "envoye" ? (
+                          <span className="text-note">
+                            ✓ Défi envoyé — <Link href="/challenges">voir mes défis</Link>
+                          </span>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              className="pill pill--primary pill--sm"
+                              onClick={envoyerDefi}
+                              disabled={defi.statut === "envoi"}
+                            >
+                              {defi.statut === "envoi" ? "Envoi…" : "⚔️ Défier"}
+                            </button>
+                            {defi.erreur && <span className="text-note">{defi.erreur}</span>}
+                          </>
+                        )}
+                      </div>
                     )}
 
                     <Link href={`/players/${userId}`} className="player-card-link">

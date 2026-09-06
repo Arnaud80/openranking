@@ -2022,6 +2022,14 @@ details.counter form {
   border-top: 1px solid var(--card-border);
   padding-top: 10px;
 }
+.player-card-defi {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-top: 1px solid var(--card-border);
+  padding-top: 10px;
+}
 
 .copy-btn {
   display: inline-flex;

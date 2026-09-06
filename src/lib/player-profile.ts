@@ -27,6 +27,9 @@ export type PlayerProfile = {
    * déclaré — permet à l'UI de distinguer "aucun contact" de "connectez-vous
    * pour voir les coordonnées". */
   viewerAuthenticated: boolean;
+  /** id de l'utilisateur connecté (null sinon) — permet à PlayerHoverCard de
+   * ne pas proposer « Défier » sur son propre profil. */
+  viewerId: string | null;
 };
 
 export type RecentMatch = {
@@ -52,9 +55,10 @@ export async function getPlayerProfile(userId: string): Promise<PlayerProfile | 
   const profile = profils.get(userId);
   if (!profile) return null;
   const viewerAuthenticated = auth.user != null;
+  const viewerId = auth.user?.id ?? null;
 
   // Compte anonymisé : ni ELO ni historique à afficher, cf. src/lib/account.ts.
-  if (profile.is_deleted) return { profile, stats: null, viewerAuthenticated };
+  if (profile.is_deleted) return { profile, stats: null, viewerAuthenticated, viewerId };
 
   const { data: sp } = await supabase
     .from("sport_profiles")
@@ -63,7 +67,7 @@ export async function getPlayerProfile(userId: string): Promise<PlayerProfile | 
     .eq("sport", "tennis")
     .maybeSingle();
 
-  if (!sp) return { profile, stats: null, viewerAuthenticated };
+  if (!sp) return { profile, stats: null, viewerAuthenticated, viewerId };
 
   const [{ count: victoires }, { count: defaites }] = await Promise.all([
     supabase
@@ -84,6 +88,7 @@ export async function getPlayerProfile(userId: string): Promise<PlayerProfile | 
   return {
     profile,
     viewerAuthenticated,
+    viewerId,
     stats: {
       elo: Number(sp.elo_rating),
       k: Number(sp.elo_k_factor),
