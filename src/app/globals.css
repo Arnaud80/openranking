@@ -1811,7 +1811,9 @@ details.counter form {
 
 .pools-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  /* 240px mini : sous ça, les 5 colonnes du classement (Joueur/V/D/±S/±J)
+     écrasent le nom du joueur et la colonne ±J touche le bord de la carte. */
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   gap: 14px;
   margin-top: 10px;
 }
@@ -1830,6 +1832,11 @@ details.counter form {
   grid-template-columns: 1fr 22px 22px 30px 34px;
   gap: 8px;
   font-size: 13px;
+  /* Même retrait horizontal sur TOUTES les lignes (en-tête comprise) : le
+     fond de la ligne du vainqueur respire sans marges négatives, qui
+     élargissaient cette seule ligne et désalignaient ses colonnes des
+     autres selon la résolution. */
+  padding: 2px 6px;
 }
 .pool-standings-row--head {
   color: var(--text-3);
@@ -1843,8 +1850,6 @@ details.counter form {
   background: var(--primary-soft);
   border-radius: 8px;
   font-weight: 700;
-  padding: 3px 6px;
-  margin: 0 -6px;
 }
 .pool-title .badge {
   margin-left: 8px;
