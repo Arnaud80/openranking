@@ -2,6 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { autoRefuseExpiredChallenges } from "@/lib/challenges";
 import { runScoreValidationBatch } from "@/lib/matches";
 import { expireStaleTournamentInvites, runTournamentDrawBatch, sendTournamentMatchReminders } from "@/lib/tournaments";
+import { runPoolClosureBatch } from "@/lib/pools";
 import { emailTemplate, sendEmail } from "@/lib/email";
 import { siteOrigin } from "@/lib/site";
 
@@ -31,11 +32,12 @@ function erreurMessage(err: unknown): string {
  * différées dans le temps" documentées jusqu'ici dans CLAUDE.md comme
  * fonctions existantes mais sans appelant (refus auto à 72h des défis,
  * rappels/validation auto des scores, génération auto du tirage des
- * tournois), plus l'expiration des invitations de tournoi périmées et le
+ * tournois), plus l'expiration des invitations de tournoi périmées, le
  * rappel quotidien des matchs de tournoi à jouer (jamais implémentés du
- * tout avant ce batch), réunies ici. Un seul client service-role est créé et
- * partagé par les cinq batches : aucun n'a de session utilisateur active
- * dans ce contexte.
+ * tout avant ce batch) et la clôture des poules terminées (filet de sécurité
+ * de la clôture en temps réel, cf. runPoolClosureBatch), réunies ici. Un
+ * seul client service-role est créé et partagé par les six batches : aucun
+ * n'a de session utilisateur active dans ce contexte.
  *
  * Chaque batch est isolé dans son propre try/catch — une erreur dans l'un
  * (ex. un envoi d'email qui échoue de façon inattendue, un cas non prévu en
@@ -49,7 +51,7 @@ function erreurMessage(err: unknown): string {
  * (ex. un seul match au score illisible ne doit pas non plus faire échouer
  * tous les autres matchs du même batch, cf. `runScoreValidationBatch`).
  *
- * `dryRun` (passé depuis `?dryRun=1` sur `/api/cron`) traverse les cinq
+ * `dryRun` (passé depuis `?dryRun=1` sur `/api/cron`) traverse les six
  * batches : aucune écriture réelle (statuts de défi/invitation, ELO, tirage
  * de tournoi...) ni aucun email réel — seulement des `console.log`
  * `[batch:dry-run]`/`[email:dry-run]`, visibles dans les logs Vercel. Permet
@@ -60,7 +62,7 @@ function erreurMessage(err: unknown): string {
  *
  * En mode réel (`dryRun` false — le seul cas où Vercel Cron appelle
  * effectivement cette fonction), un rapport récapitulatif est envoyé à
- * `contact@openranking.fr` une fois les cinq batches terminés, quel que soit
+ * `contact@openranking.fr` une fois les six batches terminés, quel que soit
  * leur résultat (succès et échecs). Jamais envoyé en dry-run — pas la peine
  * de notifier pour un passage qui n'a rien fait de réel, et ça garderait le
  * dry-run non-intrusif comme prévu (cf. plus haut).
@@ -72,13 +74,16 @@ export async function runAllBatches(dryRun = false) {
 
   const taches: [
     string,
-    () => Promise<number | { traites: number; echecs: number } | { generes: number }>
+    () => Promise<
+      number | { traites: number; echecs: number } | { generes: number } | { cloturees: number; echecs: number }
+    >
   ][] = [
     ["defisExpires", () => autoRefuseExpiredChallenges(supabase, dryRun)],
     ["scoresRelanceOuValidation", () => runScoreValidationBatch(supabase, dryRun)],
     ["tirageTournois", () => runTournamentDrawBatch(supabase, dryRun)],
     ["invitationsTournoiExpirees", () => expireStaleTournamentInvites(supabase, dryRun)],
     ["rappelsMatchsTournoi", () => sendTournamentMatchReminders(supabase, dryRun)],
+    ["clotureDePoules", () => runPoolClosureBatch(supabase, dryRun)],
   ];
 
   for (const [nom, tache] of taches) {
