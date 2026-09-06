@@ -1826,7 +1826,8 @@ details.counter form {
 }
 .pool-standings-row {
   display: grid;
-  grid-template-columns: 1fr 28px 28px;
+  /* Joueur | V | D | ±S (diff. sets) | ±J (diff. jeux, jusqu'à ±2 chiffres) */
+  grid-template-columns: 1fr 22px 22px 30px 34px;
   gap: 8px;
   font-size: 13px;
 }
