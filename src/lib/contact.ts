@@ -168,8 +168,21 @@ export function estSpamHoneypot(d: Pick<DemandeContact, "siteWeb">): boolean {
 }
 
 /** Piège temporel : soumission trop rapide après le rendu (bot), timestamp
- * futur (forgé) ou périmé. `maintenant` injectable pour les tests. */
-export function estTropRapide(d: Pick<DemandeContact, "t">, maintenant: number): boolean {
+ * futur (forgé) ou périmé. Renvoie `null` si l'envoi est légitime, sinon le
+ * motif — les deux cas méritent un message différent, une page laissée
+ * ouverte une nuit n'a pas à s'entendre dire « patientez quelques secondes ».
+ * `maintenant` injectable pour les tests. */
+export function motifRefusTemporel(
+  d: Pick<DemandeContact, "t">,
+  maintenant: number
+): "trop_rapide" | "perime" | null {
   const ecoule = maintenant - d.t;
-  return ecoule < DELAI_MIN_MS || ecoule > DELAI_MAX_MS;
+  if (ecoule < DELAI_MIN_MS) return "trop_rapide";
+  if (ecoule > DELAI_MAX_MS) return "perime";
+  return null;
 }
+
+export const MESSAGES_REFUS_TEMPOREL: Record<"trop_rapide" | "perime", string> = {
+  trop_rapide: "Veuillez patienter quelques secondes puis réessayer.",
+  perime: "Cette page est restée ouverte trop longtemps. Rechargez-la puis renvoyez votre message.",
+};

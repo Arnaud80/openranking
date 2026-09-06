@@ -4,8 +4,8 @@ import {
   DELAI_MAX_MS,
   DELAI_MIN_MS,
   estSpamHoneypot,
-  estTropRapide,
   MAX_TAILLE_DATAURL,
+  motifRefusTemporel,
   validerDemandeContact,
   type DemandeContact,
 } from "./contact";
@@ -166,7 +166,7 @@ describe("validerDemandeContact", () => {
   });
 });
 
-describe("estSpamHoneypot / estTropRapide", () => {
+describe("estSpamHoneypot / motifRefusTemporel", () => {
   it("détecte le honeypot rempli", () => {
     expect(estSpamHoneypot({ siteWeb: "" })).toBe(false);
     expect(estSpamHoneypot({ siteWeb: "   " })).toBe(false);
@@ -175,13 +175,17 @@ describe("estSpamHoneypot / estTropRapide", () => {
 
   it("rejette une soumission plus rapide que le délai minimal", () => {
     const maintenant = 1_000_000;
-    expect(estTropRapide({ t: maintenant - DELAI_MIN_MS + 1 }, maintenant)).toBe(true);
-    expect(estTropRapide({ t: maintenant - DELAI_MIN_MS - 1 }, maintenant)).toBe(false);
+    expect(motifRefusTemporel({ t: maintenant - DELAI_MIN_MS + 1 }, maintenant)).toBe("trop_rapide");
+    expect(motifRefusTemporel({ t: maintenant - DELAI_MIN_MS - 1 }, maintenant)).toBeNull();
   });
 
-  it("rejette un timestamp futur ou périmé", () => {
+  it("distingue un timestamp périmé d'une soumission trop rapide", () => {
     const maintenant = 1_000_000_000;
-    expect(estTropRapide({ t: maintenant + 60_000 }, maintenant)).toBe(true);
-    expect(estTropRapide({ t: maintenant - DELAI_MAX_MS - 1 }, maintenant)).toBe(true);
+    expect(motifRefusTemporel({ t: maintenant - DELAI_MAX_MS - 1 }, maintenant)).toBe("perime");
+  });
+
+  it("traite un timestamp futur comme une soumission trop rapide", () => {
+    const maintenant = 1_000_000_000;
+    expect(motifRefusTemporel({ t: maintenant + 60_000 }, maintenant)).toBe("trop_rapide");
   });
 });
