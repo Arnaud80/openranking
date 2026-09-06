@@ -846,6 +846,9 @@ main > div:not(.page) {
   align-items: center;
   gap: 10px;
 }
+.challenge-inline > div:first-child {
+  min-width: 0;
+}
 .challenge-inline .name {
   font-weight: 700;
   font-size: 13.5px;
@@ -853,6 +856,33 @@ main > div:not(.page) {
 .challenge-inline .expiry {
   font-size: 12px;
   color: var(--text-2);
+}
+
+.eyebrow--sub {
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  color: var(--text-3);
+}
+
+/* Un défi envoyé n'attend aucune action de notre part : fond neutre, pour ne
+   pas le confondre avec un défi reçu (fond accentué) à traiter. */
+.challenge-inline--sent {
+  background: var(--bg);
+}
+
+/* Message personnel joint à un défi. Volontairement sans fond : le bloc est
+   rendu aussi bien sur .challenge-inline (fond accentué) que sur une carte
+   blanche (/challenges), un fond propre jurerait dans l'un des deux. */
+.challenge-message {
+  margin-top: 6px;
+  padding-left: 10px;
+  border-left: 3px solid var(--primary);
+  font-size: 12.5px;
+  font-weight: 500;
+  font-style: italic;
+  color: var(--text-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .icon-actions {
@@ -1507,7 +1537,8 @@ details.counter form {
   flex: 1;
 }
 .field input,
-.field select {
+.field select,
+.field textarea {
   font-family: inherit;
   font-size: 14px;
   font-weight: 500;
@@ -1518,7 +1549,8 @@ details.counter form {
   padding: 10px 12px;
 }
 .field input:focus,
-.field select:focus {
+.field select:focus,
+.field textarea:focus {
   outline: none;
   border-color: var(--primary);
 }

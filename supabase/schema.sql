@@ -101,7 +101,12 @@ create table public.challenges (
   distance_km numeric,
   created_at timestamptz not null default now(),
   expires_at timestamptz not null default (now() + interval '72 hours'),
-  match_id uuid -- rempli une fois le défi accepté et le match créé
+  match_id uuid, -- rempli une fois le défi accepté et le match créé
+  -- Message personnel facultatif du challenger, repris dans l'email de
+  -- notification et affiché avec le défi (cf. migration 021). Longueur
+  -- bornée en base : la RLS ne fait pas de granularité colonne, c'est le
+  -- seul garde-fou contre une écriture directe via PostgREST.
+  message text check (message is null or char_length(message) <= 500)
 );
 
 -- Un joueur ne peut avoir plus de 3 défis "pending" envoyés simultanément (contrainte applicative,

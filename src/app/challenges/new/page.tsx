@@ -16,14 +16,15 @@ async function envoyerDefi(formData: FormData) {
   if (!user) return;
 
   const opponentId = String(formData.get("opponent_id"));
+  const message = String(formData.get("message") ?? "");
   try {
-    await createChallenge({ challengerId: user.id, opponentId, sport: "tennis" });
+    await createChallenge({ challengerId: user.id, opponentId, sport: "tennis", message });
   } catch (error) {
     // Erreur métier attendue (ex. limite de défis en attente atteinte) :
     // affichée sur la page plutôt que de laisser planter le rendu du Server
     // Action, cf. redirect ci-dessous.
-    const message = error instanceof Error ? error.message : "Impossible d'envoyer le défi.";
-    redirect(`/challenges/new?erreur=${encodeURIComponent(message)}`);
+    const libelle = error instanceof Error ? error.message : "Impossible d'envoyer le défi.";
+    redirect(`/challenges/new?erreur=${encodeURIComponent(libelle)}`);
   }
   redirect("/challenges");
 }
