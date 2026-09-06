@@ -3,8 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getPlayerProfile, getPlayerRecentMatches } from "@/lib/player-profile";
 import { getPublicProfiles } from "@/lib/public-profiles";
-import { createChallenge, getChallengeSlotsInfo } from "@/lib/challenges";
-import { verifierCompatibiliteDefi } from "@/lib/matching-preferences";
+import { createChallenge } from "@/lib/challenges";
 import { MESSAGE_DEFI_MAX } from "@/lib/challenge-message";
 import { formatDate, formatElo, lienContact, nomAffiche, resultatBadge } from "@/lib/format";
 import { CopyButton } from "@/components/copy-button";
@@ -97,7 +96,7 @@ export default async function PlayerProfilePage({
     );
   }
 
-  const { profile, stats, viewerAuthenticated } = data;
+  const { profile, stats, viewerAuthenticated, viewerId } = data;
   const nom = nomAffiche(profile);
 
   if (profile.is_deleted) {
@@ -116,52 +115,13 @@ export default async function PlayerProfilePage({
     );
   }
 
-  // « Défier ce joueur » : mêmes vérifications proactives que /challenges/new
-  // (plafond de défis en attente, défi/match déjà en cours avec ce joueur,
-  // compatibilité de mixité) pour expliquer pourquoi le défi est indisponible
-  // plutôt que de laisser l'utilisateur tomber sur l'erreur après coup —
-  // createChallenge revérifie tout côté serveur au moment de l'envoi.
-  const supabase = createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  let defiPossible = false;
-  let defiIndisponible: string | null = null;
-  if (user && user.id !== params.id) {
-    const [slots, { count: defiEnCours }, { count: matchActif }, profilsCompat] = await Promise.all([
-      getChallengeSlotsInfo(user.id),
-      supabase
-        .from("challenges")
-        .select("id", { count: "exact", head: true })
-        .eq("statut", "pending")
-        .or(
-          `and(challenger_id.eq.${user.id},opponent_id.eq.${params.id}),and(challenger_id.eq.${params.id},opponent_id.eq.${user.id})`
-        ),
-      supabase
-        .from("matches")
-        .select("id", { count: "exact", head: true })
-        .not("challenge_id", "is", null)
-        .in("statut", ["en_attente", "contre_proposition", "litige"])
-        .or(
-          `and(joueur1_id.eq.${user.id},joueur2_id.eq.${params.id}),and(joueur1_id.eq.${params.id},joueur2_id.eq.${user.id})`
-        ),
-      getPublicProfiles([user.id]),
-    ]);
-    const moi = profilsCompat.get(user.id);
-    const erreurCompat = verifierCompatibiliteDefi(
-      { sexe: moi?.sexe ?? null, preferenceMixite: moi?.preference_mixite ?? "peu_importe" },
-      { sexe: profile.sexe ?? null, preferenceMixite: profile.preference_mixite ?? "peu_importe" }
-    );
-    if ((defiEnCours ?? 0) > 0 || (matchActif ?? 0) > 0) {
-      defiIndisponible = "Vous avez déjà un défi ou un match en cours avec ce joueur.";
-    } else if (slots.count >= slots.max) {
-      defiIndisponible = `Vous avez déjà ${slots.max} défis en attente de réponse. Attendez une réponse (ou annulez-en un depuis la page Défis) avant d'en envoyer un nouveau.`;
-    } else if (erreurCompat) {
-      defiIndisponible = erreurCompat;
-    } else {
-      defiPossible = true;
-    }
-  }
+  // « Défier ce joueur » : la règle vit dans getDefiPossibilite (src/lib/
+  // challenges.ts) et remonte ici via getPlayerProfile, qui l'a déjà calculée
+  // pour la carte de survol — une seule source, donc le bouton du profil et
+  // celui de la carte disent toujours la même chose. Le contrôle bloquant
+  // reste createChallenge au moment de l'envoi.
+  const defiPossible = data.defi?.possible === true;
+  const defiIndisponible = data.defi?.possible === false ? data.defi.raison : null;
 
   const contactRows = (["email", "telephone", "whatsapp", "facebook"] as const)
     .filter((type) => profile[type])
@@ -217,7 +177,7 @@ export default async function PlayerProfilePage({
           message personnel facultatif a besoin de place, et les trois états
           (possible / indisponible / visiteur non connecté) se lisent au même
           endroit. */}
-      {(defiPossible || defiIndisponible || !user) && (
+      {(defiPossible || defiIndisponible || !viewerId) && (
         <div className="card" style={{ marginBottom: 20 }}>
           <h2 className="list-heading">Défier ce joueur</h2>
           {defiPossible && (
@@ -240,7 +200,7 @@ export default async function PlayerProfilePage({
               </button>
             </form>
           )}
-          {!user && (
+          {!viewerId && (
             <p className="text-note" style={{ marginTop: 8 }}>
               <Link href={`/login?next=${encodeURIComponent(`/players/${params.id}`)}`}>Connectez-vous</Link> pour
               défier {nom}.
