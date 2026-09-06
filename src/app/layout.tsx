@@ -192,6 +192,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <Link href="/equivalence-classement-fft-elo">Équivalence FFT / ELO</Link>
           <Link href="/trouver-un-partenaire-de-tennis">Trouver un partenaire</Link>
           <Link href="/tournois-tennis-amateur">Organiser un tournoi</Link>
+          <Link href="/contact">Contact</Link>
         </nav>
         <footer className="site-footer">
           <span>Openranking v{packageJson.version} — classement ELO communautaire, mixte, gratuit et transparent.</span>

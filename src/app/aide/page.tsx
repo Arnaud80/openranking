@@ -415,7 +415,9 @@ export default async function AidePage() {
       <section id="contact">
         <h2>Besoin d&apos;aide ?</h2>
         <p>
-          Vous ne trouvez pas de réponse à votre question ? Écrivez à{" "}
+          Vous ne trouvez pas de réponse à votre question ? Utilisez le{" "}
+          <a href="/contact">formulaire de contact</a> (signalement de bug, feedback, partenariat ou
+          toute autre demande) ou écrivez directement à{" "}
           <a href="mailto:contact@openranking.fr">contact@openranking.fr</a>. Pour toute question
           sur les données personnelles ou les mentions légales, consultez la page{" "}
           <a href="/mentions-legales">Mentions légales</a>.
