@@ -8,7 +8,8 @@ import { sendEmail } from "@/lib/email";
 import {
   CONTACT_DESTINATAIRE,
   estSpamHoneypot,
-  estTropRapide,
+  MESSAGES_REFUS_TEMPOREL,
+  motifRefusTemporel,
   TYPES_CONTACT_CONNECTES,
   validerDemandeContact,
   type DemandeContact,
@@ -37,8 +38,9 @@ async function envoyerMessageContact(demande: DemandeContact): Promise<ResultatE
     // bot n'apprend pas qu'il a été détecté.
     if (estSpamHoneypot(demande)) return { ok: true };
 
-    if (estTropRapide(demande, Date.now())) {
-      return { ok: false, erreurs: ["Veuillez patienter quelques secondes puis réessayer."] };
+    const motifTemporel = motifRefusTemporel(demande, Date.now());
+    if (motifTemporel) {
+      return { ok: false, erreurs: [MESSAGES_REFUS_TEMPOREL[motifTemporel]] };
     }
 
     // Écrêtage par IP, réservé aux types publics (bug/feedback sont déjà
