@@ -134,6 +134,11 @@
   sont annulés, et les matchs déjà validés restent dans l'historique/le classement des joueurs
   concernés (seul le rattachement au tournoi disparaît).
 - Rappels quotidiens automatiques aux joueurs ayant un match à jouer (job planifié, cf. section 10).
+- Clôture automatique d'une poule dès que tous ses matchs sont terminés : le classement final est
+  figé (départage : victoires, puis confrontation directe entre deux joueurs à égalité, puis
+  différence de sets, puis différence de jeux), affiché sur la page du tournoi avec le vainqueur mis
+  en avant, et envoyé par email à tous les joueurs de la poule et à l'organisateur. Alimente les
+  trophées "victoire de poule" (1er) et "podium de poule" (top 3), cf. section 4.6.
 - Page tournoi : liste des joueurs, tableau/poules, résultats.
 
 ### 4.5 Page d'accueil (Home)
@@ -143,7 +148,7 @@
 - Sélecteur de sport avec changement de thème visuel associé.
 
 ### 4.6 Gamification — Trophées
-- Paliers : défis (1, 5, 10, 20, 50, 100), victoires (1, 5→100), tournois créés (1, 5→100), participations à un tournoi (1, 5→100), défis longue distance (5, 10, 50, 100, 200, 500, 1000 km).
+- Paliers : défis (1, 5, 10, 20, 50, 100), victoires (1, 5→100), tournois créés (1, 5→100), participations à un tournoi (1, 5→100), défis longue distance (5, 10, 50, 100, 200, 500, 1000 km), victoires de poule (1, 5→100 — classé 1er au classement final d'une poule) et podiums de poule (1, 5→100 — classé dans les 3 premiers).
 
 ### 4.7 Administration
 - Back-office de configuration (ex. nombre de défis simultanés par sport).

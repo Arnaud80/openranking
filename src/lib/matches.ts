@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { computeNewRatings } from "@/lib/elo";
 import { awardTrophies } from "@/lib/trophies";
+import { cloturerPouleSiTerminee } from "@/lib/pools";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { nomAffiche } from "@/lib/format";
 import { echapperHtml, emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
@@ -495,7 +496,7 @@ export async function mettreEnLitige(matchId: string, userId: string) {
 
   const { data: match, error: fetchError } = await supabase
     .from("matches")
-    .select("joueur1_id, joueur2_id, propose_par_id")
+    .select("joueur1_id, joueur2_id, propose_par_id, pool_id")
     .eq("id", matchId)
     .single();
   if (fetchError || !match) throw fetchError ?? new Error("Match introuvable");
@@ -523,6 +524,17 @@ export async function mettreEnLitige(matchId: string, userId: string) {
     (nom) => `${nom} a mis le match en litige`,
     (nom) => `<strong>${nom}</strong> conteste le score et a mis le match en litige. Il est annulé et exclu du classement ELO.`
   );
+
+  // Un match de poule annulé par litige peut être le dernier match non
+  // terminal de sa poule : tente la clôture, même best-effort que dans
+  // applyEloAndClose (le batch quotidien rattrape un échec).
+  if (match.pool_id) {
+    try {
+      await cloturerPouleSiTerminee(match.pool_id, supabase);
+    } catch (err) {
+      console.error(`[poule] clôture de la poule ${match.pool_id} échouée :`, err);
+    }
+  }
 }
 
 async function applyEloAndClose(
@@ -617,7 +629,7 @@ async function applyEloAndClose(
   // supabase/schema.sql) — pas d'action requise de l'organisateur.
   const { data: matchTermine } = await supabase
     .from("matches")
-    .select("tournament_id, round")
+    .select("tournament_id, round, pool_id")
     .eq("id", matchId)
     .single();
   if (matchTermine?.tournament_id && matchTermine.round !== null) {
@@ -626,4 +638,17 @@ async function applyEloAndClose(
 
   await awardTrophies(joueur1Id, supabase);
   await awardTrophies(joueur2Id, supabase);
+
+  // Si ce match appartient à une poule, tente la clôture de celle-ci (le
+  // classement final n'est posé que si c'était le dernier match, cf.
+  // cloturer_poule_si_terminee). Best-effort : le match lui-même est déjà
+  // validé à ce stade, un échec ici ne doit pas faire échouer la validation —
+  // le batch quotidien (runPoolClosureBatch) rattrapera la clôture manquée.
+  if (matchTermine?.pool_id) {
+    try {
+      await cloturerPouleSiTerminee(matchTermine.pool_id, supabase, dryRun);
+    } catch (err) {
+      console.error(`[poule] clôture de la poule ${matchTermine.pool_id} échouée :`, err);
+    }
+  }
 }
