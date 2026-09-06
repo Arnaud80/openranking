@@ -559,6 +559,7 @@ export default async function TournamentDetailPage({
       joueur2Id: m.joueur2_id,
       statut: m.statut,
       vainqueurId: m.vainqueur_id,
+      scorePropose: m.score_propose ?? null,
     }));
 
   const bracketEntries = participantsActifs
