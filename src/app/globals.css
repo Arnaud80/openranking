@@ -1837,6 +1837,17 @@ details.counter form {
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
+/* Vainqueur d'une poule terminée (classement final posé, cf. migration 020) */
+.pool-standings-row--winner {
+  background: var(--primary-soft);
+  border-radius: 8px;
+  font-weight: 700;
+  padding: 3px 6px;
+  margin: 0 -6px;
+}
+.pool-title .badge {
+  margin-left: 8px;
+}
 
 /* ---------- Tableau à élimination directe ---------- */
 

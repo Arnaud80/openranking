@@ -309,6 +309,17 @@ export default async function AidePage() {
           l&apos;adversaire.
         </p>
         <p>
+          Dans un tournoi en poules, dès que <strong>tous les matchs d&apos;une poule ont été
+          joués</strong>, la poule est marquée « Terminée » et son <strong>classement final</strong>{" "}
+          est figé et affiché sur la page du tournoi, vainqueur en tête. Les joueurs sont départagés
+          par : nombre de victoires, puis confrontation directe (en cas d&apos;égalité entre deux
+          joueurs), puis différence de sets, puis différence de jeux. Tous les joueurs de la poule
+          (et l&apos;organisateur) reçoivent le classement final par email. Le vainqueur débloque
+          un trophée <strong>Victoire de poule</strong> et les trois premiers un trophée{" "}
+          <strong>Podium de poule</strong> — visibles sur « Mon profil », avec des paliers
+          (1, 5, 10… poules gagnées ou podiums) comme les autres trophées.
+        </p>
+        <p>
           L&apos;organisateur peut à tout moment supprimer définitivement son tournoi (bouton
           « Supprimer le tournoi » dans la zone dangereuse du mode édition). Les participants
           inscrits en sont informés par email. Les matchs déjà validés restent dans l&apos;historique
@@ -359,8 +370,8 @@ export default async function AidePage() {
         <p>
           Openranking vous envoie un email lors des principales actions qui vous concernent :
           réception d&apos;un défi ou réponse à celui-ci, proposition ou validation d&apos;un
-          score, invitation à un tournoi. Ces emails contiennent un lien direct vers
-          l&apos;action à effectuer.
+          score, invitation à un tournoi, fin d&apos;une poule (avec son classement final). Ces
+          emails contiennent un lien direct vers l&apos;action à effectuer.
         </p>
       </section>
 

@@ -7,6 +7,7 @@ import { echapperHtml, emailTemplate, getUserEmail, sendEmail } from "@/lib/emai
 import { ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { verifierCompatibiliteTournoi } from "@/lib/matching-preferences";
+import { cloturerPouleSiTerminee } from "@/lib/pools";
 
 export * from "@/lib/tournament-seeding";
 
@@ -292,7 +293,7 @@ export async function unregisterSelf(tournamentId: string, userId: string) {
 
   const { data: mesMatches } = await supabase
     .from("matches")
-    .select("id, statut")
+    .select("id, statut, pool_id")
     .eq("tournament_id", tournamentId)
     .or(`joueur1_id.eq.${userId},joueur2_id.eq.${userId}`);
 
@@ -313,6 +314,18 @@ export async function unregisterSelf(tournamentId: string, userId: string) {
     .eq("tournament_id", tournamentId)
     .eq("user_id", userId);
   if (error) throw error;
+
+  // Les matchs annulés ci-dessus pouvaient être les derniers non terminaux de
+  // leur poule : tente la clôture de chaque poule touchée, même best-effort
+  // que dans applyEloAndClose (le batch quotidien rattrape un échec).
+  const poolIds = [...new Set((mesMatches ?? []).map((m) => m.pool_id).filter(Boolean))] as string[];
+  for (const poolId of poolIds) {
+    try {
+      await cloturerPouleSiTerminee(poolId, supabase);
+    } catch (err) {
+      console.error(`[poule] clôture de la poule ${poolId} échouée :`, err);
+    }
+  }
 }
 
 /** Retrait par l'organisateur — via la RPC security definer (verrouillée dès
