@@ -337,6 +337,21 @@ validation delay) rather than hardcoding them:
   The homepage "Mes défis" card lists **both** received challenges (accept/refuse in one click) and
   sent ones still awaiting a reply; before 2026-09-06 only a single received challenge was shown and
   sent ones were visible as a bare slot count.
+  **The homepage is one grid, not two** (reworked 2026-09-06): `.main-grid` holds a `.main-col`
+  (the `.hero-grid` pair — Mon ELO + Prochaines rencontres — then the `.ranking-card`) and the
+  existing `.side-col` (Mes défis, Tournois, Un classement transparent). Before this, the three top
+  cards lived in a separate three-column `.hero-grid` with **no `align-items`**, so all three
+  stretched to the tallest — once "Mes défis" grew to list received *and* sent challenges, the ELO
+  card rendered its content at the top and left a large void underneath. `.hero-grid` is now two
+  columns with `align-items: start` (like `.main-grid` already had) and `.main-col` is a grouped
+  selector on the existing `.side-col` rule, not a duplicate — no other new class. **Under 900px**
+  `.main-grid--connecte` (the modifier is only set when a user is logged in, i.e. when all six cards
+  exist) turns both wrappers into `display: contents` and re-orders the cards so "Mes défis" stays
+  above the ranking table, which is nearly a screen tall on mobile; scoping to that modifier matters
+  because `.side-col` is also used by `/profile`, where dropping the wrapper would break
+  `.side-col--sticky`. Keep the `@media (max-width: 900px)` rule that resets `.hero-grid` to one
+  column **after** the base rule in the file — a later two-column declaration silently wins on
+  mobile and squeezes the ELO card until its value is clipped.
 - `matches.ts` — score lifecycle: propose → validate / counter-propose / dispute, plus
   reminder-then-auto-validate after a time delay (`admin_settings.delai_validation_score_heures`,
   72h by default, counted from `matches.updated_at` — replaced a count-of-reminders rule via
