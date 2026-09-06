@@ -317,6 +317,11 @@ Côté performance (les Core Web Vitals sont un critère de classement) :
   tableau de correspondance classement fédéral / ELO de départ), défis, validation des scores,
   tournois, profil, notifications — remplace l'ancienne page `/comment-ca-marche` (redirigée en
   permanence vers `/aide#classement-elo`)
+- Page de contact (`/contact`, lien dans le pied de page) : signalement de bug et feedback pour les
+  joueurs connectés (OS/navigateur/page pré-remplis, captures d'écran jointes par fichier ou
+  collage), demande de partenariat et messages libres ouverts à tous (protégés par honeypot, délai
+  minimal et quota par IP) — le tout envoyé par email à contact@openranking.fr avec réponse directe
+  possible (Reply-To)
 
 ## Prochaines itérations prévues
 

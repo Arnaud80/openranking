@@ -181,6 +181,22 @@
   date limite d'inscription, expiration des invitations de tournoi non traitées, rappel quotidien
   d'un match de tournoi à jouer.
 
+### 4.11 Contact et support
+- Page `/contact` (lien dans le pied de page) permettant d'écrire à l'équipe
+  (contact@openranking.fr) selon quatre types de demande :
+  - **Signaler un bug** (joueurs connectés uniquement) : système d'exploitation, navigateur et page
+    concernée pré-remplis automatiquement (modifiables), description avec captures d'écran jointes
+    par sélection de fichier ou collage direct (3 max, redimensionnées avant envoi), message de
+    remerciement en tête de formulaire.
+  - **Feedback** (joueurs connectés uniquement) : retour libre, message de remerciement en tête.
+  - **Demande de partenariat** (public) : prénom, nom, société, email, message.
+  - **Autre** (public) : prénom, nom, email, message.
+- Les types publics sont protégés contre le spam (champ piège invisible, délai minimal de
+  soumission, quota par adresse IP) sans captcha tiers. Pour les types connectés, l'expéditeur est
+  identifié par sa session (pseudo, email, lien vers son profil) — jamais par un champ du
+  formulaire. L'email part avec un Reply-To sur l'adresse de l'expéditeur pour permettre une
+  réponse directe.
+
 ---
 
 ## 5. Modèle de données (entités principales)
@@ -387,6 +403,10 @@ Fait :
     explicite. Non retenu volontairement : la suppression du double appel d'authentification
     (middleware puis layout), dont le gain ne justifie pas le risque sur le chemin critique
     d'authentification.
+22. ✅ Page de contact `/contact` (section 4.11) : signalement de bug et feedback pour les joueurs
+    connectés (champs techniques pré-remplis, captures d'écran jointes), demande de partenariat et
+    messages libres publics protégés contre le spam (honeypot, délai minimal, quota IP) — envoi par
+    email à contact@openranking.fr avec Reply-To sur l'adresse de l'expéditeur.
 
 Connu, pas encore corrigé :
 - Au moins un match antérieur au 2026-07-29 (avant l'introduction de l'ordre de stockage stable
