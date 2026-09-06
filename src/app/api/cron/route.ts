@@ -23,7 +23,7 @@ function comparaisonConstante(a: string, b: string): boolean {
  * ouverte : pas de vraie tâche planifiée en local de toute façon, seulement
  * un déclenchement manuel pour tester.
  *
- * `?dryRun=1` fait tourner les cinq batchs sans aucune écriture réelle ni
+ * `?dryRun=1` fait tourner les six batchs sans aucune écriture réelle ni
  * aucun email réel (cf. src/lib/batch.ts) — permet de tester un
  * déclenchement manuel en préprod comme en prod sans toucher aux vraies
  * données ni spammer de vrais utilisateurs. Vercel Cron lui-même n'appelle

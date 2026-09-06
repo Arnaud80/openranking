@@ -369,7 +369,7 @@ export default async function TournamentDetailPage({
 
   const { data: participantsData } = await supabase
     .from("tournament_participants")
-    .select("user_id, statut, pool_id, bracket_position, tete_de_serie")
+    .select("user_id, statut, pool_id, bracket_position, tete_de_serie, classement_poule")
     .eq("tournament_id", params.id);
   const participants = participantsData ?? [];
   const participantsActifs = participants.filter((p: any) => p.statut !== "retire");
@@ -540,8 +540,16 @@ export default async function TournamentDetailPage({
         nom: nomAffiche(profils.get(p.user_id)),
         elo: eloParUserId.get(p.user_id) ?? ELO_INITIAL_PAR_DEFAUT,
         classementFederal: profils.get(p.user_id)?.classement_federal ?? null,
+        classementPoule: p.classement_poule ?? null,
       })),
   }));
+  // Tournoi en poules terminé = chaque poule a son classement final persisté
+  // (cloturer_poule_si_terminee), donc plus aucun match à jouer nulle part.
+  const poulesTerminees =
+    poolsAffichage.length > 0 &&
+    poolsAffichage.every(
+      (pool) => pool.participants.length > 0 && pool.participants.every((p) => p.classementPoule !== null)
+    );
   const poolMatchesAffichage = matchs
     .filter((m: any) => m.pool_id !== null)
     .map((m: any) => ({
@@ -551,6 +559,7 @@ export default async function TournamentDetailPage({
       joueur2Id: m.joueur2_id,
       statut: m.statut,
       vainqueurId: m.vainqueur_id,
+      scorePropose: m.score_propose ?? null,
     }));
 
   const bracketEntries = participantsActifs
@@ -903,6 +912,28 @@ export default async function TournamentDetailPage({
             email.
           </p>
           <DeleteTournamentButton tournamentId={tournoi.id} action={supprimerLeTournoi} />
+        </div>
+      )}
+
+      {tournoi.format === "poule" && poulesTerminees && (
+        <div className="card card--soft" style={{ marginBottom: 20 }}>
+          <div className="list-heading">🏆 Tournoi terminé — tous les matchs ont été joués</div>
+          {poolsAffichage.map((pool) => {
+            const vainqueur = pool.participants.find((p) => p.classementPoule === 1);
+            if (!vainqueur) return null;
+            return (
+              <p key={pool.id} style={{ margin: "6px 0 0" }}>
+                {poolsAffichage.length > 1 && <span className="text-note">{pool.nom} — </span>}
+                Vainqueur :{" "}
+                <strong>
+                  <PlayerHoverCard userId={vainqueur.userId}>{vainqueur.nom}</PlayerHoverCard>
+                </strong>
+              </p>
+            );
+          })}
+          <p className="text-note" style={{ margin: "8px 0 0" }}>
+            Le classement final de chaque poule est affiché ci-dessous.
+          </p>
         </div>
       )}
 

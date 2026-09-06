@@ -144,6 +144,7 @@ create table public.tournament_participants (
   pool_id uuid references public.tournament_pools(id) on delete set null,
   bracket_position integer, -- position dans le tableau à élimination directe (0-indexée, échelle de la dimension du tableau)
   tete_de_serie boolean not null default false,
+  classement_poule integer, -- rang final dans la poule (1 = vainqueur), écrit une seule fois par cloturer_poule_si_terminee quand tous les matchs de la poule sont terminés ; null tant que la poule est en cours
   joined_at timestamptz not null default now(),
   primary key (tournament_id, user_id)
 );
@@ -205,7 +206,8 @@ create table public.matches (
 -- ============================================================
 create table public.trophies (
   id uuid primary key default uuid_generate_v4(),
-  categorie text not null check (categorie in ('defi', 'victoire', 'creation_tournoi', 'participation_tournoi', 'distance')),
+  categorie text not null check (categorie in ('defi', 'victoire', 'creation_tournoi', 'participation_tournoi', 'distance',
+                                               'victoire_poule', 'podium_poule')),
   seuil numeric not null, -- ex: 1, 5, 10, 20, 50, 100 ou km pour la catégorie distance
   libelle text not null
 );
@@ -252,7 +254,19 @@ insert into public.trophies (categorie, seuil, libelle) values
   ('distance', 100, 'Défi longue distance — 100 km'),
   ('distance', 200, 'Défi longue distance — 200 km'),
   ('distance', 500, 'Défi longue distance — 500 km'),
-  ('distance', 1000, 'Défi longue distance — 1000 km')
+  ('distance', 1000, 'Défi longue distance — 1000 km'),
+  ('victoire_poule', 1, 'Première victoire de poule'),
+  ('victoire_poule', 5, '5 victoires de poule'),
+  ('victoire_poule', 10, '10 victoires de poule'),
+  ('victoire_poule', 20, '20 victoires de poule'),
+  ('victoire_poule', 50, '50 victoires de poule'),
+  ('victoire_poule', 100, '100 victoires de poule'),
+  ('podium_poule', 1, 'Premier podium de poule'),
+  ('podium_poule', 5, '5 podiums de poule'),
+  ('podium_poule', 10, '10 podiums de poule'),
+  ('podium_poule', 20, '20 podiums de poule'),
+  ('podium_poule', 50, '50 podiums de poule'),
+  ('podium_poule', 100, '100 podiums de poule')
 on conflict (categorie, seuil) do nothing;
 
 -- ============================================================
@@ -831,6 +845,8 @@ declare
   v_nb_tournois_crees integer;
   v_nb_participations integer;
   v_distance_max numeric;
+  v_nb_victoires_poule integer;
+  v_nb_podiums_poule integer;
 begin
   select count(*) into v_nb_defis
     from public.matches m
@@ -857,6 +873,16 @@ begin
     where m.statut in ('valide', 'valide_auto')
       and (c.challenger_id = p_user_id or c.opponent_id = p_user_id);
 
+  -- Compteurs de poule : classement_poule est écrit une seule fois par
+  -- cloturer_poule_si_terminee à la clôture de chaque poule terminée.
+  select count(*) into v_nb_victoires_poule
+    from public.tournament_participants tp
+    where tp.user_id = p_user_id and tp.classement_poule = 1;
+
+  select count(*) into v_nb_podiums_poule
+    from public.tournament_participants tp
+    where tp.user_id = p_user_id and tp.classement_poule between 1 and 3;
+
   insert into public.user_trophies (user_id, trophy_id)
     select p_user_id, tr.id
     from public.trophies tr
@@ -865,6 +891,8 @@ begin
        or (tr.categorie = 'creation_tournoi' and tr.seuil <= coalesce(v_nb_tournois_crees, 0))
        or (tr.categorie = 'participation_tournoi' and tr.seuil <= coalesce(v_nb_participations, 0))
        or (tr.categorie = 'distance' and tr.seuil <= coalesce(v_distance_max, 0))
+       or (tr.categorie = 'victoire_poule' and tr.seuil <= coalesce(v_nb_victoires_poule, 0))
+       or (tr.categorie = 'podium_poule' and tr.seuil <= coalesce(v_nb_podiums_poule, 0))
   on conflict (user_id, trophy_id) do nothing;
 end;
 $$;
@@ -1206,6 +1234,156 @@ begin
 end;
 $$;
 
+-- Clôture d'une poule terminée (migration 020) : calcule et persiste le
+-- classement final (tournament_participants.classement_poule, 1 = vainqueur)
+-- CÔTÉ SQL — jamais fourni par le client, même posture que la faille C1 (019).
+-- Renvoie true si la poule vient d'être clôturée par cet appel, false dans
+-- tous les autres cas (poule inexistante, déjà clôturée, matchs restants,
+-- aucun match validé) — idempotente, appelée en best-effort après chaque
+-- clôture de match de poule (applyEloAndClose/mettreEnLitige) et balayée par
+-- le batch quotidien (runPoolClosureBatch, src/lib/pools.ts). Règle de
+-- départage : victoires, puis confrontation directe (égalité à deux joueurs),
+-- puis différence de sets, puis différence de jeux, puis user_id.
+create or replace function public.cloturer_poule_si_terminee(p_pool_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_pool public.tournament_pools;
+  v_nb_matchs integer;
+  v_nb_non_terminaux integer;
+  v_nb_valides integer;
+  v_deja_classee integer;
+  v_joueurs uuid[];
+  v_victoires integer[];
+  v_nb_joueurs integer;
+  v_i integer;
+  v_tmp_joueur uuid;
+  v_vainqueur_direct uuid;
+begin
+  select * into v_pool from public.tournament_pools where id = p_pool_id;
+  if v_pool is null then
+    return false;
+  end if;
+
+  -- Autorisation : batch service-role, organisateur du tournoi, ou
+  -- participant au tournoi (c'est un joueur qui, en validant le dernier
+  -- score, déclenche la clôture de sa poule).
+  if not public.est_appel_service_role()
+     and not exists (
+       select 1 from public.tournaments t
+       where t.id = v_pool.tournament_id and t.organisateur_id = auth.uid()
+     )
+     and not exists (
+       select 1 from public.tournament_participants tp
+       where tp.tournament_id = v_pool.tournament_id and tp.user_id = auth.uid()
+     )
+  then
+    raise exception 'Non autorisé';
+  end if;
+
+  -- Idempotence / écriture unique : le classement final est un résultat
+  -- officiel figé, jamais recalculé une fois posé.
+  select count(*) into v_deja_classee
+    from public.tournament_participants
+    where pool_id = p_pool_id and classement_poule is not null;
+  if v_deja_classee > 0 then
+    return false;
+  end if;
+
+  -- Terminée = au moins un match, aucun match non terminal, au moins un match
+  -- réellement validé (une poule intégralement annulée n'a pas de vainqueur).
+  select count(*),
+         count(*) filter (where statut not in ('valide', 'valide_auto', 'annule')),
+         count(*) filter (where statut in ('valide', 'valide_auto'))
+    into v_nb_matchs, v_nb_non_terminaux, v_nb_valides
+    from public.matches
+    where pool_id = p_pool_id;
+  if v_nb_matchs = 0 or v_nb_non_terminaux > 0 or v_nb_valides = 0 then
+    return false;
+  end if;
+
+  -- Classement de base : victoires desc, puis différence de sets, puis
+  -- différence de jeux, puis user_id (départage déterministe). Les sets/jeux
+  -- sont extraits de score_propose (toujours stocké dans l'ordre
+  -- joueur1/joueur2, cf. src/lib/score.ts) ; un token illisible (score
+  -- antérieur au 2026-07-29, abandon au format allégé...) est simplement
+  -- ignoré plutôt que de faire échouer la clôture.
+  with matchs as (
+    select m.joueur1_id, m.joueur2_id, m.vainqueur_id, m.score_propose
+    from public.matches m
+    where m.pool_id = p_pool_id and m.statut in ('valide', 'valide_auto')
+  ),
+  sets as (
+    select m.joueur1_id, m.joueur2_id,
+           (regexp_match(t.token, '^(\d+)-(\d+)'))[1]::int as jeux1,
+           (regexp_match(t.token, '^(\d+)-(\d+)'))[2]::int as jeux2
+    from matchs m,
+         regexp_split_to_table(coalesce(m.score_propose, ''), '\s+') as t(token)
+    where t.token ~ '^\d+-\d+'
+  ),
+  par_joueur as (
+    select tp.user_id,
+      coalesce((select count(*) from matchs m where m.vainqueur_id = tp.user_id), 0) as victoires,
+      coalesce((select sum(case when s.joueur1_id = tp.user_id
+                                then (s.jeux1 > s.jeux2)::int - (s.jeux2 > s.jeux1)::int
+                                else (s.jeux2 > s.jeux1)::int - (s.jeux1 > s.jeux2)::int end)
+                from sets s where s.joueur1_id = tp.user_id or s.joueur2_id = tp.user_id), 0) as diff_sets,
+      coalesce((select sum(case when s.joueur1_id = tp.user_id
+                                then s.jeux1 - s.jeux2
+                                else s.jeux2 - s.jeux1 end)
+                from sets s where s.joueur1_id = tp.user_id or s.joueur2_id = tp.user_id), 0) as diff_jeux
+    from public.tournament_participants tp
+    where tp.pool_id = p_pool_id and tp.statut <> 'retire'
+  )
+  select array_agg(user_id order by victoires desc, diff_sets desc, diff_jeux desc, user_id),
+         array_agg(victoires order by victoires desc, diff_sets desc, diff_jeux desc, user_id)
+    into v_joueurs, v_victoires
+    from par_joueur;
+
+  v_nb_joueurs := coalesce(array_length(v_joueurs, 1), 0);
+  if v_nb_joueurs = 0 then
+    return false;
+  end if;
+
+  -- Confrontation directe : quand exactement DEUX joueurs ont le même nombre
+  -- de victoires, le vainqueur de leur match direct passe devant, quelle que
+  -- soit la différence de sets/jeux (règle usuelle des poules). À trois
+  -- joueurs ou plus à égalité, la différence de sets/jeux ci-dessus fait foi.
+  for v_i in 1 .. v_nb_joueurs - 1 loop
+    if v_victoires[v_i] = v_victoires[v_i + 1]
+       and (v_i = 1 or v_victoires[v_i - 1] <> v_victoires[v_i])
+       and (v_i + 1 = v_nb_joueurs or v_victoires[v_i + 2] <> v_victoires[v_i + 1]) then
+      select m.vainqueur_id into v_vainqueur_direct
+        from public.matches m
+        where m.pool_id = p_pool_id and m.statut in ('valide', 'valide_auto')
+          and ((m.joueur1_id = v_joueurs[v_i] and m.joueur2_id = v_joueurs[v_i + 1])
+            or (m.joueur1_id = v_joueurs[v_i + 1] and m.joueur2_id = v_joueurs[v_i]))
+        limit 1;
+      if v_vainqueur_direct = v_joueurs[v_i + 1] then
+        v_tmp_joueur := v_joueurs[v_i];
+        v_joueurs[v_i] := v_joueurs[v_i + 1];
+        v_joueurs[v_i + 1] := v_tmp_joueur;
+      end if;
+    end if;
+  end loop;
+
+  -- Autorise le trigger protege_seeding_participant (drapeau
+  -- transaction-local, même mécanisme que app.autoriser_seeding).
+  perform set_config('app.autoriser_classement_poule', 'on', true);
+
+  for v_i in 1 .. v_nb_joueurs loop
+    update public.tournament_participants
+      set classement_poule = v_i
+      where pool_id = p_pool_id and user_id = v_joueurs[v_i];
+  end loop;
+
+  return true;
+end;
+$$;
+
 -- ============================================================
 -- STOCKAGE DES PHOTOS DE PROFIL
 -- ============================================================
@@ -1349,7 +1527,10 @@ create trigger trg_protege_user
   for each row execute function public.protege_colonnes_sensibles_user();
 
 -- H7 — tournament_participants : le tirage (poule/position/tête de série) n'est
--- modifiable que par generate_tournament_matches (qui pose le drapeau).
+-- modifiable que par generate_tournament_matches (qui pose le drapeau), et le
+-- classement final de poule que par cloturer_poule_si_terminee (idem, drapeau
+-- app.autoriser_classement_poule — migration 020) : un joueur ne peut pas
+-- s'auto-déclarer vainqueur de poule via un update direct de sa propre ligne.
 create or replace function public.protege_seeding_participant()
 returns trigger
 language plpgsql
@@ -1357,13 +1538,15 @@ set search_path = public
 as $$
 begin
   if public.est_appel_service_role()
-     or coalesce(current_setting('app.autoriser_seeding', true), '') = 'on' then
+     or coalesce(current_setting('app.autoriser_seeding', true), '') = 'on'
+     or coalesce(current_setting('app.autoriser_classement_poule', true), '') = 'on' then
     return new;
   end if;
   if new.pool_id is distinct from old.pool_id
      or new.bracket_position is distinct from old.bracket_position
-     or new.tete_de_serie is distinct from old.tete_de_serie then
-    raise exception 'Le tirage (poule/position/tête de série) est géré par l''organisateur';
+     or new.tete_de_serie is distinct from old.tete_de_serie
+     or new.classement_poule is distinct from old.classement_poule then
+    raise exception 'Le tirage (poule/position/tête de série) et le classement de poule sont gérés par l''application';
   end if;
   return new;
 end;
@@ -1471,6 +1654,7 @@ revoke execute on function public.generate_tournament_matches(uuid, jsonb, jsonb
 revoke execute on function public.advance_tournament_bracket(uuid) from anon, public;
 revoke execute on function public.check_and_award_trophies(uuid) from anon, public;
 revoke execute on function public.join_via_lien(uuid, text) from anon, public;
+revoke execute on function public.cloturer_poule_si_terminee(uuid) from anon, public;
 
 grant execute on function public.apply_elo_update(uuid, uuid, numeric, integer) to authenticated, service_role;
 grant execute on function public.close_match_with_result(uuid, uuid, text) to authenticated, service_role;
@@ -1481,6 +1665,7 @@ grant execute on function public.generate_tournament_matches(uuid, jsonb, jsonb)
 grant execute on function public.advance_tournament_bracket(uuid) to authenticated, service_role;
 grant execute on function public.check_and_award_trophies(uuid) to authenticated, service_role;
 grant execute on function public.join_via_lien(uuid, text) to authenticated, service_role;
+grant execute on function public.cloturer_poule_si_terminee(uuid) to authenticated, service_role;
 
 -- handle_new_user est une fonction de TRIGGER, jamais appelée en RPC : on
 -- retire l'accès RPC (anon/authenticated) que Supabase accorde par défaut, le
