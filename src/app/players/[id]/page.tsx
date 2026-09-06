@@ -1,6 +1,10 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
 import { getPlayerProfile, getPlayerRecentMatches } from "@/lib/player-profile";
 import { getPublicProfiles } from "@/lib/public-profiles";
+import { createChallenge, getChallengeSlotsInfo } from "@/lib/challenges";
+import { verifierCompatibiliteDefi } from "@/lib/matching-preferences";
 import { formatDate, formatElo, lienContact, nomAffiche, resultatBadge } from "@/lib/format";
 import { CopyButton } from "@/components/copy-button";
 import { PlayerHoverCard } from "@/components/player-hover-card";
@@ -9,6 +13,30 @@ import { absoluteUrl, canonique } from "@/lib/seo";
 import { JsonLd } from "@/components/json-ld";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function defier(formData: FormData) {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+  const opponentId = String(formData.get("opponent_id"));
+  // Revalidé ici avant d'interpoler la valeur dans l'URL de redirection —
+  // createChallenge la revérifie aussi, mais un id non-UUID ne doit jamais
+  // finir tel quel dans un chemin.
+  if (!UUID_RE.test(opponentId)) return;
+  try {
+    await createChallenge({ challengerId: user.id, opponentId, sport: "tennis" });
+  } catch (error) {
+    // Erreur métier attendue (limite atteinte, défi déjà en cours…) :
+    // réaffichée sur le profil plutôt que de laisser planter le rendu —
+    // même pattern que envoyerDefi sur /challenges/new.
+    const message = error instanceof Error ? error.message : "Impossible d'envoyer le défi.";
+    redirect(`/players/${opponentId}?erreur=${encodeURIComponent(message)}`);
+  }
+  redirect("/challenges");
+}
 
 const LIBELLES: Record<"email" | "telephone" | "whatsapp" | "facebook", { icone: string; libelle: string }> = {
   email: { icone: "✉️", libelle: "Email" },
@@ -44,7 +72,13 @@ export async function generateMetadata({ params }: { params: { id: string } }) {
   };
 }
 
-export default async function PlayerProfilePage({ params }: { params: { id: string } }) {
+export default async function PlayerProfilePage({
+  params,
+  searchParams,
+}: {
+  params: { id: string };
+  searchParams: { erreur?: string };
+}) {
   const data = UUID_RE.test(params.id) ? await getPlayerProfile(params.id) : null;
 
   if (!data) {
@@ -78,6 +112,53 @@ export default async function PlayerProfilePage({ params }: { params: { id: stri
         </div>
       </div>
     );
+  }
+
+  // « Défier ce joueur » : mêmes vérifications proactives que /challenges/new
+  // (plafond de défis en attente, défi/match déjà en cours avec ce joueur,
+  // compatibilité de mixité) pour expliquer pourquoi le défi est indisponible
+  // plutôt que de laisser l'utilisateur tomber sur l'erreur après coup —
+  // createChallenge revérifie tout côté serveur au moment de l'envoi.
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  let defiPossible = false;
+  let defiIndisponible: string | null = null;
+  if (user && user.id !== params.id) {
+    const [slots, { count: defiEnCours }, { count: matchActif }, profilsCompat] = await Promise.all([
+      getChallengeSlotsInfo(user.id),
+      supabase
+        .from("challenges")
+        .select("id", { count: "exact", head: true })
+        .eq("statut", "pending")
+        .or(
+          `and(challenger_id.eq.${user.id},opponent_id.eq.${params.id}),and(challenger_id.eq.${params.id},opponent_id.eq.${user.id})`
+        ),
+      supabase
+        .from("matches")
+        .select("id", { count: "exact", head: true })
+        .not("challenge_id", "is", null)
+        .in("statut", ["en_attente", "contre_proposition", "litige"])
+        .or(
+          `and(joueur1_id.eq.${user.id},joueur2_id.eq.${params.id}),and(joueur1_id.eq.${params.id},joueur2_id.eq.${user.id})`
+        ),
+      getPublicProfiles([user.id]),
+    ]);
+    const moi = profilsCompat.get(user.id);
+    const erreurCompat = verifierCompatibiliteDefi(
+      { sexe: moi?.sexe ?? null, preferenceMixite: moi?.preference_mixite ?? "peu_importe" },
+      { sexe: profile.sexe ?? null, preferenceMixite: profile.preference_mixite ?? "peu_importe" }
+    );
+    if ((defiEnCours ?? 0) > 0 || (matchActif ?? 0) > 0) {
+      defiIndisponible = "Vous avez déjà un défi ou un match en cours avec ce joueur.";
+    } else if (slots.count >= slots.max) {
+      defiIndisponible = `Vous avez déjà ${slots.max} défis en attente de réponse. Attendez une réponse (ou annulez-en un depuis la page Défis) avant d'en envoyer un nouveau.`;
+    } else if (erreurCompat) {
+      defiIndisponible = erreurCompat;
+    } else {
+      defiPossible = true;
+    }
   }
 
   const contactRows = (["email", "telephone", "whatsapp", "facebook"] as const)
@@ -119,10 +200,39 @@ export default async function PlayerProfilePage({ params }: { params: { id: stri
             )}
           </div>
         </div>
-        <Link href="/classement" className="pill pill--outline pill--sm">
-          ← Classement
-        </Link>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          {defiPossible && (
+            <form action={defier}>
+              <input type="hidden" name="opponent_id" value={params.id} />
+              <button className="pill pill--primary pill--sm" type="submit">
+                ⚔️ Défier
+              </button>
+            </form>
+          )}
+          {!user && (
+            <Link
+              href={`/login?next=${encodeURIComponent(`/players/${params.id}`)}`}
+              className="pill pill--primary pill--sm"
+            >
+              ⚔️ Défier
+            </Link>
+          )}
+          <Link href="/classement" className="pill pill--outline pill--sm">
+            ← Classement
+          </Link>
+        </div>
       </div>
+
+      {searchParams.erreur && (
+        <div className="card" style={{ marginBottom: 20, borderColor: "var(--down)" }}>
+          <p className="text-note">{searchParams.erreur}</p>
+        </div>
+      )}
+      {defiIndisponible && (
+        <div className="card" style={{ marginBottom: 20 }}>
+          <p className="text-note">{defiIndisponible}</p>
+        </div>
+      )}
 
       <div className="card">
         <h2 className="list-heading">ELO tennis</h2>
