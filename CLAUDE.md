@@ -363,6 +363,17 @@ validation delay) rather than hardcoding them:
   `.side-col--sticky`. Keep the `@media (max-width: 900px)` rule that resets `.hero-grid` to one
   column **after** the base rule in the file — a later two-column declaration silently wins on
   mobile and squeezes the ELO card until its value is clipped.
+  **The public ranking table drops its secondary columns under 620px** (`RankingTable` +
+  `globals.css`, 2026-09-07): `.ranking-cols`/`.ranking-row` need ~416px of fixed columns before the
+  player name, so on a phone the table overflowed `.ranking-scroll` and was clipped at the card's
+  right edge — ELO included — with nothing signalling it could be scrolled. Δ, K and Matchs now carry
+  a shared `col-secondaire` class (on **both** the header cell and the body cell, or the columns
+  would shift) and are `display: none` at that breakpoint, where the grid drops to
+  `40px 1fr 74px`; the `--nodelta` variant carries its own template and must be redeclared alongside.
+  The old `min-width: 620px` under 900px is gone — it existed only to force that scroll, and between
+  620 and 900px the six columns fit natively. A new column added to this table has to decide whether
+  it is essential (rang, joueur, ELO) or secondary. This affects the homepage and `/classement`
+  alike, both rendering the same component.
 - `matches.ts` — score lifecycle: propose → validate / counter-propose / dispute, plus
   reminder-then-auto-validate after a time delay (`admin_settings.delai_validation_score_heures`,
   72h by default, counted from `matches.updated_at` — replaced a count-of-reminders rule via
