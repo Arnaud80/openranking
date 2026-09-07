@@ -1453,10 +1453,6 @@ details.counter form {
   .stats-grid {
     grid-template-columns: repeat(2, 1fr);
   }
-  .ranking-cols,
-  .ranking-row {
-    min-width: 620px;
-  }
   .challenge-received {
     flex-wrap: wrap;
   }
@@ -1535,6 +1531,26 @@ details.counter form {
   }
   .header-menu {
     display: block;
+  }
+
+  /* Classement public en format compact : les six colonnes réclament ~416px
+     de largeurs fixes plus le nom du joueur, ce qui ne tient pas sur un
+     téléphone — le tableau y débordait de .ranking-scroll et se retrouvait
+     coupé au bord droit de la carte, ELO compris, sans indication qu'il
+     fallait le faire défiler. On garde donc l'essentiel (rang, joueur, ELO)
+     et on retire Δ / K / Matchs, qui restent lisibles sur la fiche du joueur.
+     Les deux variantes doivent être redéclarées : --nodelta porte son propre
+     grid-template-columns. */
+  .ranking-cols,
+  .ranking-row,
+  .ranking-cols--nodelta,
+  .ranking-row--nodelta {
+    grid-template-columns: 40px 1fr 74px;
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .col-secondaire {
+    display: none;
   }
 }
 
