@@ -159,7 +159,7 @@ export default async function HomePage({
 
     const { data: matchs } = await supabase
       .from("matches")
-      .select("id, statut, joueur1_id, joueur2_id, tournament:tournament_id(nom, date_debut)")
+      .select("id, statut, joueur1_id, joueur2_id, challenge_id, tournament:tournament_id(nom, date_debut)")
       .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
       .eq("statut", "en_attente")
       .is("score_propose", null)
@@ -181,6 +181,15 @@ export default async function HomePage({
 
   const monDelta =
     monHisto.length >= 2 ? monHisto[monHisto.length - 1] - monHisto[monHisto.length - 2] : null;
+
+  // Matchs nés d'un défi accepté mais jamais joué (sous-ensemble de
+  // `rencontres`, qui couvre aussi les matchs de tournoi) : ils n'avaient
+  // jusqu'ici aucune trace sur l'accueil dans la carte "Mes défis" (seuls les
+  // défis encore "pending" y étaient listés) alors qu'ils bloquent tout
+  // nouveau défi avec le même adversaire (cf. règle anti-double-engagement,
+  // CLAUDE.md) — d'où la confusion possible pour un joueur ne les retrouvant
+  // que dans "Prochaines rencontres" ou "Mes matchs à jouer" sur /challenges.
+  const matchsDefiAJouer = rencontres.filter((m: any) => m.challenge_id);
 
   // Tournois en cours (colonne droite) — un tournoi privé n'est visible que
   // pour son organisateur ou un participant (inscrit ou invité) ; un joueur
@@ -518,6 +527,34 @@ export default async function HomePage({
                           </div>
                           <div className="expiry">Réponse attendue sous {heuresRestantes(defi.expires_at)} h</div>
                           {defi.message && <div className="challenge-message">{defi.message}</div>}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Matchs de défi acceptés mais jamais joués : cf. matchsDefiAJouer
+                  ci-dessus. Sans score saisi sous 30 jours (rappels à J+7/14/
+                  21/28/29/30, cf. runMatchNonJoueBatch dans src/lib/matches.ts),
+                  le match est automatiquement annulé. */}
+              {matchsDefiAJouer.length > 0 && (
+                <div className="stack-col">
+                  <div className="eyebrow eyebrow--sub">Matchs à jouer</div>
+                  {matchsDefiAJouer.map((m: any) => {
+                    const adversaireId = m.joueur1_id === user.id ? m.joueur2_id : m.joueur1_id;
+                    const adversaire = profils.get(adversaireId);
+                    const prenomAdversaire = adversaire?.prenom ?? adversaire?.pseudo ?? "Un joueur";
+                    return (
+                      <div key={m.id} className="challenge-inline">
+                        <div>
+                          <div className="name">
+                            Défi accepté avec{" "}
+                            <PlayerHoverCard userId={adversaireId}>{prenomAdversaire}</PlayerHoverCard>
+                          </div>
+                          <div className="expiry">
+                            <Link href="/challenges">Saisir le score →</Link>
+                          </div>
                         </div>
                       </div>
                     );

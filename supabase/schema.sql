@@ -286,7 +286,8 @@ create table public.admin_settings (
 insert into public.admin_settings (cle, valeur, description) values
   ('max_defis_simultanes_tennis', '3'::jsonb, 'Nombre de défis en attente simultanés autorisés par joueur pour le tennis'),
   ('delai_reponse_defi_heures', '72'::jsonb, 'Délai avant refus automatique d''un défi'),
-  ('delai_validation_score_heures', '72'::jsonb, 'Délai (en heures) sans réaction avant validation automatique d''un score non contesté');
+  ('delai_validation_score_heures', '72'::jsonb, 'Délai (en heures) sans réaction avant validation automatique d''un score non contesté'),
+  ('delai_premier_score_heures', '720'::jsonb, 'Délai (en heures) après acceptation d''un défi sans qu''aucun score ne soit saisi, avant annulation automatique du match');
 
 -- ============================================================
 -- ROW LEVEL SECURITY

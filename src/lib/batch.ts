@@ -1,6 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { autoRefuseExpiredChallenges } from "@/lib/challenges";
-import { runScoreValidationBatch } from "@/lib/matches";
+import { runMatchNonJoueBatch, runScoreValidationBatch } from "@/lib/matches";
 import { expireStaleTournamentInvites, runTournamentDrawBatch, sendTournamentMatchReminders } from "@/lib/tournaments";
 import { runPoolClosureBatch } from "@/lib/pools";
 import { emailTemplate, sendEmail } from "@/lib/email";
@@ -36,8 +36,10 @@ function erreurMessage(err: unknown): string {
  * rappel quotidien des matchs de tournoi à jouer (jamais implémentés du
  * tout avant ce batch) et la clôture des poules terminées (filet de sécurité
  * de la clôture en temps réel, cf. runPoolClosureBatch), réunies ici. Un
- * seul client service-role est créé et partagé par les six batches : aucun
- * n'a de session utilisateur active dans ce contexte.
+ * seul client service-role est créé et partagé par les sept batches : aucun
+ * n'a de session utilisateur active dans ce contexte. `matchsNonJoues`
+ * (ajouté migration 022) relance puis annule un match né d'un défi accepté
+ * mais jamais joué (score_propose toujours null) — cf. CLAUDE.md.
  *
  * Chaque batch est isolé dans son propre try/catch — une erreur dans l'un
  * (ex. un envoi d'email qui échoue de façon inattendue, un cas non prévu en
@@ -51,7 +53,7 @@ function erreurMessage(err: unknown): string {
  * (ex. un seul match au score illisible ne doit pas non plus faire échouer
  * tous les autres matchs du même batch, cf. `runScoreValidationBatch`).
  *
- * `dryRun` (passé depuis `?dryRun=1` sur `/api/cron`) traverse les six
+ * `dryRun` (passé depuis `?dryRun=1` sur `/api/cron`) traverse les sept
  * batches : aucune écriture réelle (statuts de défi/invitation, ELO, tirage
  * de tournoi...) ni aucun email réel — seulement des `console.log`
  * `[batch:dry-run]`/`[email:dry-run]`, visibles dans les logs Vercel. Permet
@@ -62,7 +64,7 @@ function erreurMessage(err: unknown): string {
  *
  * En mode réel (`dryRun` false — le seul cas où Vercel Cron appelle
  * effectivement cette fonction), un rapport récapitulatif est envoyé à
- * `contact@openranking.fr` une fois les six batches terminés, quel que soit
+ * `contact@openranking.fr` une fois les sept batches terminés, quel que soit
  * leur résultat (succès et échecs). Jamais envoyé en dry-run — pas la peine
  * de notifier pour un passage qui n'a rien fait de réel, et ça garderait le
  * dry-run non-intrusif comme prévu (cf. plus haut).
@@ -80,6 +82,7 @@ export async function runAllBatches(dryRun = false) {
   ][] = [
     ["defisExpires", () => autoRefuseExpiredChallenges(supabase, dryRun)],
     ["scoresRelanceOuValidation", () => runScoreValidationBatch(supabase, dryRun)],
+    ["matchsNonJoues", () => runMatchNonJoueBatch(supabase, dryRun)],
     ["tirageTournois", () => runTournamentDrawBatch(supabase, dryRun)],
     ["invitationsTournoiExpirees", () => expireStaleTournamentInvites(supabase, dryRun)],
     ["rappelsMatchsTournoi", () => sendTournamentMatchReminders(supabase, dryRun)],
