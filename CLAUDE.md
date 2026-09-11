@@ -409,6 +409,49 @@ validation delay) rather than hardcoding them:
   are shown. The win/loss counters and % victory shown at the top of the same page are computed the
   same way (two `count`-only queries filtered on `vainqueur_id`), not from
   `sport_profiles.nb_matchs_joues` (which only tracks total matches played, not the win/loss split).
+  **`declarerMatchNonPlanifie(auteurId, adversaireId)`** (added 2026-09-11) lets a player record a
+  match played without going through a challenge at all (e.g. a casual match at the club) —
+  requested because "Mes matchs à jouer"/"Score à valider" only ever populated from
+  `acceptChallenge`'s or `generate_tournament_matches`'s inserts, with no way to get a `matches` row
+  onto the board otherwise. It inserts a **bare** `matches` row (`challenge_id` and `tournament_id`
+  both `null`, `statut = 'en_attente'`, `score_propose` still null) and stops there — no schema/RLS
+  change was needed, since the INSERT policy ("Les deux joueurs d'un match peuvent le créer",
+  `auth.uid() = joueur1_id or joueur2_id`) already allowed either party to create such a row;
+  `acceptChallenge` was simply the only caller that had ever used it. The new match then surfaces
+  through the **existing**, origin-agnostic "Mes matchs à jouer" query
+  (`statut = 'en_attente' AND score_propose IS NULL`, regardless of `challenge_id`/`tournament_id`)
+  and is scored with the same `ScoreEntryForm` — per the "every score-entry surface goes through
+  `ScoreEntryForm`" convention below, this is deliberately *not* a new score-entry surface, just a
+  new way to get a match row created before the existing one. Reapplies the same guards as
+  `createChallenge`/`acceptChallenge` before inserting: `verifierCompatibiliteDefi` (mixité),
+  `is_deleted` on the opponent, and the active-match cap (`getActiveChallengeMatchesInfo`, imported
+  from `challenges.ts` — the only intentional cross-import between these two otherwise-decoupled
+  files) checked for **both** players, plus a pairwise duplicate-active-match check mirroring
+  `createChallenge`'s. Notifies the opponent by email (`notifierAdversaire`) that a match was
+  logged against them, since — unlike a challenge-born match — they never took any action that
+  would otherwise tell them a match now exists. UI: `/challenges/new-match` (mirrors
+  `/challenges/new`'s opponent-picker page, minus the personal-message field, which has no
+  equivalent column outside `challenges`) plus a "+ Match déjà joué" entry point next to "+ Lancer
+  un défi" on `/challenges`; both "Mes matchs à jouer" and "Score à valider" cards there show a
+  "Match déclaré" badge for a match with both ids null — `badge--accent`, not `badge--gray`, on
+  the "Score à valider" card specifically, since that card is a dark `.card--primary` and
+  `badge--gray`'s light-gray text would be nearly invisible there (same pitfall as the
+  `.btn-link`/`.btn-link-light` caveat elsewhere in this file).
+  **The "3 active matches" cap and the "no duplicate active match with the same person" check now
+  cover unplanned matches too**, via a filter swap applied everywhere those checks live
+  (`getActiveChallengeMatchesInfo`, `getDefiPossibilite`, `createChallenge` in `challenges.ts`;
+  `runMatchNonJoueBatch` in this file; the candidate-opponent query on `/challenges/new`): the old
+  `.not("challenge_id", "is", null)` filter — meant to count/match only challenge-born rows — is
+  replaced by `.is("tournament_id", null)`. The two are equivalent for every match that existed
+  before this change (a match's `challenge_id` and `tournament_id` are never both set — one is
+  always born from exactly one of a challenge, a tournament, or now a direct declaration), but the
+  new filter also folds in unplanned matches while still excluding tournament matches, which the
+  old one only did by accident (tournament matches also have `challenge_id` null). Without this,
+  `declarerMatchNonPlanifie` would have been a way to create unlimited concurrent unresolved
+  matches outside the existing "3 active" cap. `runMatchNonJoueBatch`'s reminder/auto-cancel emails
+  were reworded from "défi accepté"-specific phrasing to origin-neutral phrasing (e.g. "un match
+  créé il y a N jours") for the same reason — that batch now also processes matches that were never
+  a défi to begin with.
 - `tournaments.ts` — covers both formats (`format` column: `poule` | `elimination_directe`).
   Invitations go through three paths: `inviteExistingPlayer` (RPC, organizer writes on behalf of an
   already-registered player), `inviteByEmail` (Supabase Auth Admin `inviteUserByEmail` for a player
