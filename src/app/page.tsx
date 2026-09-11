@@ -630,7 +630,7 @@ export default async function HomePage({
             <p>
               Tout le monde figure dans le même classement, sans catégories séparées : un vivier
               unique, c&apos;est un adversaire de votre niveau bien plus facile à trouver.{" "}
-              <Link href="/aide#classement-mixte">En savoir plus sur la mixité</Link>.
+              <Link href="/aide#classement-mixte" className="transparent-card-cta">En savoir plus sur la mixité</Link>.
             </p>
           </section>
         </div>
