@@ -9,7 +9,7 @@ import {
   refuseChallenge,
 } from "@/lib/challenges";
 import { contreProposer, mettreEnLitige, proposerScore, validerScore } from "@/lib/matches";
-import { formatElo, heuresRestantes, nomAffiche, resultatBadge } from "@/lib/format";
+import { formatDate, formatElo, heuresRestantes, nomAffiche, resultatBadge } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { scoreDuPointDeVue, vainqueurAbandon, vainqueurScore } from "@/lib/score";
 import { ScoreEntryForm } from "@/components/score-entry-form";
@@ -73,12 +73,16 @@ async function proposer(formData: FormData) {
   if (!score) return;
   const vainqueurId = formData.get("vainqueur_id");
   const abandonParId = formData.get("abandon_par_id");
+  const dateJouee = formData.get("date_jouee");
+  const message = formData.get("message");
   await proposerScore(
     String(formData.get("match_id")),
     user.id,
     score,
     vainqueurId ? String(vainqueurId) : null,
-    abandonParId ? String(abandonParId) : null
+    abandonParId ? String(abandonParId) : null,
+    dateJouee ? String(dateJouee) : null,
+    message ? String(message) : null
   );
   revalidatePath("/challenges");
 }
@@ -105,12 +109,16 @@ async function contreProposerAction(formData: FormData) {
   if (!score) return;
   const vainqueurId = formData.get("vainqueur_id");
   const abandonParId = formData.get("abandon_par_id");
+  const dateJouee = formData.get("date_jouee");
+  const message = formData.get("message");
   await contreProposer(
     String(formData.get("match_id")),
     user.id,
     score,
     vainqueurId ? String(vainqueurId) : null,
-    abandonParId ? String(abandonParId) : null
+    abandonParId ? String(abandonParId) : null,
+    dateJouee ? String(dateJouee) : null,
+    message ? String(message) : null
   );
   revalidatePath("/challenges");
 }
@@ -180,7 +188,9 @@ export default async function ChallengesPage({
 
   const { data: aValider } = await supabase
     .from("matches")
-    .select("id, score_propose, nb_rappels_envoyes, propose_par_id, joueur1_id, joueur2_id, abandon_par_id")
+    .select(
+      "id, score_propose, nb_rappels_envoyes, propose_par_id, joueur1_id, joueur2_id, abandon_par_id, challenge_id, tournament_id, date_jouee, message_score"
+    )
     .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
     .in("statut", ["en_attente", "contre_proposition"])
     .not("score_propose", "is", null)
@@ -188,7 +198,7 @@ export default async function ChallengesPage({
 
   const { data: aJouer } = await supabase
     .from("matches")
-    .select("id, joueur1_id, joueur2_id, tournament:tournament_id(nom)")
+    .select("id, joueur1_id, joueur2_id, challenge_id, tournament:tournament_id(nom)")
     .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
     .eq("statut", "en_attente")
     .is("score_propose", null);
@@ -216,7 +226,7 @@ export default async function ChallengesPage({
       .neq("vainqueur_id", user.id),
     supabase
       .from("matches")
-      .select("id, joueur1_id, joueur2_id, score_propose, vainqueur_id, abandon_par_id, updated_at")
+      .select("id, joueur1_id, joueur2_id, score_propose, vainqueur_id, abandon_par_id, updated_at, date_jouee")
       .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
       .in("statut", ["valide", "valide_auto"])
       .order("updated_at", { ascending: false })
@@ -272,11 +282,16 @@ export default async function ChallengesPage({
           <Link href="/challenges/new" className="pill pill--accent pill--sm">
             + Lancer un défi
           </Link>
+          <Link href="/challenges/new-match" className="pill pill--outline pill--sm">
+            + Match déjà joué
+          </Link>
         </div>
       </div>
       <p className="page-intro">
         3 défis en attente et 3 matchs en cours maximum, simultanément. Sans réponse sous 72 h, le
-        défi est refusé automatiquement.
+        défi est refusé automatiquement. Déjà joué sans passer par un défi ?{" "}
+        <Link href="/challenges/new-match">Déclarez le match</Link> pour qu&apos;il compte dans le
+        classement ELO.
       </p>
 
       {searchParams.erreur && (
@@ -465,6 +480,16 @@ export default async function ChallengesPage({
                   <div className="score-title">
                     <PlayerHoverCard userId={m.propose_par_id}>{nomAffiche(profils.get(m.propose_par_id))}</PlayerHoverCard>{" "}
                     a saisi un score
+                    {!m.challenge_id && !m.tournament_id && (
+                      // badge--accent (pas badge--gray) : ce badge s'affiche sur
+                      // .score-card, qui est un .card--primary à fond vert foncé
+                      // — badge--gray (texte gris clair) y serait quasi invisible,
+                      // même piège que .btn-link/.btn-link-light documenté dans
+                      // CLAUDE.md.
+                      <span className="badge badge--accent" style={{ marginLeft: 8 }}>
+                        Match déclaré
+                      </span>
+                    )}
                   </div>
                   <div className="score-value">
                     {scoreAffiche}{" "}
@@ -479,10 +504,12 @@ export default async function ChallengesPage({
                     </span>
                   </div>
                   <div className="score-note">
+                    {m.date_jouee && <>Match joué le {formatDate(m.date_jouee)} — </>}
                     {m.nb_rappels_envoyes > 0
                       ? "Rappel envoyé — sans réaction sous 72h, le score sera validé automatiquement."
                       : "Sans réaction sous 72h, le score sera validé automatiquement."}
                   </div>
+                  {m.message_score && <div className="score-message">{m.message_score}</div>}
                 </div>
                 <div className="actions">
                   <form action={valider} className="form-inline">
@@ -527,6 +554,7 @@ export default async function ChallengesPage({
                   vs <PlayerHoverCard userId={adversaireId}>{nomAffiche(profils.get(adversaireId))}</PlayerHoverCard>
                 </div>
                 {m.tournament && <span className="badge badge--gray">{m.tournament.nom}</span>}
+                {!m.tournament && !m.challenge_id && <span className="badge badge--gray">Match déclaré</span>}
               </div>
               <div style={{ marginTop: 10 }}>
                 <ScoreEntryForm
@@ -568,7 +596,9 @@ export default async function ChallengesPage({
                   {resultatBadge(victoire, abandon)}
                 </span>
               </div>
-              <div className="sent-meta">{scoreAffiche}</div>
+              <div className="sent-meta">
+                {scoreAffiche} · {formatDate(m.date_jouee ?? m.updated_at)}
+              </div>
             </div>
           );
         })}

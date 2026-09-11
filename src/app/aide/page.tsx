@@ -51,7 +51,12 @@ const FAQ: { question: string; reponse: string }[] = [
   {
     question: "Combien de défis puis-je avoir en cours ?",
     reponse:
-      "Jusqu'à 3 défis envoyés en attente de réponse, et jusqu'à 3 matchs en cours en parallèle. Ces deux plafonds sont indépendants. Un défi sans réponse expire au bout de 72 heures.",
+      "Jusqu'à 3 défis envoyés en attente de réponse, et jusqu'à 3 matchs en cours en parallèle (nés d'un défi ou déclarés directement). Ces deux plafonds sont indépendants. Un défi sans réponse expire au bout de 72 heures.",
+  },
+  {
+    question: "J'ai joué sans passer par un défi Openranking, puis-je quand même l'enregistrer ?",
+    reponse:
+      "Oui : depuis la page Défis, « + Match déjà joué » vous permet de choisir votre adversaire et d'entrer directement dans le circuit habituel de saisie/validation du score, exactement comme pour un match né d'un défi.",
   },
   {
     question: "Puis-je supprimer mon compte ?",
@@ -99,6 +104,9 @@ export default async function AidePage() {
           </li>
           <li>
             <a href="#defis">Défis</a>
+          </li>
+          <li>
+            <a href="#match-non-planifie">Déclarer un match déjà joué</a>
           </li>
           <li>
             <a href="#scores">Saisie et validation d&apos;un score</a>
@@ -238,8 +246,9 @@ export default async function AidePage() {
         <ul>
           <li>Jusqu&apos;à 3 défis envoyés en attente de réponse simultanément.</li>
           <li>
-            Jusqu&apos;à 3 matchs actifs issus de défis en même temps (à jouer ou en attente de
-            validation du score).
+            Jusqu&apos;à 3 matchs actifs en même temps (à jouer ou en attente de validation du
+            score), qu&apos;ils soient nés d&apos;un défi ou déclarés directement (voir plus bas) —
+            les matchs de tournoi ne comptent pas dans ce plafond.
           </li>
           <li>
             Impossible de défier un joueur avec qui vous avez déjà un défi en attente ou un match
@@ -271,6 +280,30 @@ export default async function AidePage() {
         </ul>
       </section>
 
+      <section id="match-non-planifie">
+        <h2>Déclarer un match déjà joué</h2>
+        <p>
+          Vous avez joué un match sans passer par un défi Openranking — au club, entre deux
+          entraînements, sans y avoir pensé avant ? Vous pouvez tout de même le faire compter dans
+          le classement ELO, depuis « + Match déjà joué » sur la page Défis :
+        </p>
+        <ul>
+          <li>Choisissez votre adversaire (les mêmes règles de compatibilité que pour un défi s&apos;appliquent : mixité, compte non supprimé…).</li>
+          <li>
+            Le match apparaît aussitôt dans « Mes matchs à jouer », avec l&apos;étiquette « Match
+            déclaré » : saisissez-y le score comme pour n&apos;importe quel autre match.
+          </li>
+          <li>
+            Votre adversaire est notifié et doit ensuite valider ce score, le contester ou le
+            mettre en litige — exactement comme pour un match né d&apos;un défi.
+          </li>
+          <li>
+            Un match déclaré compte dans le même plafond de « 3 matchs actifs » qu&apos;un défi, et
+            est lui aussi annulé automatiquement si aucun score n&apos;est saisi sous 30 jours.
+          </li>
+        </ul>
+      </section>
+
       <section id="scores">
         <h2>Saisie et validation d&apos;un score</h2>
         <p>
@@ -283,6 +316,13 @@ export default async function AidePage() {
             celui du tennis en 2 sets gagnants (ex. <strong>6-4 3-6 7-5</strong>), avec le score
             du tie-break entre parenthèses le cas échéant (ex. <strong>7-6(4)</strong>).
             L&apos;application vérifie que le score saisi correspond bien au vainqueur déclaré.
+          </li>
+          <li>
+            La date réelle du match est demandée en même temps (pré-remplie à aujourd&apos;hui,
+            jamais dans le futur) — elle sert à afficher la vraie date de la rencontre, distincte
+            de la date de validation du score. Un petit message personnel facultatif peut aussi
+            être joint : il est repris dans l&apos;email de notification envoyé à
+            l&apos;adversaire.
           </li>
           <li>L&apos;adversaire est notifié et peut valider ce score, le contester en soumettant sa propre proposition, ou le mettre en litige.</li>
           <li>Si l&apos;adversaire ne réagit pas sous 72h, le score est validé automatiquement.</li>
