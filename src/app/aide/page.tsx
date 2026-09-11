@@ -262,6 +262,12 @@ export default async function AidePage() {
             message.
           </li>
           <li>Un défi non traité par son destinataire expire après 72h.</li>
+          <li>
+            Un match issu d&apos;un défi accepté mais dont le score n&apos;a jamais été saisi
+            (rappels à J+7, 14, 21, 28, 29 et 30 après l&apos;acceptation) est automatiquement
+            annulé au bout de 30 jours — il libère alors la possibilité de défier à nouveau le même
+            adversaire.
+          </li>
         </ul>
       </section>
 
