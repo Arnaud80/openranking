@@ -7,6 +7,13 @@ import { Avatar } from "@/components/avatar";
  * Corps du classement public (colonnes + lignes), partagé entre l'accueil
  * et la page /classement. Les colonnes Δ / mouvement sont masquées quand
  * aucun historique ELO n'existe (plutôt que d'afficher des zéros).
+ *
+ * `col-secondaire` marque les colonnes retirées sous 620px (Δ, K, Matchs) :
+ * les six colonnes ne tiennent pas dans un écran de téléphone et le tableau
+ * y était coupé au bord droit. La classe est portée à la fois par l'en-tête
+ * et par la cellule correspondante, sinon l'un disparaîtrait sans l'autre et
+ * les colonnes se décaleraient. Toute colonne ajoutée ici doit décider si
+ * elle est essentielle (rang, joueur, ELO) ou secondaire.
  */
 export function RankingTable({
   lignes,
@@ -26,9 +33,9 @@ export function RankingTable({
         <span>#</span>
         <span>Joueur</span>
         <span className="ta-r">ELO</span>
-        {hasHistory && <span className="ta-r">Δ</span>}
-        <span className="ta-r">K</span>
-        <span className="ta-r">Matchs</span>
+        {hasHistory && <span className="ta-r col-secondaire">Δ</span>}
+        <span className="ta-r col-secondaire">K</span>
+        <span className="ta-r col-secondaire">Matchs</span>
       </div>
       {lignes.map((l) => {
         const move =
@@ -57,12 +64,12 @@ export function RankingTable({
               {formatElo(l.elo)}
             </span>
             {hasHistory && (
-              <span className={`delta-cell ta-r delta-cell--${dir}`}>
+              <span className={`delta-cell ta-r col-secondaire delta-cell--${dir}`}>
                 {l.delta === null ? "—" : formatDelta(l.delta)}
               </span>
             )}
-            <span className="cell-dim ta-r">{l.k}</span>
-            <span className="cell-dim ta-r">{l.matchs}</span>
+            <span className="cell-dim ta-r col-secondaire">{l.k}</span>
+            <span className="cell-dim ta-r col-secondaire">{l.matchs}</span>
           </div>
         );
       })}

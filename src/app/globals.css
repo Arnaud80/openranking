@@ -737,11 +737,18 @@ main > div:not(.page) {
 
 /* ---------- Accueil : rangée héros ---------- */
 
+/* Le couple "Mon ELO" + "Prochaines rencontres", en tête de la colonne
+   principale de l'accueil. Sans align-items, les cartes s'étiraient à la
+   hauteur de la plus haute — c'est ce qui laissait un grand vide sous le
+   graphique ELO quand "Mes défis" (troisième colonne à l'époque) s'allongeait.
+   L'espacement sous le bloc vient désormais du gap de .main-col, plus d'un
+   margin-bottom. La règle une-colonne du média 900px plus bas doit rester
+   APRÈS cette déclaration pour continuer à l'emporter sur mobile. */
 .hero-grid {
   display: grid;
-  grid-template-columns: 1.2fr 1fr 1fr;
+  grid-template-columns: 1.2fr 1fr;
   gap: 18px;
-  margin-bottom: 36px;
+  align-items: start;
 }
 
 .elo-card {
@@ -846,6 +853,9 @@ main > div:not(.page) {
   align-items: center;
   gap: 10px;
 }
+.challenge-inline > div:first-child {
+  min-width: 0;
+}
 .challenge-inline .name {
   font-weight: 700;
   font-size: 13.5px;
@@ -853,6 +863,33 @@ main > div:not(.page) {
 .challenge-inline .expiry {
   font-size: 12px;
   color: var(--text-2);
+}
+
+.eyebrow--sub {
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  color: var(--text-3);
+}
+
+/* Un défi envoyé n'attend aucune action de notre part : fond neutre, pour ne
+   pas le confondre avec un défi reçu (fond accentué) à traiter. */
+.challenge-inline--sent {
+  background: var(--bg);
+}
+
+/* Message personnel joint à un défi. Volontairement sans fond : le bloc est
+   rendu aussi bien sur .challenge-inline (fond accentué) que sur une carte
+   blanche (/challenges), un fond propre jurerait dans l'un des deux. */
+.challenge-message {
+  margin-top: 6px;
+  padding-left: 10px;
+  border-left: 3px solid var(--primary);
+  font-size: 12.5px;
+  font-weight: 500;
+  font-style: italic;
+  color: var(--text-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .icon-actions {
@@ -899,6 +936,7 @@ main > div:not(.page) {
   align-items: start;
 }
 
+.main-col,
 .side-col {
   display: flex;
   flex-direction: column;
@@ -1415,15 +1453,46 @@ details.counter form {
   .stats-grid {
     grid-template-columns: repeat(2, 1fr);
   }
-  .ranking-cols,
-  .ranking-row {
-    min-width: 620px;
-  }
   .challenge-received {
     flex-wrap: wrap;
   }
   .site-footer {
     padding: 0 16px 32px;
+  }
+}
+
+/* Accueil d'un joueur connecté, sous 900px : les deux colonnes s'effacent au
+   profit d'une pile unique. Sans cela l'ordre du DOM donnerait ELO →
+   rencontres → classement → défis, reléguant la carte actionnable sous un
+   tableau qui fait presque un écran de haut ; on rétablit donc l'ordre
+   d'origine. Réservé à .main-grid--connecte : la classe n'est posée que
+   lorsque les six cartes sont là (cf. src/app/page.tsx), et .side-col sert
+   aussi à /profile, où faire disparaître le conteneur casserait
+   .side-col--sticky. */
+@media (max-width: 900px) {
+  .main-grid--connecte {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .main-grid--connecte > .main-col,
+  .main-grid--connecte > .side-col {
+    display: contents;
+  }
+  .main-grid--connecte .hero-grid {
+    order: 1;
+  }
+  .main-grid--connecte > .side-col > :nth-child(1) {
+    order: 2;
+  }
+  .main-grid--connecte .ranking-card {
+    order: 3;
+  }
+  .main-grid--connecte > .side-col > :nth-child(2) {
+    order: 4;
+  }
+  .main-grid--connecte > .side-col > :nth-child(3) {
+    order: 5;
   }
 }
 
@@ -1462,6 +1531,26 @@ details.counter form {
   }
   .header-menu {
     display: block;
+  }
+
+  /* Classement public en format compact : les six colonnes réclament ~416px
+     de largeurs fixes plus le nom du joueur, ce qui ne tient pas sur un
+     téléphone — le tableau y débordait de .ranking-scroll et se retrouvait
+     coupé au bord droit de la carte, ELO compris, sans indication qu'il
+     fallait le faire défiler. On garde donc l'essentiel (rang, joueur, ELO)
+     et on retire Δ / K / Matchs, qui restent lisibles sur la fiche du joueur.
+     Les deux variantes doivent être redéclarées : --nodelta porte son propre
+     grid-template-columns. */
+  .ranking-cols,
+  .ranking-row,
+  .ranking-cols--nodelta,
+  .ranking-row--nodelta {
+    grid-template-columns: 40px 1fr 74px;
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .col-secondaire {
+    display: none;
   }
 }
 
@@ -1507,7 +1596,8 @@ details.counter form {
   flex: 1;
 }
 .field input,
-.field select {
+.field select,
+.field textarea {
   font-family: inherit;
   font-size: 14px;
   font-weight: 500;
@@ -1518,7 +1608,8 @@ details.counter form {
   padding: 10px 12px;
 }
 .field input:focus,
-.field select:focus {
+.field select:focus,
+.field textarea:focus {
   outline: none;
   border-color: var(--primary);
 }
@@ -2019,6 +2110,14 @@ details.counter form {
   font-size: 12.5px;
   font-weight: 700;
   text-decoration: none;
+  border-top: 1px solid var(--card-border);
+  padding-top: 10px;
+}
+.player-card-defi {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   border-top: 1px solid var(--card-border);
   padding-top: 10px;
 }

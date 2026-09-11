@@ -91,8 +91,8 @@ export default async function HomePage({
   let monProfil: { profileId: string; elo: number; k: number; matchs: number } | null = null;
   let monRang: number | null = null;
   let monHisto: number[] = [];
-  let envoyesCount = 0;
-  let defiRecu: any = null;
+  let defisEnvoyes: any[] = [];
+  let defisRecus: any[] = [];
   let rencontres: any[] = [];
   let profils = new Map<string, { pseudo: string; prenom: string | null; nom: string | null }>();
 
@@ -136,25 +136,30 @@ export default async function HomePage({
       monHisto = (h ?? []).map((e: any) => Number(e.elo_rating)).slice(-12);
     }
 
-    const { count } = await supabase
+    // Défis envoyés encore en attente de réponse : les lignes elles-mêmes,
+    // pas seulement leur nombre — la carte "Mes défis" les liste maintenant
+    // à côté des défis reçus. Le plafond étant de 3 (cf. CLAUDE.md), la
+    // liste tient aussi lieu de compteur pour les pastilles.
+    const { data: envoyes } = await supabase
       .from("challenges")
-      .select("id", { count: "exact", head: true })
+      .select("id, expires_at, opponent_id, message")
       .eq("challenger_id", user.id)
-      .eq("statut", "pending");
-    envoyesCount = count ?? 0;
+      .eq("statut", "pending")
+      .order("expires_at", { ascending: true });
+    defisEnvoyes = envoyes ?? [];
 
     const { data: recus } = await supabase
       .from("challenges")
-      .select("id, expires_at, challenger_id")
+      .select("id, expires_at, challenger_id, message")
       .eq("opponent_id", user.id)
       .eq("statut", "pending")
       .order("expires_at", { ascending: true })
-      .limit(1);
-    defiRecu = recus?.[0] ?? null;
+      .limit(3);
+    defisRecus = recus ?? [];
 
     const { data: matchs } = await supabase
       .from("matches")
-      .select("id, statut, joueur1_id, joueur2_id, tournament:tournament_id(nom, date_debut)")
+      .select("id, statut, joueur1_id, joueur2_id, challenge_id, tournament:tournament_id(nom, date_debut)")
       .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
       .eq("statut", "en_attente")
       .is("score_propose", null)
@@ -168,13 +173,23 @@ export default async function HomePage({
     // self-only, cf. CLAUDE.md) — produisait déjà "Joueur vous défie" et "vs
     // Joueur" ici avant d'être corrigé.
     profils = await getPublicProfiles([
-      defiRecu?.challenger_id,
+      ...defisRecus.map((c: any) => c.challenger_id),
+      ...defisEnvoyes.map((c: any) => c.opponent_id),
       ...rencontres.flatMap((m: any) => [m.joueur1_id, m.joueur2_id]),
     ]);
   }
 
   const monDelta =
     monHisto.length >= 2 ? monHisto[monHisto.length - 1] - monHisto[monHisto.length - 2] : null;
+
+  // Matchs nés d'un défi accepté mais jamais joué (sous-ensemble de
+  // `rencontres`, qui couvre aussi les matchs de tournoi) : ils n'avaient
+  // jusqu'ici aucune trace sur l'accueil dans la carte "Mes défis" (seuls les
+  // défis encore "pending" y étaient listés) alors qu'ils bloquent tout
+  // nouveau défi avec le même adversaire (cf. règle anti-double-engagement,
+  // CLAUDE.md) — d'où la confusion possible pour un joueur ne les retrouvant
+  // que dans "Prochaines rencontres" ou "Mes matchs à jouer" sur /challenges.
+  const matchsDefiAJouer = rencontres.filter((m: any) => m.challenge_id);
 
   // Tournois en cours (colonne droite) — un tournoi privé n'est visible que
   // pour son organisateur ou un participant (inscrit ou invité) ; un joueur
@@ -289,197 +304,270 @@ export default async function HomePage({
         </div>
       </div>
 
-      {user && (
-        <div className="hero-grid">
-          {/* Carte Mon ELO */}
-          <div className="card card--primary elo-card">
-            <div className="ring" aria-hidden="true" />
-            <div className="eyebrow">Mon classement ELO</div>
-            {monProfil ? (
-              <>
-                <div className="elo-value-row">
-                  <span
-                    className="elo-value"
-                    title={monClassementFederal ? `Classement fédéral : ${monClassementFederal}` : undefined}
-                  >
-                    {formatElo(monProfil.elo)}
-                  </span>
-                  {monDelta !== null && monDelta !== 0 && (
-                    <span className="elo-delta">{formatDelta(monDelta)}</span>
-                  )}
-                </div>
-                {monHisto.length >= 2 && (
-                  <svg className="elo-spark" viewBox="0 0 200 60" preserveAspectRatio="none">
-                    <polyline
-                      points={sparklinePoints(monHisto)}
-                      fill="none"
-                      stroke="var(--accent)"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
+      {/* Une seule grille : colonne principale (ELO + prochaines rencontres,
+          puis le classement public) et colonne latérale (défis, tournois,
+          transparence). Auparavant les trois cartes du haut vivaient dans une
+          .hero-grid séparée qui les étirait toutes à la hauteur de la plus
+          haute — "Mes défis", devenue longue depuis qu'elle liste les défis
+          reçus ET envoyés : la carte ELO affichait son contenu en haut et
+          laissait un grand vide dessous. Le modificateur --connecte n'est posé
+          que pour un joueur connecté : il ne pilote que l'ordre d'empilement
+          mobile, qui n'a de sens que quand les six cartes sont présentes. */}
+      <div className={`main-grid${user ? " main-grid--connecte" : ""}`}>
+        <div className="main-col">
+          {user && (
+            <div className="hero-grid">
+              {/* Carte Mon ELO */}
+              <div className="card card--primary elo-card">
+                <div className="ring" aria-hidden="true" />
+                <div className="eyebrow">Mon classement ELO</div>
+                {monProfil ? (
+                  <>
+                    <div className="elo-value-row">
+                      <span
+                        className="elo-value"
+                        title={monClassementFederal ? `Classement fédéral : ${monClassementFederal}` : undefined}
+                      >
+                        {formatElo(monProfil.elo)}
+                      </span>
+                      {monDelta !== null && monDelta !== 0 && (
+                        <span className="elo-delta">{formatDelta(monDelta)}</span>
+                      )}
+                    </div>
+                    {monHisto.length >= 2 && (
+                      <svg className="elo-spark" viewBox="0 0 200 60" preserveAspectRatio="none">
+                        <polyline
+                          points={sparklinePoints(monHisto)}
+                          fill="none"
+                          stroke="var(--accent)"
+                          strokeWidth="2.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    )}
+                    <div className="elo-meta">
+                      {monRang && <span>{monRang === 1 ? "1ᵉʳ" : `${monRang}ᵉ`} national</span>}
+                      <span>
+                        {monProfil.matchs} match{monProfil.matchs > 1 ? "s" : ""} joué
+                        {monProfil.matchs > 1 ? "s" : ""}
+                      </span>
+                      <span>
+                        K-factor <strong>{monProfil.k}</strong>
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <div className="elo-meta">
+                    <span>
+                      Complétez votre <Link href="/profile" style={{ color: "#fff" }}>profil joueur</Link>{" "}
+                      pour obtenir votre ELO initial.
+                    </span>
+                  </div>
                 )}
-                <div className="elo-meta">
-                  {monRang && <span>{monRang === 1 ? "1ᵉʳ" : `${monRang}ᵉ`} national</span>}
-                  <span>
-                    {monProfil.matchs} match{monProfil.matchs > 1 ? "s" : ""} joué
-                    {monProfil.matchs > 1 ? "s" : ""}
-                  </span>
-                  <span>
-                    K-factor <strong>{monProfil.k}</strong>
-                  </span>
+              </div>
+
+              {/* Carte Prochaines rencontres */}
+              <div className="card stack-col">
+                <div className="eyebrow">Prochaines rencontres</div>
+                <div className="meet-list">
+                  {rencontres.length === 0 && (
+                    <div className="text-note">Aucune rencontre planifiée pour le moment.</div>
+                  )}
+                  {rencontres.map((m: any) => {
+                    const adversaireId = m.joueur1_id === user.id ? m.joueur2_id : m.joueur1_id;
+                    const adversaire = profils.get(adversaireId);
+                    const date = m.tournament?.date_debut ? new Date(m.tournament.date_debut) : null;
+                    return (
+                      <div key={m.id} className={`meet${date ? "" : " meet--dim"}`}>
+                        <div className="date-block">
+                          <div className="day">{date ? jourAbrege(date) : ""}</div>
+                          <div className="num">{date ? date.getDate() : "—"}</div>
+                        </div>
+                        <div>
+                          <div className="meet-title">
+                            {m.tournament ? (
+                              m.tournament.nom
+                            ) : (
+                              <>
+                                Défi vs <PlayerHoverCard userId={adversaireId}>{nomAffiche(adversaire)}</PlayerHoverCard>
+                              </>
+                            )}
+                          </div>
+                          <div className="meet-meta">
+                            {m.tournament ? (
+                              <>
+                                vs <PlayerHoverCard userId={adversaireId}>{nomAffiche(adversaire)}</PlayerHoverCard> · match de
+                                poule
+                              </>
+                            ) : (
+                              "À confirmer"
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-              </>
-            ) : (
-              <div className="elo-meta">
-                <span>
-                  Complétez votre <Link href="/profile" style={{ color: "#fff" }}>profil joueur</Link>{" "}
-                  pour obtenir votre ELO initial.
-                </span>
               </div>
-            )}
-          </div>
 
-          {/* Carte Prochaines rencontres */}
-          <div className="card stack-col">
-            <div className="eyebrow">Prochaines rencontres</div>
-            <div className="meet-list">
-              {rencontres.length === 0 && (
-                <div className="text-note">Aucune rencontre planifiée pour le moment.</div>
-              )}
-              {rencontres.map((m: any) => {
-                const adversaireId = m.joueur1_id === user.id ? m.joueur2_id : m.joueur1_id;
-                const adversaire = profils.get(adversaireId);
-                const date = m.tournament?.date_debut ? new Date(m.tournament.date_debut) : null;
-                return (
-                  <div key={m.id} className={`meet${date ? "" : " meet--dim"}`}>
-                    <div className="date-block">
-                      <div className="day">{date ? jourAbrege(date) : ""}</div>
-                      <div className="num">{date ? date.getDate() : "—"}</div>
-                    </div>
-                    <div>
-                      <div className="meet-title">
-                        {m.tournament ? (
-                          m.tournament.nom
-                        ) : (
-                          <>
-                            Défi vs <PlayerHoverCard userId={adversaireId}>{nomAffiche(adversaire)}</PlayerHoverCard>
-                          </>
-                        )}
-                      </div>
-                      <div className="meet-meta">
-                        {m.tournament ? (
-                          <>
-                            vs <PlayerHoverCard userId={adversaireId}>{nomAffiche(adversaire)}</PlayerHoverCard> · match de
-                            poule
-                          </>
-                        ) : (
-                          "À confirmer"
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
             </div>
-          </div>
+          )}
 
-          {/* Carte Mes défis */}
-          <div className="card stack-col">
-            <div className="card-head-row">
-              <div className="eyebrow">Mes défis</div>
-              <div className="slots">
-                {[0, 1, 2].map((i) => (
-                  <span key={i} className={i < envoyesCount ? "used" : undefined} />
-                ))}
-              </div>
+          {/* Classement public */}
+          <section className="card ranking-card">
+            <div className="ranking-head">
+              <h2 className="section-title">Classement public</h2>
+              <Link href="/classement">Classement complet →</Link>
             </div>
-            <div className="text-note">
-              {envoyesCount > 0 ? (
-                <>
-                  <strong>
-                    {envoyesCount} défi{envoyesCount > 1 ? "s" : ""} sur 3
-                  </strong>{" "}
-                  en cours, envoyés simultanément au maximum.
-                </>
-              ) : (
-                <>Aucun défi en cours. Vous pouvez en lancer jusqu&apos;à 3 simultanément.</>
-              )}
-            </div>
-            {defiRecu &&
-              (() => {
-                const challenger = profils.get(defiRecu.challenger_id);
-                const prenomChallenger = challenger?.prenom ?? challenger?.pseudo ?? "Un joueur";
-                return (
-                  <div className="challenge-inline">
-                    <div>
-                      <div className="name">
-                        <PlayerHoverCard userId={defiRecu.challenger_id}>{prenomChallenger}</PlayerHoverCard> vous défie
-                      </div>
-                      <div className="expiry">Expire dans {heuresRestantes(defiRecu.expires_at)} h</div>
-                    </div>
-                    <div className="icon-actions">
-                      <form action={accepterDepuisAccueil}>
-                        <input type="hidden" name="challenge_id" value={defiRecu.id} />
-                        <button
-                          type="submit"
-                          className="icon-btn icon-btn--accept"
-                          aria-label="Accepter le défi"
-                          title="Accepter"
-                        >
-                          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                            <path
-                              d="M4 10.5L8 14.5L16 6"
-                              stroke="currentColor"
-                              strokeWidth="2.2"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            />
-                          </svg>
-                        </button>
-                      </form>
-                      <form action={refuserDepuisAccueil}>
-                        <input type="hidden" name="challenge_id" value={defiRecu.id} />
-                        <button
-                          type="submit"
-                          className="icon-btn icon-btn--refuse"
-                          aria-label="Refuser le défi"
-                          title="Refuser"
-                        >
-                          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                            <path
-                              d="M5 5L15 15M15 5L5 15"
-                              stroke="currentColor"
-                              strokeWidth="2.2"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            />
-                          </svg>
-                        </button>
-                      </form>
-                    </div>
-                  </div>
-                );
-              })()}
-            <Link href="/challenges/new" className="cta cta--accent mt-auto">
-              Lancer un défi
-            </Link>
-          </div>
+            <RankingTable lignes={lignes} meUserId={user?.id} hasHistory={hasHistory} />
+          </section>
         </div>
-      )}
-
-      <div className="main-grid">
-        {/* Classement public */}
-        <section className="card ranking-card">
-          <div className="ranking-head">
-            <h2 className="section-title">Classement public</h2>
-            <Link href="/classement">Classement complet →</Link>
-          </div>
-          <RankingTable lignes={lignes} meUserId={user?.id} hasHistory={hasHistory} />
-        </section>
 
         <div className="side-col">
+          {/* Carte Mes défis */}
+          {user && (
+            <div className="card stack-col">
+              <div className="card-head-row">
+                <div className="eyebrow">Mes défis</div>
+                <div className="slots">
+                  {[0, 1, 2].map((i) => (
+                    <span key={i} className={i < defisEnvoyes.length ? "used" : undefined} />
+                  ))}
+                </div>
+              </div>
+              <div className="text-note">
+                {defisEnvoyes.length > 0 ? (
+                  <>
+                    <strong>
+                      {defisEnvoyes.length} défi{defisEnvoyes.length > 1 ? "s" : ""} sur 3
+                    </strong>{" "}
+                    en cours, envoyés simultanément au maximum.
+                  </>
+                ) : (
+                  <>Aucun défi en cours. Vous pouvez en lancer jusqu&apos;à 3 simultanément.</>
+                )}
+              </div>
+              {defisRecus.length > 0 && (
+                <div className="stack-col">
+                  <div className="eyebrow eyebrow--sub">À valider</div>
+                  {defisRecus.map((defi: any) => {
+                    const challenger = profils.get(defi.challenger_id);
+                    const prenomChallenger = challenger?.prenom ?? challenger?.pseudo ?? "Un joueur";
+                    return (
+                      <div key={defi.id} className="challenge-inline">
+                        <div>
+                          <div className="name">
+                            <PlayerHoverCard userId={defi.challenger_id}>{prenomChallenger}</PlayerHoverCard> vous défie
+                          </div>
+                          <div className="expiry">Expire dans {heuresRestantes(defi.expires_at)} h</div>
+                          {defi.message && <div className="challenge-message">{defi.message}</div>}
+                        </div>
+                        <div className="icon-actions">
+                          <form action={accepterDepuisAccueil}>
+                            <input type="hidden" name="challenge_id" value={defi.id} />
+                            <button
+                              type="submit"
+                              className="icon-btn icon-btn--accept"
+                              aria-label={`Accepter le défi de ${prenomChallenger}`}
+                              title="Accepter"
+                            >
+                              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                                <path
+                                  d="M4 10.5L8 14.5L16 6"
+                                  stroke="currentColor"
+                                  strokeWidth="2.2"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                />
+                              </svg>
+                            </button>
+                          </form>
+                          <form action={refuserDepuisAccueil}>
+                            <input type="hidden" name="challenge_id" value={defi.id} />
+                            <button
+                              type="submit"
+                              className="icon-btn icon-btn--refuse"
+                              aria-label={`Refuser le défi de ${prenomChallenger}`}
+                              title="Refuser"
+                            >
+                              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                                <path
+                                  d="M5 5L15 15M15 5L5 15"
+                                  stroke="currentColor"
+                                  strokeWidth="2.2"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                />
+                              </svg>
+                            </button>
+                          </form>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Défis envoyés : ils n'apparaissaient nulle part sur l'accueil,
+                  seul leur nombre était visible via les pastilles — l'adversaire
+                  défié et le mot qu'on lui a laissé n'étaient lisibles que sur
+                  /challenges. */}
+              {defisEnvoyes.length > 0 && (
+                <div className="stack-col">
+                  <div className="eyebrow eyebrow--sub">Envoyés</div>
+                  {defisEnvoyes.map((defi: any) => {
+                    const opponent = profils.get(defi.opponent_id);
+                    const prenomOpponent = opponent?.prenom ?? opponent?.pseudo ?? "Un joueur";
+                    return (
+                      <div key={defi.id} className="challenge-inline challenge-inline--sent">
+                        <div>
+                          <div className="name">
+                            Vous défiez <PlayerHoverCard userId={defi.opponent_id}>{prenomOpponent}</PlayerHoverCard>
+                          </div>
+                          <div className="expiry">Réponse attendue sous {heuresRestantes(defi.expires_at)} h</div>
+                          {defi.message && <div className="challenge-message">{defi.message}</div>}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Matchs de défi acceptés mais jamais joués : cf. matchsDefiAJouer
+                  ci-dessus. Sans score saisi sous 30 jours (rappels à J+7/14/
+                  21/28/29/30, cf. runMatchNonJoueBatch dans src/lib/matches.ts),
+                  le match est automatiquement annulé. */}
+              {matchsDefiAJouer.length > 0 && (
+                <div className="stack-col">
+                  <div className="eyebrow eyebrow--sub">Matchs à jouer</div>
+                  {matchsDefiAJouer.map((m: any) => {
+                    const adversaireId = m.joueur1_id === user.id ? m.joueur2_id : m.joueur1_id;
+                    const adversaire = profils.get(adversaireId);
+                    const prenomAdversaire = adversaire?.prenom ?? adversaire?.pseudo ?? "Un joueur";
+                    return (
+                      <div key={m.id} className="challenge-inline">
+                        <div>
+                          <div className="name">
+                            Défi accepté avec{" "}
+                            <PlayerHoverCard userId={adversaireId}>{prenomAdversaire}</PlayerHoverCard>
+                          </div>
+                          <div className="expiry">
+                            <Link href="/challenges">Saisir le score →</Link>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <Link href="/challenges/new" className="cta cta--accent mt-auto">
+                Lancer un défi
+              </Link>
+            </div>
+          )}
+
           {/* Tournois en cours */}
           <section className="card stack-col">
             <div className="card-head-row">

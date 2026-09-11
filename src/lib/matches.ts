@@ -312,6 +312,164 @@ export async function runScoreValidationBatch(
   return { traites, echecs };
 }
 
+/** Jours après l'acceptation du défi (matches.created_at) auxquels un rappel
+ * est envoyé pour un match jamais joué (score_propose toujours null) — le
+ * dernier seuil (30j) est aussi l'échéance finale, cf.
+ * relancerOuAnnulerMatchsNonJoues. Comptés depuis created_at et non updated_at
+ * : contrairement à relancerOuValiderAuto, aucune proposition de score n'a
+ * encore eu lieu pour ce match. */
+const JOURS_RAPPEL_MATCH_NON_JOUE = [7, 14, 21, 28, 29, 30];
+
+/** Délai final (en heures, admin_settings.delai_premier_score_heures, 720h =
+ * 30 jours par défaut) après lequel un match jamais joué est annulé — cf.
+ * relancerOuAnnulerMatchsNonJoues. */
+async function delaiPremierScoreHeures(supabase: AnySupabaseClient): Promise<number> {
+  const { data: settingRow } = await supabase
+    .from("admin_settings")
+    .select("valeur")
+    .eq("cle", "delai_premier_score_heures")
+    .single();
+  return (settingRow?.valeur as number) ?? 720;
+}
+
+/**
+ * Relance ou annule un match né d'un défi (challenge_id non nul), accepté
+ * mais jamais joué (score_propose toujours null — contrairement à
+ * relancerOuValiderAuto, qui ne traite que les matchs où un score a déjà été
+ * proposé). Un tel match n'avait jusqu'ici aucune échéance et bloquait
+ * indéfiniment tout nouveau défi entre les deux mêmes joueurs (cf.
+ * migration 022, CLAUDE.md).
+ *
+ * Envoie un rappel aux deux joueurs à chaque seuil de
+ * JOURS_RAPPEL_MATCH_NON_JOUE franchi depuis matches.created_at, un seul par
+ * passage de batch (nb_rappels_envoyes avance d'un cran à la fois en usage
+ * normal). Pour un match déjà plus vieux que tous les seuils lors de son
+ * premier passage dans ce batch (ex. un match antérieur à cette fonctionnalité,
+ * ou un batch resté silencieux plusieurs jours), le rattrapage annule
+ * directement plutôt que d'envoyer rétroactivement les six rappels d'un coup.
+ * nb_rappels_envoyes est réutilisé tel quel : il reste à 0 pour tout match qui
+ * n'est jamais passé par ce batch, et proposerScore le remet de toute façon à
+ * 0 dès qu'un score est enfin saisi (cf. son usage déjà existant dans
+ * relancerOuValiderAuto) — pas de conflit possible entre les deux usages,
+ * puisque celui-ci ne traite que des matchs où score_propose est encore null.
+ *
+ * Le match est annulé (statut -> "annule"), jamais supprimé en dur — même
+ * convention que tournaments.ts/account.ts pour toute annulation de match non
+ * terminal. `dryRun` : cf. relancerOuValiderAuto.
+ */
+async function relancerOuAnnulerMatchNonJoue(
+  match: { id: string; joueur1_id: string; joueur2_id: string; created_at: string; nb_rappels_envoyes: number },
+  delaiFinalHeures: number,
+  supabase: AnySupabaseClient,
+  dryRun: boolean
+) {
+  const joursEcoules = (Date.now() - new Date(match.created_at).getTime()) / 86_400_000;
+  const seuilsFranchis = JOURS_RAPPEL_MATCH_NON_JOUE.filter((j) => joursEcoules >= j).length;
+
+  if (seuilsFranchis <= match.nb_rappels_envoyes) return;
+
+  if (seuilsFranchis >= JOURS_RAPPEL_MATCH_NON_JOUE.length) {
+    if (dryRun) {
+      console.log(`[batch:dry-run] annulerait le match ${match.id} (aucun score saisi sous ${delaiFinalHeures}h)`);
+    } else {
+      const { error } = await supabase
+        .from("matches")
+        .update({ statut: "annule" })
+        .eq("id", match.id)
+        .eq("statut", "en_attente");
+      if (error) throw error;
+    }
+
+    await Promise.all(
+      [match.joueur1_id, match.joueur2_id].map(async (joueurId) => {
+        const email = await getUserEmail(joueurId);
+        await sendEmail(
+          email,
+          "Match annulé — aucun score saisi",
+          emailTemplate(
+            "Match annulé",
+            "Aucun score n'a été saisi dans les 30 jours suivant l'acceptation de ce défi : le match est annulé et retiré de vos rencontres en cours. Vous pouvez lancer un nouveau défi à tout moment.",
+            `${siteOrigin()}/challenges`,
+            "Voir mes défis"
+          ),
+          dryRun
+        );
+      })
+    );
+    return;
+  }
+
+  const seuilJours = JOURS_RAPPEL_MATCH_NON_JOUE[match.nb_rappels_envoyes];
+  const joursRestants = 30 - seuilJours;
+  await Promise.all(
+    [match.joueur1_id, match.joueur2_id].map(async (joueurId) => {
+      const email = await getUserEmail(joueurId);
+      await sendEmail(
+        email,
+        "Rappel : un match à jouer attend son score",
+        emailTemplate(
+          "Match à jouer",
+          `Un défi accepté il y a ${seuilJours} jours n'a toujours pas de score saisi. Sans saisie sous ${joursRestants} jour${joursRestants > 1 ? "s" : ""}, le match sera automatiquement annulé.`,
+          `${siteOrigin()}/challenges`,
+          "Saisir le score"
+        ),
+        dryRun
+      );
+    })
+  );
+
+  if (dryRun) {
+    console.log(
+      `[batch:dry-run] incrémenterait nb_rappels_envoyes (${match.nb_rappels_envoyes} -> ${seuilsFranchis}) pour le match ${match.id}`
+    );
+  } else {
+    const { error } = await supabase
+      .from("matches")
+      .update({ nb_rappels_envoyes: seuilsFranchis })
+      .eq("id", match.id);
+    if (error) throw error;
+  }
+}
+
+/**
+ * Balaie tous les matchs nés d'un défi encore jamais joués (statut
+ * "en_attente", score_propose toujours null) et applique
+ * relancerOuAnnulerMatchNonJoue à chacun — même isolation par ligne que
+ * runScoreValidationBatch : un échec sur un match ne doit pas empêcher les
+ * autres d'être traités. `dryRun` : cf. relancerOuValiderAuto.
+ */
+export async function runMatchNonJoueBatch(
+  supabase: AnySupabaseClient = createAdminClient(),
+  dryRun = false
+): Promise<{ traites: number; echecs: number }> {
+  const delaiFinalHeures = await delaiPremierScoreHeures(supabase);
+
+  const { data: matches, error } = await supabase
+    .from("matches")
+    .select("id, joueur1_id, joueur2_id, created_at, nb_rappels_envoyes")
+    .not("challenge_id", "is", null)
+    .eq("statut", "en_attente")
+    .is("score_propose", null);
+  if (error) throw error;
+
+  let traites = 0;
+  let echecs = 0;
+  for (const match of matches ?? []) {
+    try {
+      await relancerOuAnnulerMatchNonJoue(match, delaiFinalHeures, supabase, dryRun);
+      traites++;
+    } catch (err) {
+      echecs++;
+      console.error(
+        `[batch] relancerOuAnnulerMatchNonJoue a échoué pour le match ${match.id} :`,
+        err instanceof Error ? err.message : err
+      );
+    }
+  }
+
+  return { traites, echecs };
+}
+
 /**
  * L'adversaire conteste : il doit soumettre sa propre contre-proposition,
  * qui devra à son tour être validée par le premier joueur. Mêmes règles de
