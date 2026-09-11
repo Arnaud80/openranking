@@ -57,7 +57,7 @@ export default function MentionsLegalesPage() {
         </li>
         <li>
           <strong>Resend</strong> — envoi des emails transactionnels (notifications de défis,
-          scores, invitations)
+          scores, invitations, et messages envoyés via le formulaire de contact)
         </li>
         <li>
           <strong>Vercel Inc.</strong> — hébergement et déploiement du site

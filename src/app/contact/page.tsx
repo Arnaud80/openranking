@@ -1,0 +1,144 @@
+import type { Metadata } from "next";
+import { headers } from "next/headers";
+import { createClient } from "@/lib/supabase/server";
+import { canonique } from "@/lib/seo";
+import { cheminInterneSur } from "@/lib/safe-redirect";
+import { siteOrigin } from "@/lib/site";
+import { sendEmail } from "@/lib/email";
+import {
+  CONTACT_DESTINATAIRE,
+  estSpamHoneypot,
+  MESSAGES_REFUS_TEMPOREL,
+  motifRefusTemporel,
+  TYPES_CONTACT_CONNECTES,
+  validerDemandeContact,
+  type DemandeContact,
+} from "@/lib/contact";
+import { construireEmailContact, verifierQuotaIp, type ExpediteurContact } from "@/lib/contact-email";
+import { ContactForm } from "@/components/contact-form";
+
+export const metadata: Metadata = {
+  ...canonique("/contact"),
+  title: "Contact",
+  description:
+    "Contacter l'équipe Openranking : signaler un bug, donner votre avis, proposer un partenariat ou poser une question.",
+};
+
+type ResultatEnvoi = { ok: true } | { ok: false; erreurs: string[] };
+
+async function envoyerMessageContact(demande: DemandeContact): Promise<ResultatEnvoi> {
+  "use server";
+  try {
+    const supabase = createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    // Honeypot rempli = bot : faux succès délibéré, rien n'est envoyé et le
+    // bot n'apprend pas qu'il a été détecté.
+    if (estSpamHoneypot(demande)) return { ok: true };
+
+    const motifTemporel = motifRefusTemporel(demande, Date.now());
+    if (motifTemporel) {
+      return { ok: false, erreurs: [MESSAGES_REFUS_TEMPOREL[motifTemporel]] };
+    }
+
+    // Écrêtage par IP, réservé aux types publics (bug/feedback sont déjà
+    // derrière l'authentification). Best-effort en serverless — cf.
+    // verifierQuotaIp.
+    if (!TYPES_CONTACT_CONNECTES.includes(demande.type)) {
+      const ip = headers().get("x-forwarded-for")?.split(",")[0]?.trim() || "inconnue";
+      if (!verifierQuotaIp(ip)) {
+        return { ok: false, erreurs: ["Trop de messages envoyés récemment. Réessayez plus tard."] };
+      }
+    }
+
+    // Re-validation serveur complète : la validation client n'est qu'un
+    // confort, ne jamais faire confiance au payload (checklist sécurité).
+    const erreurs = validerDemandeContact(demande, !!user);
+    if (erreurs.length > 0) return { ok: false, erreurs };
+
+    // Pour bug/feedback, l'expéditeur est identifié par sa session — jamais
+    // par un champ du formulaire.
+    let expediteur: ExpediteurContact;
+    if (TYPES_CONTACT_CONNECTES.includes(demande.type)) {
+      const { data: profil } = await supabase
+        .from("users")
+        .select("pseudo, email")
+        .eq("id", user!.id)
+        .single();
+      const emailJoueur = profil?.email ?? user!.email;
+      if (!emailJoueur) return { ok: false, erreurs: ["Impossible d'identifier votre compte."] };
+      expediteur = { pseudo: profil?.pseudo ?? undefined, email: emailJoueur, userId: user!.id };
+    } else {
+      expediteur = { email: demande.email!.trim() };
+    }
+
+    const { sujet, html, attachments } = construireEmailContact(demande, expediteur, siteOrigin());
+    const envoye = await sendEmail(CONTACT_DESTINATAIRE, sujet, html, false, {
+      replyTo: expediteur.email,
+      attachments,
+    });
+    if (!envoye) {
+      return {
+        ok: false,
+        erreurs: ["L'envoi a échoué. Réessayez ou écrivez directement à contact@openranking.fr."],
+      };
+    }
+    return { ok: true };
+  } catch (err) {
+    console.error("[contact] échec de l'envoi :", err);
+    return {
+      ok: false,
+      erreurs: ["L'envoi a échoué. Réessayez ou écrivez directement à contact@openranking.fr."],
+    };
+  }
+}
+
+export default async function ContactPage({ searchParams }: { searchParams: { page?: string } }) {
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  // Pré-remplissage des types publics quand le joueur est connecté — l'action
+  // ci-dessus n'utilise ces valeurs que pour partenariat/autre, où elles
+  // restent éditables comme pour un visiteur anonyme.
+  let identite: { prenom: string; nom: string; email: string } | null = null;
+  if (user) {
+    const { data: profil } = await supabase
+      .from("users")
+      .select("prenom, nom, email")
+      .eq("id", user.id)
+      .single();
+    identite = {
+      prenom: profil?.prenom ?? "",
+      nom: profil?.nom ?? "",
+      email: profil?.email ?? user.email ?? "",
+    };
+  }
+
+  // `?page=` sert au pré-remplissage du champ « Page concernée » (ex. futur
+  // lien « Signaler un bug » contextuel) : valeur externe, donc filtrée par
+  // cheminInterneSur avant tout usage.
+  const pageInitiale = searchParams.page ? cheminInterneSur(searchParams.page) : "";
+
+  return (
+    <div className="page page--narrow">
+      <div className="page-head page-head--tight">
+        <h1 className="page-title">Contact</h1>
+      </div>
+      <p className="page-intro">
+        Une question, un bug, une idée de partenariat ? Écrivez-nous — nous répondons à l&apos;adresse
+        associée à votre message.
+      </p>
+      <ContactForm
+        action={envoyerMessageContact}
+        connecte={!!user}
+        identite={identite}
+        pageInitiale={pageInitiale}
+        tRendu={Date.now()}
+      />
+    </div>
+  );
+}

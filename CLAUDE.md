@@ -1231,6 +1231,17 @@ des deux projets, CDN Google/Facebook, rejet d'un domaine sosie type
 `evil-supabase.co.attaquant.fr`). **Ajouter un hôte = l'ajouter dans ce fichier uniquement**, et
 compléter le test.
 
+**La CSP doit autoriser `'unsafe-eval'` en développement, et seulement là** (constaté et corrigé
+2026-09-06) : `next dev` évalue ses bundles clients via `eval()` (source maps), donc la directive
+`script-src 'self' 'unsafe-inline'` posée par `headers()` (migration 019) faisait échouer le
+chargement de **tout** le JavaScript client en local — aucune page n'était hydratée, tous les
+boutons et formulaires étaient inertes, avec pour seule trace une `EvalError` dans la console du
+navigateur (rien au build, rien côté serveur). Le symptôme ne se voyait pas en production, où Next
+sert des bundles compilés sans `eval`. `next.config.mjs` bascule donc sur
+`script-src 'self' 'unsafe-inline' 'unsafe-eval'` uniquement quand `NODE_ENV === "development"` ;
+**ne pas étendre cette tolérance à la production** — c'est exactement le durcissement que 019
+cherchait à poser.
+
 **Un en-tête `Cache-Control` dans `next.config.mjs` ne doit viser que `public/`** : `icon.svg`,
 `favicon.ico` et `apple-icon.png` sont des routes de métadonnées servies par Next, qui pose déjà son
 propre `Cache-Control` — une règle `headers()` sur ces chemins produit **deux en-têtes concurrents**
@@ -1245,6 +1256,51 @@ compris pour un visiteur anonyme, sous peine d'usurpation d'identité dans le ba
 d'authentification — d'autant que ce fichier a déjà causé un incident de production (cf. plus bas).
 `getClaims()`, qui validerait le JWT localement sans appel réseau, n'existe pas dans
 `@supabase/supabase-js@2.45.0` : à reconsidérer lors d'une future montée de version, isolément.
+
+**Page de contact `/contact`** (ajoutée 2026-09-06) : formulaire public à 4 types — « Signaler un
+bug » et « Feedback » (joueurs connectés uniquement ; sélectionnés sans session, une carte
+« Connectez-vous » avec lien `/login?next=%2Fcontact` remplace le formulaire — les onglets restent
+visibles, même philosophie « disable before the user tries » que les caps de défis), « Demande de
+partenariat » et « Autre » (publics) — envoyant un email à `contact@openranking.fr` via Resend.
+Architecture en trois fichiers : `src/lib/contact.ts` (logique pure **client-safe** : types,
+bornes, `analyserUserAgent`, `validerDemandeContact`, honeypot/piège temporel — volontairement
+**sans aucun import**, car il est chargé par le composant client et ne doit pas tirer `email.ts`
+qui importe le client admin service-role ; même séparation que `format.ts` vs
+`federal-ranking.ts`), `src/lib/contact-email.ts` (côté serveur : `construireEmailContact` +
+`verifierQuotaIp`), `src/components/contact-form.tsx` (client) et l'action inline
+`envoyerMessageContact` dans `src/app/contact/page.tsx` (convention Server-Actions-inline ; retourne
+`{ok} | {ok:false, erreurs}` consommé en état local, pattern `SaveResult` de `/profile` — un
+redirect `?erreur=` perdrait la saisie et les captures). Les deux libs sont testées
+(`contact.test.ts`, `contact-email.test.ts`).
+- **Anti-spam sans dépendance** (types publics) : honeypot (`.hp-field` hors écran, pas de
+  `display:none` que certains bots détectent — un honeypot rempli renvoie un **faux succès**
+  délibéré, rien n'est envoyé et le bot n'apprend rien), piège temporel (`t` = timestamp du rendu
+  serveur ; < 3 s ou > 24 h refusé — forgeable par un bot ciblé, assumé : ces couches visent le spam
+  générique, durcissement HMAC possible plus tard), re-validation serveur complète
+  (`validerDemandeContact` côté client ET dans l'action), et `verifierQuotaIp` (5/h par IP via
+  `x-forwarded-for`) — **best-effort en serverless** : Map en mémoire par instance lambda, remise à
+  zéro aux cold starts ; pas de Redis/KV tant que le besoin réel ne le justifie pas.
+- **Expéditeur** : pour bug/feedback, pseudo/email lus **en base côté serveur** depuis la session
+  (jamais un champ du formulaire) ; pour partenariat/autre, l'email saisi est validé (regex +
+  longueur + rejet `\r\n`). `Reply-To` = email de l'expéditeur pour répondre directement.
+- **Captures d'écran du bug = pièces jointes Resend en base64**, pas de bucket Storage
+  (délibéré : pas de bucket accessible en écriture anonyme, pas de fichiers orphelins). Ajout par
+  bouton fichier **et** par collage Ctrl+V dans le textarea ; downscale canvas 1600 px max + JPEG
+  0.85 (recette avatar), max 3 images, ~1,5 Mo chacune après ré-encodage. Conséquence :
+  `next.config.mjs` porte `experimental.serverActions.bodySizeLimit: "8mb"` (le défaut Next 14 est
+  **1 Mo**, tout envoi avec image échouerait sinon en 500 opaque) — réglage **global** faute de
+  granularité par action en Next 14.
+- **`sendEmail` étendu** (`src/lib/email.ts`) : 5e paramètre optionnel `{replyTo?, attachments?}`
+  et retour `Promise<boolean>` (`true` = envoyé ou dry-run). Toujours fail-soft, jamais de throw —
+  les ~15 appelants existants ignorent le retour, seul le formulaire de contact l'exploite pour
+  afficher un échec avec repli mailto plutôt que de perdre un message en silence. **En dev local
+  sans `RESEND_API_KEY`, le formulaire affiche donc « L'envoi a échoué »** — comportement attendu
+  (rien n'est réellement parti), pas un bug.
+- Champs du bug (OS/navigateur/page) pré-remplis côté client (`navigator.userAgent` +
+  `document.referrer` same-origin), toujours éditables ; `?page=` pré-remplit « Page concernée »
+  (filtré par `cheminInterneSur`, jamais utilisé brut) — utilisable pour de futurs liens « Signaler
+  un bug » contextuels. La page est référencée dans `.footer-nav`, `PAGES_STATIQUES`,
+  `/aide#contact` et la puce Resend de `/mentions-legales` ; pas d'entrée `HeaderNav` (nav joueur).
 
 ## Conventions & known gotchas
 
