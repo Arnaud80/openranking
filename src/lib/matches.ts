@@ -3,13 +3,21 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { computeNewRatings } from "@/lib/elo";
 import { awardTrophies } from "@/lib/trophies";
 import { cloturerPouleSiTerminee } from "@/lib/pools";
-import { getPublicProfiles } from "@/lib/public-profiles";
+import { getPublicProfiles, type PublicProfile } from "@/lib/public-profiles";
 import { nomAffiche } from "@/lib/format";
 import { echapperHtml, emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
 import { siteOrigin } from "@/lib/site";
 import { scoreDuPointDeVue, scoreErreur, scoreErreurAbandon, vainqueurAbandon, vainqueurScore } from "@/lib/score";
+import { getActiveChallengeMatchesInfo } from "@/lib/challenges";
+import { verifierCompatibiliteDefi } from "@/lib/matching-preferences";
 
 type AnySupabaseClient = ReturnType<typeof createClient> | ReturnType<typeof createAdminClient>;
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function versJoueurCompatibilite(profil: PublicProfile | undefined) {
+  return { sexe: profil?.sexe ?? null, preferenceMixite: profil?.preference_mixite ?? "peu_importe" };
+}
 
 /** Délai (en heures) sans réaction avant validation automatique du score
  * (admin_settings.delai_validation_score_heures, 72h par défaut — cf.
@@ -48,6 +56,89 @@ async function notifierAdversaire(
     emailTemplate(sujet(nomAuteur), message(echapperHtml(nomAuteur)), cta.href, cta.label),
     dryRun
   );
+}
+
+/**
+ * Enregistre un match "non planifié" : deux joueurs qui ont joué sans passer
+ * par un défi (ni par un tournoi) — ex. une rencontre décidée de vive voix au
+ * club — peuvent tout de même faire compter le résultat dans le classement
+ * ELO. Crée une ligne `matches` nue (`challenge_id` et `tournament_id` tous
+ * deux `null`), sans score : l'auteur la retrouve ensuite dans "Mes matchs à
+ * jouer" sur `/challenges`, qui liste déjà tout match `en_attente` sans
+ * `score_propose` quelle que soit son origine (cf. CLAUDE.md) — aucune
+ * nouvelle surface de saisie de score n'est donc créée, `ScoreEntryForm` y
+ * est réutilisé tel quel.
+ *
+ * L'INSERT lui-même ne nécessite aucun changement de schéma/RLS : la policy
+ * "Les deux joueurs d'un match peuvent le créer" (`auth.uid() = joueur1_id or
+ * joueur2_id`) l'autorisait déjà — jusqu'ici seul `acceptChallenge` (et la
+ * RPC `generate_tournament_matches`) l'utilisaient en pratique. Ce qui
+ * manquait, c'est un point d'entrée applicatif qui applique les mêmes
+ * garde-fous qu'un défi normal avant l'écriture : joueur valide (compte non
+ * supprimé), compatibilité de mixité (`verifierCompatibiliteDefi`, même
+ * révérifiée qu'à l'envoi/l'acceptation d'un défi), et pas de second match
+ * actif déjà en cours avec la même personne. Le plafond de "3 matchs en
+ * attente de résultat" (`getActiveChallengeMatchesInfo`, désormais élargi aux
+ * matchs sans tournoi plutôt qu'aux seuls matchs de défi — cf. son
+ * commentaire dans challenges.ts) est aussi revérifié ici pour les deux
+ * joueurs, même logique qu'`acceptChallenge`.
+ */
+export async function declarerMatchNonPlanifie(auteurId: string, adversaireId: string) {
+  if (!UUID_RE.test(adversaireId)) {
+    throw new Error("Adversaire invalide.");
+  }
+  if (auteurId === adversaireId) {
+    throw new Error("Vous ne pouvez pas déclarer un match contre vous-même.");
+  }
+
+  const supabase = createClient();
+
+  const profils = await getPublicProfiles([auteurId, adversaireId]);
+  if (profils.get(adversaireId)?.is_deleted) {
+    throw new Error("Ce compte a été supprimé.");
+  }
+  const erreurCompatibilite = verifierCompatibiliteDefi(
+    versJoueurCompatibilite(profils.get(auteurId)),
+    versJoueurCompatibilite(profils.get(adversaireId))
+  );
+  if (erreurCompatibilite) throw new Error(erreurCompatibilite);
+
+  const [auteurActifs, adversaireActifs] = await Promise.all([
+    getActiveChallengeMatchesInfo(auteurId),
+    getActiveChallengeMatchesInfo(adversaireId),
+  ]);
+  if (auteurActifs.count >= auteurActifs.max || adversaireActifs.count >= adversaireActifs.max) {
+    throw new Error(
+      `Un des deux joueurs a déjà ${auteurActifs.max} matchs en attente de résultat. Il doit d'abord en terminer un avant d'en déclarer un nouveau.`
+    );
+  }
+
+  const { count: matchActifAvecCetAdversaire } = await supabase
+    .from("matches")
+    .select("id", { count: "exact", head: true })
+    .is("tournament_id", null)
+    .in("statut", ["en_attente", "contre_proposition", "litige"])
+    .or(`and(joueur1_id.eq.${auteurId},joueur2_id.eq.${adversaireId}),and(joueur1_id.eq.${adversaireId},joueur2_id.eq.${auteurId})`);
+  if ((matchActifAvecCetAdversaire ?? 0) > 0) {
+    throw new Error("Vous avez déjà un match en cours avec ce joueur.");
+  }
+
+  const { data: match, error } = await supabase
+    .from("matches")
+    .insert({ joueur1_id: auteurId, joueur2_id: adversaireId, statut: "en_attente" })
+    .select()
+    .single();
+  if (error) throw error;
+
+  await notifierAdversaire(
+    adversaireId,
+    auteurId,
+    (nom) => `${nom} a enregistré un match joué contre vous`,
+    (nom) =>
+      `<strong>${nom}</strong> déclare avoir joué un match contre vous en dehors d'un défi Openranking et va y saisir le score. Vous pourrez ensuite le valider, le contester ou le mettre en litige.`
+  );
+
+  return match;
 }
 
 /**
@@ -312,9 +403,10 @@ export async function runScoreValidationBatch(
   return { traites, echecs };
 }
 
-/** Jours après l'acceptation du défi (matches.created_at) auxquels un rappel
- * est envoyé pour un match jamais joué (score_propose toujours null) — le
- * dernier seuil (30j) est aussi l'échéance finale, cf.
+/** Jours après la création du match (matches.created_at — acceptation du
+ * défi, ou déclaration directe via `declarerMatchNonPlanifie`) auxquels un
+ * rappel est envoyé pour un match jamais joué (score_propose toujours null)
+ * — le dernier seuil (30j) est aussi l'échéance finale, cf.
  * relancerOuAnnulerMatchsNonJoues. Comptés depuis created_at et non updated_at
  * : contrairement à relancerOuValiderAuto, aucune proposition de score n'a
  * encore eu lieu pour ce match. */
@@ -333,12 +425,15 @@ async function delaiPremierScoreHeures(supabase: AnySupabaseClient): Promise<num
 }
 
 /**
- * Relance ou annule un match né d'un défi (challenge_id non nul), accepté
- * mais jamais joué (score_propose toujours null — contrairement à
- * relancerOuValiderAuto, qui ne traite que les matchs où un score a déjà été
- * proposé). Un tel match n'avait jusqu'ici aucune échéance et bloquait
- * indéfiniment tout nouveau défi entre les deux mêmes joueurs (cf.
- * migration 022, CLAUDE.md).
+ * Relance ou annule un match "hors tournoi" (né d'un défi accepté, ou déclaré
+ * directement via `declarerMatchNonPlanifie` — cf. son commentaire) jamais
+ * joué (score_propose toujours null — contrairement à relancerOuValiderAuto,
+ * qui ne traite que les matchs où un score a déjà été proposé). Un tel match
+ * n'avait jusqu'ici aucune échéance et bloquait indéfiniment tout nouveau
+ * défi/déclaration entre les deux mêmes joueurs (cf. migration 022, CLAUDE.md
+ * — la même échéance s'applique aux matchs déclarés depuis le 2026-09-11,
+ * sans changement de code : seul le filtre de `runMatchNonJoueBatch`,
+ * ci-dessous, a été élargi).
  *
  * Envoie un rappel aux deux joueurs à chaque seuil de
  * JOURS_RAPPEL_MATCH_NON_JOUE franchi depuis matches.created_at, un seul par
@@ -388,7 +483,7 @@ async function relancerOuAnnulerMatchNonJoue(
           "Match annulé — aucun score saisi",
           emailTemplate(
             "Match annulé",
-            "Aucun score n'a été saisi dans les 30 jours suivant l'acceptation de ce défi : le match est annulé et retiré de vos rencontres en cours. Vous pouvez lancer un nouveau défi à tout moment.",
+            "Aucun score n'a été saisi dans les 30 jours suivant la création de ce match : il est annulé et retiré de vos rencontres en cours. Vous pouvez lancer un nouveau défi (ou déclarer un match déjà joué) à tout moment.",
             `${siteOrigin()}/challenges`,
             "Voir mes défis"
           ),
@@ -409,7 +504,7 @@ async function relancerOuAnnulerMatchNonJoue(
         "Rappel : un match à jouer attend son score",
         emailTemplate(
           "Match à jouer",
-          `Un défi accepté il y a ${seuilJours} jours n'a toujours pas de score saisi. Sans saisie sous ${joursRestants} jour${joursRestants > 1 ? "s" : ""}, le match sera automatiquement annulé.`,
+          `Un match créé il y a ${seuilJours} jours n'a toujours pas de score saisi. Sans saisie sous ${joursRestants} jour${joursRestants > 1 ? "s" : ""}, le match sera automatiquement annulé.`,
           `${siteOrigin()}/challenges`,
           "Saisir le score"
         ),
@@ -432,11 +527,16 @@ async function relancerOuAnnulerMatchNonJoue(
 }
 
 /**
- * Balaie tous les matchs nés d'un défi encore jamais joués (statut
+ * Balaie tous les matchs "hors tournoi" (nés d'un défi, ou déclarés
+ * directement via `declarerMatchNonPlanifie`) encore jamais joués (statut
  * "en_attente", score_propose toujours null) et applique
  * relancerOuAnnulerMatchNonJoue à chacun — même isolation par ligne que
  * runScoreValidationBatch : un échec sur un match ne doit pas empêcher les
- * autres d'être traités. `dryRun` : cf. relancerOuValiderAuto.
+ * autres d'être traités. Filtre élargi le 2026-09-11 de `challenge_id is not
+ * null` à `tournament_id is null` pour couvrir aussi les matchs déclarés
+ * (mêmes deux catégories que `getActiveChallengeMatchesInfo`, cf.
+ * challenges.ts) — un match de tournoi, seul cas à exclure, a toujours
+ * `tournament_id` renseigné. `dryRun` : cf. relancerOuValiderAuto.
  */
 export async function runMatchNonJoueBatch(
   supabase: AnySupabaseClient = createAdminClient(),
@@ -447,7 +547,7 @@ export async function runMatchNonJoueBatch(
   const { data: matches, error } = await supabase
     .from("matches")
     .select("id, joueur1_id, joueur2_id, created_at, nb_rappels_envoyes")
-    .not("challenge_id", "is", null)
+    .is("tournament_id", null)
     .eq("statut", "en_attente")
     .is("score_propose", null);
   if (error) throw error;
