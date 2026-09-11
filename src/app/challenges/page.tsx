@@ -180,7 +180,7 @@ export default async function ChallengesPage({
 
   const { data: aValider } = await supabase
     .from("matches")
-    .select("id, score_propose, nb_rappels_envoyes, propose_par_id, joueur1_id, joueur2_id, abandon_par_id")
+    .select("id, score_propose, nb_rappels_envoyes, propose_par_id, joueur1_id, joueur2_id, abandon_par_id, challenge_id, tournament_id")
     .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
     .in("statut", ["en_attente", "contre_proposition"])
     .not("score_propose", "is", null)
@@ -188,7 +188,7 @@ export default async function ChallengesPage({
 
   const { data: aJouer } = await supabase
     .from("matches")
-    .select("id, joueur1_id, joueur2_id, tournament:tournament_id(nom)")
+    .select("id, joueur1_id, joueur2_id, challenge_id, tournament:tournament_id(nom)")
     .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
     .eq("statut", "en_attente")
     .is("score_propose", null);
@@ -272,11 +272,16 @@ export default async function ChallengesPage({
           <Link href="/challenges/new" className="pill pill--accent pill--sm">
             + Lancer un défi
           </Link>
+          <Link href="/challenges/new-match" className="pill pill--outline pill--sm">
+            + Match déjà joué
+          </Link>
         </div>
       </div>
       <p className="page-intro">
         3 défis en attente et 3 matchs en cours maximum, simultanément. Sans réponse sous 72 h, le
-        défi est refusé automatiquement.
+        défi est refusé automatiquement. Déjà joué sans passer par un défi ?{" "}
+        <Link href="/challenges/new-match">Déclarez le match</Link> pour qu&apos;il compte dans le
+        classement ELO.
       </p>
 
       {searchParams.erreur && (
@@ -465,6 +470,16 @@ export default async function ChallengesPage({
                   <div className="score-title">
                     <PlayerHoverCard userId={m.propose_par_id}>{nomAffiche(profils.get(m.propose_par_id))}</PlayerHoverCard>{" "}
                     a saisi un score
+                    {!m.challenge_id && !m.tournament_id && (
+                      // badge--accent (pas badge--gray) : ce badge s'affiche sur
+                      // .score-card, qui est un .card--primary à fond vert foncé
+                      // — badge--gray (texte gris clair) y serait quasi invisible,
+                      // même piège que .btn-link/.btn-link-light documenté dans
+                      // CLAUDE.md.
+                      <span className="badge badge--accent" style={{ marginLeft: 8 }}>
+                        Match déclaré
+                      </span>
+                    )}
                   </div>
                   <div className="score-value">
                     {scoreAffiche}{" "}
@@ -527,6 +542,7 @@ export default async function ChallengesPage({
                   vs <PlayerHoverCard userId={adversaireId}>{nomAffiche(profils.get(adversaireId))}</PlayerHoverCard>
                 </div>
                 {m.tournament && <span className="badge badge--gray">{m.tournament.nom}</span>}
+                {!m.tournament && !m.challenge_id && <span className="badge badge--gray">Match déclaré</span>}
               </div>
               <div style={{ marginTop: 10 }}>
                 <ScoreEntryForm
