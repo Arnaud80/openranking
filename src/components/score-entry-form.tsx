@@ -3,6 +3,19 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { scoreErreur, scoreErreurAbandon, scoreFormatHelp, vainqueurAbandon, vainqueurScore } from "@/lib/score";
+import { dateJoueeErreur } from "@/lib/match-date";
+import { MESSAGE_SCORE_MAX } from "@/lib/score-message";
+import { formatDate } from "@/lib/format";
+
+/** Date du jour au format `AAAA-MM-JJ` (celui de `<input type="date">`) —
+ * valeur par défaut du champ, en heure locale plutôt qu'UTC
+ * (`toISOString()` déraperait d'un jour pour un joueur situé après minuit
+ * UTC, ex. la France en été). */
+function aujourdHuiLocal(): string {
+  const maintenant = new Date();
+  const decalageMs = maintenant.getTimezoneOffset() * 60_000;
+  return new Date(maintenant.getTime() - decalageMs).toISOString().slice(0, 10);
+}
 
 export type ScoreEntryPlayer = { id: string; nom: string };
 
@@ -23,6 +36,14 @@ export type ScoreEntryPlayer = { id: string; nom: string };
  * incomplet (ex. "6-2 2-0") : validation allégée (scoreErreurAbandon), pas
  * de vérification de cohérence avec un vainqueur "gagné sur le score"
  * puisque le vainqueur est déterminé par l'abandon, pas par le score.
+ *
+ * Depuis 2026-09-11 (migration 023) : deux champs supplémentaires, saisis en
+ * même temps que le score sur toutes les surfaces qui passent par ce
+ * composant — la date réelle de la rencontre ("Date du match", obligatoire,
+ * pré-remplie à aujourd'hui en heure locale, jamais dans le futur, cf.
+ * dateJoueeErreur) et un petit message personnel facultatif (repris dans
+ * l'email de notification via blocMessagePersonnel côté serveur). Envoyés en
+ * champs cachés `date_jouee`/`message` du formulaire de confirmation.
  */
 export function ScoreEntryForm({
   matchId,
@@ -49,6 +70,8 @@ export function ScoreEntryForm({
   const [vainqueurManuel, setVainqueurManuel] = useState<string | null>(null);
   const [abandon, setAbandon] = useState(false);
   const [abandonParId, setAbandonParId] = useState<string | null>(null);
+  const [dateJouee, setDateJouee] = useState(aujourdHuiLocal);
+  const [message, setMessage] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState(false);
 
@@ -68,6 +91,11 @@ export function ScoreEntryForm({
 
   function demanderConfirmation(e: React.FormEvent) {
     e.preventDefault();
+    const raisonDate = dateJoueeErreur(dateJouee);
+    if (raisonDate) {
+      setErreur(raisonDate);
+      return;
+    }
     if (abandon) {
       if (!abandonParId) {
         setErreur("Précisez qui a abandonné.");
@@ -206,6 +234,34 @@ export function ScoreEntryForm({
             placeholder="ex. 6-4 3-6 7-5"
           />
         </label>
+
+        <label className="field">
+          <span>Date du match</span>
+          <input
+            type="date"
+            value={dateJouee}
+            max={aujourdHuiLocal()}
+            onChange={(e) => {
+              setDateJouee(e.target.value);
+              setErreur(null);
+            }}
+          />
+        </label>
+
+        <label className="field">
+          <span>Petit message (optionnel)</span>
+          <textarea
+            rows={2}
+            maxLength={MESSAGE_SCORE_MAX}
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            placeholder="Bon match !"
+          />
+          <span className="text-note" style={{ fontWeight: 500 }}>
+            Joint à l&apos;email de notification. {message.length}/{MESSAGE_SCORE_MAX}
+          </span>
+        </label>
+
         {erreur && <p className="text-note field-error">{erreur}</p>}
         <button type="submit" className={buttonClassName} style={{ alignSelf: "flex-start" }}>
           {submitLabel}
@@ -228,6 +284,8 @@ export function ScoreEntryForm({
               <p>
                 Victoire de <strong>{vainqueur.nom}</strong> sur <strong>{perdant.nom}</strong>{" "}
                 {abandon ? <>par abandon ({scoreTrim})</> : scoreTrim}
+                {" — le "}
+                {formatDate(dateJouee)}
               </p>
               <div className="modal-actions">
                 <button type="button" className="pill pill--outline" onClick={() => setConfirmation(false)}>
@@ -237,6 +295,8 @@ export function ScoreEntryForm({
                   <input type="hidden" name="match_id" value={matchId} />
                   <input type="hidden" name="score" value={scoreTrim} />
                   <input type="hidden" name="vainqueur_id" value={vainqueur.id} />
+                  <input type="hidden" name="date_jouee" value={dateJouee} />
+                  {message.trim() && <input type="hidden" name="message" value={message.trim()} />}
                   {abandon && abandonParId && <input type="hidden" name="abandon_par_id" value={abandonParId} />}
                   {hiddenFields &&
                     Object.entries(hiddenFields).map(([name, value]) => (

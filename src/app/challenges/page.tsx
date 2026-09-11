@@ -9,7 +9,7 @@ import {
   refuseChallenge,
 } from "@/lib/challenges";
 import { contreProposer, mettreEnLitige, proposerScore, validerScore } from "@/lib/matches";
-import { formatElo, heuresRestantes, nomAffiche, resultatBadge } from "@/lib/format";
+import { formatDate, formatElo, heuresRestantes, nomAffiche, resultatBadge } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { scoreDuPointDeVue, vainqueurAbandon, vainqueurScore } from "@/lib/score";
 import { ScoreEntryForm } from "@/components/score-entry-form";
@@ -73,12 +73,16 @@ async function proposer(formData: FormData) {
   if (!score) return;
   const vainqueurId = formData.get("vainqueur_id");
   const abandonParId = formData.get("abandon_par_id");
+  const dateJouee = formData.get("date_jouee");
+  const message = formData.get("message");
   await proposerScore(
     String(formData.get("match_id")),
     user.id,
     score,
     vainqueurId ? String(vainqueurId) : null,
-    abandonParId ? String(abandonParId) : null
+    abandonParId ? String(abandonParId) : null,
+    dateJouee ? String(dateJouee) : null,
+    message ? String(message) : null
   );
   revalidatePath("/challenges");
 }
@@ -105,12 +109,16 @@ async function contreProposerAction(formData: FormData) {
   if (!score) return;
   const vainqueurId = formData.get("vainqueur_id");
   const abandonParId = formData.get("abandon_par_id");
+  const dateJouee = formData.get("date_jouee");
+  const message = formData.get("message");
   await contreProposer(
     String(formData.get("match_id")),
     user.id,
     score,
     vainqueurId ? String(vainqueurId) : null,
-    abandonParId ? String(abandonParId) : null
+    abandonParId ? String(abandonParId) : null,
+    dateJouee ? String(dateJouee) : null,
+    message ? String(message) : null
   );
   revalidatePath("/challenges");
 }
@@ -180,7 +188,9 @@ export default async function ChallengesPage({
 
   const { data: aValider } = await supabase
     .from("matches")
-    .select("id, score_propose, nb_rappels_envoyes, propose_par_id, joueur1_id, joueur2_id, abandon_par_id, challenge_id, tournament_id")
+    .select(
+      "id, score_propose, nb_rappels_envoyes, propose_par_id, joueur1_id, joueur2_id, abandon_par_id, challenge_id, tournament_id, date_jouee, message_score"
+    )
     .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
     .in("statut", ["en_attente", "contre_proposition"])
     .not("score_propose", "is", null)
@@ -216,7 +226,7 @@ export default async function ChallengesPage({
       .neq("vainqueur_id", user.id),
     supabase
       .from("matches")
-      .select("id, joueur1_id, joueur2_id, score_propose, vainqueur_id, abandon_par_id, updated_at")
+      .select("id, joueur1_id, joueur2_id, score_propose, vainqueur_id, abandon_par_id, updated_at, date_jouee")
       .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
       .in("statut", ["valide", "valide_auto"])
       .order("updated_at", { ascending: false })
@@ -494,10 +504,12 @@ export default async function ChallengesPage({
                     </span>
                   </div>
                   <div className="score-note">
+                    {m.date_jouee && <>Match joué le {formatDate(m.date_jouee)} — </>}
                     {m.nb_rappels_envoyes > 0
                       ? "Rappel envoyé — sans réaction sous 72h, le score sera validé automatiquement."
                       : "Sans réaction sous 72h, le score sera validé automatiquement."}
                   </div>
+                  {m.message_score && <div className="score-message">{m.message_score}</div>}
                 </div>
                 <div className="actions">
                   <form action={valider} className="form-inline">
@@ -584,7 +596,9 @@ export default async function ChallengesPage({
                   {resultatBadge(victoire, abandon)}
                 </span>
               </div>
-              <div className="sent-meta">{scoreAffiche}</div>
+              <div className="sent-meta">
+                {scoreAffiche} · {formatDate(m.date_jouee ?? m.updated_at)}
+              </div>
             </div>
           );
         })}
