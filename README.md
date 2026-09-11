@@ -297,7 +297,12 @@ Côté performance (les Core Web Vitals sont un critère de classement) :
   challenger, pas de double invitation à la même personne, délai de réponse 72h), lançables depuis
   la page dédiée, une fiche joueur ou la carte de survol, avec message personnel facultatif joint à
   la notification
-- Validation des scores avec logique rappels / contre-proposition / litige
+- Déclaration d'un match déjà joué sans être passé par un défi (`/challenges/new-match`) : même
+  plafond de 3 matchs actifs et mêmes règles de compatibilité qu'un défi, le match rejoint
+  directement le circuit standard de saisie/validation du score une fois l'adversaire choisi
+- Validation des scores avec logique rappels / contre-proposition / litige ; date réelle du match et
+  petit message personnel facultatif saisis en même temps que le score, ce dernier repris dans
+  l'email de notification à l'adversaire
 - Tournois en mode poule ou élimination directe, mixte/masculin/féminin (choisi à la création,
   définitif) (création, invitations par joueur déjà inscrit / email / lien partageable, inscription,
   génération et affichage du tableau ou des poules, désinscription, suppression par l'organisateur)

@@ -320,13 +320,17 @@ async function saisirScoreOrganisateurAction(formData: FormData) {
   if (!score) return;
   const vainqueurId = formData.get("vainqueur_id");
   const abandonParId = formData.get("abandon_par_id");
+  const dateJouee = formData.get("date_jouee");
+  const messageJoueur = formData.get("message");
   try {
     await saisirScoreOrganisateur(
       matchId,
       score,
       vainqueurId ? String(vainqueurId) : null,
       abandonParId ? String(abandonParId) : null,
-      user.id
+      user.id,
+      dateJouee ? String(dateJouee) : null,
+      messageJoueur ? String(messageJoueur) : null
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : "Impossible d'enregistrer le score.";
@@ -395,7 +399,7 @@ export default async function TournamentDetailPage({
 
   const { data: matchsData } = await supabase
     .from("matches")
-    .select("id, pool_id, round, bracket_position, statut, score_propose, vainqueur_id, joueur1_id, joueur2_id")
+    .select("id, pool_id, round, bracket_position, statut, score_propose, vainqueur_id, joueur1_id, joueur2_id, date_jouee")
     .eq("tournament_id", params.id);
   const matchs = matchsData ?? [];
 
@@ -1027,6 +1031,7 @@ export default async function TournamentDetailPage({
               </span>
               <span className="when">
                 {m.vainqueur_id ? scoreDuPointDeVue(m.score_propose, m.joueur1_id === m.vainqueur_id) : m.score_propose}
+                {m.date_jouee && <> · {formatDate(m.date_jouee)}</>}
               </span>
             </div>
           ))}

@@ -45,6 +45,11 @@ export type RecentMatch = {
   abandon: boolean;
   score: string;
   updatedAt: string;
+  /** Date réelle de la rencontre (matches.date_jouee, cf. migration 023) —
+   * null pour un match saisi avant son introduction. Préférer cette valeur à
+   * updatedAt pour l'affichage quand elle est présente : updatedAt reflète
+   * la date de validation du score, pas celle du match. */
+  dateJouee: string | null;
 };
 
 /**
@@ -115,7 +120,7 @@ export async function getPlayerRecentMatches(userId: string, limit = 10): Promis
   const supabase = createClient();
   const { data } = await supabase
     .from("matches")
-    .select("id, joueur1_id, joueur2_id, score_propose, vainqueur_id, abandon_par_id, updated_at")
+    .select("id, joueur1_id, joueur2_id, score_propose, vainqueur_id, abandon_par_id, updated_at, date_jouee")
     .or(`joueur1_id.eq.${userId},joueur2_id.eq.${userId}`)
     .in("statut", ["valide", "valide_auto"])
     .order("updated_at", { ascending: false })
@@ -129,5 +134,6 @@ export async function getPlayerRecentMatches(userId: string, limit = 10): Promis
     // Toujours affiché du point de vue du vainqueur (cf. CLAUDE.md, convention 2026-07-30).
     score: scoreDuPointDeVue(m.score_propose, m.joueur1_id === m.vainqueur_id),
     updatedAt: m.updated_at,
+    dateJouee: m.date_jouee,
   }));
 }
