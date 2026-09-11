@@ -3,6 +3,15 @@ import { HOTES_IMAGES_DISTANTES } from "./src/lib/image-hosts.mjs";
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  experimental: {
+    // Le formulaire de contact (/contact) envoie jusqu'à 3 captures d'écran en
+    // base64 (~1,5 Mo binaire chacune, +33 % d'encodage) dans sa Server
+    // Action ; le défaut Next 14 (1 Mo) ferait échouer tout envoi avec image.
+    // Réglage global faute de granularité par action en Next 14 — les bornes
+    // applicatives (MAX_IMAGES/MAX_TAILLE_DATAURL, src/lib/contact.ts) limitent
+    // la charge réelle bien en dessous.
+    serverActions: { bodySizeLimit: "8mb" },
+  },
   images: {
     // Liste partagée avec src/components/avatar.tsx — cf. src/lib/image-hosts.mjs.
     remotePatterns: HOTES_IMAGES_DISTANTES,
@@ -44,7 +53,14 @@ const nextConfig = {
       `img-src 'self' data: ${hotesImages}`,
       "font-src 'self'",
       "style-src 'self' 'unsafe-inline'",
-      "script-src 'self' 'unsafe-inline'",
+      // `next dev` évalue ses bundles via eval() (source maps) : sans
+      // 'unsafe-eval', le JS client entier échoue au chargement en local et
+      // AUCUNE page n'est hydratée (boutons morts, formulaires inertes) —
+      // constaté le 2026-09-06, présent depuis l'ajout de la CSP (019).
+      // Strictement limité au dev : la CSP de production est inchangée.
+      process.env.NODE_ENV === "development"
+        ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
+        : "script-src 'self' 'unsafe-inline'",
       "connect-src 'self' https://*.supabase.co",
     ].join("; ");
 

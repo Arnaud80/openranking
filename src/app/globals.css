@@ -1613,6 +1613,10 @@ details.counter form {
   outline: none;
   border-color: var(--primary);
 }
+.field textarea {
+  resize: vertical;
+  min-height: 140px;
+}
 .field input:disabled {
   background: var(--bg);
   color: var(--text-3);
@@ -1666,6 +1670,51 @@ details.counter form {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+/* ---------- Page de contact (/contact) ---------- */
+
+/* Honeypot anti-spam : hors écran plutôt que display:none, que certains bots
+   savent détecter — cf. contact-form.tsx. */
+.hp-field {
+  position: absolute;
+  left: -9999px;
+  height: 0;
+  overflow: hidden;
+}
+.contact-thumbs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.contact-thumb {
+  position: relative;
+  display: inline-flex;
+}
+.contact-thumb img {
+  width: 72px;
+  height: 54px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1.5px solid var(--card-border);
+}
+.contact-thumb button {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--card-border);
+  background: #fff;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 /* ---------- Saisie de score : bulle d'aide + popup de confirmation ---------- */

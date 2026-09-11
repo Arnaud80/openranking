@@ -16,31 +16,51 @@ const FROM = "Openranking <no-reply@openranking.fr>";
  * le batch en préprod ou en prod sans spammer de vrais utilisateurs pendant
  * que les autres écritures (cf. les `dryRun` équivalents dans
  * challenges.ts/matches.ts/tournaments.ts) sont, elles aussi, simulées.
+ *
+ * `options` (ajouté pour le formulaire de contact, /contact) : `replyTo` pose
+ * l'adresse de réponse (celle de l'expéditeur du formulaire), `attachments`
+ * des pièces jointes en base64 nu (format de l'API Resend). Le retour booléen
+ * (`true` = envoyé ou dry-run) permet à ce même formulaire d'afficher un échec
+ * plutôt que de perdre un message en silence — les notifications existantes
+ * continuent d'ignorer ce retour, le comportement fail-soft est inchangé.
  */
 export async function sendEmail(
   to: string | null | undefined,
   subject: string,
   html: string,
-  dryRun = false
-) {
-  if (!to) return;
+  dryRun = false,
+  options?: { replyTo?: string; attachments?: { filename: string; content: string }[] }
+): Promise<boolean> {
+  if (!to) return false;
   if (dryRun) {
     console.log(`[email:dry-run] envoi simulé (aucun email réel) : "${subject}" -> ${to}`);
-    return;
+    return true;
   }
   if (!RESEND_API_KEY) {
     console.warn(`[email] RESEND_API_KEY absente, email non envoyé : "${subject}" -> ${to}`);
-    return;
+    return false;
   }
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: FROM, to, subject, html }),
+      body: JSON.stringify({
+        from: FROM,
+        to,
+        subject,
+        html,
+        ...(options?.replyTo ? { reply_to: options.replyTo } : {}),
+        ...(options?.attachments?.length ? { attachments: options.attachments } : {}),
+      }),
     });
-    if (!res.ok) console.error(`[email] échec envoi Resend (${res.status}) :`, await res.text());
+    if (!res.ok) {
+      console.error(`[email] échec envoi Resend (${res.status}) :`, await res.text());
+      return false;
+    }
+    return true;
   } catch (err) {
     console.error("[email] échec envoi Resend :", err);
+    return false;
   }
 }
 

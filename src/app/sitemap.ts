@@ -20,6 +20,7 @@ const PAGES_STATIQUES: { path: string; priority: number; changeFrequency: "daily
   { path: "/tournois-tennis-amateur", priority: 0.7, changeFrequency: "monthly" },
   { path: "/tournaments", priority: 0.7, changeFrequency: "daily" },
   { path: "/signup", priority: 0.6, changeFrequency: "yearly" },
+  { path: "/contact", priority: 0.4, changeFrequency: "yearly" },
   { path: "/mentions-legales", priority: 0.2, changeFrequency: "yearly" },
 ];
 
