@@ -492,6 +492,38 @@ run with an active user session:
   this batch exists to catch a closure those hooks missed (crash between match close and closure,
   or a pool finished through some future uninstrumented path). Per-pool try/catch, returns
   `{ cloturees, echecs }` — same per-row isolation rule as `runScoreValidationBatch`.
+- `runMatchNonJoueBatch` (`matches.ts`, added 2026-09-11, migration `022_match_non_joue_expiration.sql`)
+  — a match born from an *accepted* challenge that never gets a first score proposed
+  (`matches.statut = 'en_attente'`, `score_propose` still null, `challenge_id` not null) had no
+  expiration anywhere, unlike a still-`pending` challenge (72h,
+  `admin_settings.delai_reponse_defi_heures`) or a match with a score already proposed (72h,
+  `admin_settings.delai_validation_score_heures`, `runScoreValidationBatch`) — it blocked the pair
+  indefinitely under the anti-double-engagement rule (`createChallenge`/`getDefiPossibilite`, cf.
+  "Matching preference enforcement" area below) with no way to tell from the homepage "Mes défis"
+  card, since that card only ever listed still-`pending` challenges, not active `matches` — bug
+  reported 2026-09-11 ("impossible de défier à nouveau Nicolas Petit" despite no visible pending
+  défi). `relancerOuAnnulerMatchNonJoue` sends both players a reminder at J+7/14/21/28/29/30 (counted
+  from `matches.created_at`, the challenge-acceptance date — **not** `updated_at`, since no score
+  proposal has happened yet to move it) and, past `admin_settings.delai_premier_score_heures`
+  (720h = 30 days by default, migration 022) with all six reminders sent, cancels the match
+  (`statut -> 'annule'`, never a hard `DELETE` — same convention as every other match cancellation in
+  this codebase, cf. `tournaments.ts`/`account.ts`) and notifies both players. `nb_rappels_envoyes` is
+  reused as the reminder counter (no new column): it stays `0` for any match this batch has never
+  touched and is reset to `0` by `proposerScore` the moment a score is finally entered, exactly like
+  its pre-existing use in `relancerOuValiderAuto` — the two usages never overlap, since this batch
+  only ever looks at matches where `score_propose` is still null. On a match already older than every
+  threshold the first time this batch sees it (e.g. one that predates this feature, like the
+  Nicolas Petit case above), it cancels directly rather than retroactively sending all six reminders
+  in one run — same "catch up cleanly" posture as `runPoolClosureBatch`. Per-match try/catch, returns
+  `{ traites, echecs }` — same per-row isolation rule as `runScoreValidationBatch`. Scoped to
+  challenge-born matches only, deliberately — a tournament match with no score already gets a daily
+  reminder via `sendTournamentMatchReminders` with no auto-cancel; extending auto-cancellation to
+  tournament matches would touch bracket/pool progression and wasn't asked for here. The homepage
+  "Mes défis" card (`src/app/page.tsx`) gained a "Matchs à jouer" section listing these same
+  challenge-born, score-less matches (a filter on the card's existing `rencontres` query, which also
+  backs "Prochaines rencontres" — no new query) with a link to `/challenges` to enter the score, so an
+  accepted-but-unplayed défi is no longer visible only on "Prochaines rencontres" or "Mes matchs à
+  jouer" on `/challenges`.
 
 `generateMatches`, `autoGenerateIfDeadlinePassed`, `relancerOuValiderAuto`, and the private
 `applyEloAndClose` all gained an optional trailing `supabase` client parameter (default
