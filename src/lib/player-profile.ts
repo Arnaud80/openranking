@@ -2,6 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { getPublicProfiles, type PublicProfile } from "@/lib/public-profiles";
+import { getDefiPossibilite, type DefiPossibilite } from "@/lib/challenges";
 import { scoreDuPointDeVue } from "@/lib/score";
 
 /** Le userId venant du client est interpolé dans des filtres `.or(...)`
@@ -27,6 +28,14 @@ export type PlayerProfile = {
    * déclaré — permet à l'UI de distinguer "aucun contact" de "connectez-vous
    * pour voir les coordonnées". */
   viewerAuthenticated: boolean;
+  /** id de l'utilisateur connecté (null sinon) — permet à PlayerHoverCard de
+   * ne pas proposer « Défier » sur son propre profil. */
+  viewerId: string | null;
+  /** null pour un visiteur non connecté ou sur son propre profil (aucun
+   * bouton à afficher). Sinon, dit si « Défier » doit être actif et, à
+   * défaut, pourquoi — le bouton est alors désactivé plutôt que de laisser
+   * l'utilisateur découvrir le refus après le clic. */
+  defi: DefiPossibilite | null;
 };
 
 export type RecentMatch = {
@@ -52,9 +61,11 @@ export async function getPlayerProfile(userId: string): Promise<PlayerProfile | 
   const profile = profils.get(userId);
   if (!profile) return null;
   const viewerAuthenticated = auth.user != null;
+  const viewerId = auth.user?.id ?? null;
+  const defi = viewerId && viewerId !== userId ? await getDefiPossibilite(viewerId, userId) : null;
 
   // Compte anonymisé : ni ELO ni historique à afficher, cf. src/lib/account.ts.
-  if (profile.is_deleted) return { profile, stats: null, viewerAuthenticated };
+  if (profile.is_deleted) return { profile, stats: null, viewerAuthenticated, viewerId, defi };
 
   const { data: sp } = await supabase
     .from("sport_profiles")
@@ -63,7 +74,7 @@ export async function getPlayerProfile(userId: string): Promise<PlayerProfile | 
     .eq("sport", "tennis")
     .maybeSingle();
 
-  if (!sp) return { profile, stats: null, viewerAuthenticated };
+  if (!sp) return { profile, stats: null, viewerAuthenticated, viewerId, defi };
 
   const [{ count: victoires }, { count: defaites }] = await Promise.all([
     supabase
@@ -84,6 +95,8 @@ export async function getPlayerProfile(userId: string): Promise<PlayerProfile | 
   return {
     profile,
     viewerAuthenticated,
+    viewerId,
+    defi,
     stats: {
       elo: Number(sp.elo_rating),
       k: Number(sp.elo_k_factor),

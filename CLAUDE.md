@@ -315,6 +315,65 @@ validation delay) rather than hardcoding them:
   nulls the whole query result unless you check the `error`. `src/app/challenges/page.tsx` looks up
   match status via a separate `.in("id", matchIds)` query + a `Map`, same pattern as the
   `get_public_profiles` lookups on the same page — don't reach for the embed shorthand here.
+  **Three surfaces create a challenge**, not just `/challenges/new`: the "Défier ce joueur" card on
+  `/players/[id]` (inline Server Action, `?erreur=` redirect, same proactive pre-checks as
+  `/challenges/new` — slot cap, existing challenge/match with that player, mixité — so the reason a
+  challenge is unavailable is shown instead of the button), and a one-click "⚔️ Défier" button in
+  `PlayerHoverCard`. The hover card is a **client** component rendered all over the app, so it goes
+  through `defierJoueur` (`src/lib/challenge-actions.ts`) — a dedicated `"use server"` file, *not*
+  `challenges.ts` marked `"use server"`: that would expose `createChallenge` (which takes an
+  arbitrary `challengerId`) as a browser-callable endpoint letting anyone challenge on another
+  player's behalf. `defierJoueur` always takes the challenger from the session, and calls
+  `revalidatePath("/")` + `revalidatePath("/challenges")` so the "Mes défis" card and the challenges
+  page reflect the new challenge; the hover card adds a `router.refresh()` to re-render the page
+  currently displayed. **`challenges.message`** (nullable text, ≤500 chars, migration
+  `021_challenge_message.sql`) is an optional personal note from the challenger: normalized by
+  `normaliserMessageDefi` (`src/lib/challenge-message.ts` — a **pure** module with no server import,
+  same reason `optionsClassementFederal` lives in `format.ts`: the client-side challenge form imports
+  `MESSAGE_DEFI_MAX` from it and must not pull in `next/headers`), rendered into the notification
+  email by `blocMessagePersonnel` (`email.ts`, `echapperHtml`-escaped like every user value there),
+  and displayed with the challenge on both sides (`.challenge-message`, homepage + `/challenges`).
+  The one-click hover-card path deliberately sends no message — it would stop being one click.
+  **`getDefiPossibilite(challengerId, opponentId)`** (`challenges.ts`) is the single source for "can
+  A challenge B right now?" — self, deleted account, existing pending challenge or active
+  challenge-born match in either direction, slot cap, mixité — returning `{possible, raison}` with a
+  user-facing reason. `getPlayerProfile` calls it and exposes the result as `PlayerProfile.defi`
+  (null for an anonymous viewer and on one's own profile), so `PlayerHoverCard` renders "⚔️ Défier"
+  **disabled with the reason** instead of letting the click fail, and `/players/[id]` reads the same
+  value rather than re-implementing the checks — the two surfaces can no longer disagree. Extend
+  that helper, not the call sites, when a new rule gates challenge creation, and keep
+  `createChallenge` as the blocking check (the pre-check can go stale between render and submit).
+  The hover card drops its `profileCache` entry for that player after a successful send, otherwise a
+  second card for the same player on the page would reopen with an enabled button.
+  The homepage "Mes défis" card lists **both** received challenges (accept/refuse in one click) and
+  sent ones still awaiting a reply; before 2026-09-06 only a single received challenge was shown and
+  sent ones were visible as a bare slot count.
+  **The homepage is one grid, not two** (reworked 2026-09-06): `.main-grid` holds a `.main-col`
+  (the `.hero-grid` pair — Mon ELO + Prochaines rencontres — then the `.ranking-card`) and the
+  existing `.side-col` (Mes défis, Tournois, Un classement transparent). Before this, the three top
+  cards lived in a separate three-column `.hero-grid` with **no `align-items`**, so all three
+  stretched to the tallest — once "Mes défis" grew to list received *and* sent challenges, the ELO
+  card rendered its content at the top and left a large void underneath. `.hero-grid` is now two
+  columns with `align-items: start` (like `.main-grid` already had) and `.main-col` is a grouped
+  selector on the existing `.side-col` rule, not a duplicate — no other new class. **Under 900px**
+  `.main-grid--connecte` (the modifier is only set when a user is logged in, i.e. when all six cards
+  exist) turns both wrappers into `display: contents` and re-orders the cards so "Mes défis" stays
+  above the ranking table, which is nearly a screen tall on mobile; scoping to that modifier matters
+  because `.side-col` is also used by `/profile`, where dropping the wrapper would break
+  `.side-col--sticky`. Keep the `@media (max-width: 900px)` rule that resets `.hero-grid` to one
+  column **after** the base rule in the file — a later two-column declaration silently wins on
+  mobile and squeezes the ELO card until its value is clipped.
+  **The public ranking table drops its secondary columns under 620px** (`RankingTable` +
+  `globals.css`, 2026-09-07): `.ranking-cols`/`.ranking-row` need ~416px of fixed columns before the
+  player name, so on a phone the table overflowed `.ranking-scroll` and was clipped at the card's
+  right edge — ELO included — with nothing signalling it could be scrolled. Δ, K and Matchs now carry
+  a shared `col-secondaire` class (on **both** the header cell and the body cell, or the columns
+  would shift) and are `display: none` at that breakpoint, where the grid drops to
+  `40px 1fr 74px`; the `--nodelta` variant carries its own template and must be redeclared alongside.
+  The old `min-width: 620px` under 900px is gone — it existed only to force that scroll, and between
+  620 and 900px the six columns fit natively. A new column added to this table has to decide whether
+  it is essential (rang, joueur, ELO) or secondary. This affects the homepage and `/classement`
+  alike, both rendering the same component.
 - `matches.ts` — score lifecycle: propose → validate / counter-propose / dispute, plus
   reminder-then-auto-validate after a time delay (`admin_settings.delai_validation_score_heures`,
   72h by default, counted from `matches.updated_at` — replaced a count-of-reminders rule via
@@ -433,6 +492,38 @@ run with an active user session:
   this batch exists to catch a closure those hooks missed (crash between match close and closure,
   or a pool finished through some future uninstrumented path). Per-pool try/catch, returns
   `{ cloturees, echecs }` — same per-row isolation rule as `runScoreValidationBatch`.
+- `runMatchNonJoueBatch` (`matches.ts`, added 2026-09-11, migration `022_match_non_joue_expiration.sql`)
+  — a match born from an *accepted* challenge that never gets a first score proposed
+  (`matches.statut = 'en_attente'`, `score_propose` still null, `challenge_id` not null) had no
+  expiration anywhere, unlike a still-`pending` challenge (72h,
+  `admin_settings.delai_reponse_defi_heures`) or a match with a score already proposed (72h,
+  `admin_settings.delai_validation_score_heures`, `runScoreValidationBatch`) — it blocked the pair
+  indefinitely under the anti-double-engagement rule (`createChallenge`/`getDefiPossibilite`, cf.
+  "Matching preference enforcement" area below) with no way to tell from the homepage "Mes défis"
+  card, since that card only ever listed still-`pending` challenges, not active `matches` — bug
+  reported 2026-09-11 ("impossible de défier à nouveau Nicolas Petit" despite no visible pending
+  défi). `relancerOuAnnulerMatchNonJoue` sends both players a reminder at J+7/14/21/28/29/30 (counted
+  from `matches.created_at`, the challenge-acceptance date — **not** `updated_at`, since no score
+  proposal has happened yet to move it) and, past `admin_settings.delai_premier_score_heures`
+  (720h = 30 days by default, migration 022) with all six reminders sent, cancels the match
+  (`statut -> 'annule'`, never a hard `DELETE` — same convention as every other match cancellation in
+  this codebase, cf. `tournaments.ts`/`account.ts`) and notifies both players. `nb_rappels_envoyes` is
+  reused as the reminder counter (no new column): it stays `0` for any match this batch has never
+  touched and is reset to `0` by `proposerScore` the moment a score is finally entered, exactly like
+  its pre-existing use in `relancerOuValiderAuto` — the two usages never overlap, since this batch
+  only ever looks at matches where `score_propose` is still null. On a match already older than every
+  threshold the first time this batch sees it (e.g. one that predates this feature, like the
+  Nicolas Petit case above), it cancels directly rather than retroactively sending all six reminders
+  in one run — same "catch up cleanly" posture as `runPoolClosureBatch`. Per-match try/catch, returns
+  `{ traites, echecs }` — same per-row isolation rule as `runScoreValidationBatch`. Scoped to
+  challenge-born matches only, deliberately — a tournament match with no score already gets a daily
+  reminder via `sendTournamentMatchReminders` with no auto-cancel; extending auto-cancellation to
+  tournament matches would touch bracket/pool progression and wasn't asked for here. The homepage
+  "Mes défis" card (`src/app/page.tsx`) gained a "Matchs à jouer" section listing these same
+  challenge-born, score-less matches (a filter on the card's existing `rencontres` query, which also
+  backs "Prochaines rencontres" — no new query) with a link to `/challenges` to enter the score, so an
+  accepted-but-unplayed défi is no longer visible only on "Prochaines rencontres" or "Mes matchs à
+  jouer" on `/challenges`.
 
 `generateMatches`, `autoGenerateIfDeadlinePassed`, `relancerOuValiderAuto`, and the private
 `applyEloAndClose` all gained an optional trailing `supabase` client parameter (default

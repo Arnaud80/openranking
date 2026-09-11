@@ -89,6 +89,11 @@
 - Un défi entre deux joueurs de genre différent est **bloqué** si l'un des deux a choisi "uniquement
   non-mixtes" dans son profil (aussi revérifié à l'acceptation, au cas où la préférence aurait changé
   entre l'envoi et la réponse).
+- Le challenger peut joindre un **message personnel facultatif** (500 caractères max) à son défi :
+  repris dans l'email de notification envoyé à l'adversaire et affiché avec le défi des deux côtés
+  (accueil et page Défis).
+- Un défi peut être lancé depuis la page « Lancer un défi », la page de profil d'un joueur, ou en un
+  clic depuis la carte affichée au survol de son nom (sans message dans ce dernier cas).
 - Le challenger peut annuler lui-même un défi envoyé tant qu'il est encore en attente de réponse.
 - Délai de réponse : 72h, refus automatique passé ce délai.
 - Saisie du score après le match, validation par les deux joueurs. Format unique : match en 2 sets

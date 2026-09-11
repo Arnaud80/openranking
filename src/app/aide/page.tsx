@@ -230,7 +230,11 @@ export default async function AidePage() {
 
       <section id="defis">
         <h2>Défis</h2>
-        <p>Vous pouvez défier directement n&apos;importe quel autre joueur du classement :</p>
+        <p>
+          Vous pouvez défier directement n&apos;importe quel autre joueur du classement : depuis la
+          page « Lancer un défi », depuis la carte qui s&apos;affiche au survol du nom d&apos;un
+          joueur (bouton « Défier »), ou depuis sa page de profil.
+        </p>
         <ul>
           <li>Jusqu&apos;à 3 défis envoyés en attente de réponse simultanément.</li>
           <li>
@@ -251,7 +255,19 @@ export default async function AidePage() {
             match est créé. Vous pouvez annuler vous-même un défi que vous avez envoyé tant
             qu&apos;il est encore en attente.
           </li>
+          <li>
+            Vous pouvez joindre un message personnel facultatif à votre défi (500 caractères max) :
+            il est repris dans l&apos;email de notification et affiché avec le défi, chez vous comme
+            chez votre adversaire. Le défi lancé en un clic depuis la carte de survol part sans
+            message.
+          </li>
           <li>Un défi non traité par son destinataire expire après 72h.</li>
+          <li>
+            Un match issu d&apos;un défi accepté mais dont le score n&apos;a jamais été saisi
+            (rappels à J+7, 14, 21, 28, 29 et 30 après l&apos;acceptation) est automatiquement
+            annulé au bout de 30 jours — il libère alors la possibilité de défier à nouveau le même
+            adversaire.
+          </li>
         </ul>
       </section>
 
