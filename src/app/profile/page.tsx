@@ -477,7 +477,7 @@ export default async function ProfilePage({
                       </span>
                     </div>
                     <div className="sent-meta">
-                      {m.score} · {formatDate(m.updatedAt)}
+                      {m.score} · {formatDate(m.dateJouee ?? m.updatedAt)}
                     </div>
                   </div>
                 ))}

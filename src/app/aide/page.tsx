@@ -317,6 +317,13 @@ export default async function AidePage() {
             du tie-break entre parenthèses le cas échéant (ex. <strong>7-6(4)</strong>).
             L&apos;application vérifie que le score saisi correspond bien au vainqueur déclaré.
           </li>
+          <li>
+            La date réelle du match est demandée en même temps (pré-remplie à aujourd&apos;hui,
+            jamais dans le futur) — elle sert à afficher la vraie date de la rencontre, distincte
+            de la date de validation du score. Un petit message personnel facultatif peut aussi
+            être joint : il est repris dans l&apos;email de notification envoyé à
+            l&apos;adversaire.
+          </li>
           <li>L&apos;adversaire est notifié et peut valider ce score, le contester en soumettant sa propre proposition, ou le mettre en litige.</li>
           <li>Si l&apos;adversaire ne réagit pas sous 72h, le score est validé automatiquement.</li>
           <li>

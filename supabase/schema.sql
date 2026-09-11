@@ -202,6 +202,8 @@ create table public.matches (
   ),
   nb_rappels_envoyes integer not null default 0,
   abandon_par_id uuid references public.users(id), -- renseigné si le match s'est terminé par abandon : l'autre joueur est vainqueur quel que soit score_propose
+  date_jouee date, -- date réelle de la rencontre, saisie avec le score (cf. migration 023) ; distincte de updated_at, qui reflète la date de validation, pas celle du match
+  message_score text check (message_score is null or char_length(message_score) <= 300), -- petit mot personnel facultatif joint à la saisie du score, repris dans l'email de notification (cf. migration 023)
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

@@ -5,11 +5,13 @@ import { awardTrophies } from "@/lib/trophies";
 import { cloturerPouleSiTerminee } from "@/lib/pools";
 import { getPublicProfiles, type PublicProfile } from "@/lib/public-profiles";
 import { nomAffiche } from "@/lib/format";
-import { echapperHtml, emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
+import { blocMessagePersonnel, echapperHtml, emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
 import { siteOrigin } from "@/lib/site";
 import { scoreDuPointDeVue, scoreErreur, scoreErreurAbandon, vainqueurAbandon, vainqueurScore } from "@/lib/score";
 import { getActiveChallengeMatchesInfo } from "@/lib/challenges";
 import { verifierCompatibiliteDefi } from "@/lib/matching-preferences";
+import { dateJoueeErreur } from "@/lib/match-date";
+import { normaliserMessageScore } from "@/lib/score-message";
 
 type AnySupabaseClient = ReturnType<typeof createClient> | ReturnType<typeof createAdminClient>;
 
@@ -157,15 +159,29 @@ export async function declarerMatchNonPlanifie(auteurId: string, adversaireId: s
  * vainqueur est l'autre joueur quel que soit le score (vainqueurAbandon,
  * vainqueurDeclare est alors ignoré), et le score n'est validé que par
  * scoreErreurAbandon (format allégé, pas de règle de sets complets).
+ *
+ * Depuis 2026-09-11 (migration 023), prend aussi la date réelle de la
+ * rencontre (`dateJouee`, obligatoire — cf. `dateJoueeErreur`, jamais dans le
+ * futur) et un petit message personnel facultatif (`message`, cf.
+ * `normaliserMessageScore`), tous deux saisis sur `ScoreEntryForm` en même
+ * temps que le score. Le message est repris dans l'email de notification via
+ * `blocMessagePersonnel`, même mécanique que le message de défi
+ * (`challenges.message`).
  */
 export async function proposerScore(
   matchId: string,
   proposePar: string,
   score: string,
   vainqueurDeclare: string | null,
-  abandonParId?: string | null
+  abandonParId?: string | null,
+  dateJouee?: string | null,
+  message?: string | null
 ) {
   const supabase = createClient();
+
+  const raisonDate = dateJoueeErreur(dateJouee);
+  if (raisonDate) throw new Error(raisonDate);
+  const messagePropre = normaliserMessageScore(message);
 
   const { data: matchAvant, error: fetchError } = await supabase
     .from("matches")
@@ -215,6 +231,8 @@ export async function proposerScore(
       abandon_par_id: abandonParId ?? null,
       statut: "en_attente",
       nb_rappels_envoyes: 0,
+      date_jouee: dateJouee,
+      message_score: messagePropre,
       updated_at: new Date().toISOString(),
     })
     .eq("id", matchId);
@@ -229,10 +247,11 @@ export async function proposerScore(
     adversaireId,
     proposePar,
     (nom) => `${nom} a saisi un score`,
-    () =>
-      abandonParId
+    (nom) =>
+      (abandonParId
         ? `Score saisi : <strong>${score}</strong> — victoire de <strong>${vainqueurNom}</strong> par abandon de <strong>${perdantNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`
-        : `Score saisi : <strong>${score}</strong> — victoire de <strong>${vainqueurNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`
+        : `Score saisi : <strong>${score}</strong> — victoire de <strong>${vainqueurNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`) +
+      blocMessagePersonnel(messagePropre, nom)
   );
 }
 
@@ -574,16 +593,25 @@ export async function runMatchNonJoueBatch(
  * L'adversaire conteste : il doit soumettre sa propre contre-proposition,
  * qui devra à son tour être validée par le premier joueur. Mêmes règles de
  * désignation explicite du vainqueur et de gestion de l'abandon que
- * proposerScore ci-dessus.
+ * proposerScore ci-dessus — y compris dateJouee/message (cf. son
+ * commentaire) : une contre-proposition écrase la date/le message de la
+ * proposition initiale, même logique que score_propose lui-même (toujours
+ * la dernière saisie qui fait foi tant que rien n'est validé).
  */
 export async function contreProposer(
   matchId: string,
   proposePar: string,
   score: string,
   vainqueurDeclare: string | null,
-  abandonParId?: string | null
+  abandonParId?: string | null,
+  dateJouee?: string | null,
+  message?: string | null
 ) {
   const supabase = createClient();
+
+  const raisonDate = dateJoueeErreur(dateJouee);
+  if (raisonDate) throw new Error(raisonDate);
+  const messagePropre = normaliserMessageScore(message);
 
   // Le propose_par_id d'AVANT l'update est le destinataire de la
   // notification (celui dont le score initial est contesté).
@@ -630,6 +658,8 @@ export async function contreProposer(
       abandon_par_id: abandonParId ?? null,
       statut: "contre_proposition",
       nb_rappels_envoyes: 0,
+      date_jouee: dateJouee,
+      message_score: messagePropre,
       updated_at: new Date().toISOString(),
     })
     .eq("id", matchId);
@@ -644,10 +674,11 @@ export async function contreProposer(
     matchAvant.propose_par_id,
     proposePar,
     (nom) => `${nom} a fait une contre-proposition`,
-    () =>
-      abandonParId
+    (nom) =>
+      (abandonParId
         ? `Nouvelle contre-proposition : <strong>${score}</strong> — victoire de <strong>${vainqueurNom}</strong> par abandon de <strong>${perdantNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`
-        : `Nouvelle contre-proposition : <strong>${score}</strong> — victoire de <strong>${vainqueurNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`
+        : `Nouvelle contre-proposition : <strong>${score}</strong> — victoire de <strong>${vainqueurNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`) +
+      blocMessagePersonnel(messagePropre, nom)
   );
 }
 
@@ -661,16 +692,25 @@ export async function contreProposer(
  * 009_organizer_score_entry.sql). L'organisateur n'étant pas un joueur, il
  * désigne le vainqueur explicitement ("Qui a gagné ?", cf. ScoreEntryForm)
  * comme pour proposerScore/contreProposer — même conversion vers l'ordre de
- * stockage joueur1/joueur2 avant écriture.
+ * stockage joueur1/joueur2 avant écriture. Prend aussi dateJouee/messageJoueur
+ * (cf. proposerScore) — le paramètre est nommé `messageJoueur` et non
+ * `message`, ce dernier nom étant déjà pris plus bas par le corps HTML de
+ * l'email envoyé aux deux joueurs.
  */
 export async function saisirScoreOrganisateur(
   matchId: string,
   score: string,
   vainqueurDeclare: string | null,
   abandonParId: string | null | undefined,
-  userId: string
+  userId: string,
+  dateJouee?: string | null,
+  messageJoueur?: string | null
 ) {
   const supabase = createClient();
+
+  const raisonDate = dateJoueeErreur(dateJouee);
+  if (raisonDate) throw new Error(raisonDate);
+  const messagePropre = normaliserMessageScore(messageJoueur);
 
   const { data: match, error } = await supabase.from("matches").select("*").eq("id", matchId).single();
   if (error || !match) throw error ?? new Error("Match introuvable");
@@ -714,7 +754,13 @@ export async function saisirScoreOrganisateur(
 
   const { error: scoreError } = await supabase
     .from("matches")
-    .update({ score_propose: scoreStocke, propose_par_id: vainqueurId, abandon_par_id: abandonParId ?? null })
+    .update({
+      score_propose: scoreStocke,
+      propose_par_id: vainqueurId,
+      abandon_par_id: abandonParId ?? null,
+      date_jouee: dateJouee,
+      message_score: messagePropre,
+    })
     .eq("id", matchId);
   if (scoreError) throw scoreError;
 
@@ -724,14 +770,15 @@ export async function saisirScoreOrganisateur(
   const tournamentNom = match.tournament_id
     ? (await supabase.from("tournaments").select("nom").eq("id", match.tournament_id).single()).data?.nom
     : null;
-  const profils = await getPublicProfiles([match.joueur1_id, match.joueur2_id]);
+  const profils = await getPublicProfiles([match.joueur1_id, match.joueur2_id, userId]);
   const vainqueurNom = echapperHtml(nomAffiche(profils.get(vainqueurId)));
   const perdantNom = echapperHtml(nomAffiche(profils.get(perdantId)));
+  const organisateurNom = echapperHtml(nomAffiche(profils.get(userId)));
   const tournamentNomEsc = echapperHtml(tournamentNom);
   const sujet = `Résultat enregistré${tournamentNom ? ` — ${tournamentNom}` : ""}`;
   const message = `L'organisateur${tournamentNom ? ` du tournoi <strong>${tournamentNomEsc}</strong>` : ""} a déclaré : Victoire de <strong>${vainqueurNom}</strong>${
     abandonParId ? ` par abandon de <strong>${perdantNom}</strong>` : ` sur le score de <strong>${echapperHtml(score)}</strong>`
-  }.`;
+  }.` + blocMessagePersonnel(messagePropre, organisateurNom);
 
   await Promise.all(
     [match.joueur1_id, match.joueur2_id].map(async (joueurId) => {
