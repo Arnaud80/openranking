@@ -994,6 +994,43 @@ impossible for a player to self-report their own loss. There is no winner picker
 `proposerScore`/`contreProposer`/`saisirScoreOrganisateur` (`matches.ts`) also re-check `scoreErreur`
 server-side as defense-in-depth against a bypassed client.
 
+**Match date + personal message, saisis avec le score** (added 2026-09-11, migration
+`023_score_date_and_message.sql`): a real product gap — no screen ever recorded *when* a match was
+actually played, only `matches.updated_at` (the validation timestamp, which can trail the real match
+by days thanks to the 72h auto-validate delay) existed as a proxy, and it was the only "date" ever
+shown (e.g. "Derniers matchs" on `/players/[id]`). `ScoreEntryForm` gained two fields, filled in on
+every call site (self-entry, counter-proposal, organizer entry — no exception, per the convention
+above): "Date du match" (`date_jouee`, a plain `<input type="date">` defaulted to today in the
+player's **local** time — `toISOString()` alone would misdate the default near midnight for a
+timezone ahead of UTC, e.g. France in summer — validated client- and server-side by
+`dateJoueeErreur`, `src/lib/match-date.ts`, pure/tested like `score.ts`; never a future date, with a
+one-day tolerance against the *server's* UTC clock specifically to absorb that same client/server
+timezone skew rather than reject a legitimate "today") and a small optional personal message
+(`message_score`, ≤300 chars — shorter than the 500-char défi message, "petit message" per product
+ask — normalized by `normaliserMessageScore`, `src/lib/score-message.ts`, same pure/no-server-import
+shape as `challenge-message.ts` and for the same reason: a client component needs the limit without
+pulling in `next/headers`). Both are plain columns on `matches`, nullable (no backfill — nothing
+lets a past match's real date or a message be inferred), written directly in
+`proposerScore`/`contreProposer`/`saisirScoreOrganisateur`'s existing `.update()` calls — no RLS or
+trigger change needed, both belong to the two players (or the tournament organizer), who already
+have UPDATE rights on their own match row. **A contre-proposition overwrites the date/message of
+the initial proposal**, same "last write wins" rule already governing `score_propose` itself. The
+message is folded into the existing score-notification email via `blocMessagePersonnel` (the same
+helper `challenges.message` already used, cf. above) — `saisirScoreOrganisateur`'s notification
+attributes it to the organizer's own name, since that function has no "proposer" distinct from the
+declared winner. Displayed on `/challenges` ("Score à valider" — date folded into the existing
+`.score-note` line, message via a new `.score-message` class; "Mes derniers matchs" — date via
+`formatDate(m.date_jouee ?? m.updated_at)`, falling back for any match scored before this feature),
+`/profile` and `/players/[id]` (`getPlayerRecentMatches`, `player-profile.ts`, gained a `dateJouee`
+field on `RecentMatch` for the same fallback pattern), and `/tournaments/[id]`'s "Matchs joués".
+**`.score-message` is a new class, not a reuse of `.challenge-message`** — `.score-card` is a dark
+`.card--primary`, and `.challenge-message`'s colors (`var(--text-2)`, a muted dark-on-light text
+color, plus a `var(--primary)` border that would blend straight into the dark green background) are
+exactly the same low-contrast trap already documented for `badge--gray` on a dark card elsewhere in
+this file — `.score-message` mirrors `.score-note`'s existing light-on-dark palette instead. When
+adding a future score-entry surface, carry both fields the same way as everything else in the
+"Convention" paragraph above — there is now no such surface without them.
+
 **Entry order now matches display order — both are always winner-first** (established 2026-07-29,
 **revised 2026-07-30 and again 2026-07-31**): storage order is always `matches.joueur1_id` then
 `joueur2_id` (stable, independent of who entered it or who won) — this is what `vainqueurScore`/
@@ -1059,10 +1096,14 @@ after it finishes (fill-mode `both`), which per spec makes `.page` a containing 
 the scoped fix, don't try to fix it by removing the animation instead. Extend this component (not a
 bespoke form) when adding another score-entry surface.
 
-**Schema application**: `supabase/schema.sql` is the full schema, applied manually by pasting into
-the Supabase SQL editor — there is no `supabase db push` pipeline yet. `supabase/migrations/`
-exists only for incremental additions on top of that base (e.g. the gamification tables); it is not
-yet the source of truth for the whole schema.
+**Schema application**: `supabase/schema.sql` is the full schema — there is no `supabase db push`
+pipeline yet. Migrations (`supabase/migrations/`, incremental additions on top of that base; not
+itself the source of truth for the whole schema) are applied to each Supabase project via the
+Supabase MCP server's `apply_migration` tool (not by hand-pasting into the SQL editor, despite
+older wording in this file — updated 2026-09-11) — preprod first, prod only when explicitly asked,
+same higher-stakes posture as everywhere else in this file. `schema.sql` itself is still updated by
+hand in the same change (cf. doc-sync rule below), since there's no tooling that derives it from
+the applied migrations.
 
 **Design tokens**: `src/app/globals.css` exposes the active sport's palette as CSS custom properties
 (`--primary`, `--accent`, `--bg`, `--primary-soft`) so a future per-sport theme provider can swap
