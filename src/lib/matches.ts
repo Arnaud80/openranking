@@ -320,12 +320,15 @@ export async function validerScore(matchId: string, userId: string) {
 
   await applyEloAndClose(matchId, match.joueur1_id, match.joueur2_id, vainqueurId, "valide");
 
+  // Score toujours affiché vue vainqueur (cf. CLAUDE.md) — match.score_propose
+  // est stocké dans l'ordre joueur1/joueur2, pas dans l'ordre d'affichage.
+  const scoreAffiche = scoreDuPointDeVue(match.score_propose, match.joueur1_id === vainqueurId);
   const validateurId = match.joueur1_id === match.propose_par_id ? match.joueur2_id : match.joueur1_id;
   await notifierAdversaire(
     match.propose_par_id,
     validateurId,
     (nom) => `${nom} a validé le score`,
-    (nom) => `<strong>${nom}</strong> a validé le score <strong>${match.score_propose}</strong>. Le classement ELO a été mis à jour.`,
+    (nom) => `<strong>${nom}</strong> a validé le score <strong>${scoreAffiche}</strong>. Le classement ELO a été mis à jour.`,
     { href: `${siteOrigin()}/classement`, label: "Voir mon classement" }
   );
 }
@@ -363,11 +366,19 @@ export async function relancerOuValiderAuto(
 
   const heuresEcoulees = (Date.now() - new Date(match.updated_at).getTime()) / 3_600_000;
 
+  const formatJeu = await formatJeuDuMatch(supabase, match.tournament_id, match.format_jeu ?? null);
+  const vainqueurId = match.abandon_par_id
+    ? vainqueurAbandon(match.abandon_par_id, match.joueur1_id, match.joueur2_id)
+    : vainqueurScore(match.score_propose, match.joueur1_id, match.joueur2_id, formatJeu);
+  // Score toujours affiché vue vainqueur (cf. CLAUDE.md) — match.score_propose
+  // est stocké dans l'ordre joueur1/joueur2. Un score legacy illisible
+  // (vainqueurId null, cf. le cas documenté dans CLAUDE.md) retombe sur
+  // l'ordre stocké tel quel plutôt que de faire échouer le rappel lui-même ;
+  // la branche de validation auto ci-dessous continue elle de lever une
+  // erreur dans ce cas, comme avant.
+  const scoreAffiche = vainqueurId ? scoreDuPointDeVue(match.score_propose, match.joueur1_id === vainqueurId) : match.score_propose;
+
   if (heuresEcoulees >= delaiHeures) {
-    const formatJeu = await formatJeuDuMatch(supabase, match.tournament_id, match.format_jeu ?? null);
-    const vainqueurId = match.abandon_par_id
-      ? vainqueurAbandon(match.abandon_par_id, match.joueur1_id, match.joueur2_id)
-      : vainqueurScore(match.score_propose, match.joueur1_id, match.joueur2_id, formatJeu);
     if (!vainqueurId) throw new Error("Score invalide : impossible de déterminer le vainqueur.");
     await applyEloAndClose(matchId, match.joueur1_id, match.joueur2_id, vainqueurId, "valide_auto", supabase, dryRun);
 
@@ -379,7 +390,7 @@ export async function relancerOuValiderAuto(
           "Score validé automatiquement",
           emailTemplate(
             "Score validé automatiquement",
-            `Personne n'a réagi à la proposition de score <strong>${match.score_propose}</strong> dans le délai imparti (${delaiHeures}h) : elle a été validée automatiquement et le classement ELO mis à jour.`,
+            `Personne n'a réagi à la proposition de score <strong>${scoreAffiche}</strong> dans le délai imparti (${delaiHeures}h) : elle a été validée automatiquement et le classement ELO mis à jour.`,
             `${siteOrigin()}/classement`,
             "Voir mon classement"
           ),
@@ -394,7 +405,7 @@ export async function relancerOuValiderAuto(
       match.propose_par_id,
       () => "Rappel : un score attend votre réaction",
       (nom) =>
-        `<strong>${nom}</strong> attend toujours votre réaction au score <strong>${match.score_propose}</strong>. Validez, contre-proposez ou signalez un litige — sans réaction sous ${delaiHeures}h depuis la proposition, il sera validé automatiquement.`,
+        `<strong>${nom}</strong> attend toujours votre réaction au score <strong>${scoreAffiche}</strong>. Validez, contre-proposez ou signalez un litige — sans réaction sous ${delaiHeures}h depuis la proposition, il sera validé automatiquement.`,
       { href: `${siteOrigin()}/challenges`, label: "Voir le match" },
       dryRun
     );
