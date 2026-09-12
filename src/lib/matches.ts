@@ -46,13 +46,19 @@ async function delaiValidationScoreHeures(supabase: AnySupabaseClient): Promise<
 
 /** Format de jeu applicable à un match (cf. src/lib/score.ts) : celui du
  * tournoi s'il en appartient un (`tournaments.format_jeu`, fixé à sa
- * création), sinon le format par défaut — un match né d'un défi ou déclaré
- * directement (`declarerMatchNonPlanifie`) n'a pas de sélecteur et utilise
- * toujours le format par défaut. Utilisé partout où scoreErreur/
- * vainqueurScore sont appelés sur un match, pour qu'un score en super
- * tie-break ne soit pas rejeté à tort (ou l'inverse). */
-async function formatJeuDuMatch(supabase: AnySupabaseClient, tournamentId: string | null): Promise<FormatJeu> {
-  if (!tournamentId) return FORMAT_JEU_PAR_DEFAUT;
+ * création — `matchFormatJeu` est alors ignoré, un tournoi ne se négocie
+ * pas match par match), sinon `matchFormatJeu` (`matches.format_jeu`, choisi
+ * par le premier joueur à saisir un score pour un match né d'un défi ou
+ * déclaré directement — cf. migration 025) s'il est déjà fixé, sinon le
+ * format par défaut. Utilisé partout où scoreErreur/vainqueurScore sont
+ * appelés sur un match, pour qu'un score en super tie-break ne soit pas
+ * rejeté à tort (ou l'inverse). */
+async function formatJeuDuMatch(
+  supabase: AnySupabaseClient,
+  tournamentId: string | null,
+  matchFormatJeu: FormatJeu | null = null
+): Promise<FormatJeu> {
+  if (!tournamentId) return matchFormatJeu ?? FORMAT_JEU_PAR_DEFAUT;
   const { data } = await supabase.from("tournaments").select("format_jeu").eq("id", tournamentId).single();
   return (data?.format_jeu as FormatJeu | undefined) ?? FORMAT_JEU_PAR_DEFAUT;
 }
@@ -188,6 +194,15 @@ export async function declarerMatchNonPlanifie(auteurId: string, adversaireId: s
  * temps que le score. Le message est repris dans l'email de notification via
  * `blocMessagePersonnel`, même mécanique que le message de défi
  * (`challenges.message`).
+ *
+ * Depuis 2026-09-12 (migration 025), prend aussi `formatJeuChoisi` — le
+ * format de jeu sélectionné sur `ScoreEntryForm` (cf. son prop
+ * `formatJeuModifiable`) pour un match sans tournoi, ignoré pour un match de
+ * tournoi (dont le format vient de `tournaments.format_jeu`, fixé à sa
+ * création). C'est *cette* première saisie qui fixe le format du match pour
+ * la suite (contre-proposition, validation auto) — écrit dans
+ * `matches.format_jeu` uniquement quand le match n'appartient à aucun
+ * tournoi ; `contreProposer` ne le réécrit jamais ensuite.
  */
 export async function proposerScore(
   matchId: string,
@@ -196,7 +211,8 @@ export async function proposerScore(
   vainqueurDeclare: string | null,
   abandonParId?: string | null,
   dateJouee?: string | null,
-  message?: string | null
+  message?: string | null,
+  formatJeuChoisi?: FormatJeu | null
 ) {
   const supabase = createClient();
 
@@ -215,7 +231,7 @@ export async function proposerScore(
     throw new Error("Non autorisé");
   }
 
-  const formatJeu = await formatJeuDuMatch(supabase, matchAvant.tournament_id);
+  const formatJeu = await formatJeuDuMatch(supabase, matchAvant.tournament_id, formatJeuChoisi ?? null);
 
   let vainqueurId: string;
   if (abandonParId) {
@@ -256,6 +272,10 @@ export async function proposerScore(
       nb_rappels_envoyes: 0,
       date_jouee: dateJouee,
       message_score: messagePropre,
+      // Fige le format choisi pour ce match sans tournoi — un match de
+      // tournoi n'écrit rien ici, son format vient toujours de
+      // tournaments.format_jeu (cf. formatJeuDuMatch).
+      format_jeu: matchAvant.tournament_id ? null : formatJeu,
       updated_at: new Date().toISOString(),
     })
     .eq("id", matchId);
@@ -300,7 +320,7 @@ export async function validerScore(matchId: string, userId: string) {
     throw new Error("Non autorisé");
   }
 
-  const formatJeu = await formatJeuDuMatch(supabase, match.tournament_id);
+  const formatJeu = await formatJeuDuMatch(supabase, match.tournament_id, match.format_jeu ?? null);
   const vainqueurId = match.abandon_par_id
     ? vainqueurAbandon(match.abandon_par_id, match.joueur1_id, match.joueur2_id)
     : vainqueurScore(match.score_propose, match.joueur1_id, match.joueur2_id, formatJeu);
@@ -352,7 +372,7 @@ export async function relancerOuValiderAuto(
   const heuresEcoulees = (Date.now() - new Date(match.updated_at).getTime()) / 3_600_000;
 
   if (heuresEcoulees >= delaiHeures) {
-    const formatJeu = await formatJeuDuMatch(supabase, match.tournament_id);
+    const formatJeu = await formatJeuDuMatch(supabase, match.tournament_id, match.format_jeu ?? null);
     const vainqueurId = match.abandon_par_id
       ? vainqueurAbandon(match.abandon_par_id, match.joueur1_id, match.joueur2_id)
       : vainqueurScore(match.score_propose, match.joueur1_id, match.joueur2_id, formatJeu);
@@ -642,7 +662,7 @@ export async function contreProposer(
   // notification (celui dont le score initial est contesté).
   const { data: matchAvant, error: fetchError } = await supabase
     .from("matches")
-    .select("propose_par_id, joueur1_id, joueur2_id, tournament_id")
+    .select("propose_par_id, joueur1_id, joueur2_id, tournament_id, format_jeu")
     .eq("id", matchId)
     .single();
   if (fetchError || !matchAvant) throw fetchError ?? new Error("Match introuvable");
@@ -651,7 +671,10 @@ export async function contreProposer(
     throw new Error("Non autorisé");
   }
 
-  const formatJeu = await formatJeuDuMatch(supabase, matchAvant.tournament_id);
+  // Le format a été fixé par la 1ère proposition (proposerScore) — une
+  // contre-proposition ne le redéfinit jamais, elle réutilise celui déjà
+  // stocké (ou celui du tournoi le cas échéant).
+  const formatJeu = await formatJeuDuMatch(supabase, matchAvant.tournament_id, matchAvant.format_jeu ?? null);
 
   let vainqueurId: string;
   if (abandonParId) {
@@ -756,7 +779,10 @@ export async function saisirScoreOrganisateur(
     throw new Error("Non autorisé");
   }
 
-  const formatJeu = await formatJeuDuMatch(supabase, match.tournament_id);
+  // match.tournament_id est garanti non null ci-dessus : le format vient
+  // toujours de tournaments.format_jeu ici, match.format_jeu (toujours null
+  // pour un match de tournoi) n'est jamais utilisé.
+  const formatJeu = await formatJeuDuMatch(supabase, match.tournament_id, match.format_jeu ?? null);
 
   let vainqueurId: string;
   if (abandonParId) {

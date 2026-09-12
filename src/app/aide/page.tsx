@@ -322,9 +322,12 @@ export default async function AidePage() {
             ou <strong>2 sets gagnants avec super tie-break</strong> — dans ce second format, le 3e
             set (s&apos;il est nécessaire) se joue en super tie-break à 10 points (2 points
             d&apos;écart minimum), indiqué directement en points sans parenthèses (ex.{" "}
-            <strong>6-4 3-6 10-6</strong>). Un match issu d&apos;un défi ou déclaré directement
-            utilise toujours le format classique ; seul un tournoi peut choisir l&apos;autre format,
-            à sa création (voir ci-dessous).
+            <strong>6-4 3-6 10-6</strong>). Pour un match issu d&apos;un défi ou déclaré directement
+            (« Mes matchs à jouer »), c&apos;est le premier joueur à saisir un score qui choisit le
+            format — classique par défaut — et ce choix est ensuite figé pour ce match (contre-
+            proposition et validation automatique le réutilisent tel quel). Pour un match de
+            tournoi, le format vient du tournoi (choisi à sa création, voir ci-dessous) : aucun
+            sélecteur n&apos;apparaît à la saisie.
           </li>
           <li>
             La date réelle du match est demandée en même temps (pré-remplie à aujourd&apos;hui,
