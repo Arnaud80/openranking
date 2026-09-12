@@ -11,7 +11,7 @@ import {
 import { contreProposer, mettreEnLitige, proposerScore, validerScore } from "@/lib/matches";
 import { formatDate, formatElo, heuresRestantes, nomAffiche, resultatBadge } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
-import { scoreDuPointDeVue, vainqueurAbandon, vainqueurScore } from "@/lib/score";
+import { FORMAT_JEU_PAR_DEFAUT, scoreDuPointDeVue, vainqueurAbandon, vainqueurScore } from "@/lib/score";
 import { ScoreEntryForm } from "@/components/score-entry-form";
 import { PlayerHoverCard } from "@/components/player-hover-card";
 import { Avatar } from "@/components/avatar";
@@ -189,7 +189,7 @@ export default async function ChallengesPage({
   const { data: aValider } = await supabase
     .from("matches")
     .select(
-      "id, score_propose, nb_rappels_envoyes, propose_par_id, joueur1_id, joueur2_id, abandon_par_id, challenge_id, tournament_id, date_jouee, message_score"
+      "id, score_propose, nb_rappels_envoyes, propose_par_id, joueur1_id, joueur2_id, abandon_par_id, challenge_id, tournament_id, date_jouee, message_score, tournament:tournament_id(format_jeu)"
     )
     .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
     .in("statut", ["en_attente", "contre_proposition"])
@@ -198,7 +198,7 @@ export default async function ChallengesPage({
 
   const { data: aJouer } = await supabase
     .from("matches")
-    .select("id, joueur1_id, joueur2_id, challenge_id, tournament:tournament_id(nom)")
+    .select("id, joueur1_id, joueur2_id, challenge_id, tournament:tournament_id(nom, format_jeu)")
     .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
     .eq("statut", "en_attente")
     .is("score_propose", null);
@@ -464,9 +464,10 @@ export default async function ChallengesPage({
       <div className="section-gap">
         {(aValider ?? []).length === 0 && <p className="text-note">Aucun score en attente de validation.</p>}
         {(aValider ?? []).map((m: any) => {
+          const formatJeu = m.tournament?.format_jeu ?? FORMAT_JEU_PAR_DEFAUT;
           const vainqueurId = m.abandon_par_id
             ? vainqueurAbandon(m.abandon_par_id, m.joueur1_id, m.joueur2_id)
-            : vainqueurScore(m.score_propose, m.joueur1_id, m.joueur2_id);
+            : vainqueurScore(m.score_propose, m.joueur1_id, m.joueur2_id, formatJeu);
           const adversaireId = m.joueur1_id === user.id ? m.joueur2_id : m.joueur1_id;
           // Toujours affiché du point de vue du vainqueur, quel que soit le
           // joueur qui consulte (cf. CLAUDE.md, convention 2026-07-30).
@@ -527,6 +528,7 @@ export default async function ChallengesPage({
                       joueur2={{ id: m.joueur2_id, nom: nomAffiche(profils.get(m.joueur2_id)) }}
                       submitLabel="Envoyer"
                       buttonClassName="pill pill--glass"
+                      formatJeu={formatJeu}
                     />
                   </details>
                   <form action={litige} className="form-inline">
@@ -563,6 +565,7 @@ export default async function ChallengesPage({
                   joueur1={{ id: m.joueur1_id, nom: nomAffiche(profils.get(m.joueur1_id)) }}
                   joueur2={{ id: m.joueur2_id, nom: nomAffiche(profils.get(m.joueur2_id)) }}
                   submitLabel="Enregistrer le résultat"
+                  formatJeu={m.tournament?.format_jeu ?? FORMAT_JEU_PAR_DEFAUT}
                 />
               </div>
             </div>

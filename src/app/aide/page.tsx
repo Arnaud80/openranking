@@ -318,6 +318,15 @@ export default async function AidePage() {
             L&apos;application vérifie que le score saisi correspond bien au vainqueur déclaré.
           </li>
           <li>
+            Deux formats de jeu existent : <strong>2 sets gagnants classiques</strong> (par défaut)
+            ou <strong>2 sets gagnants avec super tie-break</strong> — dans ce second format, le 3e
+            set (s&apos;il est nécessaire) se joue en super tie-break à 10 points (2 points
+            d&apos;écart minimum), indiqué directement en points sans parenthèses (ex.{" "}
+            <strong>6-4 3-6 10-6</strong>). Un match issu d&apos;un défi ou déclaré directement
+            utilise toujours le format classique ; seul un tournoi peut choisir l&apos;autre format,
+            à sa création (voir ci-dessous).
+          </li>
+          <li>
             La date réelle du match est demandée en même temps (pré-remplie à aujourd&apos;hui,
             jamais dans le futur) — elle sert à afficher la vraie date de la rencontre, distincte
             de la date de validation du score. Un petit message personnel facultatif peut aussi
@@ -350,6 +359,13 @@ export default async function AidePage() {
           (par défaut), <strong>Masculin</strong> ou <strong>Féminin</strong> — ce choix est
           définitif. Seuls les joueurs du genre correspondant peuvent ensuite s&apos;y inscrire ou
           y être invités.
+        </p>
+        <p>
+          L&apos;organisateur choisit aussi le <strong>format de jeu</strong> des matchs du
+          tournoi — <strong>2 sets gagnants classiques</strong> (par défaut) ou{" "}
+          <strong>2 sets gagnants avec super tie-break</strong> au 3e set (voir la section{" "}
+          <a href="#scores">Saisie et validation d&apos;un score</a> ci-dessus) — également
+          définitif une fois le tournoi créé.
         </p>
         <p>
           L&apos;organisateur peut inviter des joueurs déjà inscrits sur Openranking, inviter par

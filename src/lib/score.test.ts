@@ -8,6 +8,8 @@ import {
   vainqueurScore,
 } from "./score";
 
+const SUPER_TIE_BREAK = "deux_sets_gagnants_super_tie_break" as const;
+
 describe("isScoreValide", () => {
   it("accepte un score à deux sets (2-0 pour le joueur A)", () => {
     expect(isScoreValide("6-4 6-3")).toBe(true);
@@ -182,5 +184,52 @@ describe("vainqueurAbandon", () => {
   it("désigne l'autre joueur que celui qui a abandonné", () => {
     expect(vainqueurAbandon("A", "A", "B")).toBe("B");
     expect(vainqueurAbandon("B", "A", "B")).toBe("A");
+  });
+});
+
+describe("scoreErreur — format super tie-break", () => {
+  it("accepte un 3e set en super tie-break (10 points, 2 d'écart)", () => {
+    expect(scoreErreur("6-4 3-6 10-6", SUPER_TIE_BREAK)).toBeNull();
+    expect(scoreErreur("6-4 3-6 10-8", SUPER_TIE_BREAK)).toBeNull();
+    expect(scoreErreur("6-4 3-6 12-10", SUPER_TIE_BREAK)).toBeNull();
+  });
+
+  it("refuse un super tie-break sous 10 points", () => {
+    expect(scoreErreur("6-4 3-6 9-7", SUPER_TIE_BREAK)).toMatch(/super tie-break possible/);
+  });
+
+  it("refuse un super tie-break à moins de 2 points d'écart", () => {
+    expect(scoreErreur("6-4 3-6 10-9", SUPER_TIE_BREAK)).toMatch(/super tie-break possible/);
+  });
+
+  it("refuse des parenthèses sur le super tie-break", () => {
+    expect(scoreErreur("6-4 3-6 10-8(4)", SUPER_TIE_BREAK)).toMatch(/sans parenthèses/);
+  });
+
+  it("n'affecte pas la validation des 2 premiers sets (toujours des sets classiques)", () => {
+    expect(scoreErreur("6-5 3-6 10-6", SUPER_TIE_BREAK)).toMatch(/n'est pas un score de set possible/);
+  });
+
+  it("n'affecte pas un score en 2 sets (pas de 3e set à départager)", () => {
+    expect(scoreErreur("6-4 6-3", SUPER_TIE_BREAK)).toBeNull();
+  });
+
+  it("le format par défaut refuse un 3e set écrit en points façon super tie-break", () => {
+    expect(scoreErreur("6-4 3-6 10-6")).toMatch(/n'est pas un score de set possible/);
+  });
+});
+
+describe("vainqueurScore — format super tie-break", () => {
+  it("désigne le vainqueur à partir d'un 3e set en super tie-break", () => {
+    expect(vainqueurScore("6-4 3-6 10-6", "A", "B", SUPER_TIE_BREAK)).toBe("A");
+    expect(vainqueurScore("3-6 6-4 8-10", "A", "B", SUPER_TIE_BREAK)).toBe("B");
+  });
+
+  it("renvoie null pour un super tie-break invalide même si formatJeu est précisé", () => {
+    expect(vainqueurScore("6-4 3-6 9-7", "A", "B", SUPER_TIE_BREAK)).toBeNull();
+  });
+
+  it("un score valide en super tie-break est rejeté par le format par défaut", () => {
+    expect(vainqueurScore("6-4 3-6 10-6", "A", "B")).toBeNull();
   });
 });
