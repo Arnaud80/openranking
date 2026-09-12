@@ -11,7 +11,7 @@ import {
 import { contreProposer, mettreEnLitige, proposerScore, validerScore } from "@/lib/matches";
 import { formatDate, formatElo, heuresRestantes, nomAffiche, resultatBadge } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
-import { FORMAT_JEU_PAR_DEFAUT, scoreDuPointDeVue, vainqueurAbandon, vainqueurScore } from "@/lib/score";
+import { FORMAT_JEU_PAR_DEFAUT, scoreDuPointDeVue, vainqueurAbandon, vainqueurScore, type FormatJeu } from "@/lib/score";
 import { ScoreEntryForm } from "@/components/score-entry-form";
 import { PlayerHoverCard } from "@/components/player-hover-card";
 import { Avatar } from "@/components/avatar";
@@ -75,6 +75,7 @@ async function proposer(formData: FormData) {
   const abandonParId = formData.get("abandon_par_id");
   const dateJouee = formData.get("date_jouee");
   const message = formData.get("message");
+  const formatJeu = formData.get("format_jeu");
   await proposerScore(
     String(formData.get("match_id")),
     user.id,
@@ -82,7 +83,8 @@ async function proposer(formData: FormData) {
     vainqueurId ? String(vainqueurId) : null,
     abandonParId ? String(abandonParId) : null,
     dateJouee ? String(dateJouee) : null,
-    message ? String(message) : null
+    message ? String(message) : null,
+    formatJeu ? (String(formatJeu) as FormatJeu) : null
   );
   revalidatePath("/challenges");
 }
@@ -189,7 +191,7 @@ export default async function ChallengesPage({
   const { data: aValider } = await supabase
     .from("matches")
     .select(
-      "id, score_propose, nb_rappels_envoyes, propose_par_id, joueur1_id, joueur2_id, abandon_par_id, challenge_id, tournament_id, date_jouee, message_score, tournament:tournament_id(format_jeu)"
+      "id, score_propose, nb_rappels_envoyes, propose_par_id, joueur1_id, joueur2_id, abandon_par_id, challenge_id, tournament_id, date_jouee, message_score, format_jeu, tournament:tournament_id(format_jeu)"
     )
     .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
     .in("statut", ["en_attente", "contre_proposition"])
@@ -464,7 +466,7 @@ export default async function ChallengesPage({
       <div className="section-gap">
         {(aValider ?? []).length === 0 && <p className="text-note">Aucun score en attente de validation.</p>}
         {(aValider ?? []).map((m: any) => {
-          const formatJeu = m.tournament?.format_jeu ?? FORMAT_JEU_PAR_DEFAUT;
+          const formatJeu = m.format_jeu ?? m.tournament?.format_jeu ?? FORMAT_JEU_PAR_DEFAUT;
           const vainqueurId = m.abandon_par_id
             ? vainqueurAbandon(m.abandon_par_id, m.joueur1_id, m.joueur2_id)
             : vainqueurScore(m.score_propose, m.joueur1_id, m.joueur2_id, formatJeu);
@@ -566,6 +568,7 @@ export default async function ChallengesPage({
                   joueur2={{ id: m.joueur2_id, nom: nomAffiche(profils.get(m.joueur2_id)) }}
                   submitLabel="Enregistrer le résultat"
                   formatJeu={m.tournament?.format_jeu ?? FORMAT_JEU_PAR_DEFAUT}
+                  formatJeuModifiable={!m.tournament}
                 />
               </div>
             </div>

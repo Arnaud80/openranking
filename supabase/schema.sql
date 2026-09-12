@@ -205,6 +205,7 @@ create table public.matches (
   abandon_par_id uuid references public.users(id), -- renseigné si le match s'est terminé par abandon : l'autre joueur est vainqueur quel que soit score_propose
   date_jouee date, -- date réelle de la rencontre, saisie avec le score (cf. migration 023) ; distincte de updated_at, qui reflète la date de validation, pas celle du match
   message_score text check (message_score is null or char_length(message_score) <= 300), -- petit mot personnel facultatif joint à la saisie du score, repris dans l'email de notification (cf. migration 023)
+  format_jeu text check (format_jeu is null or format_jeu in ('deux_sets_gagnants', 'deux_sets_gagnants_super_tie_break')), -- format choisi à la 1ère saisie de score pour un match hors tournoi ; null = pas encore choisi, ou match de tournoi (format lu depuis tournaments.format_jeu) — cf. migration 025 et src/lib/matches.ts
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
