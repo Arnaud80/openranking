@@ -68,6 +68,19 @@ configured via the API or dashboard (GitHub returns "Upgrade to GitHub Pro or ma
 public"). Nothing server-side currently blocks a direct push or PR to `main` — the rule above is
 enforced by convention only, so follow it deliberately.
 
+### CI status checks that appear stuck
+
+The GitHub Actions status-polling tools used in this environment (`get_workflow_run` in
+particular) have repeatedly returned stale/cached `in_progress` results for a run that had already
+completed successfully seconds or minutes earlier — confirmed more than once by cross-checking with
+the more granular `list_workflow_jobs`/`get_check_runs`, and once by calling `cancel_workflow_run`
+and getting back `409 Cannot cancel a workflow run that is completed`. A run that looks stuck on
+`npm ci`/`npm run build` for a couple of minutes is very often not actually stuck. **Policy: don't
+ask the user for intervention on a CI check that looks stuck. Instead, wait ~2 minutes (background
+wait, not a blocking sleep) and re-poll — cross-checking via `list_workflow_jobs` rather than
+trusting a single `get_workflow_run` reading — before concluding anything is really wrong. Only ask
+the user to intervene if it's still genuinely stuck (or has genuinely failed) after that wait.**
+
 ### Branch cleanup after a `develop` merge
 
 Once a `feature/xxx` PR is merged into `develop` (per the "pousse en préprod" flow above), delete
