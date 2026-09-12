@@ -5,6 +5,7 @@ import { awardTrophies } from "@/lib/trophies";
 import { createTournament, inviteByEmail, inviteExistingPlayer } from "@/lib/tournaments";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { nomAffiche } from "@/lib/format";
+import { FORMAT_JEU_PAR_DEFAUT, type FormatJeu } from "@/lib/score";
 import { TournamentWizard } from "@/components/tournament-wizard";
 
 async function creerTournoi(formData: FormData) {
@@ -24,6 +25,7 @@ async function creerTournoi(formData: FormData) {
   const format = String(formData.get("format") || "poule") as "poule" | "elimination_directe";
   const poolSize = Number(formData.get("pool_size") || 4) || null;
   const mixite = String(formData.get("mixite") || "mixte") as "mixte" | "masculin" | "feminin";
+  const formatJeu = (String(formData.get("format_jeu") || FORMAT_JEU_PAR_DEFAUT) as FormatJeu);
   const lienInvitation = String(formData.get("lien_invitation") || "") || undefined;
 
   const tournoi = await createTournament({
@@ -33,6 +35,7 @@ async function creerTournoi(formData: FormData) {
     format,
     poolSize: format === "poule" ? poolSize : null,
     mixite,
+    formatJeu,
     dateDebut,
     dateFin,
     dateLimiteInscription,

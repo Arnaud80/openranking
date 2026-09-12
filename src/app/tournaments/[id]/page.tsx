@@ -26,7 +26,7 @@ import { ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
 import { facebookLiens, formatDate, formatElo, formatPeriode, libelleContact, nomAffiche } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { Avatar } from "@/components/avatar";
-import { scoreDuPointDeVue } from "@/lib/score";
+import { libelleFormatJeu, scoreDuPointDeVue } from "@/lib/score";
 import { TournamentPools } from "@/components/tournament-pools";
 import { PlayerHoverCard } from "@/components/player-hover-card";
 import { TournamentBracket } from "@/components/tournament-bracket";
@@ -621,7 +621,8 @@ export default async function TournamentDetailPage({
             ·{" "}
             {tournoi.format === "poule" ? "Poule" : "Élimination directe"} ·{" "}
             {tournoi.type === "ouvert" ? "Ouvert" : "Privé"} ·{" "}
-            {tournoi.mixite === "mixte" ? "Mixte" : tournoi.mixite === "masculin" ? "Masculin" : "Féminin"}
+            {tournoi.mixite === "mixte" ? "Mixte" : tournoi.mixite === "masculin" ? "Masculin" : "Féminin"} ·{" "}
+            {libelleFormatJeu(tournoi.format_jeu)}
             {formatPeriode(tournoi.date_debut, tournoi.date_fin) && ` · ${formatPeriode(tournoi.date_debut, tournoi.date_fin)}`}
             {!hasMatches &&
               tournoi.date_limite_inscription &&
@@ -1010,6 +1011,7 @@ export default async function TournamentDetailPage({
                       joueur2={{ id: m.joueur2_id, nom: nom2 }}
                       submitLabel="Saisir le score"
                       hiddenFields={{ tournament_id: tournoi.id }}
+                      formatJeu={tournoi.format_jeu}
                     />
                   </div>
                 )}
