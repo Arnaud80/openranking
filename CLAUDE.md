@@ -622,6 +622,22 @@ run with an active user session:
   backs "Prochaines rencontres" — no new query) with a link to `/challenges` to enter the score, so an
   accepted-but-unplayed défi is no longer visible only on "Prochaines rencontres" or "Mes matchs à
   jouer" on `/challenges`.
+  **This "Matchs à jouer" section only ever covered the score-less half of "active" — a second,
+  identical gap remained for a match with a score already in play (proposed, counter-proposed, or in
+  litige)**, bug reported 2026-09-12 ("impossible de re-défier ce joueur" despite no visible pending
+  défi or "Matchs à jouer" entry, `rencontres` on the homepage filters `.is("score_propose", null)`
+  so a match with a score already proposed drops out of it entirely, and `matchsDefiAJouer` only
+  subsets `rencontres`). Fixed the same way: a new `matchsEnValidation` query
+  (`src/app/page.tsx`) selects non-tournament matches in `en_attente`/`contre_proposition`/`litige`
+  with `score_propose` non-null (`litige` always has one — a score must be submitted before it can be
+  disputed — so this single `not("score_propose", "is", null)` covers all three statuses, matching
+  exactly what `getActiveChallengeMatchesInfo` counts as "active" minus its own `score_propose`-less
+  matches, already covered by `matchsDefiAJouer`), rendered as a new "En cours de validation" section
+  in the same card — "Litige en cours de résolution", "Valider le score →" when the current user is
+  not `propose_par_id`, or "En attente de la validation de l'adversaire" otherwise. Between the two
+  sections, every match status `getActiveChallengeMatchesInfo`/`getDefiPossibilite` treats as
+  blocking a new défi with the same opponent is now visible on the homepage; extend both together if
+  a future status is added to that blocking set.
 
 `generateMatches`, `autoGenerateIfDeadlinePassed`, `relancerOuValiderAuto`, and the private
 `applyEloAndClose` all gained an optional trailing `supabase` client parameter (default
