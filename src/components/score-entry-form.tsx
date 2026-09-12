@@ -4,6 +4,7 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import {
   FORMAT_JEU_PAR_DEFAUT,
+  libelleFormatJeu,
   scoreErreur,
   scoreErreurAbandon,
   scoreFormatHelp,
@@ -233,39 +234,47 @@ export function ScoreEntryForm({
           <span>Abandon en cours de match</span>
         </label>
 
-        {formatJeuModifiable && (
-          <div className="field">
-            <span>Format de jeu</span>
-            <div className="pill-toggle">
-              <button
-                type="button"
-                className={`pill pill--sm ${formatJeuSaisi === "deux_sets_gagnants" ? "pill--primary" : "pill--outline"}`}
-                onClick={() => {
-                  setFormatJeuSaisi("deux_sets_gagnants");
-                  setErreur(null);
-                }}
-              >
-                2 sets gagnants
-              </button>
-              <button
-                type="button"
-                className={`pill pill--sm ${formatJeuSaisi === "deux_sets_gagnants_super_tie_break" ? "pill--primary" : "pill--outline"}`}
-                onClick={() => {
-                  setFormatJeuSaisi("deux_sets_gagnants_super_tie_break");
-                  setErreur(null);
-                }}
-              >
-                2 sets gagnants + super tie-break
-              </button>
-            </div>
-            <p className="text-note">
-              {formatJeuSaisi === "deux_sets_gagnants_super_tie_break"
-                ? "Le 3e set, si nécessaire, se joue en super tie-break (10 points, 2 points d'écart minimum)."
-                : "3e set classique en cas d'égalité 1 set partout."}{" "}
-              Ce choix est figé pour ce match une fois le score enregistré.
-            </p>
-          </div>
-        )}
+        <div className="field">
+          <span>Format de jeu</span>
+          {formatJeuModifiable ? (
+            <>
+              <div className="pill-toggle">
+                <button
+                  type="button"
+                  className={`pill pill--sm ${formatJeuSaisi === "deux_sets_gagnants" ? "pill--primary" : "pill--outline"}`}
+                  onClick={() => {
+                    setFormatJeuSaisi("deux_sets_gagnants");
+                    setErreur(null);
+                  }}
+                >
+                  2 sets gagnants
+                </button>
+                <button
+                  type="button"
+                  className={`pill pill--sm ${formatJeuSaisi === "deux_sets_gagnants_super_tie_break" ? "pill--primary" : "pill--outline"}`}
+                  onClick={() => {
+                    setFormatJeuSaisi("deux_sets_gagnants_super_tie_break");
+                    setErreur(null);
+                  }}
+                >
+                  2 sets gagnants + super tie-break
+                </button>
+              </div>
+              <p className="text-note">
+                {formatJeuSaisi === "deux_sets_gagnants_super_tie_break"
+                  ? "Le 3e set, si nécessaire, se joue en super tie-break (10 points, 2 points d'écart minimum)."
+                  : "3e set classique en cas d'égalité 1 set partout."}{" "}
+                Ce choix est figé pour ce match une fois le score enregistré.
+              </p>
+            </>
+          ) : (
+            // Format non modifiable ici (fixé par le tournoi, ou déjà choisi à
+            // la 1ère saisie pour un match sans tournoi, cf. formatJeuModifiable
+            // plus haut) — rappelé quand même pour que la saisie du score se
+            // fasse en connaissance de cause.
+            <p className="text-note">Format de jeu de ce match : {libelleFormatJeu(formatJeuSaisi)}.</p>
+          )}
+        </div>
 
         <label className="field">
           <span>

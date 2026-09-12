@@ -3,7 +3,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { getPublicProfiles, type PublicProfile } from "@/lib/public-profiles";
 import { getDefiPossibilite, type DefiPossibilite } from "@/lib/challenges";
-import { scoreDuPointDeVue } from "@/lib/score";
+import { FORMAT_JEU_PAR_DEFAUT, scoreDuPointDeVue, type FormatJeu } from "@/lib/score";
 
 /** Le userId venant du client est interpolé dans des filtres `.or(...)`
  * PostgREST : on refuse tout ce qui n'est pas un UUID pour éviter une
@@ -50,6 +50,10 @@ export type RecentMatch = {
    * updatedAt pour l'affichage quand elle est présente : updatedAt reflète
    * la date de validation du score, pas celle du match. */
   dateJouee: string | null;
+  /** Format de jeu de ce match (cf. src/lib/score.ts) — celui du tournoi
+   * s'il en appartient un, sinon celui choisi à la 1ère saisie de score
+   * (matches.format_jeu), sinon le format par défaut. */
+  formatJeu: FormatJeu;
 };
 
 /**
@@ -120,7 +124,9 @@ export async function getPlayerRecentMatches(userId: string, limit = 10): Promis
   const supabase = createClient();
   const { data } = await supabase
     .from("matches")
-    .select("id, joueur1_id, joueur2_id, score_propose, vainqueur_id, abandon_par_id, updated_at, date_jouee")
+    .select(
+      "id, joueur1_id, joueur2_id, score_propose, vainqueur_id, abandon_par_id, updated_at, date_jouee, format_jeu, tournament:tournament_id(format_jeu)"
+    )
     .or(`joueur1_id.eq.${userId},joueur2_id.eq.${userId}`)
     .in("statut", ["valide", "valide_auto"])
     .order("updated_at", { ascending: false })
@@ -135,5 +141,6 @@ export async function getPlayerRecentMatches(userId: string, limit = 10): Promis
     score: scoreDuPointDeVue(m.score_propose, m.joueur1_id === m.vainqueur_id),
     updatedAt: m.updated_at,
     dateJouee: m.date_jouee,
+    formatJeu: (m.format_jeu ?? m.tournament?.format_jeu ?? FORMAT_JEU_PAR_DEFAUT) as FormatJeu,
   }));
 }

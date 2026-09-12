@@ -327,7 +327,8 @@ export default async function AidePage() {
             format — classique par défaut — et ce choix est ensuite figé pour ce match (contre-
             proposition et validation automatique le réutilisent tel quel). Pour un match de
             tournoi, le format vient du tournoi (choisi à sa création, voir ci-dessous) : aucun
-            sélecteur n&apos;apparaît à la saisie.
+            sélecteur n&apos;apparaît à la saisie, le format applicable est simplement rappelé.
+            Le format utilisé est aussi indiqué sur chaque match dans « Mes derniers matchs ».
           </li>
           <li>
             La date réelle du match est demandée en même temps (pré-remplie à aujourd&apos;hui,
