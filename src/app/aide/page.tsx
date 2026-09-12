@@ -313,8 +313,9 @@ export default async function AidePage() {
         <ol>
           <li>
             Un des deux joueurs saisit le score et désigne qui a gagné ; le format attendu est
-            celui du tennis en 2 sets gagnants (ex. <strong>6-4 3-6 7-5</strong>), avec le score
-            du tie-break entre parenthèses le cas échéant (ex. <strong>7-6(4)</strong>).
+            celui du tennis en 2 sets gagnants (ex. <strong>6-4 3-6 7-5</strong>). Le score du
+            tie-break d&apos;un set à 7-6 ne se saisit pas, seul le résultat du set compte (ex.{" "}
+            <strong>7-6</strong>, pas <strong>7-6(4)</strong>).
             L&apos;application vérifie que le score saisi correspond bien au vainqueur déclaré.
           </li>
           <li>
