@@ -27,8 +27,12 @@ describe("isScoreValide", () => {
     expect(isScoreValide("6-4 3-6 5-7")).toBe(true);
   });
 
-  it("accepte un tie-break entre parenthèses sur un set à 7-6", () => {
+  it("accepte un tie-break entre parenthèses sur un set à 7-6 (tolérance rétrocompatible, plus requis)", () => {
     expect(isScoreValide("7-6(4) 6-3")).toBe(true);
+  });
+
+  it("accepte un 7-6 sans le score du tie-break (nouveau comportement par défaut)", () => {
+    expect(isScoreValide("7-6 6-3")).toBe(true);
   });
 
   it("accepte tous les scores de set à 6 jeux avec 2 jeux d'écart", () => {
@@ -81,10 +85,6 @@ describe("isScoreValide", () => {
     expect(isScoreValide("6-4(3) 6-3")).toBe(false);
   });
 
-  it("refuse un 7-6 sans le score du tie-break", () => {
-    expect(isScoreValide("7-6 6-3")).toBe(false);
-  });
-
   it("refuse un 3e set alors que les 2 premiers sont déjà gagnés par le même joueur", () => {
     expect(isScoreValide("6-4 6-3 6-2")).toBe(false);
     expect(isScoreValide("3-6 4-6 3-6")).toBe(false);
@@ -104,8 +104,8 @@ describe("scoreErreur", () => {
     expect(scoreErreur("6-5 6-3")).toMatch(/n'est pas un score de set possible/);
   });
 
-  it("signale un tie-break manquant", () => {
-    expect(scoreErreur("7-6 6-3")).toMatch(/tie-break/);
+  it("un 7-6 sans score de tie-break est valide", () => {
+    expect(scoreErreur("7-6 6-3")).toBeNull();
   });
 
   it("signale un 3e set impossible", () => {
