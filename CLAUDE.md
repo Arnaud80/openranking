@@ -81,23 +81,40 @@ wait, not a blocking sleep) and re-poll — cross-checking via `list_workflow_jo
 trusting a single `get_workflow_run` reading — before concluding anything is really wrong. Only ask
 the user to intervene if it's still genuinely stuck (or has genuinely failed) after that wait.**
 
+### Remote branch deletion is automatic (GitHub setting), not something to do by hand
+
+**"Automatically delete head branches" is enabled on this repo** (`Settings → General → Pull
+Requests`, turned on 2026-09-12) — GitHub itself deletes a PR's head branch server-side the instant
+that PR is merged. **Don't run `git push origin --delete <branch>` yourself** — with this setting on
+it's redundant (the branch is typically already gone by the time a merge tool call returns), and
+from a Claude Code **cloud/remote session** it fails outright: git push there goes through a scoped,
+temporary proxy credential that allows creating/updating refs but returns `HTTP 403` on ref
+*deletion* specifically (confirmed 2026-09-12, `PR #120` — `git push origin --delete
+claude/zealous-cerf-i3dmkx` failed with `403`/`RPC failed` even though the branch was already fully
+merged). A local session using your own GitHub credentials wouldn't hit this, which is exactly why
+the gap went unnoticed until coworking/cloud sessions started doing this routine cleanup — but
+relying on GitHub's own auto-delete sidesteps the permission question entirely and behaves
+identically whether the merge happened from a local or a cloud session, so **use it instead of a
+manual remote delete in either case.**
+
 ### Branch cleanup after a `develop` merge
 
 Once a `feature/xxx` PR is merged into `develop` (per the "pousse en préprod" flow above), delete
-that feature branch immediately — both local (`git branch -d <branch>`) and remote
-(`git push origin --delete <branch>`) — without asking first. Confirmed 2026-07-28: this is routine
-and doesn't need confirmation, unlike the production-promotion cleanup below (which stays gated on
-verifying the Vercel deploy, since prod is higher-stakes). Only delete the specific branch(es) that
-fed the merge just performed — don't bulk-clean other stale branches you notice while at it; that's
-a separate, explicit ask.
+the **local** branch immediately (`git branch -d <branch>`) without asking first — the remote side is
+handled automatically per above, nothing to push. Confirmed 2026-07-28: this is routine and doesn't
+need confirmation, unlike the production-promotion cleanup below (which stays gated on verifying the
+Vercel deploy, since prod is higher-stakes). Only delete the specific branch(es) that fed the merge
+just performed — don't bulk-clean other stale branches you notice while at it; that's a separate,
+explicit ask.
 
 ### Branch cleanup after a production promotion
 
 Once a `develop` → `main` promotion PR is merged, confirm the Vercel deploy actually succeeded
 before cleaning up — check the commit status on the merge commit:
 `gh api repos/{owner}/{repo}/commits/{sha}/status`, look for a status with `"context": "Vercel"`
-and `"state": "success"`. Only then delete the feature branch(es) that fed into that promotion
-(`git push origin --delete <branch>`), to keep the branch list from accumulating stale merged work.
+and `"state": "success"`. Only then delete the **local** feature branch(es) that fed into that
+promotion (`git branch -d <branch>`) — the remote copy is already gone via the auto-delete setting
+above.
 
 **Never delete `develop` or `main` themselves.** This already happened once: right after promoting
 `develop` → `main` (PR #12), `develop` was swept away along with the legitimately-stale feature
