@@ -16,6 +16,7 @@ import { ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
 import { getBaremeClassementFederal } from "@/lib/federal-ranking";
 import { getPlayerRecentMatches } from "@/lib/player-profile";
 import { getPublicProfiles } from "@/lib/public-profiles";
+import { libelleFormatJeu } from "@/lib/score";
 import {
   normaliserPseudoFacebook,
   nomAffiche,
@@ -477,7 +478,7 @@ export default async function ProfilePage({
                       </span>
                     </div>
                     <div className="sent-meta">
-                      {m.score} · {formatDate(m.dateJouee ?? m.updatedAt)}
+                      {m.score} · {formatDate(m.dateJouee ?? m.updatedAt)} · {libelleFormatJeu(m.formatJeu)}
                     </div>
                   </div>
                 ))}

@@ -69,6 +69,16 @@ function superTieBreakEstValide(pointsGagnant: number, pointsPerdant: number): b
   return pointsGagnant >= 10 && pointsGagnant - pointsPerdant >= 2;
 }
 
+/** Libellé court d'un format de jeu — réutilisé partout où le format doit
+ * être rappelé à l'utilisateur (récapitulatif de création de tournoi, note
+ * en lecture seule sur ScoreEntryForm quand le format n'est pas modifiable,
+ * historique des rencontres). */
+export function libelleFormatJeu(formatJeu: FormatJeu): string {
+  return formatJeu === "deux_sets_gagnants_super_tie_break"
+    ? "2 sets gagnants + super tie-break"
+    : "2 sets gagnants classiques";
+}
+
 /** Aide contextuelle pour la bulle d'aide "?" du formulaire de saisie —
  * référence les noms réels des deux joueurs pour lever toute ambiguïté sur
  * l'ordre de saisie. */

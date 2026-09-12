@@ -11,7 +11,14 @@ import {
 import { contreProposer, mettreEnLitige, proposerScore, validerScore } from "@/lib/matches";
 import { formatDate, formatElo, heuresRestantes, nomAffiche, resultatBadge } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
-import { FORMAT_JEU_PAR_DEFAUT, scoreDuPointDeVue, vainqueurAbandon, vainqueurScore, type FormatJeu } from "@/lib/score";
+import {
+  FORMAT_JEU_PAR_DEFAUT,
+  libelleFormatJeu,
+  scoreDuPointDeVue,
+  vainqueurAbandon,
+  vainqueurScore,
+  type FormatJeu,
+} from "@/lib/score";
 import { ScoreEntryForm } from "@/components/score-entry-form";
 import { PlayerHoverCard } from "@/components/player-hover-card";
 import { Avatar } from "@/components/avatar";
@@ -228,7 +235,9 @@ export default async function ChallengesPage({
       .neq("vainqueur_id", user.id),
     supabase
       .from("matches")
-      .select("id, joueur1_id, joueur2_id, score_propose, vainqueur_id, abandon_par_id, updated_at, date_jouee")
+      .select(
+        "id, joueur1_id, joueur2_id, score_propose, vainqueur_id, abandon_par_id, updated_at, date_jouee, format_jeu, tournament:tournament_id(format_jeu)"
+      )
       .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
       .in("statut", ["valide", "valide_auto"])
       .order("updated_at", { ascending: false })
@@ -589,6 +598,7 @@ export default async function ChallengesPage({
           // joueur qui consulte son palmarès (cf. CLAUDE.md, convention
           // 2026-07-30) — le badge V/D(+a) porte le résultat individuel.
           const scoreAffiche = scoreDuPointDeVue(m.score_propose, m.joueur1_id === m.vainqueur_id);
+          const formatJeu = m.format_jeu ?? m.tournament?.format_jeu ?? FORMAT_JEU_PAR_DEFAUT;
           return (
             <div key={m.id} className="card recent-match-card">
               <div className="card-head-row">
@@ -603,7 +613,7 @@ export default async function ChallengesPage({
                 </span>
               </div>
               <div className="sent-meta">
-                {scoreAffiche} · {formatDate(m.date_jouee ?? m.updated_at)}
+                {scoreAffiche} · {formatDate(m.date_jouee ?? m.updated_at)} · {libelleFormatJeu(formatJeu)}
               </div>
             </div>
           );

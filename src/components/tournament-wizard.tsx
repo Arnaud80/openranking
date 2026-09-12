@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { PlayerSearchPicker, type SearchableJoueur } from "@/components/player-search-picker";
-import { FORMAT_JEU_PAR_DEFAUT, type FormatJeu } from "@/lib/score";
+import { FORMAT_JEU_PAR_DEFAUT, libelleFormatJeu, type FormatJeu } from "@/lib/score";
 
 type StepKey = "infos" | "format" | "invitations" | "recap";
 
@@ -382,11 +382,7 @@ export function TournamentWizard({
             </div>
             <div className="recap-row">
               <span>Format de jeu</span>
-              <strong>
-                {formatJeu === "deux_sets_gagnants_super_tie_break"
-                  ? "2 sets gagnants + super tie-break"
-                  : "2 sets gagnants"}
-              </strong>
+              <strong>{libelleFormatJeu(formatJeu)}</strong>
             </div>
             {isPrivate && (
               <>
