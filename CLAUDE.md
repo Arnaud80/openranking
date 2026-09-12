@@ -479,9 +479,12 @@ validation delay) rather than hardcoding them:
   `is_deleted` on the opponent, and the active-match cap (`getActiveChallengeMatchesInfo`, imported
   from `challenges.ts` — the only intentional cross-import between these two otherwise-decoupled
   files) checked for **both** players, plus a pairwise duplicate-active-match check mirroring
-  `createChallenge`'s. Notifies the opponent by email (`notifierAdversaire`) that a match was
-  logged against them, since — unlike a challenge-born match — they never took any action that
-  would otherwise tell them a match now exists. UI: `/challenges/new-match` (mirrors
+  `createChallenge`'s. **No longer emails the opponent at declaration time** (the original
+  `notifierAdversaire` call here — "X a enregistré un match joué contre vous... va y saisir le
+  score" — was removed 2026-09-12 per user feedback: it fired before any score existed and asked
+  nothing of the recipient, so it read as noise; the actionable notification is still sent once a
+  score is actually proposed, via `proposerScore`'s own `notifierAdversaire` call ("a saisi un
+  score"), same as for a challenge-born match). UI: `/challenges/new-match` (mirrors
   `/challenges/new`'s opponent-picker page, minus the personal-message field, which has no
   equivalent column outside `challenges`) plus a "+ Match déjà joué" entry point next to "+ Lancer
   un défi" on `/challenges`; both "Mes matchs à jouer" and "Score à valider" cards there show a
