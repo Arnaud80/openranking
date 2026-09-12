@@ -94,6 +94,7 @@ export default async function HomePage({
   let defisEnvoyes: any[] = [];
   let defisRecus: any[] = [];
   let rencontres: any[] = [];
+  let matchsEnValidation: any[] = [];
   let profils = new Map<string, { pseudo: string; prenom: string | null; nom: string | null }>();
 
   let monClassementFederal: string | null = null;
@@ -167,6 +168,29 @@ export default async function HomePage({
       .limit(3);
     rencontres = matchs ?? [];
 
+    // Matchs de défi/déclarés (hors tournoi) dont un score est déjà en jeu
+    // (proposé, contre-proposé, ou en litige) : ce sont exactement les
+    // statuts comptés comme "actifs" par getActiveChallengeMatchesInfo
+    // (cf. challenges.ts), donc ceux qui bloquent un nouveau défi avec le
+    // même adversaire — mais avant ce correctif ils n'apparaissaient nulle
+    // part sur l'accueil (ni `rencontres` ci-dessus, qui exclut tout match
+    // dont un score est déjà proposé, ni `matchsDefiAJouer` plus bas, qui ne
+    // couvre que les matchs sans score). Résultat : un joueur pouvait voir
+    // "Vous avez déjà un défi ou un match en cours avec ce joueur" au moment
+    // de tenter un nouveau défi sans jamais avoir vu ce match nulle part sur
+    // l'accueil. `litige` a toujours un score proposé (on ne peut mettre en
+    // litige qu'un score déjà soumis), donc `score_propose is not null`
+    // couvre les trois statuts sans requête séparée.
+    const { data: enValidation } = await supabase
+      .from("matches")
+      .select("id, statut, joueur1_id, joueur2_id, propose_par_id")
+      .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
+      .is("tournament_id", null)
+      .in("statut", ["en_attente", "contre_proposition", "litige"])
+      .not("score_propose", "is", null)
+      .order("updated_at", { ascending: false });
+    matchsEnValidation = enValidation ?? [];
+
     // Lecture publique du pseudo/prénom/nom (challenger + adversaires) via
     // get_public_profiles : une jointure imbriquée classique sur
     // public.users renvoie null pour quiconque n'est pas soi-même (RLS
@@ -176,6 +200,7 @@ export default async function HomePage({
       ...defisRecus.map((c: any) => c.challenger_id),
       ...defisEnvoyes.map((c: any) => c.opponent_id),
       ...rencontres.flatMap((m: any) => [m.joueur1_id, m.joueur2_id]),
+      ...matchsEnValidation.flatMap((m: any) => [m.joueur1_id, m.joueur2_id]),
     ]);
   }
 
@@ -554,6 +579,44 @@ export default async function HomePage({
                           </div>
                           <div className="expiry">
                             <Link href="/challenges">Saisir le score →</Link>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Matchs avec un score déjà en jeu (proposé, contre-proposé, ou
+                  en litige) : cf. matchsEnValidation ci-dessus — c'est
+                  précisément ce qui bloque un nouveau défi avec le même
+                  adversaire (getActiveChallengeMatchesInfo), donc ça doit être
+                  visible ici plutôt que de laisser le joueur découvrir le
+                  blocage sans jamais voir le match en cause. */}
+              {matchsEnValidation.length > 0 && (
+                <div className="stack-col">
+                  <div className="eyebrow eyebrow--sub">En cours de validation</div>
+                  {matchsEnValidation.map((m: any) => {
+                    const adversaireId = m.joueur1_id === user.id ? m.joueur2_id : m.joueur1_id;
+                    const adversaire = profils.get(adversaireId);
+                    const prenomAdversaire = adversaire?.prenom ?? adversaire?.pseudo ?? "Un joueur";
+                    const enLitige = m.statut === "litige";
+                    const jeDoisReagir = !enLitige && m.propose_par_id !== user.id;
+                    return (
+                      <div key={m.id} className="challenge-inline">
+                        <div>
+                          <div className="name">
+                            Match {enLitige ? "en litige" : "à valider"} avec{" "}
+                            <PlayerHoverCard userId={adversaireId}>{prenomAdversaire}</PlayerHoverCard>
+                          </div>
+                          <div className="expiry">
+                            {enLitige ? (
+                              "Litige en cours de résolution"
+                            ) : jeDoisReagir ? (
+                              <Link href="/challenges">Valider le score →</Link>
+                            ) : (
+                              "En attente de la validation de l'adversaire"
+                            )}
                           </div>
                         </div>
                       </div>
