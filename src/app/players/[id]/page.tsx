@@ -287,19 +287,28 @@ export default async function PlayerProfilePage({
         <div className="card" style={{ marginTop: 20 }}>
           <h2 className="list-heading">Derniers matchs</h2>
           <div className="section-gap">
-            {derniersMatchs.length === 0 && <p className="text-note">Aucun match terminé pour le moment.</p>}
+            {derniersMatchs.length === 0 && <p className="text-note">Aucun match pour le moment.</p>}
             {derniersMatchs.map((m) => (
               <div key={m.id} className="card recent-match-card">
                 <div className="card-head-row">
                   <div className="sent-name">
                     vs <PlayerHoverCard userId={m.adversaireId}>{nomAffiche(adversaires.get(m.adversaireId))}</PlayerHoverCard>
                   </div>
-                  <span
-                    className={`badge ${m.victoire ? "badge--accent" : "badge--gray"}`}
-                    title={`${m.victoire ? "Victoire" : "Défaite"}${m.abandon ? " par abandon" : ""}`}
-                  >
-                    {resultatBadge(m.victoire, m.abandon)}
-                  </span>
+                  {m.enAttenteValidation ? (
+                    <span
+                      className="badge badge--gray"
+                      title="Score proposé, en attente de validation par l'adversaire — pas encore comptabilisé au classement ELO"
+                    >
+                      ⏳ En attente
+                    </span>
+                  ) : (
+                    <span
+                      className={`badge ${m.victoire ? "badge--accent" : "badge--gray"}`}
+                      title={`${m.victoire ? "Victoire" : "Défaite"}${m.abandon ? " par abandon" : ""}`}
+                    >
+                      {resultatBadge(m.victoire, m.abandon)}
+                    </span>
+                  )}
                 </div>
                 <div className="sent-meta">
                   {m.score} · {formatDate(m.dateJouee ?? m.updatedAt)} · {libelleFormatJeu(m.formatJeu)}
