@@ -340,6 +340,13 @@ export default async function AidePage() {
           <li>L&apos;adversaire est notifié et peut valider ce score, le contester en soumettant sa propre proposition, ou le mettre en litige.</li>
           <li>Si l&apos;adversaire ne réagit pas sous 72h, le score est validé automatiquement.</li>
           <li>
+            Tant qu&apos;il n&apos;est pas validé, ce score déjà proposé apparaît dans « Mes derniers
+            matchs » avec un badge <strong>« ⏳ En attente »</strong> plutôt que le badge habituel
+            victoire/défaite — il reste provisoire et n&apos;est pas encore comptabilisé au
+            classement ELO tant que l&apos;adversaire (ou la validation automatique après 72h) ne
+            l&apos;a pas confirmé.
+          </li>
+          <li>
             Un match mis <strong>en litige</strong> est annulé : il n&apos;est comptabilisé dans
             le classement ELO d&apos;aucun des deux joueurs.
           </li>
