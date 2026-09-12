@@ -116,13 +116,35 @@ and `"state": "success"`. Only then delete the **local** feature branch(es) that
 promotion (`git branch -d <branch>`) — the remote copy is already gone via the auto-delete setting
 above.
 
-**Never delete `develop` or `main` themselves.** This already happened once: right after promoting
-`develop` → `main` (PR #12), `develop` was swept away along with the legitimately-stale feature
-branches during a routine "delete merged branches" cleanup — GitHub's UI doesn't distinguish a
-long-lived branch that just served as a PR head from a disposable one. It was recovered by pointing
-`develop` back at `main`'s tip (`git push origin origin/main:refs/heads/develop`), safe only because
-`main` was already a strict superset of `develop` at that moment. Double-check the branch name
-before any delete, and never bulk-delete without reviewing the list first.
+**Never delete `develop` or `main` themselves** — but as of the "Automatically delete head branches"
+setting (above), **`develop` now gets auto-deleted by GitHub on every single promotion, as a matter
+of course, not as a rare mistake.** The repo's default branch is `main` (`git remote show origin` →
+`HEAD branch: main`), not `develop`, and this repo can't mark `develop` protected (GitHub Pro
+required, see the branch-protection note earlier in this file) — so `develop`, being the head branch
+of a `develop → main` PR, has nothing to stop GitHub from deleting it the moment that PR merges.
+Confirmed live 2026-09-12 (`PR #121`): `develop` was gone from the branch list within seconds of the
+merge. **Treat this as an expected step of every promotion, not an incident**: right after merging a
+`develop → main` PR, check whether `develop` still exists
+(`mcp__github__list_branches` or `git ls-remote --heads origin develop`) and, if it's gone, recreate
+it immediately from `main`'s tip — `git push origin origin/main:refs/heads/develop` — safe precisely
+because `main` is a strict superset of `develop` at that exact moment (nothing has diverged yet).
+This is the same recovery command used the first time this happened by accident (PR #12, back when it
+took a manual "delete merged branches" cleanup to trigger), now just needed on a predictable schedule
+instead of an unpredictable one.
+
+**Side effect discovered 2026-09-12: an open PR targeting `develop` gets silently retargeted to
+`main` by GitHub the moment `develop` is deleted mid-flight.** While promoting `develop` → `main`
+(`PR #121`), a second PR (`#122`) was open against `develop` for an unrelated doc change; the instant
+`develop` disappeared, GitHub rewrote `#122`'s base to `main` (the repo's default branch) with no
+warning — merging it as-is would have pushed that change straight to `main`, skipping `develop`
+entirely, exactly the "PR #7" mistake described above. Caught by re-reading the PR before merging
+(`base.ref` had silently become `"main"`) and fixed with `update_pull_request(base: "develop")` once
+`develop` was recreated. **After any `develop → main` promotion, re-check the base of every other
+open PR that targeted `develop`** (not just recreate the branch) — one retargeted PR merged
+unnoticed reproduces the direct-to-`main` incident just as surely as a bad `--base` flag does.
+
+Double-check the branch name before any delete, and never bulk-delete without reviewing the list
+first.
 
 ## Versioning
 
