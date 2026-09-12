@@ -988,14 +988,14 @@ detail now lives only on `/aide#classement-elo`, which the card still links to.
 à jouer" on `/challenges`), counter-proposal ("Contre-proposer"), and organizer entry
 (`/tournaments/[id]`, via `saisirScoreOrganisateur`). It centralizes three things the PRD requires on
 every screen: format validation, a `?` help bubble, and a confirmation popup before anything is
-submitted — never a silent submit. **Single supported format: 2 sets gagnants (best of 3, no super
-tie-break)**, real tennis-score validation via `src/lib/score.ts` (pure functions, unit-tested in
-`score.test.ts`): each set must be a legal tennis set score (6-0 to 6-4, 7-5, or 7-6 with the
-tie-break score mandatory in parentheses, e.g. `7-6(4)`), exactly 2 or 3 sets total, with a 3rd set
-only valid if the first two were split 1-1 (otherwise the match would have ended after 2).
-`scoreErreur(score)` returns the specific reason a score is rejected (wrong set count, illegal set
-score, missing tie-break, would-have-ended-after-2-sets...) rather than a generic message —
-`isScoreValide` is just `scoreErreur(score) === null`, kept for callers that only need a boolean.
+submitted — never a silent submit. Real tennis-score validation via `src/lib/score.ts` (pure
+functions, unit-tested in `score.test.ts`): each set must be a legal tennis set score (6-0 to 6-4,
+7-5, or 7-6 — the tie-break score itself is not captured, cf. "Tie-break score dropped from set
+entry" below), exactly 2 or 3 sets total, with a 3rd set only valid if the first two were split 1-1
+(otherwise the match would have ended after 2). `scoreErreur(score)` returns the specific reason a
+score is rejected (wrong set count, illegal set score, would-have-ended-after-2-sets...) rather than
+a generic message — `isScoreValide` is just `scoreErreur(score) === null`, kept for callers that only
+need a boolean.
 **The winner is always derived from the score itself, never presumed** (`vainqueurScore(score,
 joueurAId, joueurBId)`, also in `score.ts`) — fixed 2026-07-29, replacing a design flaw where whoever
 submitted a score (self-entry, counter-propose) or was picked via a manual winner toggle (organizer
@@ -1036,6 +1036,22 @@ selector on:
   `formatJeuModifiable={false}`, no toggle rendered), same "fixed after first choice" posture as a
   tournament's. `declarerMatchNonPlanifie`/`createChallenge`/`acceptChallenge` don't collect a format
   at all — there's no format-agnostic step to attach it to before a score exists.
+
+**Tie-break score dropped from set entry** (changed 2026-09-12, same day): a normal set at 7-6/6-7
+no longer requires (or prompts for) the tie-break's own score — just the set result (`7-6`, not
+`7-6(4)`). `setEstValide` (`src/lib/score.ts`) treats the parenthetical tie-break group as optional
+rather than mandatory for a 7-6 set; `scoreErreur` no longer rejects a bare `7-6` with "doit préciser
+le score du tie-break". The parenthetical form (`7-6(4)`) is still *accepted* if present — not
+rejected — purely for backward compatibility with any match already proposed/pending before this
+change (`vainqueurScore`, called by `relancerOuValiderAuto`/`validerScore` on stored
+`matches.score_propose`, must keep validating those rows; rejecting the old format there would
+reproduce the exact "legacy score breaks the whole batch" bug documented in the pre-2026-07-29 data
+caveat further below) — but `scoreFormatHelp()`'s help-bubble text and `/aide#scores` no longer
+mention or ask for it. **This is deliberately scoped to a normal set's tie-break only** — the 3rd-set
+super tie-break of the `deux_sets_gagnants_super_tie_break` format is untouched: it was already
+entered as a plain points score with no parentheses (e.g. `10-6`, cf. "Two game formats" above), so
+there was nothing to drop there — it's the actual deciding set's score, not a supplementary detail
+on top of a regular set.
 
 `formatJeuDuMatch(supabase, tournamentId, matchFormatJeu)` (`matches.ts`, private) is the single place
 that resolves a match's format: the tournament's `format_jeu` if `tournament_id` is set (ignoring
