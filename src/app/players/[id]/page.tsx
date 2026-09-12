@@ -6,6 +6,7 @@ import { getPublicProfiles } from "@/lib/public-profiles";
 import { createChallenge } from "@/lib/challenges";
 import { MESSAGE_DEFI_MAX } from "@/lib/challenge-message";
 import { formatDate, formatElo, lienContact, nomAffiche, resultatBadge } from "@/lib/format";
+import { libelleFormatJeu } from "@/lib/score";
 import { CopyButton } from "@/components/copy-button";
 import { PlayerHoverCard } from "@/components/player-hover-card";
 import { Avatar } from "@/components/avatar";
@@ -301,7 +302,7 @@ export default async function PlayerProfilePage({
                   </span>
                 </div>
                 <div className="sent-meta">
-                  {m.score} · {formatDate(m.dateJouee ?? m.updatedAt)}
+                  {m.score} · {formatDate(m.dateJouee ?? m.updatedAt)} · {libelleFormatJeu(m.formatJeu)}
                 </div>
               </div>
             ))}

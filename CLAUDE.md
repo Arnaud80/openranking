@@ -994,6 +994,83 @@ impossible for a player to self-report their own loss. There is no winner picker
 `proposerScore`/`contreProposer`/`saisirScoreOrganisateur` (`matches.ts`) also re-check `scoreErreur`
 server-side as defense-in-depth against a bypassed client.
 
+**Two game formats — chosen at tournament creation, or at first score entry for a match with no
+tournament** (added 2026-09-12, migrations `024_format_jeu_tournoi.sql` and
+`025_format_jeu_matchs_hors_tournoi.sql`): `src/lib/score.ts` (`FormatJeu`, `FORMAT_JEU_PAR_DEFAUT`)
+supports **2 sets gagnants classiques** (default, unchanged rules) and **2 sets gagnants avec super
+tie-break**, where the 3rd set — if one is needed — is a super tie-break to 10 points (2-point margin,
+no upper bound, written directly in points with no parentheses, e.g. `10-6`, never a normal games
+score). Only the 3rd set's legality differs between the two formats — set count, the "1-1 split
+required before a 3rd set" rule, and sets 1/2 are identical — so `scoreErreur`/`isScoreValide`/
+`vainqueurScore`/`scoreFormatHelp` all took an added optional trailing `formatJeu` parameter (default
+`FORMAT_JEU_PAR_DEFAUT`) rather than becoming two parallel sets of functions.
+
+Two distinct places fix a match's format, since only a tournament has a creation step to put a
+selector on:
+- **Tournament matches**: `tournaments.format_jeu` (`TournamentWizard`'s "Format" step, alongside the
+  poule/élimination choice — a *different*, pre-existing `tournaments.format` column, don't confuse
+  the two), fixed forever after (same posture as `mixite` — no edit-panel control). Defaults to
+  classic for every tournament, including every one that already existed in preprod/prod before
+  migration 024, via the column's `not null default 'deux_sets_gagnants'` (same backfill-by-default
+  mechanism as `tournaments.mixite`, migration 018 — no separate backfill statement needed).
+- **Matches with no tournament** (challenge-born, or declared via `declarerMatchNonPlanifie` — no
+  creation-time step exists for either): the format is chosen on `ScoreEntryForm` at the *first* score
+  entry ("Mes matchs à jouer" → `proposerScore`), via the `formatJeuModifiable` prop (a "Format de
+  jeu" pill toggle, defaulting to classic) — sent as the `format_jeu` form field and persisted to the
+  new nullable `matches.format_jeu` (migration 025; `null` means "not chosen yet", or "irrelevant,
+  it's a tournament match"). Once set, it's **locked for that match**: `contreProposer` reads
+  `matches.format_jeu` but never rewrites it (`ScoreEntryForm`'s counter-proposal call site passes
+  `formatJeuModifiable={false}`, no toggle rendered), same "fixed after first choice" posture as a
+  tournament's. `declarerMatchNonPlanifie`/`createChallenge`/`acceptChallenge` don't collect a format
+  at all — there's no format-agnostic step to attach it to before a score exists.
+
+`formatJeuDuMatch(supabase, tournamentId, matchFormatJeu)` (`matches.ts`, private) is the single place
+that resolves a match's format: the tournament's `format_jeu` if `tournament_id` is set (ignoring
+`matchFormatJeu` entirely — a tournament's format isn't renegotiated match by match), else
+`matchFormatJeu` (`matches.format_jeu`, or the client's freshly-chosen value on the very first
+`proposerScore` call before the column is written) if set, else the default. Called by
+`proposerScore` (resolves from the client's choice, then writes it to `matches.format_jeu` — `null`
+for a tournament match, since that column is never the source of truth there), `contreProposer` (reads
+the already-stored `matches.format_jeu`, writes nothing), `saisirScoreOrganisateur` (tournament-only,
+`matchFormatJeu` always ignored in practice), and `validerScore`/`relancerOuValiderAuto` (read the
+stored value to recompute the winner before the match is finalized) — every one of these previously
+called `scoreErreur`/`vainqueurScore` with the implicit classic-only default, which would have wrongly
+rejected a legal super-tie-break score once either format-choosing path could produce one.
+
+**Once a match is terminal** (`matches.vainqueur_id` set), display never recomputes the *winner* from
+the score — it reads `vainqueur_id` directly and only reorders the stored score via
+`scoreDuPointDeVue`; only the *pre-validation* surfaces need `formatJeu` for **validation**: "Score à
+valider" and `ScoreEntryForm` on `/challenges` (both queries select `format_jeu` directly off
+`matches`, plus the match's tournament via the existing `tournament_id` foreign key embed,
+`tournament:tournament_id(format_jeu, ...)` — resolved as `m.format_jeu ?? m.tournament?.format_jeu ??
+FORMAT_JEU_PAR_DEFAUT`, same embed pattern already used for the tournament name on "Mes matchs à
+jouer") and the organizer's `ScoreEntryForm` on `/tournaments/[id]` (passes the already-loaded
+`tournoi.format_jeu` directly, `formatJeuModifiable` left at its `false` default). **When adding a new
+score-entry surface, thread `formatJeu` through the same way, and decide deliberately whether
+`formatJeuModifiable` applies** (only a match's first score entry, and only when it has no tournament)
+— the "every score-entry surface goes through `ScoreEntryForm`" convention above now includes this.
+
+**`ScoreEntryForm` always states the applicable format, even when it can't be changed** (added
+2026-09-12, same day as migration 025, after user feedback that a tournament match's score-entry
+screen gave no indication of which format applied): when `formatJeuModifiable` is `false`, the
+"Format de jeu" field renders a plain `libelleFormatJeu(formatJeuSaisi)` note ("Format de jeu de ce
+match : 2 sets gagnants classiques.") instead of the pill toggle — covers organizer entry, self-entry
+of a tournament match on "Mes matchs à jouer", and counter-proposal (where the format was already
+fixed by the first proposal). `libelleFormatJeu(formatJeu)` (`score.ts`) is the shared short label
+("2 sets gagnants classiques" / "2 sets gagnants + super tie-break"), also reused by
+`TournamentWizard`'s recap row instead of a duplicated inline ternary.
+
+**Finished matches also display which format produced their score** (same change): `RecentMatch`
+(`player-profile.ts`, backing `/profile`'s and `/players/[id]`'s "Mes derniers matchs"/"Derniers
+matchs") gained a `formatJeu` field, resolved the same way as the pre-validation surfaces
+(`m.format_jeu ?? m.tournament?.format_jeu ?? FORMAT_JEU_PAR_DEFAUT`, via the same
+`tournament:tournament_id(format_jeu)` embed) and rendered via `libelleFormatJeu` in each match row's
+meta line. `/challenges`' own "Mes derniers matchs" query (a separate query from `RecentMatch`, same
+shape) got the same treatment. `/tournaments` (tournament list cards) and `/tournaments/[id]` (page
+header) show the tournament's `format_jeu` once in their existing meta line instead of per-match,
+since every match of a tournament shares the same format — unlike the two "Mes derniers matchs"
+surfaces above, which mix matches of different origins/formats and do need it per row.
+
 **Match date + personal message, saisis avec le score** (added 2026-09-11, migration
 `023_score_date_and_message.sql`): a real product gap — no screen ever recorded *when* a match was
 actually played, only `matches.updated_at` (the validation timestamp, which can trail the real match
