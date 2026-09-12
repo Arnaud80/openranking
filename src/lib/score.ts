@@ -50,13 +50,17 @@ export type FormatJeu = "deux_sets_gagnants" | "deux_sets_gagnants_super_tie_bre
 export const FORMAT_JEU_PAR_DEFAUT: FormatJeu = "deux_sets_gagnants";
 
 /** Un set de tennis valide : victoire à 6 jeux avec 2 jeux d'écart minimum
- * (6-0 à 6-4), à 7-5, ou à 7-6 avec tie-break obligatoirement précisé entre
- * parenthèses. Aucune autre combinaison (6-5, 6-6, 8-6...) n'existe en
- * tennis. */
+ * (6-0 à 6-4), à 7-5, ou à 7-6. Le score du tie-break n'est pas saisi (ne pas
+ * confondre avec le super tie-break du 3e set en format
+ * `deux_sets_gagnants_super_tie_break`, qui reste indiqué en points — cf.
+ * `superTieBreakEstValide`) — il reste accepté entre parenthèses en entrée
+ * pour ne pas invalider un score déjà saisi/en attente avant ce changement
+ * (cf. `scoreDuPointDeVue`), mais n'est ni requis ni affiché. Aucune autre
+ * combinaison (6-5, 6-6, 8-6...) n'existe en tennis. */
 function setEstValide(jeuxGagnant: number, jeuxPerdant: number, tieBreak: number | null): boolean {
   if (jeuxGagnant === 6 && jeuxPerdant <= 4) return tieBreak === null;
   if (jeuxGagnant === 7 && jeuxPerdant === 5) return tieBreak === null;
-  if (jeuxGagnant === 7 && jeuxPerdant === 6) return tieBreak !== null && tieBreak >= 0 && tieBreak <= 20;
+  if (jeuxGagnant === 7 && jeuxPerdant === 6) return tieBreak === null || (tieBreak >= 0 && tieBreak <= 20);
   return false;
 }
 
@@ -83,7 +87,7 @@ export function libelleFormatJeu(formatJeu: FormatJeu): string {
  * référence les noms réels des deux joueurs pour lever toute ambiguïté sur
  * l'ordre de saisie. */
 export function scoreFormatHelp(nomA: string, nomB: string, formatJeu: FormatJeu = FORMAT_JEU_PAR_DEFAUT): string {
-  const base = `Match en 2 sets gagnants. Un set par groupe, séparés par un espace : jeux de ${nomA} puis jeux de ${nomB} pour chaque set — le vainqueur est déterminé automatiquement à partir du score, inutile de le sélectionner. Sets valides : 6-0 à 6-4, 7-5, ou 7-6 avec le score du tie-break entre parenthèses (ex. 7-6(4)).`;
+  const base = `Match en 2 sets gagnants. Un set par groupe, séparés par un espace : jeux de ${nomA} puis jeux de ${nomB} pour chaque set — le vainqueur est déterminé automatiquement à partir du score, inutile de le sélectionner. Sets valides : 6-0 à 6-4, 7-5, ou 7-6 (le score du tie-break ne se saisit pas).`;
   if (formatJeu === "deux_sets_gagnants_super_tie_break") {
     return `${base} Si un 3e set est nécessaire, c'est un super tie-break en 10 points (2 points d'écart minimum), indiqué directement en points sans parenthèses (ex. 10-6). Exemple : 6-4 3-6 10-6.`;
   }
@@ -156,9 +160,6 @@ export function scoreErreur(score: string, formatJeu: FormatJeu = FORMAT_JEU_PAR
         return `« ${set} » n'est pas un score de super tie-break possible (10 points minimum, 2 points d'écart).`;
       }
     } else {
-      if (gagnant === 7 && perdant === 6 && tieBreak === null) {
-        return `Le set « ${set} » doit préciser le score du tie-break entre parenthèses, ex. 7-6(4).`;
-      }
       if (!setEstValide(gagnant, perdant, tieBreak)) {
         return `« ${set} » n'est pas un score de set possible au tennis.`;
       }
