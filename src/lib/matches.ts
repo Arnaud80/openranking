@@ -159,14 +159,6 @@ export async function declarerMatchNonPlanifie(auteurId: string, adversaireId: s
     .single();
   if (error) throw error;
 
-  await notifierAdversaire(
-    adversaireId,
-    auteurId,
-    (nom) => `${nom} a enregistré un match joué contre vous`,
-    (nom) =>
-      `<strong>${nom}</strong> déclare avoir joué un match contre vous en dehors d'un défi Openranking et va y saisir le score. Vous pourrez ensuite le valider, le contester ou le mettre en litige.`
-  );
-
   return match;
 }
 
