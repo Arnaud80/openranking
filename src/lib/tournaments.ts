@@ -8,6 +8,7 @@ import { ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { verifierCompatibiliteTournoi } from "@/lib/matching-preferences";
 import { cloturerPouleSiTerminee } from "@/lib/pools";
+import { FORMAT_JEU_PAR_DEFAUT, type FormatJeu } from "@/lib/score";
 
 export * from "@/lib/tournament-seeding";
 
@@ -38,6 +39,7 @@ export async function createTournament(params: {
   format: "poule" | "elimination_directe";
   poolSize: number | null;
   mixite: "mixte" | "masculin" | "feminin";
+  formatJeu?: FormatJeu;
   dateDebut: string | null;
   dateFin: string | null;
   dateLimiteInscription: string | null;
@@ -55,6 +57,7 @@ export async function createTournament(params: {
       format: params.format,
       pool_size: params.format === "poule" ? params.poolSize : null,
       mixite: params.mixite,
+      format_jeu: params.formatJeu ?? FORMAT_JEU_PAR_DEFAUT,
       date_debut: params.dateDebut,
       date_fin: params.dateFin,
       date_limite_inscription: params.dateLimiteInscription,
