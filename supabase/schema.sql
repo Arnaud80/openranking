@@ -128,6 +128,7 @@ create table public.tournaments (
   max_participants integer,
   pool_size integer check (pool_size is null or pool_size between 3 and 5), -- taille de poule choisie (format 'poule' uniquement)
   mixite text not null default 'mixte' check (mixite in ('mixte', 'masculin', 'feminin')), -- fixé à la création, non modifiable ensuite — cf. CLAUDE.md
+  format_jeu text not null default 'deux_sets_gagnants' check (format_jeu in ('deux_sets_gagnants', 'deux_sets_gagnants_super_tie_break')), -- format de score des matchs du tournoi (2 sets gagnants classiques, ou avec super tie-break en 10 points au 3e set) ; fixé à la création, non modifiable ensuite — même posture que mixite, cf. CLAUDE.md et src/lib/score.ts
   lien_invitation text unique default uuid_generate_v4()::text, -- token du lien d'inscription partageable (/tournaments/join/[token])
   inscriptions_ouvertes boolean not null default true,
   created_at timestamptz not null default now()

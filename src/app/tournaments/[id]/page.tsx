@@ -1010,6 +1010,7 @@ export default async function TournamentDetailPage({
                       joueur2={{ id: m.joueur2_id, nom: nom2 }}
                       submitLabel="Saisir le score"
                       hiddenFields={{ tournament_id: tournoi.id }}
+                      formatJeu={tournoi.format_jeu}
                     />
                   </div>
                 )}

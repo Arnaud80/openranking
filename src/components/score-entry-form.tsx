@@ -2,7 +2,15 @@
 
 import { useState } from "react";
 import { createPortal } from "react-dom";
-import { scoreErreur, scoreErreurAbandon, scoreFormatHelp, vainqueurAbandon, vainqueurScore } from "@/lib/score";
+import {
+  FORMAT_JEU_PAR_DEFAUT,
+  scoreErreur,
+  scoreErreurAbandon,
+  scoreFormatHelp,
+  vainqueurAbandon,
+  vainqueurScore,
+  type FormatJeu,
+} from "@/lib/score";
 import { dateJoueeErreur } from "@/lib/match-date";
 import { MESSAGE_SCORE_MAX } from "@/lib/score-message";
 import { formatDate } from "@/lib/format";
@@ -44,6 +52,13 @@ export type ScoreEntryPlayer = { id: string; nom: string };
  * dateJoueeErreur) et un petit message personnel facultatif (repris dans
  * l'email de notification via blocMessagePersonnel côté serveur). Envoyés en
  * champs cachés `date_jouee`/`message` du formulaire de confirmation.
+ *
+ * Depuis 2026-09-12 (migration 024) : prend aussi `formatJeu` (défaut
+ * `FORMAT_JEU_PAR_DEFAUT`, 2 sets gagnants classiques) — celui du tournoi du
+ * match le cas échéant (`tournaments.format_jeu`), sinon le format par
+ * défaut pour un match de défi/déclaré. N'affecte que la légalité du 3e set
+ * (super tie-break en 10 points ou set classique) et le texte de la bulle
+ * d'aide — le reste du formulaire est identique dans les deux formats.
  */
 export function ScoreEntryForm({
   matchId,
@@ -53,6 +68,7 @@ export function ScoreEntryForm({
   submitLabel = "Saisir le score",
   buttonClassName = "pill pill--primary",
   hiddenFields,
+  formatJeu = FORMAT_JEU_PAR_DEFAUT,
 }: {
   matchId: string;
   action: (formData: FormData) => void;
@@ -65,6 +81,9 @@ export function ScoreEntryForm({
   /** Champs cachés additionnels transmis au form de confirmation (ex.
    * tournament_id pour revalidatePath côté organisateur). */
   hiddenFields?: Record<string, string>;
+  /** Format de jeu du match (cf. src/lib/score.ts) — celui du tournoi le cas
+   * échéant, sinon le format par défaut. */
+  formatJeu?: FormatJeu;
 }) {
   const [score, setScore] = useState("");
   const [vainqueurManuel, setVainqueurManuel] = useState<string | null>(null);
@@ -79,7 +98,7 @@ export function ScoreEntryForm({
   // Un score déjà complet (2 sets gagnants valides) est incompatible avec un
   // abandon — soit c'est un match terminé normalement, soit interrompu, pas
   // les deux à la fois.
-  const scoreEstComplet = scoreErreur(scoreTrim) === null;
+  const scoreEstComplet = scoreErreur(scoreTrim, formatJeu) === null;
 
   const vainqueurId = abandon
     ? abandonParId
@@ -111,13 +130,13 @@ export function ScoreEntryForm({
         setErreur("Précisez qui a gagné le match.");
         return;
       }
-      const raison = scoreErreur(scoreTrim);
+      const raison = scoreErreur(scoreTrim, formatJeu);
       if (raison) {
         setErreur(raison);
         return;
       }
       const perdantId = vainqueurManuel === joueur1.id ? joueur2.id : joueur1.id;
-      if (vainqueurScore(scoreTrim, vainqueurManuel, perdantId) !== vainqueurManuel) {
+      if (vainqueurScore(scoreTrim, vainqueurManuel, perdantId, formatJeu) !== vainqueurManuel) {
         const nomVainqueur = vainqueurManuel === joueur1.id ? joueur1.nom : joueur2.nom;
         setErreur(`Le score saisi ne correspond pas à une victoire de ${nomVainqueur}.`);
         return;
@@ -203,7 +222,7 @@ export function ScoreEntryForm({
             Score
             <span
               className="help-bubble"
-              title={scoreFormatHelp(joueur1.nom, joueur2.nom)}
+              title={scoreFormatHelp(joueur1.nom, joueur2.nom, formatJeu)}
               aria-label="Aide sur le format du score"
             >
               ?
@@ -226,7 +245,7 @@ export function ScoreEntryForm({
               setErreur(null);
               // Le score vient de devenir complet pendant qu'"Abandon" était
               // coché : les deux sont incompatibles, on décoche.
-              if (abandon && scoreErreur(valeur.trim()) === null) {
+              if (abandon && scoreErreur(valeur.trim(), formatJeu) === null) {
                 setAbandon(false);
                 setAbandonParId(null);
               }
