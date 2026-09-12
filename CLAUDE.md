@@ -81,31 +81,70 @@ wait, not a blocking sleep) and re-poll — cross-checking via `list_workflow_jo
 trusting a single `get_workflow_run` reading — before concluding anything is really wrong. Only ask
 the user to intervene if it's still genuinely stuck (or has genuinely failed) after that wait.**
 
+### Remote branch deletion is automatic (GitHub setting), not something to do by hand
+
+**"Automatically delete head branches" is enabled on this repo** (`Settings → General → Pull
+Requests`, turned on 2026-09-12) — GitHub itself deletes a PR's head branch server-side the instant
+that PR is merged. **Don't run `git push origin --delete <branch>` yourself** — with this setting on
+it's redundant (the branch is typically already gone by the time a merge tool call returns), and
+from a Claude Code **cloud/remote session** it fails outright: git push there goes through a scoped,
+temporary proxy credential that allows creating/updating refs but returns `HTTP 403` on ref
+*deletion* specifically (confirmed 2026-09-12, `PR #120` — `git push origin --delete
+claude/zealous-cerf-i3dmkx` failed with `403`/`RPC failed` even though the branch was already fully
+merged). A local session using your own GitHub credentials wouldn't hit this, which is exactly why
+the gap went unnoticed until coworking/cloud sessions started doing this routine cleanup — but
+relying on GitHub's own auto-delete sidesteps the permission question entirely and behaves
+identically whether the merge happened from a local or a cloud session, so **use it instead of a
+manual remote delete in either case.**
+
 ### Branch cleanup after a `develop` merge
 
 Once a `feature/xxx` PR is merged into `develop` (per the "pousse en préprod" flow above), delete
-that feature branch immediately — both local (`git branch -d <branch>`) and remote
-(`git push origin --delete <branch>`) — without asking first. Confirmed 2026-07-28: this is routine
-and doesn't need confirmation, unlike the production-promotion cleanup below (which stays gated on
-verifying the Vercel deploy, since prod is higher-stakes). Only delete the specific branch(es) that
-fed the merge just performed — don't bulk-clean other stale branches you notice while at it; that's
-a separate, explicit ask.
+the **local** branch immediately (`git branch -d <branch>`) without asking first — the remote side is
+handled automatically per above, nothing to push. Confirmed 2026-07-28: this is routine and doesn't
+need confirmation, unlike the production-promotion cleanup below (which stays gated on verifying the
+Vercel deploy, since prod is higher-stakes). Only delete the specific branch(es) that fed the merge
+just performed — don't bulk-clean other stale branches you notice while at it; that's a separate,
+explicit ask.
 
 ### Branch cleanup after a production promotion
 
 Once a `develop` → `main` promotion PR is merged, confirm the Vercel deploy actually succeeded
 before cleaning up — check the commit status on the merge commit:
 `gh api repos/{owner}/{repo}/commits/{sha}/status`, look for a status with `"context": "Vercel"`
-and `"state": "success"`. Only then delete the feature branch(es) that fed into that promotion
-(`git push origin --delete <branch>`), to keep the branch list from accumulating stale merged work.
+and `"state": "success"`. Only then delete the **local** feature branch(es) that fed into that
+promotion (`git branch -d <branch>`) — the remote copy is already gone via the auto-delete setting
+above.
 
-**Never delete `develop` or `main` themselves.** This already happened once: right after promoting
-`develop` → `main` (PR #12), `develop` was swept away along with the legitimately-stale feature
-branches during a routine "delete merged branches" cleanup — GitHub's UI doesn't distinguish a
-long-lived branch that just served as a PR head from a disposable one. It was recovered by pointing
-`develop` back at `main`'s tip (`git push origin origin/main:refs/heads/develop`), safe only because
-`main` was already a strict superset of `develop` at that moment. Double-check the branch name
-before any delete, and never bulk-delete without reviewing the list first.
+**Never delete `develop` or `main` themselves** — but as of the "Automatically delete head branches"
+setting (above), **`develop` now gets auto-deleted by GitHub on every single promotion, as a matter
+of course, not as a rare mistake.** The repo's default branch is `main` (`git remote show origin` →
+`HEAD branch: main`), not `develop`, and this repo can't mark `develop` protected (GitHub Pro
+required, see the branch-protection note earlier in this file) — so `develop`, being the head branch
+of a `develop → main` PR, has nothing to stop GitHub from deleting it the moment that PR merges.
+Confirmed live 2026-09-12 (`PR #121`): `develop` was gone from the branch list within seconds of the
+merge. **Treat this as an expected step of every promotion, not an incident**: right after merging a
+`develop → main` PR, check whether `develop` still exists
+(`mcp__github__list_branches` or `git ls-remote --heads origin develop`) and, if it's gone, recreate
+it immediately from `main`'s tip — `git push origin origin/main:refs/heads/develop` — safe precisely
+because `main` is a strict superset of `develop` at that exact moment (nothing has diverged yet).
+This is the same recovery command used the first time this happened by accident (PR #12, back when it
+took a manual "delete merged branches" cleanup to trigger), now just needed on a predictable schedule
+instead of an unpredictable one.
+
+**Side effect discovered 2026-09-12: an open PR targeting `develop` gets silently retargeted to
+`main` by GitHub the moment `develop` is deleted mid-flight.** While promoting `develop` → `main`
+(`PR #121`), a second PR (`#122`) was open against `develop` for an unrelated doc change; the instant
+`develop` disappeared, GitHub rewrote `#122`'s base to `main` (the repo's default branch) with no
+warning — merging it as-is would have pushed that change straight to `main`, skipping `develop`
+entirely, exactly the "PR #7" mistake described above. Caught by re-reading the PR before merging
+(`base.ref` had silently become `"main"`) and fixed with `update_pull_request(base: "develop")` once
+`develop` was recreated. **After any `develop → main` promotion, re-check the base of every other
+open PR that targeted `develop`** (not just recreate the branch) — one retargeted PR merged
+unnoticed reproduces the direct-to-`main` incident just as surely as a bad `--base` flag does.
+
+Double-check the branch name before any delete, and never bulk-delete without reviewing the list
+first.
 
 ## Versioning
 
@@ -440,9 +479,12 @@ validation delay) rather than hardcoding them:
   `is_deleted` on the opponent, and the active-match cap (`getActiveChallengeMatchesInfo`, imported
   from `challenges.ts` — the only intentional cross-import between these two otherwise-decoupled
   files) checked for **both** players, plus a pairwise duplicate-active-match check mirroring
-  `createChallenge`'s. Notifies the opponent by email (`notifierAdversaire`) that a match was
-  logged against them, since — unlike a challenge-born match — they never took any action that
-  would otherwise tell them a match now exists. UI: `/challenges/new-match` (mirrors
+  `createChallenge`'s. **No longer emails the opponent at declaration time** (the original
+  `notifierAdversaire` call here — "X a enregistré un match joué contre vous... va y saisir le
+  score" — was removed 2026-09-12 per user feedback: it fired before any score existed and asked
+  nothing of the recipient, so it read as noise; the actionable notification is still sent once a
+  score is actually proposed, via `proposerScore`'s own `notifierAdversaire` call ("a saisi un
+  score"), same as for a challenge-born match). UI: `/challenges/new-match` (mirrors
   `/challenges/new`'s opponent-picker page, minus the personal-message field, which has no
   equivalent column outside `challenges`) plus a "+ Match déjà joué" entry point next to "+ Lancer
   un défi" on `/challenges`; both "Mes matchs à jouer" and "Score à valider" cards there show a

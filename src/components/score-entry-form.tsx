@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, useFormStatus } from "react-dom";
 import {
   FORMAT_JEU_PAR_DEFAUT,
   libelleFormatJeu,
@@ -27,6 +27,24 @@ function aujourdHuiLocal(): string {
 }
 
 export type ScoreEntryPlayer = { id: string; nom: string };
+
+/** Bouton de confirmation du formulaire interne (celui dont `action` est la
+ * Server Action réelle) — `useFormStatus` ne peut lire l'état d'un `<form>`
+ * que depuis un composant qui en est descendant dans l'arbre React, pas
+ * depuis celui qui rend ce `<form>` lui-même, d'où ce sous-composant dédié.
+ * Désactive le bouton et affiche "Enregistrement…" pendant la soumission —
+ * corrige un double-clic (le bouton semblant inerte le temps de l'aller-
+ * retour serveur) qui a déjà provoqué une double notification email en
+ * production (rapporté 2026-09-12). */
+function ConfirmButton() {
+  const { pending } = useFormStatus();
+  return (
+    <button type="submit" className={`pill pill--primary${pending ? " pill--loading" : ""}`} disabled={pending}>
+      {pending && <span className="spinner" aria-hidden="true" />}
+      {pending ? "Enregistrement…" : "Confirmer"}
+    </button>
+  );
+}
 
 /**
  * Formulaire de saisie de score partagé par tous les écrans (propose/valide
@@ -382,9 +400,7 @@ export function ScoreEntryForm({
                     Object.entries(hiddenFields).map(([name, value]) => (
                       <input key={name} type="hidden" name={name} value={value} />
                     ))}
-                  <button type="submit" className="pill pill--primary">
-                    Confirmer
-                  </button>
+                  <ConfirmButton />
                 </form>
               </div>
             </div>
