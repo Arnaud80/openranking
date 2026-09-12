@@ -271,8 +271,9 @@ export function ScoreEntryForm({
             // Format non modifiable ici (fixé par le tournoi, ou déjà choisi à
             // la 1ère saisie pour un match sans tournoi, cf. formatJeuModifiable
             // plus haut) — rappelé quand même pour que la saisie du score se
-            // fasse en connaissance de cause.
-            <p className="text-note">Format de jeu de ce match : {libelleFormatJeu(formatJeuSaisi)}.</p>
+            // fasse en connaissance de cause. Le libellé "Format de jeu" est
+            // déjà porté par le <span> ci-dessus, pas la peine de le répéter.
+            <p className="text-note">{libelleFormatJeu(formatJeuSaisi)} — fixé pour ce match.</p>
           )}
         </div>
 
