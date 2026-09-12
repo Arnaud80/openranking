@@ -1071,6 +1071,32 @@ header) show the tournament's `format_jeu` once in their existing meta line inst
 since every match of a tournament shares the same format — unlike the two "Mes derniers matchs"
 surfaces above, which mix matches of different origins/formats and do need it per row.
 
+**"Mes derniers matchs" also lists matches pending validation, badged distinctly** (added
+2026-09-12, same day): before this, the three "Mes derniers matchs"/"Derniers matchs" surfaces
+(`getPlayerRecentMatches` for `/profile`/`/players/[id]`, and `/challenges`' own separate query)
+only ever selected `statut in ('valide','valide_auto')` — a score just proposed via `proposerScore`
+(before the other player validates, counter-proposes, or the 72h auto-validate fires) was invisible
+*everywhere* to the proposer: not in "Mes matchs à jouer" (filtered out once `score_propose` is set),
+not in "Score à valider" (that section explicitly excludes the proposer, `.neq("propose_par_id",
+user.id)` — it's for the other player to react), and not in "Mes derniers matchs" either (not yet
+`valide`/`valide_auto`). Reported as "my match disappeared" (2026-09-12) — confirmed via direct
+`execute_sql` on the match row (`statut: 'en_attente'`, `vainqueur_id: null`, `score_propose` set)
+that this was expected-but-confusing behavior, not a bug in the score/format-entry code itself. Both
+`getPlayerRecentMatches` and `/challenges`' query now also select `en_attente`/`contre_proposition`
+rows with a non-null `score_propose` (`.not("score_propose", "is", null)` — same "actually awaiting a
+reaction" criterion as `runScoreValidationBatch`, not the score-less "to play" state). Win/loss
+counters (`getPlayerProfile`'s `stats`, `/challenges`' `victoiresCount`/`defaitesCount`) deliberately
+**keep** the narrower `valide`/`valide_auto`-only filter — a pending, provisional match must never
+count toward the ELO-facing record before it's actually confirmed. Since a pending match has no
+`vainqueur_id` yet (only set at closure), `RecentMatch.victoire`/`.score` for such a row are derived
+the same way "Score à valider" already does — `vainqueurAbandon`/`vainqueurScore(score_propose, ...,
+formatJeu)` — rather than read off the (still-null) column; a terminal match still reads its already-
+closed `vainqueur_id` directly, per the existing "never recompute a terminal winner" invariant.
+`RecentMatch` gained `enAttenteValidation: boolean`; all three surfaces render a `⏳ En attente` gray
+badge instead of the normal V/D `resultatBadge` for such a row, titled to make explicit that it isn't
+counted in the ELO yet. Extend this pattern — the pending state, not just the terminal ones — to any
+future match-history surface.
+
 **Match date + personal message, saisis avec le score** (added 2026-09-11, migration
 `023_score_date_and_message.sql`): a real product gap — no screen ever recorded *when* a match was
 actually played, only `matches.updated_at` (the validation timestamp, which can trail the real match

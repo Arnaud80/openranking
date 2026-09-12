@@ -3,7 +3,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { getPublicProfiles, type PublicProfile } from "@/lib/public-profiles";
 import { getDefiPossibilite, type DefiPossibilite } from "@/lib/challenges";
-import { FORMAT_JEU_PAR_DEFAUT, scoreDuPointDeVue, type FormatJeu } from "@/lib/score";
+import { FORMAT_JEU_PAR_DEFAUT, scoreDuPointDeVue, vainqueurAbandon, vainqueurScore, type FormatJeu } from "@/lib/score";
 
 /** Le userId venant du client est interpolé dans des filtres `.or(...)`
  * PostgREST : on refuse tout ce qui n'est pas un UUID pour éviter une
@@ -41,6 +41,8 @@ export type PlayerProfile = {
 export type RecentMatch = {
   id: string;
   adversaireId: string;
+  /** Vainqueur déclaré par le score proposé (ou déjà validé) — provisoire,
+   * pas encore acquis, tant que `enAttenteValidation` est vrai. */
   victoire: boolean;
   abandon: boolean;
   score: string;
@@ -54,6 +56,12 @@ export type RecentMatch = {
    * s'il en appartient un, sinon celui choisi à la 1ère saisie de score
    * (matches.format_jeu), sinon le format par défaut. */
   formatJeu: FormatJeu;
+  /** true tant que le score n'a pas encore été validé (statut `en_attente`
+   * ou `contre_proposition`) — le résultat affiché (score/victoire) est
+   * alors celui *proposé*, pas encore acquis : il ne compte pas dans le
+   * classement ELO tant que l'adversaire (ou la validation automatique
+   * après 72h) ne l'a pas confirmé. */
+  enAttenteValidation: boolean;
 };
 
 /**
@@ -116,31 +124,55 @@ export async function getPlayerProfile(userId: string): Promise<PlayerProfile | 
   };
 }
 
-/** Derniers matchs terminés d'un joueur, toutes origines confondues (défi ou
+/** Derniers matchs d'un joueur, toutes origines confondues (défi ou
  * tournoi) — même requête que "Mes derniers matchs" sur /challenges, cf.
- * CLAUDE.md, réutilisée ici pour /players/[id]. */
+ * CLAUDE.md, réutilisée ici pour /players/[id]. Couvre les matchs terminés
+ * (`valide`/`valide_auto`) **et** ceux dont un score a été proposé mais pas
+ * encore validé (`en_attente`/`contre_proposition` avec `score_propose` non
+ * null — même critère que `runScoreValidationBatch`, "réellement en attente
+ * d'une réaction", pas "Mes matchs à jouer" qui attend une 1ère saisie) :
+ * un score proposé disparaissait sinon complètement de l'historique jusqu'à
+ * sa validation, ce qui laissait croire à un bug (rien à voir avec le match
+ * lui-même) plutôt que montrer un résultat provisoire pas encore acquis. */
 export async function getPlayerRecentMatches(userId: string, limit = 10): Promise<RecentMatch[]> {
   if (!UUID_RE.test(userId)) return [];
   const supabase = createClient();
   const { data } = await supabase
     .from("matches")
     .select(
-      "id, joueur1_id, joueur2_id, score_propose, vainqueur_id, abandon_par_id, updated_at, date_jouee, format_jeu, tournament:tournament_id(format_jeu)"
+      "id, joueur1_id, joueur2_id, statut, score_propose, vainqueur_id, abandon_par_id, updated_at, date_jouee, format_jeu, tournament:tournament_id(format_jeu)"
     )
     .or(`joueur1_id.eq.${userId},joueur2_id.eq.${userId}`)
-    .in("statut", ["valide", "valide_auto"])
+    .in("statut", ["valide", "valide_auto", "en_attente", "contre_proposition"])
+    .not("score_propose", "is", null)
     .order("updated_at", { ascending: false })
     .limit(limit);
 
-  return (data ?? []).map((m: any) => ({
-    id: m.id,
-    adversaireId: m.joueur1_id === userId ? m.joueur2_id : m.joueur1_id,
-    victoire: m.vainqueur_id === userId,
-    abandon: Boolean(m.abandon_par_id),
-    // Toujours affiché du point de vue du vainqueur (cf. CLAUDE.md, convention 2026-07-30).
-    score: scoreDuPointDeVue(m.score_propose, m.joueur1_id === m.vainqueur_id),
-    updatedAt: m.updated_at,
-    dateJouee: m.date_jouee,
-    formatJeu: (m.format_jeu ?? m.tournament?.format_jeu ?? FORMAT_JEU_PAR_DEFAUT) as FormatJeu,
-  }));
+  return (data ?? []).map((m: any) => {
+    const formatJeu = (m.format_jeu ?? m.tournament?.format_jeu ?? FORMAT_JEU_PAR_DEFAUT) as FormatJeu;
+    const enAttenteValidation = m.statut === "en_attente" || m.statut === "contre_proposition";
+    // Un match terminé lit son vainqueur déjà figé (jamais recalculé, cf.
+    // CLAUDE.md) ; un match encore en attente n'a pas de vainqueur_id posé,
+    // donc on le dérive du score proposé — même calcul que "Score à
+    // valider" sur /challenges, résultat provisoire par définition ici.
+    const vainqueurId = enAttenteValidation
+      ? m.abandon_par_id
+        ? vainqueurAbandon(m.abandon_par_id, m.joueur1_id, m.joueur2_id)
+        : vainqueurScore(m.score_propose, m.joueur1_id, m.joueur2_id, formatJeu)
+      : m.vainqueur_id;
+    return {
+      id: m.id,
+      adversaireId: m.joueur1_id === userId ? m.joueur2_id : m.joueur1_id,
+      victoire: vainqueurId === userId,
+      abandon: Boolean(m.abandon_par_id),
+      // Toujours affiché du point de vue du vainqueur (cf. CLAUDE.md, convention 2026-07-30) —
+      // repli sur le score brut si le vainqueur n'a pas pu être déterminé (score historique
+      // illisible, cf. CLAUDE.md).
+      score: vainqueurId ? scoreDuPointDeVue(m.score_propose, m.joueur1_id === vainqueurId) : m.score_propose,
+      updatedAt: m.updated_at,
+      dateJouee: m.date_jouee,
+      formatJeu,
+      enAttenteValidation,
+    };
+  });
 }
