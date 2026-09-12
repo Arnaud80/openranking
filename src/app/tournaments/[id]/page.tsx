@@ -26,7 +26,7 @@ import { ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
 import { facebookLiens, formatDate, formatElo, formatPeriode, libelleContact, nomAffiche } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { Avatar } from "@/components/avatar";
-import { scoreDuPointDeVue } from "@/lib/score";
+import { libelleFormatJeu, scoreDuPointDeVue } from "@/lib/score";
 import { TournamentPools } from "@/components/tournament-pools";
 import { PlayerHoverCard } from "@/components/player-hover-card";
 import { TournamentBracket } from "@/components/tournament-bracket";
@@ -320,13 +320,17 @@ async function saisirScoreOrganisateurAction(formData: FormData) {
   if (!score) return;
   const vainqueurId = formData.get("vainqueur_id");
   const abandonParId = formData.get("abandon_par_id");
+  const dateJouee = formData.get("date_jouee");
+  const messageJoueur = formData.get("message");
   try {
     await saisirScoreOrganisateur(
       matchId,
       score,
       vainqueurId ? String(vainqueurId) : null,
       abandonParId ? String(abandonParId) : null,
-      user.id
+      user.id,
+      dateJouee ? String(dateJouee) : null,
+      messageJoueur ? String(messageJoueur) : null
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : "Impossible d'enregistrer le score.";
@@ -395,7 +399,7 @@ export default async function TournamentDetailPage({
 
   const { data: matchsData } = await supabase
     .from("matches")
-    .select("id, pool_id, round, bracket_position, statut, score_propose, vainqueur_id, joueur1_id, joueur2_id")
+    .select("id, pool_id, round, bracket_position, statut, score_propose, vainqueur_id, joueur1_id, joueur2_id, date_jouee")
     .eq("tournament_id", params.id);
   const matchs = matchsData ?? [];
 
@@ -617,7 +621,8 @@ export default async function TournamentDetailPage({
             ·{" "}
             {tournoi.format === "poule" ? "Poule" : "Élimination directe"} ·{" "}
             {tournoi.type === "ouvert" ? "Ouvert" : "Privé"} ·{" "}
-            {tournoi.mixite === "mixte" ? "Mixte" : tournoi.mixite === "masculin" ? "Masculin" : "Féminin"}
+            {tournoi.mixite === "mixte" ? "Mixte" : tournoi.mixite === "masculin" ? "Masculin" : "Féminin"} ·{" "}
+            {libelleFormatJeu(tournoi.format_jeu)}
             {formatPeriode(tournoi.date_debut, tournoi.date_fin) && ` · ${formatPeriode(tournoi.date_debut, tournoi.date_fin)}`}
             {!hasMatches &&
               tournoi.date_limite_inscription &&
@@ -1006,6 +1011,7 @@ export default async function TournamentDetailPage({
                       joueur2={{ id: m.joueur2_id, nom: nom2 }}
                       submitLabel="Saisir le score"
                       hiddenFields={{ tournament_id: tournoi.id }}
+                      formatJeu={tournoi.format_jeu}
                     />
                   </div>
                 )}
@@ -1027,6 +1033,7 @@ export default async function TournamentDetailPage({
               </span>
               <span className="when">
                 {m.vainqueur_id ? scoreDuPointDeVue(m.score_propose, m.joueur1_id === m.vainqueur_id) : m.score_propose}
+                {m.date_jouee && <> · {formatDate(m.date_jouee)}</>}
               </span>
             </div>
           ))}

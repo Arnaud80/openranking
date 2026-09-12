@@ -77,7 +77,7 @@ export default async function NewChallengePage({
         supabase
           .from("matches")
           .select("joueur1_id, joueur2_id")
-          .not("challenge_id", "is", null)
+          .is("tournament_id", null)
           .in("statut", ["en_attente", "contre_proposition", "litige"])
           .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`),
       ]);

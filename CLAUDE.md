@@ -68,6 +68,19 @@ configured via the API or dashboard (GitHub returns "Upgrade to GitHub Pro or ma
 public"). Nothing server-side currently blocks a direct push or PR to `main` — the rule above is
 enforced by convention only, so follow it deliberately.
 
+### CI status checks that appear stuck
+
+The GitHub Actions status-polling tools used in this environment (`get_workflow_run` in
+particular) have repeatedly returned stale/cached `in_progress` results for a run that had already
+completed successfully seconds or minutes earlier — confirmed more than once by cross-checking with
+the more granular `list_workflow_jobs`/`get_check_runs`, and once by calling `cancel_workflow_run`
+and getting back `409 Cannot cancel a workflow run that is completed`. A run that looks stuck on
+`npm ci`/`npm run build` for a couple of minutes is very often not actually stuck. **Policy: don't
+ask the user for intervention on a CI check that looks stuck. Instead, wait ~2 minutes (background
+wait, not a blocking sleep) and re-poll — cross-checking via `list_workflow_jobs` rather than
+trusting a single `get_workflow_run` reading — before concluding anything is really wrong. Only ask
+the user to intervene if it's still genuinely stuck (or has genuinely failed) after that wait.**
+
 ### Branch cleanup after a `develop` merge
 
 Once a `feature/xxx` PR is merged into `develop` (per the "pousse en préprod" flow above), delete
@@ -409,6 +422,49 @@ validation delay) rather than hardcoding them:
   are shown. The win/loss counters and % victory shown at the top of the same page are computed the
   same way (two `count`-only queries filtered on `vainqueur_id`), not from
   `sport_profiles.nb_matchs_joues` (which only tracks total matches played, not the win/loss split).
+  **`declarerMatchNonPlanifie(auteurId, adversaireId)`** (added 2026-09-11) lets a player record a
+  match played without going through a challenge at all (e.g. a casual match at the club) —
+  requested because "Mes matchs à jouer"/"Score à valider" only ever populated from
+  `acceptChallenge`'s or `generate_tournament_matches`'s inserts, with no way to get a `matches` row
+  onto the board otherwise. It inserts a **bare** `matches` row (`challenge_id` and `tournament_id`
+  both `null`, `statut = 'en_attente'`, `score_propose` still null) and stops there — no schema/RLS
+  change was needed, since the INSERT policy ("Les deux joueurs d'un match peuvent le créer",
+  `auth.uid() = joueur1_id or joueur2_id`) already allowed either party to create such a row;
+  `acceptChallenge` was simply the only caller that had ever used it. The new match then surfaces
+  through the **existing**, origin-agnostic "Mes matchs à jouer" query
+  (`statut = 'en_attente' AND score_propose IS NULL`, regardless of `challenge_id`/`tournament_id`)
+  and is scored with the same `ScoreEntryForm` — per the "every score-entry surface goes through
+  `ScoreEntryForm`" convention below, this is deliberately *not* a new score-entry surface, just a
+  new way to get a match row created before the existing one. Reapplies the same guards as
+  `createChallenge`/`acceptChallenge` before inserting: `verifierCompatibiliteDefi` (mixité),
+  `is_deleted` on the opponent, and the active-match cap (`getActiveChallengeMatchesInfo`, imported
+  from `challenges.ts` — the only intentional cross-import between these two otherwise-decoupled
+  files) checked for **both** players, plus a pairwise duplicate-active-match check mirroring
+  `createChallenge`'s. Notifies the opponent by email (`notifierAdversaire`) that a match was
+  logged against them, since — unlike a challenge-born match — they never took any action that
+  would otherwise tell them a match now exists. UI: `/challenges/new-match` (mirrors
+  `/challenges/new`'s opponent-picker page, minus the personal-message field, which has no
+  equivalent column outside `challenges`) plus a "+ Match déjà joué" entry point next to "+ Lancer
+  un défi" on `/challenges`; both "Mes matchs à jouer" and "Score à valider" cards there show a
+  "Match déclaré" badge for a match with both ids null — `badge--accent`, not `badge--gray`, on
+  the "Score à valider" card specifically, since that card is a dark `.card--primary` and
+  `badge--gray`'s light-gray text would be nearly invisible there (same pitfall as the
+  `.btn-link`/`.btn-link-light` caveat elsewhere in this file).
+  **The "3 active matches" cap and the "no duplicate active match with the same person" check now
+  cover unplanned matches too**, via a filter swap applied everywhere those checks live
+  (`getActiveChallengeMatchesInfo`, `getDefiPossibilite`, `createChallenge` in `challenges.ts`;
+  `runMatchNonJoueBatch` in this file; the candidate-opponent query on `/challenges/new`): the old
+  `.not("challenge_id", "is", null)` filter — meant to count/match only challenge-born rows — is
+  replaced by `.is("tournament_id", null)`. The two are equivalent for every match that existed
+  before this change (a match's `challenge_id` and `tournament_id` are never both set — one is
+  always born from exactly one of a challenge, a tournament, or now a direct declaration), but the
+  new filter also folds in unplanned matches while still excluding tournament matches, which the
+  old one only did by accident (tournament matches also have `challenge_id` null). Without this,
+  `declarerMatchNonPlanifie` would have been a way to create unlimited concurrent unresolved
+  matches outside the existing "3 active" cap. `runMatchNonJoueBatch`'s reminder/auto-cancel emails
+  were reworded from "défi accepté"-specific phrasing to origin-neutral phrasing (e.g. "un match
+  créé il y a N jours") for the same reason — that batch now also processes matches that were never
+  a défi to begin with.
 - `tournaments.ts` — covers both formats (`format` column: `poule` | `elimination_directe`).
   Invitations go through three paths: `inviteExistingPlayer` (RPC, organizer writes on behalf of an
   already-registered player), `inviteByEmail` (Supabase Auth Admin `inviteUserByEmail` for a player
@@ -951,6 +1007,146 @@ impossible for a player to self-report their own loss. There is no winner picker
 `proposerScore`/`contreProposer`/`saisirScoreOrganisateur` (`matches.ts`) also re-check `scoreErreur`
 server-side as defense-in-depth against a bypassed client.
 
+**Two game formats — chosen at tournament creation, or at first score entry for a match with no
+tournament** (added 2026-09-12, migrations `024_format_jeu_tournoi.sql` and
+`025_format_jeu_matchs_hors_tournoi.sql`): `src/lib/score.ts` (`FormatJeu`, `FORMAT_JEU_PAR_DEFAUT`)
+supports **2 sets gagnants classiques** (default, unchanged rules) and **2 sets gagnants avec super
+tie-break**, where the 3rd set — if one is needed — is a super tie-break to 10 points (2-point margin,
+no upper bound, written directly in points with no parentheses, e.g. `10-6`, never a normal games
+score). Only the 3rd set's legality differs between the two formats — set count, the "1-1 split
+required before a 3rd set" rule, and sets 1/2 are identical — so `scoreErreur`/`isScoreValide`/
+`vainqueurScore`/`scoreFormatHelp` all took an added optional trailing `formatJeu` parameter (default
+`FORMAT_JEU_PAR_DEFAUT`) rather than becoming two parallel sets of functions.
+
+Two distinct places fix a match's format, since only a tournament has a creation step to put a
+selector on:
+- **Tournament matches**: `tournaments.format_jeu` (`TournamentWizard`'s "Format" step, alongside the
+  poule/élimination choice — a *different*, pre-existing `tournaments.format` column, don't confuse
+  the two), fixed forever after (same posture as `mixite` — no edit-panel control). Defaults to
+  classic for every tournament, including every one that already existed in preprod/prod before
+  migration 024, via the column's `not null default 'deux_sets_gagnants'` (same backfill-by-default
+  mechanism as `tournaments.mixite`, migration 018 — no separate backfill statement needed).
+- **Matches with no tournament** (challenge-born, or declared via `declarerMatchNonPlanifie` — no
+  creation-time step exists for either): the format is chosen on `ScoreEntryForm` at the *first* score
+  entry ("Mes matchs à jouer" → `proposerScore`), via the `formatJeuModifiable` prop (a "Format de
+  jeu" pill toggle, defaulting to classic) — sent as the `format_jeu` form field and persisted to the
+  new nullable `matches.format_jeu` (migration 025; `null` means "not chosen yet", or "irrelevant,
+  it's a tournament match"). Once set, it's **locked for that match**: `contreProposer` reads
+  `matches.format_jeu` but never rewrites it (`ScoreEntryForm`'s counter-proposal call site passes
+  `formatJeuModifiable={false}`, no toggle rendered), same "fixed after first choice" posture as a
+  tournament's. `declarerMatchNonPlanifie`/`createChallenge`/`acceptChallenge` don't collect a format
+  at all — there's no format-agnostic step to attach it to before a score exists.
+
+`formatJeuDuMatch(supabase, tournamentId, matchFormatJeu)` (`matches.ts`, private) is the single place
+that resolves a match's format: the tournament's `format_jeu` if `tournament_id` is set (ignoring
+`matchFormatJeu` entirely — a tournament's format isn't renegotiated match by match), else
+`matchFormatJeu` (`matches.format_jeu`, or the client's freshly-chosen value on the very first
+`proposerScore` call before the column is written) if set, else the default. Called by
+`proposerScore` (resolves from the client's choice, then writes it to `matches.format_jeu` — `null`
+for a tournament match, since that column is never the source of truth there), `contreProposer` (reads
+the already-stored `matches.format_jeu`, writes nothing), `saisirScoreOrganisateur` (tournament-only,
+`matchFormatJeu` always ignored in practice), and `validerScore`/`relancerOuValiderAuto` (read the
+stored value to recompute the winner before the match is finalized) — every one of these previously
+called `scoreErreur`/`vainqueurScore` with the implicit classic-only default, which would have wrongly
+rejected a legal super-tie-break score once either format-choosing path could produce one.
+
+**Once a match is terminal** (`matches.vainqueur_id` set), display never recomputes the *winner* from
+the score — it reads `vainqueur_id` directly and only reorders the stored score via
+`scoreDuPointDeVue`; only the *pre-validation* surfaces need `formatJeu` for **validation**: "Score à
+valider" and `ScoreEntryForm` on `/challenges` (both queries select `format_jeu` directly off
+`matches`, plus the match's tournament via the existing `tournament_id` foreign key embed,
+`tournament:tournament_id(format_jeu, ...)` — resolved as `m.format_jeu ?? m.tournament?.format_jeu ??
+FORMAT_JEU_PAR_DEFAUT`, same embed pattern already used for the tournament name on "Mes matchs à
+jouer") and the organizer's `ScoreEntryForm` on `/tournaments/[id]` (passes the already-loaded
+`tournoi.format_jeu` directly, `formatJeuModifiable` left at its `false` default). **When adding a new
+score-entry surface, thread `formatJeu` through the same way, and decide deliberately whether
+`formatJeuModifiable` applies** (only a match's first score entry, and only when it has no tournament)
+— the "every score-entry surface goes through `ScoreEntryForm`" convention above now includes this.
+
+**`ScoreEntryForm` always states the applicable format, even when it can't be changed** (added
+2026-09-12, same day as migration 025, after user feedback that a tournament match's score-entry
+screen gave no indication of which format applied): when `formatJeuModifiable` is `false`, the
+"Format de jeu" field renders a plain `libelleFormatJeu(formatJeuSaisi)` note ("Format de jeu de ce
+match : 2 sets gagnants classiques.") instead of the pill toggle — covers organizer entry, self-entry
+of a tournament match on "Mes matchs à jouer", and counter-proposal (where the format was already
+fixed by the first proposal). `libelleFormatJeu(formatJeu)` (`score.ts`) is the shared short label
+("2 sets gagnants classiques" / "2 sets gagnants + super tie-break"), also reused by
+`TournamentWizard`'s recap row instead of a duplicated inline ternary.
+
+**Finished matches also display which format produced their score** (same change): `RecentMatch`
+(`player-profile.ts`, backing `/profile`'s and `/players/[id]`'s "Mes derniers matchs"/"Derniers
+matchs") gained a `formatJeu` field, resolved the same way as the pre-validation surfaces
+(`m.format_jeu ?? m.tournament?.format_jeu ?? FORMAT_JEU_PAR_DEFAUT`, via the same
+`tournament:tournament_id(format_jeu)` embed) and rendered via `libelleFormatJeu` in each match row's
+meta line. `/challenges`' own "Mes derniers matchs" query (a separate query from `RecentMatch`, same
+shape) got the same treatment. `/tournaments` (tournament list cards) and `/tournaments/[id]` (page
+header) show the tournament's `format_jeu` once in their existing meta line instead of per-match,
+since every match of a tournament shares the same format — unlike the two "Mes derniers matchs"
+surfaces above, which mix matches of different origins/formats and do need it per row.
+
+**"Mes derniers matchs" also lists matches pending validation, badged distinctly** (added
+2026-09-12, same day): before this, the three "Mes derniers matchs"/"Derniers matchs" surfaces
+(`getPlayerRecentMatches` for `/profile`/`/players/[id]`, and `/challenges`' own separate query)
+only ever selected `statut in ('valide','valide_auto')` — a score just proposed via `proposerScore`
+(before the other player validates, counter-proposes, or the 72h auto-validate fires) was invisible
+*everywhere* to the proposer: not in "Mes matchs à jouer" (filtered out once `score_propose` is set),
+not in "Score à valider" (that section explicitly excludes the proposer, `.neq("propose_par_id",
+user.id)` — it's for the other player to react), and not in "Mes derniers matchs" either (not yet
+`valide`/`valide_auto`). Reported as "my match disappeared" (2026-09-12) — confirmed via direct
+`execute_sql` on the match row (`statut: 'en_attente'`, `vainqueur_id: null`, `score_propose` set)
+that this was expected-but-confusing behavior, not a bug in the score/format-entry code itself. Both
+`getPlayerRecentMatches` and `/challenges`' query now also select `en_attente`/`contre_proposition`
+rows with a non-null `score_propose` (`.not("score_propose", "is", null)` — same "actually awaiting a
+reaction" criterion as `runScoreValidationBatch`, not the score-less "to play" state). Win/loss
+counters (`getPlayerProfile`'s `stats`, `/challenges`' `victoiresCount`/`defaitesCount`) deliberately
+**keep** the narrower `valide`/`valide_auto`-only filter — a pending, provisional match must never
+count toward the ELO-facing record before it's actually confirmed. Since a pending match has no
+`vainqueur_id` yet (only set at closure), `RecentMatch.victoire`/`.score` for such a row are derived
+the same way "Score à valider" already does — `vainqueurAbandon`/`vainqueurScore(score_propose, ...,
+formatJeu)` — rather than read off the (still-null) column; a terminal match still reads its already-
+closed `vainqueur_id` directly, per the existing "never recompute a terminal winner" invariant.
+`RecentMatch` gained `enAttenteValidation: boolean`; all three surfaces render a `⏳ En attente` gray
+badge instead of the normal V/D `resultatBadge` for such a row, titled to make explicit that it isn't
+counted in the ELO yet. Extend this pattern — the pending state, not just the terminal ones — to any
+future match-history surface.
+
+**Match date + personal message, saisis avec le score** (added 2026-09-11, migration
+`023_score_date_and_message.sql`): a real product gap — no screen ever recorded *when* a match was
+actually played, only `matches.updated_at` (the validation timestamp, which can trail the real match
+by days thanks to the 72h auto-validate delay) existed as a proxy, and it was the only "date" ever
+shown (e.g. "Derniers matchs" on `/players/[id]`). `ScoreEntryForm` gained two fields, filled in on
+every call site (self-entry, counter-proposal, organizer entry — no exception, per the convention
+above): "Date du match" (`date_jouee`, a plain `<input type="date">` defaulted to today in the
+player's **local** time — `toISOString()` alone would misdate the default near midnight for a
+timezone ahead of UTC, e.g. France in summer — validated client- and server-side by
+`dateJoueeErreur`, `src/lib/match-date.ts`, pure/tested like `score.ts`; never a future date, with a
+one-day tolerance against the *server's* UTC clock specifically to absorb that same client/server
+timezone skew rather than reject a legitimate "today") and a small optional personal message
+(`message_score`, ≤300 chars — shorter than the 500-char défi message, "petit message" per product
+ask — normalized by `normaliserMessageScore`, `src/lib/score-message.ts`, same pure/no-server-import
+shape as `challenge-message.ts` and for the same reason: a client component needs the limit without
+pulling in `next/headers`). Both are plain columns on `matches`, nullable (no backfill — nothing
+lets a past match's real date or a message be inferred), written directly in
+`proposerScore`/`contreProposer`/`saisirScoreOrganisateur`'s existing `.update()` calls — no RLS or
+trigger change needed, both belong to the two players (or the tournament organizer), who already
+have UPDATE rights on their own match row. **A contre-proposition overwrites the date/message of
+the initial proposal**, same "last write wins" rule already governing `score_propose` itself. The
+message is folded into the existing score-notification email via `blocMessagePersonnel` (the same
+helper `challenges.message` already used, cf. above) — `saisirScoreOrganisateur`'s notification
+attributes it to the organizer's own name, since that function has no "proposer" distinct from the
+declared winner. Displayed on `/challenges` ("Score à valider" — date folded into the existing
+`.score-note` line, message via a new `.score-message` class; "Mes derniers matchs" — date via
+`formatDate(m.date_jouee ?? m.updated_at)`, falling back for any match scored before this feature),
+`/profile` and `/players/[id]` (`getPlayerRecentMatches`, `player-profile.ts`, gained a `dateJouee`
+field on `RecentMatch` for the same fallback pattern), and `/tournaments/[id]`'s "Matchs joués".
+**`.score-message` is a new class, not a reuse of `.challenge-message`** — `.score-card` is a dark
+`.card--primary`, and `.challenge-message`'s colors (`var(--text-2)`, a muted dark-on-light text
+color, plus a `var(--primary)` border that would blend straight into the dark green background) are
+exactly the same low-contrast trap already documented for `badge--gray` on a dark card elsewhere in
+this file — `.score-message` mirrors `.score-note`'s existing light-on-dark palette instead. When
+adding a future score-entry surface, carry both fields the same way as everything else in the
+"Convention" paragraph above — there is now no such surface without them.
+
 **Entry order now matches display order — both are always winner-first** (established 2026-07-29,
 **revised 2026-07-30 and again 2026-07-31**): storage order is always `matches.joueur1_id` then
 `joueur2_id` (stable, independent of who entered it or who won) — this is what `vainqueurScore`/
@@ -1016,10 +1212,14 @@ after it finishes (fill-mode `both`), which per spec makes `.page` a containing 
 the scoped fix, don't try to fix it by removing the animation instead. Extend this component (not a
 bespoke form) when adding another score-entry surface.
 
-**Schema application**: `supabase/schema.sql` is the full schema, applied manually by pasting into
-the Supabase SQL editor — there is no `supabase db push` pipeline yet. `supabase/migrations/`
-exists only for incremental additions on top of that base (e.g. the gamification tables); it is not
-yet the source of truth for the whole schema.
+**Schema application**: `supabase/schema.sql` is the full schema — there is no `supabase db push`
+pipeline yet. Migrations (`supabase/migrations/`, incremental additions on top of that base; not
+itself the source of truth for the whole schema) are applied to each Supabase project via the
+Supabase MCP server's `apply_migration` tool (not by hand-pasting into the SQL editor, despite
+older wording in this file — updated 2026-09-11) — preprod first, prod only when explicitly asked,
+same higher-stakes posture as everywhere else in this file. `schema.sql` itself is still updated by
+hand in the same change (cf. doc-sync rule below), since there's no tooling that derives it from
+the applied migrations.
 
 **Design tokens**: `src/app/globals.css` exposes the active sport's palette as CSS custom properties
 (`--primary`, `--accent`, `--bg`, `--primary-soft`) so a future per-sport theme provider can swap

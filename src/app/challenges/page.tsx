@@ -9,9 +9,16 @@ import {
   refuseChallenge,
 } from "@/lib/challenges";
 import { contreProposer, mettreEnLitige, proposerScore, validerScore } from "@/lib/matches";
-import { formatElo, heuresRestantes, nomAffiche, resultatBadge } from "@/lib/format";
+import { formatDate, formatElo, heuresRestantes, nomAffiche, resultatBadge } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
-import { scoreDuPointDeVue, vainqueurAbandon, vainqueurScore } from "@/lib/score";
+import {
+  FORMAT_JEU_PAR_DEFAUT,
+  libelleFormatJeu,
+  scoreDuPointDeVue,
+  vainqueurAbandon,
+  vainqueurScore,
+  type FormatJeu,
+} from "@/lib/score";
 import { ScoreEntryForm } from "@/components/score-entry-form";
 import { PlayerHoverCard } from "@/components/player-hover-card";
 import { Avatar } from "@/components/avatar";
@@ -73,12 +80,18 @@ async function proposer(formData: FormData) {
   if (!score) return;
   const vainqueurId = formData.get("vainqueur_id");
   const abandonParId = formData.get("abandon_par_id");
+  const dateJouee = formData.get("date_jouee");
+  const message = formData.get("message");
+  const formatJeu = formData.get("format_jeu");
   await proposerScore(
     String(formData.get("match_id")),
     user.id,
     score,
     vainqueurId ? String(vainqueurId) : null,
-    abandonParId ? String(abandonParId) : null
+    abandonParId ? String(abandonParId) : null,
+    dateJouee ? String(dateJouee) : null,
+    message ? String(message) : null,
+    formatJeu ? (String(formatJeu) as FormatJeu) : null
   );
   revalidatePath("/challenges");
 }
@@ -105,12 +118,16 @@ async function contreProposerAction(formData: FormData) {
   if (!score) return;
   const vainqueurId = formData.get("vainqueur_id");
   const abandonParId = formData.get("abandon_par_id");
+  const dateJouee = formData.get("date_jouee");
+  const message = formData.get("message");
   await contreProposer(
     String(formData.get("match_id")),
     user.id,
     score,
     vainqueurId ? String(vainqueurId) : null,
-    abandonParId ? String(abandonParId) : null
+    abandonParId ? String(abandonParId) : null,
+    dateJouee ? String(dateJouee) : null,
+    message ? String(message) : null
   );
   revalidatePath("/challenges");
 }
@@ -180,7 +197,9 @@ export default async function ChallengesPage({
 
   const { data: aValider } = await supabase
     .from("matches")
-    .select("id, score_propose, nb_rappels_envoyes, propose_par_id, joueur1_id, joueur2_id, abandon_par_id")
+    .select(
+      "id, score_propose, nb_rappels_envoyes, propose_par_id, joueur1_id, joueur2_id, abandon_par_id, challenge_id, tournament_id, date_jouee, message_score, format_jeu, tournament:tournament_id(format_jeu)"
+    )
     .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
     .in("statut", ["en_attente", "contre_proposition"])
     .not("score_propose", "is", null)
@@ -188,18 +207,25 @@ export default async function ChallengesPage({
 
   const { data: aJouer } = await supabase
     .from("matches")
-    .select("id, joueur1_id, joueur2_id, tournament:tournament_id(nom)")
+    .select("id, joueur1_id, joueur2_id, challenge_id, tournament:tournament_id(nom, format_jeu)")
     .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
     .eq("statut", "en_attente")
     .is("score_propose", null);
 
-  // Victoires/défaites + 5 derniers matchs terminés, tous statuts confondus
-  // (défi envoyé, défi reçu, ou tournoi) — contrairement à "Défis envoyés"
+  // Victoires/défaites + 5 derniers matchs, tous statuts confondus (défi
+  // envoyé, défi reçu, ou tournoi) — contrairement à "Défis envoyés"
   // ci-dessus qui ne couvre que les défis lancés par l'utilisateur, ceci
   // couvre aussi les matchs où il était l'adversaire : sans ça, un score de
   // défaite validé en tant qu'adversaire ne s'affiche plus nulle part une
   // fois le match terminé (challenges.statut reste "accepted" à vie, mais
-  // "Défis reçus" ne liste que les défis encore "pending").
+  // "Défis reçus" ne liste que les défis encore "pending"). Les compteurs
+  // victoires/défaites restent scopés aux seuls matchs *terminés*
+  // (`valide`/`valide_auto`) — seul un score validé compte au classement
+  // ELO — mais "5 derniers matchs" inclut aussi les scores proposés pas
+  // encore validés (`en_attente`/`contre_proposition` avec un score),
+  // affichés avec un badge "en attente" : sans ça, le score qu'on vient
+  // soi-même de proposer n'apparaît nulle part tant que l'adversaire n'a
+  // pas réagi, ce qui se lit comme un bug plutôt qu'un résultat provisoire.
   const [{ count: victoiresCount }, { count: defaitesCount }, { data: derniersMatchs }] = await Promise.all([
     supabase
       .from("matches")
@@ -216,9 +242,12 @@ export default async function ChallengesPage({
       .neq("vainqueur_id", user.id),
     supabase
       .from("matches")
-      .select("id, joueur1_id, joueur2_id, score_propose, vainqueur_id, abandon_par_id, updated_at")
+      .select(
+        "id, joueur1_id, joueur2_id, statut, score_propose, vainqueur_id, abandon_par_id, updated_at, date_jouee, format_jeu, tournament:tournament_id(format_jeu)"
+      )
       .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
-      .in("statut", ["valide", "valide_auto"])
+      .in("statut", ["valide", "valide_auto", "en_attente", "contre_proposition"])
+      .not("score_propose", "is", null)
       .order("updated_at", { ascending: false })
       .limit(5),
   ]);
@@ -272,11 +301,16 @@ export default async function ChallengesPage({
           <Link href="/challenges/new" className="pill pill--accent pill--sm">
             + Lancer un défi
           </Link>
+          <Link href="/challenges/new-match" className="pill pill--outline pill--sm">
+            + Match déjà joué
+          </Link>
         </div>
       </div>
       <p className="page-intro">
         3 défis en attente et 3 matchs en cours maximum, simultanément. Sans réponse sous 72 h, le
-        défi est refusé automatiquement.
+        défi est refusé automatiquement. Déjà joué sans passer par un défi ?{" "}
+        <Link href="/challenges/new-match">Déclarez le match</Link> pour qu&apos;il compte dans le
+        classement ELO.
       </p>
 
       {searchParams.erreur && (
@@ -449,9 +483,10 @@ export default async function ChallengesPage({
       <div className="section-gap">
         {(aValider ?? []).length === 0 && <p className="text-note">Aucun score en attente de validation.</p>}
         {(aValider ?? []).map((m: any) => {
+          const formatJeu = m.format_jeu ?? m.tournament?.format_jeu ?? FORMAT_JEU_PAR_DEFAUT;
           const vainqueurId = m.abandon_par_id
             ? vainqueurAbandon(m.abandon_par_id, m.joueur1_id, m.joueur2_id)
-            : vainqueurScore(m.score_propose, m.joueur1_id, m.joueur2_id);
+            : vainqueurScore(m.score_propose, m.joueur1_id, m.joueur2_id, formatJeu);
           const adversaireId = m.joueur1_id === user.id ? m.joueur2_id : m.joueur1_id;
           // Toujours affiché du point de vue du vainqueur, quel que soit le
           // joueur qui consulte (cf. CLAUDE.md, convention 2026-07-30).
@@ -465,6 +500,16 @@ export default async function ChallengesPage({
                   <div className="score-title">
                     <PlayerHoverCard userId={m.propose_par_id}>{nomAffiche(profils.get(m.propose_par_id))}</PlayerHoverCard>{" "}
                     a saisi un score
+                    {!m.challenge_id && !m.tournament_id && (
+                      // badge--accent (pas badge--gray) : ce badge s'affiche sur
+                      // .score-card, qui est un .card--primary à fond vert foncé
+                      // — badge--gray (texte gris clair) y serait quasi invisible,
+                      // même piège que .btn-link/.btn-link-light documenté dans
+                      // CLAUDE.md.
+                      <span className="badge badge--accent" style={{ marginLeft: 8 }}>
+                        Match déclaré
+                      </span>
+                    )}
                   </div>
                   <div className="score-value">
                     {scoreAffiche}{" "}
@@ -479,10 +524,12 @@ export default async function ChallengesPage({
                     </span>
                   </div>
                   <div className="score-note">
+                    {m.date_jouee && <>Match joué le {formatDate(m.date_jouee)} — </>}
                     {m.nb_rappels_envoyes > 0
                       ? "Rappel envoyé — sans réaction sous 72h, le score sera validé automatiquement."
                       : "Sans réaction sous 72h, le score sera validé automatiquement."}
                   </div>
+                  {m.message_score && <div className="score-message">{m.message_score}</div>}
                 </div>
                 <div className="actions">
                   <form action={valider} className="form-inline">
@@ -500,6 +547,7 @@ export default async function ChallengesPage({
                       joueur2={{ id: m.joueur2_id, nom: nomAffiche(profils.get(m.joueur2_id)) }}
                       submitLabel="Envoyer"
                       buttonClassName="pill pill--glass"
+                      formatJeu={formatJeu}
                     />
                   </details>
                   <form action={litige} className="form-inline">
@@ -527,6 +575,7 @@ export default async function ChallengesPage({
                   vs <PlayerHoverCard userId={adversaireId}>{nomAffiche(profils.get(adversaireId))}</PlayerHoverCard>
                 </div>
                 {m.tournament && <span className="badge badge--gray">{m.tournament.nom}</span>}
+                {!m.tournament && !m.challenge_id && <span className="badge badge--gray">Match déclaré</span>}
               </div>
               <div style={{ marginTop: 10 }}>
                 <ScoreEntryForm
@@ -535,6 +584,8 @@ export default async function ChallengesPage({
                   joueur1={{ id: m.joueur1_id, nom: nomAffiche(profils.get(m.joueur1_id)) }}
                   joueur2={{ id: m.joueur2_id, nom: nomAffiche(profils.get(m.joueur2_id)) }}
                   submitLabel="Enregistrer le résultat"
+                  formatJeu={m.tournament?.format_jeu ?? FORMAT_JEU_PAR_DEFAUT}
+                  formatJeuModifiable={!m.tournament}
                 />
               </div>
             </div>
@@ -545,30 +596,54 @@ export default async function ChallengesPage({
       <h2 className="list-heading">Mes derniers matchs</h2>
       <div className="section-gap">
         {(derniersMatchs ?? []).length === 0 && (
-          <p className="text-note">Aucun match terminé pour le moment.</p>
+          <p className="text-note">Aucun match pour le moment.</p>
         )}
         {(derniersMatchs ?? []).map((m: any) => {
           const adversaireId = m.joueur1_id === user.id ? m.joueur2_id : m.joueur1_id;
-          const victoire = m.vainqueur_id === user.id;
           const abandon = Boolean(m.abandon_par_id);
+          const formatJeu = m.format_jeu ?? m.tournament?.format_jeu ?? FORMAT_JEU_PAR_DEFAUT;
+          // Un match terminé lit son vainqueur déjà figé (jamais recalculé,
+          // cf. CLAUDE.md) ; un match encore en attente de validation n'a pas
+          // de vainqueur_id posé, donc on le dérive du score proposé — même
+          // calcul que "Score à valider" plus haut, résultat provisoire.
+          const enAttenteValidation = m.statut === "en_attente" || m.statut === "contre_proposition";
+          const vainqueurId = enAttenteValidation
+            ? abandon
+              ? vainqueurAbandon(m.abandon_par_id, m.joueur1_id, m.joueur2_id)
+              : vainqueurScore(m.score_propose, m.joueur1_id, m.joueur2_id, formatJeu)
+            : m.vainqueur_id;
+          const victoire = vainqueurId === user.id;
           // Toujours affiché du point de vue du vainqueur, quel que soit le
           // joueur qui consulte son palmarès (cf. CLAUDE.md, convention
           // 2026-07-30) — le badge V/D(+a) porte le résultat individuel.
-          const scoreAffiche = scoreDuPointDeVue(m.score_propose, m.joueur1_id === m.vainqueur_id);
+          const scoreAffiche = vainqueurId
+            ? scoreDuPointDeVue(m.score_propose, m.joueur1_id === vainqueurId)
+            : m.score_propose;
           return (
             <div key={m.id} className="card recent-match-card">
               <div className="card-head-row">
                 <div className="sent-name">
                   vs <PlayerHoverCard userId={adversaireId}>{nomAffiche(profils.get(adversaireId))}</PlayerHoverCard>
                 </div>
-                <span
-                  className={`badge ${victoire ? "badge--accent" : "badge--gray"}`}
-                  title={`${victoire ? "Victoire" : "Défaite"}${abandon ? " par abandon" : ""}`}
-                >
-                  {resultatBadge(victoire, abandon)}
-                </span>
+                {enAttenteValidation ? (
+                  <span
+                    className="badge badge--gray"
+                    title="Score proposé, en attente de validation par l'adversaire — pas encore comptabilisé au classement ELO"
+                  >
+                    ⏳ En attente
+                  </span>
+                ) : (
+                  <span
+                    className={`badge ${victoire ? "badge--accent" : "badge--gray"}`}
+                    title={`${victoire ? "Victoire" : "Défaite"}${abandon ? " par abandon" : ""}`}
+                  >
+                    {resultatBadge(victoire, abandon)}
+                  </span>
+                )}
               </div>
-              <div className="sent-meta">{scoreAffiche}</div>
+              <div className="sent-meta">
+                {scoreAffiche} · {formatDate(m.date_jouee ?? m.updated_at)} · {libelleFormatJeu(formatJeu)}
+              </div>
             </div>
           );
         })}

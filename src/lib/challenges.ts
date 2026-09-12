@@ -42,15 +42,21 @@ export async function getChallengeSlotsInfo(challengerId: string) {
 }
 
 /**
- * Nombre de matchs nés d'un défi ("challenge_id" non nul) encore "en attente
- * de résultat" pour ce joueur (statut ni "valide"/"valide_auto" ni "annule")
- * / limite autorisée (même réglage `admin_settings.max_defis_simultanes_tennis`
- * que `getChallengeSlotsInfo` : c'est le même nombre "3" côté produit, pas de
- * clé séparée). Distincte de `getChallengeSlotsInfo` : celle-ci compte les
+ * Nombre de matchs "hors tournoi" (nés d'un défi, ou déclarés directement via
+ * `declarerMatchNonPlanifie`, cf. matches.ts — les deux ont `tournament_id`
+ * null, jamais l'un et l'autre à la fois) encore "en attente de résultat"
+ * pour ce joueur (statut ni "valide"/"valide_auto" ni "annule") / limite
+ * autorisée (même réglage `admin_settings.max_defis_simultanes_tennis` que
+ * `getChallengeSlotsInfo` : c'est le même nombre "3" côté produit, pas de clé
+ * séparée). Distincte de `getChallengeSlotsInfo` : celle-ci compte les
  * invitations encore "pending" (pas encore acceptées), celle-là compte les
- * matchs déjà lancés (acceptés) dont le score n'est pas encore validé —
- * cf. `acceptChallenge`, qui vérifie cette limite pour le challenger et
- * l'adversaire avant de créer le match.
+ * matchs déjà lancés (acceptés, ou déclarés) dont le score n'est pas encore
+ * validé — cf. `acceptChallenge`, qui vérifie cette limite pour le challenger
+ * et l'adversaire avant de créer le match. Filtrer sur `tournament_id is
+ * null` plutôt que sur `challenge_id is not null` (jusqu'au 2026-09-11) inclut
+ * désormais aussi les matchs non planifiés dans ce même plafond, tout en
+ * excluant toujours les matchs de tournoi — un match n'a jamais les deux id
+ * renseignés en même temps.
  */
 export async function getActiveChallengeMatchesInfo(userId: string) {
   const supabase = createClient();
@@ -66,7 +72,7 @@ export async function getActiveChallengeMatchesInfo(userId: string) {
   const { count } = await supabase
     .from("matches")
     .select("id", { count: "exact", head: true })
-    .not("challenge_id", "is", null)
+    .is("tournament_id", null)
     .in("statut", ["en_attente", "contre_proposition", "litige"])
     .or(`joueur1_id.eq.${userId},joueur2_id.eq.${userId}`);
 
@@ -117,7 +123,7 @@ export async function getDefiPossibilite(
     supabase
       .from("matches")
       .select("id", { count: "exact", head: true })
-      .not("challenge_id", "is", null)
+      .is("tournament_id", null)
       .in("statut", ["en_attente", "contre_proposition", "litige"])
       .or(
         `and(joueur1_id.eq.${challengerId},joueur2_id.eq.${opponentId}),and(joueur1_id.eq.${opponentId},joueur2_id.eq.${challengerId})`
@@ -200,13 +206,13 @@ export async function createChallenge(params: {
   const { count: matchActifAvecCetAdversaire } = await supabase
     .from("matches")
     .select("id", { count: "exact", head: true })
-    .not("challenge_id", "is", null)
+    .is("tournament_id", null)
     .in("statut", ["en_attente", "contre_proposition", "litige"])
     .or(
       `and(joueur1_id.eq.${params.challengerId},joueur2_id.eq.${params.opponentId}),and(joueur1_id.eq.${params.opponentId},joueur2_id.eq.${params.challengerId})`
     );
   if ((matchActifAvecCetAdversaire ?? 0) > 0) {
-    throw new Error("Vous avez déjà un match de défi en cours avec ce joueur.");
+    throw new Error("Vous avez déjà un match en cours avec ce joueur.");
   }
 
   const profilsAvant = await getPublicProfiles([params.challengerId, params.opponentId]);

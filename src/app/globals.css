@@ -1115,7 +1115,13 @@ main > div:not(.page) {
   color: var(--primary);
   font-weight: 700;
 }
-.transparent-card a {
+/* Scopé à .transparent-card-cta, pas à tout lien de la carte : ce style
+   (display: inline-block + margin-top) est pensé pour le lien autonome en
+   fin de carte ("En savoir plus sur la mixité"). Appliqué à tout <a> de la
+   carte, il décalait aussi vers le bas "expliqué en détail" — un lien en
+   plein milieu de la première phrase — créant un faux saut de ligne au
+   milieu du paragraphe (bug constaté et corrigé le 2026-09-11). */
+.transparent-card-cta {
   display: inline-block;
   margin-top: 12px;
   font-size: 13px;
@@ -1214,6 +1220,20 @@ main > div:not(.page) {
   font-size: 12.5px;
   color: rgba(255, 255, 255, 0.65);
   margin-top: 6px;
+}
+/* Variante claire-sur-fond-sombre de .challenge-message, pour le petit
+   message personnel affiché sur .score-card (.card--primary) — même piège
+   que badge--gray sur fond sombre, cf. CLAUDE.md : .challenge-message
+   (texte var(--text-2), bordure var(--primary)) y serait quasi invisible. */
+.score-message {
+  margin-top: 8px;
+  padding-left: 10px;
+  border-left: 3px solid rgba(255, 255, 255, 0.4);
+  font-size: 12.5px;
+  font-weight: 500;
+  font-style: italic;
+  color: rgba(255, 255, 255, 0.85);
+  white-space: pre-wrap;
 }
 
 .winrate-card {

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { PlayerSearchPicker, type SearchableJoueur } from "@/components/player-search-picker";
+import { FORMAT_JEU_PAR_DEFAUT, libelleFormatJeu, type FormatJeu } from "@/lib/score";
 
 type StepKey = "infos" | "format" | "invitations" | "recap";
 
@@ -33,6 +34,7 @@ export function TournamentWizard({
   const [format, setFormat] = useState<"poule" | "elimination_directe">("poule");
   const [poolSize, setPoolSize] = useState(4);
   const [mixite, setMixite] = useState<"mixte" | "masculin" | "feminin">("mixte");
+  const [formatJeu, setFormatJeu] = useState<FormatJeu>(FORMAT_JEU_PAR_DEFAUT);
   const [selectedPlayers, setSelectedPlayers] = useState<string[]>([]);
   const [emails, setEmails] = useState<string[]>([]);
   const [emailInput, setEmailInput] = useState("");
@@ -246,6 +248,32 @@ export function TournamentWizard({
               La répartition en poules/le tableau se génère plus tard, depuis la page du tournoi, une fois
               les inscriptions confirmées — le tirage par niveau a besoin de la liste finale des participants.
             </p>
+
+            <div className="field">
+              <span>Format de jeu</span>
+              <div className="pill-toggle">
+                <button
+                  type="button"
+                  className={`pill pill--sm ${formatJeu === "deux_sets_gagnants" ? "pill--primary" : "pill--outline"}`}
+                  onClick={() => setFormatJeu("deux_sets_gagnants")}
+                >
+                  2 sets gagnants
+                </button>
+                <button
+                  type="button"
+                  className={`pill pill--sm ${formatJeu === "deux_sets_gagnants_super_tie_break" ? "pill--primary" : "pill--outline"}`}
+                  onClick={() => setFormatJeu("deux_sets_gagnants_super_tie_break")}
+                >
+                  2 sets gagnants + super tie-break
+                </button>
+              </div>
+              <p className="text-note">
+                {formatJeu === "deux_sets_gagnants_super_tie_break"
+                  ? "Le 3e set, si nécessaire, se joue en super tie-break (10 points, 2 points d'écart minimum) plutôt qu'en set classique."
+                  : "3e set classique en cas d'égalité 1 set partout (par défaut)."}{" "}
+                Ce choix est définitif une fois le tournoi créé.
+              </p>
+            </div>
           </div>
         )}
 
@@ -352,6 +380,10 @@ export function TournamentWizard({
                 {format === "poule" ? `Poule (${poolSize} joueurs/poule)` : "Élimination directe"}
               </strong>
             </div>
+            <div className="recap-row">
+              <span>Format de jeu</span>
+              <strong>{libelleFormatJeu(formatJeu)}</strong>
+            </div>
             {isPrivate && (
               <>
                 <div className="recap-row">
@@ -378,6 +410,7 @@ export function TournamentWizard({
       <input type="hidden" name="max_participants" value={maxParticipants} />
       <input type="hidden" name="format" value={format} />
       <input type="hidden" name="pool_size" value={poolSize} />
+      <input type="hidden" name="format_jeu" value={formatJeu} />
       {isPrivate && lienToken && <input type="hidden" name="lien_invitation" value={lienToken} />}
       {isPrivate && selectedPlayers.map((id) => <input key={id} type="hidden" name="invite_user_id" value={id} />)}
       {isPrivate && emails.map((email) => <input key={email} type="hidden" name="invite_email" value={email} />)}

@@ -2,7 +2,29 @@
 
 import { useState } from "react";
 import { createPortal } from "react-dom";
-import { scoreErreur, scoreErreurAbandon, scoreFormatHelp, vainqueurAbandon, vainqueurScore } from "@/lib/score";
+import {
+  FORMAT_JEU_PAR_DEFAUT,
+  libelleFormatJeu,
+  scoreErreur,
+  scoreErreurAbandon,
+  scoreFormatHelp,
+  vainqueurAbandon,
+  vainqueurScore,
+  type FormatJeu,
+} from "@/lib/score";
+import { dateJoueeErreur } from "@/lib/match-date";
+import { MESSAGE_SCORE_MAX } from "@/lib/score-message";
+import { formatDate } from "@/lib/format";
+
+/** Date du jour au format `AAAA-MM-JJ` (celui de `<input type="date">`) —
+ * valeur par défaut du champ, en heure locale plutôt qu'UTC
+ * (`toISOString()` déraperait d'un jour pour un joueur situé après minuit
+ * UTC, ex. la France en été). */
+function aujourdHuiLocal(): string {
+  const maintenant = new Date();
+  const decalageMs = maintenant.getTimezoneOffset() * 60_000;
+  return new Date(maintenant.getTime() - decalageMs).toISOString().slice(0, 10);
+}
 
 export type ScoreEntryPlayer = { id: string; nom: string };
 
@@ -23,6 +45,31 @@ export type ScoreEntryPlayer = { id: string; nom: string };
  * incomplet (ex. "6-2 2-0") : validation allégée (scoreErreurAbandon), pas
  * de vérification de cohérence avec un vainqueur "gagné sur le score"
  * puisque le vainqueur est déterminé par l'abandon, pas par le score.
+ *
+ * Depuis 2026-09-11 (migration 023) : deux champs supplémentaires, saisis en
+ * même temps que le score sur toutes les surfaces qui passent par ce
+ * composant — la date réelle de la rencontre ("Date du match", obligatoire,
+ * pré-remplie à aujourd'hui en heure locale, jamais dans le futur, cf.
+ * dateJoueeErreur) et un petit message personnel facultatif (repris dans
+ * l'email de notification via blocMessagePersonnel côté serveur). Envoyés en
+ * champs cachés `date_jouee`/`message` du formulaire de confirmation.
+ *
+ * Depuis 2026-09-12 (migration 024) : prend aussi `formatJeu` (défaut
+ * `FORMAT_JEU_PAR_DEFAUT`, 2 sets gagnants classiques) — celui du tournoi du
+ * match le cas échéant (`tournaments.format_jeu`), sinon le format par
+ * défaut pour un match de défi/déclaré. N'affecte que la légalité du 3e set
+ * (super tie-break en 10 points ou set classique) et le texte de la bulle
+ * d'aide — le reste du formulaire est identique dans les deux formats.
+ *
+ * Depuis 2026-09-12 (migration 025) : `formatJeuModifiable` (défaut false)
+ * fait apparaître un sélecteur "Format de jeu" au-dessus du score — pour la
+ * *première* saisie d'un match sans tournoi (`tournaments.format_jeu` fixe
+ * déjà celui d'un match de tournoi, non renégociable match par match, donc
+ * jamais modifiable là). Le format choisi (`formatJeu` sert alors de valeur
+ * initiale, `FORMAT_JEU_PAR_DEFAUT` si absent) est envoyé en champ caché
+ * `format_jeu` et fige `matches.format_jeu` pour ce match (cf.
+ * `proposerScore`) — une contre-proposition ou une validation ultérieures
+ * réutilisent ce format déjà fixé, jamais modifiable à ce stade.
  */
 export function ScoreEntryForm({
   matchId,
@@ -32,6 +79,8 @@ export function ScoreEntryForm({
   submitLabel = "Saisir le score",
   buttonClassName = "pill pill--primary",
   hiddenFields,
+  formatJeu = FORMAT_JEU_PAR_DEFAUT,
+  formatJeuModifiable = false,
 }: {
   matchId: string;
   action: (formData: FormData) => void;
@@ -44,11 +93,21 @@ export function ScoreEntryForm({
   /** Champs cachés additionnels transmis au form de confirmation (ex.
    * tournament_id pour revalidatePath côté organisateur). */
   hiddenFields?: Record<string, string>;
+  /** Format de jeu du match (cf. src/lib/score.ts) — celui du tournoi le cas
+   * échéant, sinon le format par défaut ; valeur initiale du sélecteur quand
+   * `formatJeuModifiable` est vrai. */
+  formatJeu?: FormatJeu;
+  /** Affiche un sélecteur "Format de jeu" — uniquement pertinent pour la 1ère
+   * saisie de score d'un match sans tournoi (cf. `proposerScore`). */
+  formatJeuModifiable?: boolean;
 }) {
   const [score, setScore] = useState("");
   const [vainqueurManuel, setVainqueurManuel] = useState<string | null>(null);
   const [abandon, setAbandon] = useState(false);
   const [abandonParId, setAbandonParId] = useState<string | null>(null);
+  const [dateJouee, setDateJouee] = useState(aujourdHuiLocal);
+  const [message, setMessage] = useState("");
+  const [formatJeuSaisi, setFormatJeuSaisi] = useState<FormatJeu>(formatJeu);
   const [erreur, setErreur] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState(false);
 
@@ -56,7 +115,7 @@ export function ScoreEntryForm({
   // Un score déjà complet (2 sets gagnants valides) est incompatible avec un
   // abandon — soit c'est un match terminé normalement, soit interrompu, pas
   // les deux à la fois.
-  const scoreEstComplet = scoreErreur(scoreTrim) === null;
+  const scoreEstComplet = scoreErreur(scoreTrim, formatJeuSaisi) === null;
 
   const vainqueurId = abandon
     ? abandonParId
@@ -68,6 +127,11 @@ export function ScoreEntryForm({
 
   function demanderConfirmation(e: React.FormEvent) {
     e.preventDefault();
+    const raisonDate = dateJoueeErreur(dateJouee);
+    if (raisonDate) {
+      setErreur(raisonDate);
+      return;
+    }
     if (abandon) {
       if (!abandonParId) {
         setErreur("Précisez qui a abandonné.");
@@ -83,13 +147,13 @@ export function ScoreEntryForm({
         setErreur("Précisez qui a gagné le match.");
         return;
       }
-      const raison = scoreErreur(scoreTrim);
+      const raison = scoreErreur(scoreTrim, formatJeuSaisi);
       if (raison) {
         setErreur(raison);
         return;
       }
       const perdantId = vainqueurManuel === joueur1.id ? joueur2.id : joueur1.id;
-      if (vainqueurScore(scoreTrim, vainqueurManuel, perdantId) !== vainqueurManuel) {
+      if (vainqueurScore(scoreTrim, vainqueurManuel, perdantId, formatJeuSaisi) !== vainqueurManuel) {
         const nomVainqueur = vainqueurManuel === joueur1.id ? joueur1.nom : joueur2.nom;
         setErreur(`Le score saisi ne correspond pas à une victoire de ${nomVainqueur}.`);
         return;
@@ -170,12 +234,55 @@ export function ScoreEntryForm({
           <span>Abandon en cours de match</span>
         </label>
 
+        <div className="field">
+          <span>Format de jeu</span>
+          {formatJeuModifiable ? (
+            <>
+              <div className="pill-toggle">
+                <button
+                  type="button"
+                  className={`pill pill--sm ${formatJeuSaisi === "deux_sets_gagnants" ? "pill--primary" : "pill--outline"}`}
+                  onClick={() => {
+                    setFormatJeuSaisi("deux_sets_gagnants");
+                    setErreur(null);
+                  }}
+                >
+                  2 sets gagnants
+                </button>
+                <button
+                  type="button"
+                  className={`pill pill--sm ${formatJeuSaisi === "deux_sets_gagnants_super_tie_break" ? "pill--primary" : "pill--outline"}`}
+                  onClick={() => {
+                    setFormatJeuSaisi("deux_sets_gagnants_super_tie_break");
+                    setErreur(null);
+                  }}
+                >
+                  2 sets gagnants + super tie-break
+                </button>
+              </div>
+              <p className="text-note">
+                {formatJeuSaisi === "deux_sets_gagnants_super_tie_break"
+                  ? "Le 3e set, si nécessaire, se joue en super tie-break (10 points, 2 points d'écart minimum)."
+                  : "3e set classique en cas d'égalité 1 set partout."}{" "}
+                Ce choix est figé pour ce match une fois le score enregistré.
+              </p>
+            </>
+          ) : (
+            // Format non modifiable ici (fixé par le tournoi, ou déjà choisi à
+            // la 1ère saisie pour un match sans tournoi, cf. formatJeuModifiable
+            // plus haut) — rappelé quand même pour que la saisie du score se
+            // fasse en connaissance de cause. Le libellé "Format de jeu" est
+            // déjà porté par le <span> ci-dessus, pas la peine de le répéter.
+            <p className="text-note">{libelleFormatJeu(formatJeuSaisi)} — fixé pour ce match.</p>
+          )}
+        </div>
+
         <label className="field">
           <span>
             Score
             <span
               className="help-bubble"
-              title={scoreFormatHelp(joueur1.nom, joueur2.nom)}
+              title={scoreFormatHelp(joueur1.nom, joueur2.nom, formatJeuSaisi)}
               aria-label="Aide sur le format du score"
             >
               ?
@@ -198,7 +305,7 @@ export function ScoreEntryForm({
               setErreur(null);
               // Le score vient de devenir complet pendant qu'"Abandon" était
               // coché : les deux sont incompatibles, on décoche.
-              if (abandon && scoreErreur(valeur.trim()) === null) {
+              if (abandon && scoreErreur(valeur.trim(), formatJeuSaisi) === null) {
                 setAbandon(false);
                 setAbandonParId(null);
               }
@@ -206,6 +313,34 @@ export function ScoreEntryForm({
             placeholder="ex. 6-4 3-6 7-5"
           />
         </label>
+
+        <label className="field">
+          <span>Date du match</span>
+          <input
+            type="date"
+            value={dateJouee}
+            max={aujourdHuiLocal()}
+            onChange={(e) => {
+              setDateJouee(e.target.value);
+              setErreur(null);
+            }}
+          />
+        </label>
+
+        <label className="field">
+          <span>Petit message (optionnel)</span>
+          <textarea
+            rows={2}
+            maxLength={MESSAGE_SCORE_MAX}
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            placeholder="Bon match !"
+          />
+          <span className="text-note" style={{ fontWeight: 500 }}>
+            Joint à l&apos;email de notification. {message.length}/{MESSAGE_SCORE_MAX}
+          </span>
+        </label>
+
         {erreur && <p className="text-note field-error">{erreur}</p>}
         <button type="submit" className={buttonClassName} style={{ alignSelf: "flex-start" }}>
           {submitLabel}
@@ -228,6 +363,8 @@ export function ScoreEntryForm({
               <p>
                 Victoire de <strong>{vainqueur.nom}</strong> sur <strong>{perdant.nom}</strong>{" "}
                 {abandon ? <>par abandon ({scoreTrim})</> : scoreTrim}
+                {" — le "}
+                {formatDate(dateJouee)}
               </p>
               <div className="modal-actions">
                 <button type="button" className="pill pill--outline" onClick={() => setConfirmation(false)}>
@@ -237,6 +374,9 @@ export function ScoreEntryForm({
                   <input type="hidden" name="match_id" value={matchId} />
                   <input type="hidden" name="score" value={scoreTrim} />
                   <input type="hidden" name="vainqueur_id" value={vainqueur.id} />
+                  <input type="hidden" name="date_jouee" value={dateJouee} />
+                  {formatJeuModifiable && <input type="hidden" name="format_jeu" value={formatJeuSaisi} />}
+                  {message.trim() && <input type="hidden" name="message" value={message.trim()} />}
                   {abandon && abandonParId && <input type="hidden" name="abandon_par_id" value={abandonParId} />}
                   {hiddenFields &&
                     Object.entries(hiddenFields).map(([name, value]) => (
