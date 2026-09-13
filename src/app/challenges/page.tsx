@@ -513,7 +513,7 @@ export default async function ChallengesPage({
                     )}
                   </div>
                   <div className="score-value">
-                    {scoreAffiche}{" "}
+                    <span className="score-nowrap">{scoreAffiche}</span>{" "}
                     <span className="sub">
                       — victoire de{" "}
                       {vainqueurId ? (
@@ -638,7 +638,8 @@ export default async function ChallengesPage({
                 )}
               </div>
               <div className="sent-meta">
-                {scoreAffiche} · {formatDate(m.date_jouee ?? m.updated_at)} · {libelleFormatJeu(formatJeu)}
+                <span className="score-nowrap">{scoreAffiche}</span> · {formatDate(m.date_jouee ?? m.updated_at)} ·{" "}
+                {libelleFormatJeu(formatJeu)}
               </div>
             </div>
           );

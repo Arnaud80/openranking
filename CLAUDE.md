@@ -211,13 +211,27 @@ server-side in the trigger from `telephone` + `whatsapp_meme_numero`, never sent
 same rule as `modifierCoordonnees`.
 
 **Login page shows a subset of the OAuth providers `handleLogin()` supports**: the `providers`
-array in `src/app/login/page.tsx` — not the `handleLogin(provider: "google" | "facebook" |
+array in `src/components/login-form.tsx` — not the `handleLogin(provider: "google" | "facebook" |
 "twitter")` handler itself, which is provider-agnostic and already correct for all three — is
-what decides which buttons actually render. Facebook and X were both hidden 2026-07-19 ("demande
+what decides which buttons exist at all. Facebook and X were both hidden 2026-07-19 ("demande
 produit : ne conserver que Google + email/mot de passe pour le moment"); Facebook was re-added to
 the array 2026-08-03 once its Meta for Developers app was configured (X stays hidden, same reason,
 until a similar product decision reverses it). Re-enabling a hidden provider is a one-line change
 to that array — the handler and `/auth/callback` need no change.
+
+**`/login` is a thin Server Component (`src/app/login/page.tsx`) rendering the client
+`LoginForm`** (`src/components/login-form.tsx`, split out 2026-09-13, same server/client pattern as
+`/signup` → `SignupForm`) — needed so the page can read `IS_INDEXABLE`
+(`process.env.VERCEL_ENV === "production"`, `src/lib/seo.ts`) server-side and pass it down as
+`facebookArriveBientot`: a Client Component can't read this reliably itself (`VERCEL_ENV` isn't
+prefixed `NEXT_PUBLIC_`, so it's stripped from the browser bundle). **Facebook stays in
+`providers` (the button still exists and is fully functional in préprod, for continued Meta/Supabase
+testing) but renders `disabled` with a "(bientôt disponible)" label in production** — product
+decision 2026-09-13, Facebook not ready for real users yet. Google is never affected. Don't confuse
+this with the `providers` array above: that one controls whether a button *exists at all* (a static,
+manually-flipped decision); `facebookArriveBientot` controls whether an *existing* button is
+clickable, computed automatically from the environment — re-enabling Facebook in production means
+removing the `facebookArriveBientot` gating in `LoginForm`, not touching `providers`.
 
 **Facebook OAuth app configuration is entirely dashboard-side, nothing in `.env`** — mirrors the
 SMTP setup below in spirit. One Facebook app (developers.facebook.com) covers **both** Supabase
@@ -1054,6 +1068,21 @@ entry" below), exactly 2 or 3 sets total, with a 3rd set only valid if the first
 score is rejected (wrong set count, illegal set score, would-have-ended-after-2-sets...) rather than
 a generic message — `isScoreValide` is just `scoreErreur(score) === null`, kept for callers that only
 need a boolean.
+**The `?` help bubble opens on click, not just on hover, and its text is kept in sync with the actual
+entry rule** (fixed 2026-09-13, bug reported by the user via a screenshot) — it used to be a plain
+`<span title="...">`, which never worked on touch and rendered as an ugly, full-width native browser
+tooltip. It's now a real `<button>` toggling a `.help-popover` rendered via `createPortal` (same
+reason as `.player-card-popover`/`.modal-card`, cf. below: `.page`'s `rise` animation makes it a
+`position: fixed` containing block), closed on outside click/Escape/scroll — same overall pattern as
+`PlayerHoverCard`, just click- instead of hover-triggered. **The help text itself was also wrong**:
+`scoreFormatHelp()` (`src/lib/score.ts`) used to take `nomA`/`nomB` and describe a fixed
+"jeux de {nomA} puis jeux de {nomB}" entry order, and claimed the winner was "déterminé
+automatiquement à partir du score, inutile de le sélectionner" — both predated the 2026-07-31
+"Qui a gagné ?" convention (cf. below) and directly contradicted the mandatory winner toggle and the
+dynamic `.score-order-hint` shown on the very same form. `scoreFormatHelp()` no longer takes player
+names — it states the vainqueur-perdant rule generically, since `.score-order-hint` already shows
+the actual names dynamically right below it. **When this help text needs touching again, keep it in
+sync with the current entry rule** — the whole point of this fix is that it had silently drifted.
 **The winner is always derived from the score itself, never presumed** (`vainqueurScore(score,
 joueurAId, joueurBId)`, also in `score.ts`) — fixed 2026-07-29, replacing a design flaw where whoever
 submitted a score (self-entry, counter-propose) or was picked via a manual winner toggle (organizer
@@ -1578,6 +1607,25 @@ redirect `?erreur=` perdrait la saisie et les captures). Les deux libs sont test
 
 ## Conventions & known gotchas
 
+- **Convention (2026-09-13) : tout lien externe (un autre site — WhatsApp, Facebook/Messenger,
+  Ko-fi...) s'ouvre dans un nouvel onglet** (`target="_blank" rel="noreferrer"` ou
+  `rel="noopener noreferrer"`) — jamais dans l'onglet courant, pour ne pas faire quitter l'appli. Déjà
+  le cas pour Facebook (`facebookLiens`) et le lien Ko-fi du footer ; étendu le même jour au lien
+  WhatsApp de `lienContact()` (`src/components/player-hover-card.tsx`, `src/app/players/[id]/page.tsx`)
+  qui en était dépourvu — bug remonté par l'utilisateur. `mailto:`/`tel:` restent volontairement en
+  dehors de cette règle (protocole géré par l'OS, pas une vraie navigation vers un autre site) — ne
+  pas leur ajouter `target="_blank"` sans raison. **Appliquer systématiquement à tout nouveau lien
+  externe ajouté à l'app.**
+- **Un score affiché en texte libre doit être protégé d'un retour à la ligne au milieu d'un set**
+  (`.score-nowrap`, `globals.css`, ajouté 2026-09-13) — un tiret ("-") est un point de coupure de
+  ligne valide pour un navigateur (comme dans "toll-free"), donc "6-0 6-0" peut se retrouver coupé en
+  "6-0 6-" / "0" sur la ligne suivante selon la largeur disponible, quel que soit le score — bug
+  remonté par l'utilisateur via la popup de confirmation de `ScoreEntryForm`. La classe s'applique à
+  un `<span>` entourant uniquement le score (jamais la phrase entière, qui doit rester libre de
+  retourner à la ligne ailleurs) — voir `score-entry-form.tsx`, `.score-value`/`.sent-meta` sur
+  `/challenges`, `/profile`, `/players/[id]`, et `.bracket-score`. `.pool-row .when` avait déjà ce
+  comportement (nowrap sur toute la ligne) et n'a pas eu besoin d'y être ajoutée. **Tout nouvel
+  affichage brut d'un score doit suivre le même patron.**
 - **Sécurité par défaut — checklist obligatoire pour tout nouveau développement** (posture établie
   par l'audit du 2026-08-30, migration `019_security_hardening.sql`). Ne pas traiter la sécurité
   comme une passe finale ; l'appliquer en écrivant le code :
