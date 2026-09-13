@@ -1777,6 +1777,9 @@ details.counter form {
 
 /* ---------- Saisie de score : bulle d'aide + popup de confirmation ---------- */
 
+/* Un <button> (pas un <span title="...">, cf. CLAUDE.md) : ouvre le
+   .help-popover au clic/à l'activation clavier, pas seulement au survol —
+   un `title` natif ne se déclenche jamais au tactile. */
 .help-bubble {
   display: inline-flex;
   align-items: center;
@@ -1784,14 +1787,45 @@ details.counter form {
   width: 15px;
   height: 15px;
   margin-left: 5px;
+  border: none;
+  padding: 0;
   border-radius: 50%;
   background: var(--card-border);
   color: var(--text-2);
+  font-family: inherit;
   font-size: 10px;
   font-style: normal;
   font-weight: 800;
-  cursor: help;
+  cursor: pointer;
   vertical-align: middle;
+}
+.help-bubble:hover,
+.help-bubble:focus-visible,
+.help-bubble[aria-expanded="true"] {
+  background: var(--primary);
+  color: #fff;
+  outline: none;
+}
+
+/* Popover de la bulle d'aide — rendu via un portail dans document.body,
+   même raison que .player-card-popover/.modal-card (cf. CLAUDE.md) :
+   échapper à l'animation `rise` de .page qui en fait un containing block
+   pour position:fixed. Remplace un ancien `title` natif : plein-largeur,
+   uniquement au survol, illisible au tactile. */
+.help-popover {
+  position: fixed;
+  z-index: 200;
+  width: 280px;
+  max-width: calc(100vw - 16px);
+  background: #fff;
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+  padding: 14px 16px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.18);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--text-2);
 }
 
 .modal-backdrop {
