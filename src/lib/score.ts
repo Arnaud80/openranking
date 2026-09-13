@@ -83,11 +83,18 @@ export function libelleFormatJeu(formatJeu: FormatJeu): string {
     : "2 sets gagnants classiques";
 }
 
-/** Aide contextuelle pour la bulle d'aide "?" du formulaire de saisie —
- * référence les noms réels des deux joueurs pour lever toute ambiguïté sur
- * l'ordre de saisie. */
-export function scoreFormatHelp(nomA: string, nomB: string, formatJeu: FormatJeu = FORMAT_JEU_PAR_DEFAUT): string {
-  const base = `Match en 2 sets gagnants. Un set par groupe, séparés par un espace : jeux de ${nomA} puis jeux de ${nomB} pour chaque set — le vainqueur est déterminé automatiquement à partir du score, inutile de le sélectionner. Sets valides : 6-0 à 6-4, 7-5, ou 7-6 (le score du tie-break ne se saisit pas).`;
+/** Aide contextuelle pour la bulle d'aide "?" du formulaire de saisie.
+ *
+ * Réécrite le 2026-09-13 : le texte précédent décrivait un ordre de saisie
+ * "joueur1 puis joueur2" fixe et affirmait que le vainqueur était déduit
+ * automatiquement du score, "inutile de le sélectionner" — les deux étaient
+ * faux depuis la convention du 2026-07-31 (cf. CLAUDE.md) qui impose de
+ * choisir "Qui a gagné ?" *avant* de saisir le score, dans l'ordre
+ * vainqueur-perdant (`.score-order-hint`, juste sous ce champ, rappelle déjà
+ * ce nom dynamiquement — inutile de le répéter ici avec des noms figés). */
+export function scoreFormatHelp(formatJeu: FormatJeu = FORMAT_JEU_PAR_DEFAUT): string {
+  const base =
+    "Sélectionnez d'abord qui a gagné le match. Le score se saisit ensuite du point de vue du vainqueur : ses jeux d'abord, puis ceux de son adversaire, pour chaque set, séparés par un espace. Sets valides : 6-0 à 6-4, 7-5, ou 7-6 (le score du tie-break ne se saisit pas).";
   if (formatJeu === "deux_sets_gagnants_super_tie_break") {
     return `${base} Si un 3e set est nécessaire, c'est un super tie-break en 10 points (2 points d'écart minimum), indiqué directement en points sans parenthèses (ex. 10-6). Exemple : 6-4 3-6 10-6.`;
   }

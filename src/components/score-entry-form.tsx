@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import {
@@ -111,6 +111,52 @@ export function ScoreEntryForm({
   const [formatJeuSaisi, setFormatJeuSaisi] = useState<FormatJeu>(formatJeu);
   const [erreur, setErreur] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState(false);
+  const [aideOuverte, setAideOuverte] = useState(false);
+  const [aideCoords, setAideCoords] = useState<{ top: number; left: number } | null>(null);
+  const aideBoutonRef = useRef<HTMLButtonElement>(null);
+  const aidePopoverRef = useRef<HTMLDivElement>(null);
+
+  // Bulle d'aide au clic (pas seulement au survol, cf. CLAUDE.md — un `title`
+  // natif ne fonctionne pas au tactile et rend un tooltip plein-largeur peu
+  // soigné) : même patron que PlayerHoverCard (portail + fermeture sur Échap/
+  // clic extérieur/scroll), en plus simple puisqu'il n'y a qu'un seul
+  // déclencheur possible à la fois sur cet écran.
+  function basculerAide() {
+    if (aideOuverte) {
+      setAideOuverte(false);
+      return;
+    }
+    const rect = aideBoutonRef.current?.getBoundingClientRect();
+    if (rect) {
+      const largeurPopover = 280;
+      const left = Math.min(Math.max(8, rect.left), window.innerWidth - largeurPopover - 8);
+      setAideCoords({ top: rect.bottom + 8, left });
+    }
+    setAideOuverte(true);
+  }
+
+  useEffect(() => {
+    if (!aideOuverte) return;
+    function surClicExterne(e: MouseEvent) {
+      const cible = e.target as Node;
+      if (aideBoutonRef.current?.contains(cible) || aidePopoverRef.current?.contains(cible)) return;
+      setAideOuverte(false);
+    }
+    function surEchap(e: KeyboardEvent) {
+      if (e.key === "Escape") setAideOuverte(false);
+    }
+    function surScroll() {
+      setAideOuverte(false);
+    }
+    document.addEventListener("mousedown", surClicExterne);
+    document.addEventListener("keydown", surEchap);
+    window.addEventListener("scroll", surScroll, true);
+    return () => {
+      document.removeEventListener("mousedown", surClicExterne);
+      document.removeEventListener("keydown", surEchap);
+      window.removeEventListener("scroll", surScroll, true);
+    };
+  }, [aideOuverte]);
 
   const scoreTrim = score.trim();
   // Un score déjà complet (2 sets gagnants valides) est incompatible avec un
@@ -281,13 +327,20 @@ export function ScoreEntryForm({
         <label className="field">
           <span>
             Score
-            <span
+            <button
+              type="button"
+              ref={aideBoutonRef}
               className="help-bubble"
-              title={scoreFormatHelp(joueur1.nom, joueur2.nom, formatJeuSaisi)}
+              aria-expanded={aideOuverte}
               aria-label="Aide sur le format du score"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                basculerAide();
+              }}
             >
               ?
-            </span>
+            </button>
           </span>
           <div className="score-order-hint">
             {vainqueur && perdant ? (
@@ -314,6 +367,21 @@ export function ScoreEntryForm({
             placeholder="ex. 6-4 3-6 7-5"
           />
         </label>
+
+        {aideOuverte &&
+          aideCoords &&
+          typeof document !== "undefined" &&
+          createPortal(
+            <div
+              ref={aidePopoverRef}
+              className="help-popover"
+              role="tooltip"
+              style={{ top: aideCoords.top, left: aideCoords.left }}
+            >
+              {scoreFormatHelp(formatJeuSaisi)}
+            </div>,
+            document.body
+          )}
 
         <label className="field">
           <span>Date du match</span>
@@ -363,7 +431,11 @@ export function ScoreEntryForm({
               <p className="modal-title">Confirmer le résultat</p>
               <p>
                 Victoire de <strong>{vainqueur.nom}</strong> sur <strong>{perdant.nom}</strong>{" "}
-                {abandon ? <>par abandon ({scoreTrim})</> : scoreTrim}
+                {abandon ? (
+                  <>par abandon (<span className="score-nowrap">{scoreTrim}</span>)</>
+                ) : (
+                  <span className="score-nowrap">{scoreTrim}</span>
+                )}
                 {" — le "}
                 {formatDate(dateJouee)}
               </p>
