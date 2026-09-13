@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { createPortal } from "react-dom";
+import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 
 /**
  * Bouton + popup de confirmation pour la suppression d'un tournoi par son
@@ -37,9 +38,7 @@ export function DeleteTournamentButton({ tournamentId, action }: { tournamentId:
                 </button>
                 <form action={action}>
                   <input type="hidden" name="tournament_id" value={tournamentId} />
-                  <button type="submit" className="pill pill--primary">
-                    Confirmer la suppression
-                  </button>
+                  <ConfirmSubmitButton label="Confirmer la suppression" pendingLabel="Suppression…" />
                 </form>
               </div>
             </div>
