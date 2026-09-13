@@ -487,7 +487,8 @@ export default async function ProfilePage({
                       )}
                     </div>
                     <div className="sent-meta">
-                      {m.score} · {formatDate(m.dateJouee ?? m.updatedAt)} · {libelleFormatJeu(m.formatJeu)}
+                      <span className="score-nowrap">{m.score}</span> · {formatDate(m.dateJouee ?? m.updatedAt)} ·{" "}
+                      {libelleFormatJeu(m.formatJeu)}
                     </div>
                   </div>
                 ))}

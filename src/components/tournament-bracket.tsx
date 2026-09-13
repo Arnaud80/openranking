@@ -101,7 +101,9 @@ export function TournamentBracket({ entries, matches }: { entries: BracketEntry[
                         </div>
                         {infoJ2 && <EloBadge elo={infoJ2.elo} classementFederal={infoJ2.classementFederal} />}
                       </div>
-                      <div className="bracket-score">{joue ? match.scorePropose ?? "—" : "à jouer"}</div>
+                      <div className="bracket-score">
+                        {joue ? <span className="score-nowrap">{match.scorePropose ?? "—"}</span> : "à jouer"}
+                      </div>
                     </div>
                   );
                 }
