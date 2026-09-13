@@ -572,6 +572,13 @@ main > div:not(.page) {
 .btn-primary:hover {
   opacity: 0.88;
 }
+.btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.btn-primary:disabled:hover {
+  opacity: 0.55;
+}
 
 .form-inline {
   display: contents;
@@ -1255,6 +1262,16 @@ main > div:not(.page) {
   font-style: italic;
   color: rgba(255, 255, 255, 0.85);
   white-space: pre-wrap;
+}
+/* Un tiret ("-") est un point de coupure de ligne valide pour un navigateur
+   (comme dans "toll-free") : un score affiché en texte libre (popup de
+   confirmation, .score-value, .sent-meta, .bracket-score...) peut donc se
+   retrouver coupé au milieu d'un set — "6-0 6-" puis "0" sur la ligne
+   suivante — quel que soit le score. À poser sur un <span> entourant
+   uniquement le score, pas la phrase entière qui doit rester libre de
+   retourner à la ligne ailleurs. */
+.score-nowrap {
+  white-space: nowrap;
 }
 
 .winrate-card {
