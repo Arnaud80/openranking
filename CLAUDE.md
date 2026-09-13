@@ -1068,6 +1068,21 @@ entry" below), exactly 2 or 3 sets total, with a 3rd set only valid if the first
 score is rejected (wrong set count, illegal set score, would-have-ended-after-2-sets...) rather than
 a generic message — `isScoreValide` is just `scoreErreur(score) === null`, kept for callers that only
 need a boolean.
+**The `?` help bubble opens on click, not just on hover, and its text is kept in sync with the actual
+entry rule** (fixed 2026-09-13, bug reported by the user via a screenshot) — it used to be a plain
+`<span title="...">`, which never worked on touch and rendered as an ugly, full-width native browser
+tooltip. It's now a real `<button>` toggling a `.help-popover` rendered via `createPortal` (same
+reason as `.player-card-popover`/`.modal-card`, cf. below: `.page`'s `rise` animation makes it a
+`position: fixed` containing block), closed on outside click/Escape/scroll — same overall pattern as
+`PlayerHoverCard`, just click- instead of hover-triggered. **The help text itself was also wrong**:
+`scoreFormatHelp()` (`src/lib/score.ts`) used to take `nomA`/`nomB` and describe a fixed
+"jeux de {nomA} puis jeux de {nomB}" entry order, and claimed the winner was "déterminé
+automatiquement à partir du score, inutile de le sélectionner" — both predated the 2026-07-31
+"Qui a gagné ?" convention (cf. below) and directly contradicted the mandatory winner toggle and the
+dynamic `.score-order-hint` shown on the very same form. `scoreFormatHelp()` no longer takes player
+names — it states the vainqueur-perdant rule generically, since `.score-order-hint` already shows
+the actual names dynamically right below it. **When this help text needs touching again, keep it in
+sync with the current entry rule** — the whole point of this fix is that it had silently drifted.
 **The winner is always derived from the score itself, never presumed** (`vainqueurScore(score,
 joueurAId, joueurBId)`, also in `score.ts`) — fixed 2026-07-29, replacing a design flaw where whoever
 submitted a score (self-entry, counter-propose) or was picked via a manual winner toggle (organizer
