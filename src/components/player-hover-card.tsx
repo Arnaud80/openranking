@@ -196,7 +196,11 @@ export function PlayerHoverCard({ userId, children }: { userId: string; children
                               {lien ? (
                                 <a
                                   href={lien}
-                                  target={row.type === "facebook" || row.type === "email" ? "_blank" : undefined}
+                                  target={
+                                    row.type === "facebook" || row.type === "email" || row.type === "whatsapp"
+                                      ? "_blank"
+                                      : undefined
+                                  }
                                   rel="noreferrer"
                                 >
                                   {row.icone} {row.valeur}
