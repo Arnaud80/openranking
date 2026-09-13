@@ -261,7 +261,11 @@ export default async function PlayerProfilePage({
                   </span>
                   <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     {lien ? (
-                      <a href={lien} target={row.type === "facebook" ? "_blank" : undefined} rel="noreferrer">
+                      <a
+                        href={lien}
+                        target={row.type === "facebook" || row.type === "whatsapp" ? "_blank" : undefined}
+                        rel="noreferrer"
+                      >
                         {row.valeur}
                       </a>
                     ) : (
@@ -311,7 +315,8 @@ export default async function PlayerProfilePage({
                   )}
                 </div>
                 <div className="sent-meta">
-                  {m.score} · {formatDate(m.dateJouee ?? m.updatedAt)} · {libelleFormatJeu(m.formatJeu)}
+                  <span className="score-nowrap">{m.score}</span> · {formatDate(m.dateJouee ?? m.updatedAt)} ·{" "}
+                  {libelleFormatJeu(m.formatJeu)}
                 </div>
               </div>
             ))}

@@ -363,7 +363,11 @@ export function ScoreEntryForm({
               <p className="modal-title">Confirmer le résultat</p>
               <p>
                 Victoire de <strong>{vainqueur.nom}</strong> sur <strong>{perdant.nom}</strong>{" "}
-                {abandon ? <>par abandon ({scoreTrim})</> : scoreTrim}
+                {abandon ? (
+                  <>par abandon (<span className="score-nowrap">{scoreTrim}</span>)</>
+                ) : (
+                  <span className="score-nowrap">{scoreTrim}</span>
+                )}
                 {" — le "}
                 {formatDate(dateJouee)}
               </p>
