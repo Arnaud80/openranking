@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { createPortal } from "react-dom";
+import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 
 /**
  * Bouton + popup de confirmation pour mettre un match en litige — même
@@ -37,9 +38,7 @@ export function DisputeMatchButton({ matchId, action }: { matchId: string; actio
                 </button>
                 <form action={action}>
                   <input type="hidden" name="match_id" value={matchId} />
-                  <button type="submit" className="pill pill--primary">
-                    Confirmer le litige
-                  </button>
+                  <ConfirmSubmitButton label="Confirmer le litige" pendingLabel="Enregistrement…" />
                 </form>
               </div>
             </div>
