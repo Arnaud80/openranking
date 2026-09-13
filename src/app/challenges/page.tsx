@@ -22,6 +22,7 @@ import {
 import { ScoreEntryForm } from "@/components/score-entry-form";
 import { PlayerHoverCard } from "@/components/player-hover-card";
 import { Avatar } from "@/components/avatar";
+import { DisputeMatchButton } from "@/components/dispute-match-button";
 
 async function accepter(formData: FormData) {
   "use server";
@@ -550,12 +551,7 @@ export default async function ChallengesPage({
                       formatJeu={formatJeu}
                     />
                   </details>
-                  <form action={litige} className="form-inline">
-                    <input type="hidden" name="match_id" value={m.id} />
-                    <button className="btn-link-light" type="submit">
-                      Mettre en litige
-                    </button>
-                  </form>
+                  <DisputeMatchButton matchId={m.id} action={litige} />
                 </div>
               </div>
             </div>
