@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { createPortal } from "react-dom";
+import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 
 /**
  * Bouton + popup de confirmation pour la suppression de compte — réutilise
@@ -39,9 +40,7 @@ export function DeleteAccountButton({ action }: { action: () => void }) {
                   Annuler
                 </button>
                 <form action={action}>
-                  <button type="submit" className="pill pill--primary">
-                    Confirmer la suppression
-                  </button>
+                  <ConfirmSubmitButton label="Confirmer la suppression" pendingLabel="Suppression…" />
                 </form>
               </div>
             </div>
