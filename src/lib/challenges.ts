@@ -2,7 +2,13 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPublicProfiles, type PublicProfile } from "@/lib/public-profiles";
 import { formatDate, nomAffiche } from "@/lib/format";
-import { blocMessagePersonnel, echapperHtml, emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
+import { blocMessagePersonnel, echapperHtml, emailTemplate, findUserByEmail, getUserEmail, sendEmail } from "@/lib/email";
+import { emailInviteErreur, normaliserEmailInvite } from "@/lib/invite-email";
+import {
+  annulerInvitationRessource,
+  envoyerEmailInvitationDefi,
+  insererInvitation,
+} from "@/lib/invitations";
 import { siteOrigin } from "@/lib/site";
 import { verifierCompatibiliteDefi } from "@/lib/matching-preferences";
 import { normaliserMessageDefi } from "@/lib/challenge-message";
@@ -152,6 +158,24 @@ export async function getDefiPossibilite(
   return { possible: true, raison: null };
 }
 
+async function delaiReponseHeures(cle: "delai_reponse_defi_heures" | "delai_reponse_defi_non_inscrit_heures", defaut: number) {
+  const supabase = createClient();
+  const { data } = await supabase.from("admin_settings").select("valeur").eq("cle", cle).maybeSingle();
+  const n = Number(data?.valeur);
+  return Number.isFinite(n) && n > 0 ? n : defaut;
+}
+
+function expiresAtIso(heures: number): string {
+  return new Date(Date.now() + heures * 3_600_000).toISOString();
+}
+
+export type CreateChallengeResult = {
+  id: string;
+  opponent_id: string | null;
+  expires_at: string;
+  inviteUrl?: string;
+};
+
 /**
  * Crée un défi en respectant les règles métier :
  * - un joueur ne peut avoir plus de N défis "pending" envoyés simultanément
@@ -161,6 +185,9 @@ export async function getDefiPossibilite(
  *   invitation tant que le premier défi n'est pas résolu (accepté, refusé,
  *   expiré ou annulé) et, s'il a été accepté, tant que le match qui en est
  *   né n'est pas terminé.
+ * - un non-inscrit s'invite par `invitedEmail` (mail Resend + jeton) ou
+ *   `asLink` (lien à copier, usage unique). Si l'email correspond déjà à un
+ *   compte, on retombe sur le flux classique.
  *
  * `/challenges/new` fait déjà la vérification du nombre de défis en amont via
  * `getChallengeSlotsInfo` pour ne pas afficher le formulaire d'envoi quand la
@@ -170,18 +197,126 @@ export async function getDefiPossibilite(
  */
 export async function createChallenge(params: {
   challengerId: string;
-  opponentId: string;
+  opponentId?: string | null;
+  invitedEmail?: string | null;
+  /** Lien à usage unique, sans email : le premier compte qui réclame le jeton
+   * devient l'adversaire. */
+  asLink?: boolean;
   sport: string;
   /** Mot facultatif joint à l'invitation, repris dans l'email et affiché
    * avec le défi des deux côtés. */
   message?: string | null;
-}) {
-  if (!UUID_RE.test(params.opponentId)) {
-    throw new Error("Adversaire invalide.");
-  }
-
+}): Promise<CreateChallengeResult> {
   const message = normaliserMessageDefi(params.message);
 
+  let opponentId = params.opponentId?.trim() || null;
+  let invitedEmail: string | null = null;
+
+  if (params.asLink) {
+    opponentId = null;
+  } else if (!opponentId && params.invitedEmail) {
+    const erreurEmail = emailInviteErreur(params.invitedEmail);
+    if (erreurEmail) throw new Error(erreurEmail);
+    invitedEmail = normaliserEmailInvite(params.invitedEmail);
+    const existant = await findUserByEmail(invitedEmail);
+    if (existant) {
+      if (existant.is_deleted) throw new Error("Ce compte a été supprimé.");
+      if (existant.id === params.challengerId) {
+        throw new Error("Vous ne pouvez pas vous défier vous-même.");
+      }
+      opponentId = existant.id;
+      invitedEmail = null;
+    }
+  }
+
+  if (opponentId) {
+    if (!UUID_RE.test(opponentId)) throw new Error("Adversaire invalide.");
+    return createChallengeVersInscrit({
+      challengerId: params.challengerId,
+      opponentId,
+      sport: params.sport,
+      message,
+    });
+  }
+
+  if (!params.asLink && !invitedEmail) {
+    throw new Error("Choisissez un adversaire, saisissez un email, ou créez un lien.");
+  }
+
+  const supabase = createClient();
+  const { max: maxSimultane, count } = await getChallengeSlotsInfo(params.challengerId);
+  if (count >= maxSimultane) {
+    throw new Error(
+      `Vous avez déjà ${maxSimultane} défis en attente. Attendez une réponse avant d'en envoyer un nouveau.`
+    );
+  }
+
+  if (invitedEmail) {
+    const { count: dejaCetEmail } = await supabase
+      .from("challenges")
+      .select("id", { count: "exact", head: true })
+      .eq("challenger_id", params.challengerId)
+      .eq("statut", "pending")
+      .eq("invited_email", invitedEmail);
+    if ((dejaCetEmail ?? 0) > 0) {
+      throw new Error("Vous avez déjà un défi en attente vers cette adresse email.");
+    }
+  }
+
+  const heures = await delaiReponseHeures("delai_reponse_defi_non_inscrit_heures", 168);
+  const expiresAt = expiresAtIso(heures);
+
+  const { data, error } = await supabase
+    .from("challenges")
+    .insert({
+      challenger_id: params.challengerId,
+      opponent_id: null,
+      invited_email: invitedEmail,
+      sport: params.sport,
+      statut: "pending",
+      message,
+      expires_at: expiresAt,
+    })
+    .select("id, opponent_id, expires_at")
+    .single();
+  if (error) throw error;
+
+  let inviteUrl: string;
+  try {
+    const invitation = await insererInvitation({
+      kind: "challenge",
+      resourceId: data.id,
+      createdById: params.challengerId,
+      invitedEmail,
+      expiresAt,
+    });
+    inviteUrl = invitation.url;
+  } catch (err) {
+    await supabase.from("challenges").update({ statut: "cancelled" }).eq("id", data.id).eq("statut", "pending");
+    throw err;
+  }
+
+  if (invitedEmail) {
+    const profils = await getPublicProfiles([params.challengerId]);
+    const challengerNom = nomAffiche(profils.get(params.challengerId));
+    await envoyerEmailInvitationDefi({
+      to: invitedEmail,
+      challengerNom,
+      inviteUrl,
+      message,
+      echeance: formatDate(data.expires_at),
+    });
+  }
+
+  return { ...data, inviteUrl };
+}
+
+async function createChallengeVersInscrit(params: {
+  challengerId: string;
+  opponentId: string;
+  sport: string;
+  message: string | null;
+}): Promise<CreateChallengeResult> {
   const supabase = createClient();
 
   const { max: maxSimultane, count } = await getChallengeSlotsInfo(params.challengerId);
@@ -229,9 +364,9 @@ export async function createChallenge(params: {
       opponent_id: params.opponentId,
       sport: params.sport,
       statut: "pending",
-      message,
+      message: params.message,
     })
-    .select()
+    .select("id, opponent_id, expires_at")
     .single();
 
   if (error) throw error;
@@ -248,7 +383,7 @@ export async function createChallenge(params: {
     emailTemplate(
       "Vous avez reçu un défi",
       `<strong>${echapperHtml(challengerNom)}</strong> vous a défié sur Openranking. ${echeance ? `Répondez avant le ${echeance}.` : "Répondez avant l'expiration du défi."}` +
-        blocMessagePersonnel(message, challengerNom),
+        blocMessagePersonnel(params.message, challengerNom),
       `${siteOrigin()}/challenges`,
       "Voir le défi"
     )
@@ -361,7 +496,7 @@ export async function cancelChallenge(challengeId: string, challengerId: string)
 
   const { data: challenge, error: fetchError } = await supabase
     .from("challenges")
-    .select("opponent_id")
+    .select("opponent_id, invited_email")
     .eq("id", challengeId)
     .eq("challenger_id", challengerId)
     .eq("statut", "pending")
@@ -376,11 +511,13 @@ export async function cancelChallenge(challengeId: string, challengerId: string)
     .eq("statut", "pending");
   if (error) throw error;
 
-  const [profils, opponentEmail] = await Promise.all([
-    getPublicProfiles([challengerId]),
-    getUserEmail(challenge.opponent_id),
-  ]);
+  await annulerInvitationRessource("challenge", challengeId);
+
+  const profils = await getPublicProfiles([challengerId]);
   const challengerNom = nomAffiche(profils.get(challengerId));
+  const opponentEmail = challenge.opponent_id
+    ? await getUserEmail(challenge.opponent_id)
+    : challenge.invited_email;
   await sendEmail(
     opponentEmail,
     `${challengerNom} a annulé son défi`,
@@ -459,7 +596,7 @@ export async function autoRefuseExpiredChallenges(
 ): Promise<number> {
   const { data: expires, error } = await supabase
     .from("challenges")
-    .select("id, challenger_id, opponent_id")
+    .select("id, challenger_id, opponent_id, invited_email")
     .eq("statut", "pending")
     .lt("expires_at", new Date().toISOString());
   if (error) throw error;
@@ -475,21 +612,36 @@ export async function autoRefuseExpiredChallenges(
         .eq("id", challenge.id)
         .eq("statut", "pending");
       if (updateError) throw updateError;
+      await supabase
+        .from("invitations")
+        .update({ statut: "expiree" })
+        .eq("kind", "challenge")
+        .eq("resource_id", challenge.id)
+        .eq("statut", "en_attente");
     }
 
+    const ids = [challenge.challenger_id, challenge.opponent_id].filter(Boolean) as string[];
     const [profils, challengerEmail, opponentEmail] = await Promise.all([
-      getPublicProfiles([challenge.challenger_id, challenge.opponent_id]),
+      getPublicProfiles(ids),
       getUserEmail(challenge.challenger_id),
-      getUserEmail(challenge.opponent_id),
+      challenge.opponent_id ? getUserEmail(challenge.opponent_id) : Promise.resolve(challenge.invited_email),
     ]);
     const challengerNom = nomAffiche(profils.get(challenge.challenger_id));
-    const opponentNom = nomAffiche(profils.get(challenge.opponent_id));
+    const opponentNom = challenge.opponent_id
+      ? nomAffiche(profils.get(challenge.opponent_id))
+      : challenge.invited_email
+        ? "l'invité"
+        : "personne";
     await sendEmail(
       challengerEmail,
-      `Votre défi envoyé à ${opponentNom} a expiré`,
+      challenge.opponent_id
+        ? `Votre défi envoyé à ${opponentNom} a expiré`
+        : "Votre invitation de défi a expiré",
       emailTemplate(
         "Défi expiré",
-        `<strong>${echapperHtml(opponentNom)}</strong> n'a pas répondu à votre défi dans le délai imparti. Il est automatiquement refusé, vous pouvez en lancer un autre.`,
+        challenge.opponent_id
+          ? `<strong>${echapperHtml(opponentNom)}</strong> n'a pas répondu à votre défi dans le délai imparti. Il est automatiquement refusé, vous pouvez en lancer un autre.`
+          : `Personne n'a rejoint votre défi dans le délai imparti. L'invitation est close, vous pouvez en lancer un autre.`,
         `${siteOrigin()}/challenges/new`,
         "Lancer un défi"
       ),

@@ -207,9 +207,11 @@ environnements Preview et Production :
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY` — contourne toute RLS, ne jamais préfixer `NEXT_PUBLIC_`. Requis en
-  runtime (pas au build) pour l'invitation par email d'un joueur non encore inscrit à un tournoi
-  (`src/lib/supabase/admin.ts`, Supabase Auth Admin `inviteUserByEmail`) ; absent, cette invitation
-  échoue en production (le build passe quand même, la variable n'étant lue qu'à l'exécution).
+  runtime (pas au build) pour lire l'email d'un autre joueur (notifications), retrouver un compte
+  à partir d'une adresse saisie à l'invitation, et les opérations admin (suppression de compte,
+  batches). L'invitation d'un non-inscrit n'utilise plus `inviteUserByEmail` (jeton applicatif +
+  mail Resend). Absent, ces lectures/écritures admin échouent en production (le build passe
+  quand même, la variable n'étant lue qu'à l'exécution).
 - `NEXT_PUBLIC_SITE_URL` — optionnel pour les liens d'email (sinon déduit de l'en-tête `Host`),
   mais **fortement recommandé en Production** : c'est lui qui fixe le domaine canonique utilisé
   par `metadataBase`, les balises `<link rel="canonical">` et le `sitemap.xml`
