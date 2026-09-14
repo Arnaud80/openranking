@@ -41,7 +41,7 @@ export async function defierJoueur(
     return { ok: true };
   } catch (error) {
     // .message d'abord : une erreur Supabase/PostgREST est un objet plain
-    // {message, ...}, pas une instance d'Error (cf. CLAUDE.md, erreurMessage).
+    // {message, ...}, pas une instance d'Error (cf. AGENTS.md, erreurMessage).
     const libelle =
       error && typeof error === "object" && "message" in error && typeof error.message === "string"
         ? error.message

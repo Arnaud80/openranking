@@ -168,7 +168,7 @@ export default async function ChallengesPage({
   // désactiver "Accepter" (avec message explicatif) avant même le clic
   // plutôt que de ne le découvrir qu'après coup — même logique que le
   // pré-check des invitations sur /challenges/new. Le contrôle bloquant
-  // reste dans acceptChallenge (cf. CLAUDE.md), ceci n'est qu'un confort
+  // reste dans acceptChallenge (cf. AGENTS.md), ceci n'est qu'un confort
   // d'UI qui peut légèrement se désynchroniser entre deux requêtes.
   const mesMatchsActifs = await getActiveChallengeMatchesInfo(user.id);
   const challengeursActifs = new Map(
@@ -490,7 +490,7 @@ export default async function ChallengesPage({
             : vainqueurScore(m.score_propose, m.joueur1_id, m.joueur2_id, formatJeu);
           const adversaireId = m.joueur1_id === user.id ? m.joueur2_id : m.joueur1_id;
           // Toujours affiché du point de vue du vainqueur, quel que soit le
-          // joueur qui consulte (cf. CLAUDE.md, convention 2026-07-30).
+          // joueur qui consulte (cf. AGENTS.md, convention 2026-07-30).
           const scoreAffiche = vainqueurId
             ? scoreDuPointDeVue(m.score_propose, m.joueur1_id === vainqueurId)
             : m.score_propose;
@@ -506,7 +506,7 @@ export default async function ChallengesPage({
                       // .score-card, qui est un .card--primary à fond vert foncé
                       // — badge--gray (texte gris clair) y serait quasi invisible,
                       // même piège que .btn-link/.btn-link-light documenté dans
-                      // CLAUDE.md.
+                      // AGENTS.md.
                       <span className="badge badge--accent" style={{ marginLeft: 8 }}>
                         Match déclaré
                       </span>
@@ -599,7 +599,7 @@ export default async function ChallengesPage({
           const abandon = Boolean(m.abandon_par_id);
           const formatJeu = m.format_jeu ?? m.tournament?.format_jeu ?? FORMAT_JEU_PAR_DEFAUT;
           // Un match terminé lit son vainqueur déjà figé (jamais recalculé,
-          // cf. CLAUDE.md) ; un match encore en attente de validation n'a pas
+          // cf. AGENTS.md) ; un match encore en attente de validation n'a pas
           // de vainqueur_id posé, donc on le dérive du score proposé — même
           // calcul que "Score à valider" plus haut, résultat provisoire.
           const enAttenteValidation = m.statut === "en_attente" || m.statut === "contre_proposition";
@@ -610,7 +610,7 @@ export default async function ChallengesPage({
             : m.vainqueur_id;
           const victoire = vainqueurId === user.id;
           // Toujours affiché du point de vue du vainqueur, quel que soit le
-          // joueur qui consulte son palmarès (cf. CLAUDE.md, convention
+          // joueur qui consulte son palmarès (cf. AGENTS.md, convention
           // 2026-07-30) — le badge V/D(+a) porte le résultat individuel.
           const scoreAffiche = vainqueurId
             ? scoreDuPointDeVue(m.score_propose, m.joueur1_id === vainqueurId)

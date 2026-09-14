@@ -10,7 +10,7 @@
  * ou 2 sets gagnants avec super tie-break en 10 points au 3e set. Le format
  * par défaut est toujours le classique (`FORMAT_JEU_PAR_DEFAUT`) — seul un
  * tournoi peut choisir l'autre format, fixé à sa création
- * (`tournaments.format_jeu`, cf. CLAUDE.md) ; un match né d'un défi ou
+ * (`tournaments.format_jeu`, cf. AGENTS.md) ; un match né d'un défi ou
  * déclaré directement (sans tournoi) utilise toujours le format par défaut,
  * faute de sélecteur sur ces parcours. `scoreErreur`/`isScoreValide`/
  * `vainqueurScore`/`scoreFormatHelp` prennent donc toutes un paramètre
@@ -27,13 +27,13 @@
  *    de l'utilisateur connecté (auto-saisie, contre-proposition, "Mes
  *    derniers matchs"...). scoreDuPointDeVue() convertit dans un sens ou
  *    l'autre — même fonction utilisée à la saisie (Vous→stockage) et à
- *    l'affichage (stockage→Vous), cf. CLAUDE.md.
+ *    l'affichage (stockage→Vous), cf. AGENTS.md.
  * Le vainqueur n'est jamais présumé (ni le proposant, ni un vainqueur
  * sélectionné manuellement) : il est systématiquement déterminé à partir du
  * score effectivement saisi via vainqueurScore() — sauf abandon (cf.
  * scoreErreurAbandon), où l'autre joueur est vainqueur quel que soit le
  * score. C'est ce qui permet à un joueur de saisir lui-même une défaite (cf.
- * CLAUDE.md, corrigé 2026-07-29 — avant ce correctif, celui qui saisissait un
+ * AGENTS.md, corrigé 2026-07-29 — avant ce correctif, celui qui saisissait un
  * score était toujours déclaré vainqueur quel que soit le score entré).
  */
 
@@ -88,7 +88,7 @@ export function libelleFormatJeu(formatJeu: FormatJeu): string {
  * Réécrite le 2026-09-13 : le texte précédent décrivait un ordre de saisie
  * "joueur1 puis joueur2" fixe et affirmait que le vainqueur était déduit
  * automatiquement du score, "inutile de le sélectionner" — les deux étaient
- * faux depuis la convention du 2026-07-31 (cf. CLAUDE.md) qui impose de
+ * faux depuis la convention du 2026-07-31 (cf. AGENTS.md) qui impose de
  * choisir "Qui a gagné ?" *avant* de saisir le score, dans l'ordre
  * vainqueur-perdant (`.score-order-hint`, juste sous ce champ, rappelle déjà
  * ce nom dynamiquement — inutile de le répéter ici avec des noms figés). */

@@ -4,7 +4,7 @@ import { hoteOptimisable } from "@/lib/image-hosts.mjs";
 
 /** Rendu circulaire commun à toutes les listes de joueurs : une photo si
  * `url` est renseignée, sinon les initiales comme avant cette fonctionnalité
- * (cf. CLAUDE.md, "Photo de profil"). Réutilise les classes `.avatar`/
+ * (cf. AGENTS.md, "Photo de profil"). Réutilise les classes `.avatar`/
  * `.avatar--30/44/56` déjà définies dans globals.css — ne pas dupliquer ce
  * composant, l'utiliser partout où un `<span className="avatar ...">`
  * affichait des initiales. */
@@ -30,7 +30,7 @@ export function Avatar({
 }
 
 /**
- * Photo de profil distante. Les fichiers stockés font 512×512 (cf. CLAUDE.md,
+ * Photo de profil distante. Les fichiers stockés font 512×512 (cf. AGENTS.md,
  * "Photo capture") alors qu'ils sont affichés entre 30 et 56 px : sans
  * optimisation, une page de classement télécharge des centaines de kilo-octets
  * pour des pastilles de 30 px. `next/image` les redimensionne et les sert en

@@ -453,7 +453,7 @@ export default async function TournamentDetailPage({
 
   // Un joueur dont le sexe ne correspond pas à la mixité du tournoi
   // (masculin/féminin) n'est pas proposé à l'invitation — même logique
-  // proactive que le sélecteur d'adversaire des défis, cf. CLAUDE.md.
+  // proactive que le sélecteur d'adversaire des défis, cf. AGENTS.md.
   const eligibleJoueurs = eligibleData_
     .filter((j: any) => !profils.get(j.user_id)?.is_deleted)
     .filter(
@@ -588,7 +588,7 @@ export default async function TournamentDetailPage({
       joueur2Nom: nomAffiche(profils.get(m.joueur2_id)),
       statut: m.statut,
       vainqueurId: m.vainqueur_id,
-      // Toujours affiché du point de vue du vainqueur (cf. CLAUDE.md,
+      // Toujours affiché du point de vue du vainqueur (cf. AGENTS.md,
       // convention 2026-07-30), quel que soit qui consulte le tableau.
       scorePropose: m.vainqueur_id ? scoreDuPointDeVue(m.score_propose, m.joueur1_id === m.vainqueur_id) : m.score_propose,
     }));

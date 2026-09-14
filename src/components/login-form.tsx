@@ -9,7 +9,7 @@ import { cheminInterneSur } from "@/lib/safe-redirect";
 // X reste retiré temporairement (demande produit) — le handler handleLogin()
 // gère toujours ce provider, il suffit de le remettre ici. Facebook a été
 // réactivé le 03/08/2026 une fois l'app Facebook configurée côté Meta for
-// Developers + Supabase Auth (cf. CLAUDE.md/README pour la config).
+// Developers + Supabase Auth (cf. AGENTS.md/README pour la config).
 const providers = [
   { id: "google", label: "Continuer avec Google" },
   { id: "facebook", label: "Continuer avec Facebook" },
@@ -50,7 +50,7 @@ function lireNext(): string {
  * continuer les tests/la config Meta) mais s'affiche désactivé avec un
  * libellé "bientôt disponible" en production, sans supprimer le bouton ni le
  * retirer de `providers` (qui contrôle uniquement quels boutons existent,
- * cf. CLAUDE.md — pas s'ils sont cliquables). Repasser ce booléen à `false`
+ * cf. AGENTS.md — pas s'ils sont cliquables). Repasser ce booléen à `false`
  * (ou retirer la prop) le jour où la mise en production est validée.
  */
 export function LoginForm({ facebookArriveBientot }: { facebookArriveBientot: boolean }) {
