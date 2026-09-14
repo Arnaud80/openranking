@@ -95,7 +95,7 @@ export type DefiPossibilite = {
  * avec la même personne, compatibilité de mixité, compte supprimé.
  *
  * Sert uniquement à désactiver l'action *avant* le clic — même convention que
- * les plafonds sur `/challenges/new` (cf. CLAUDE.md) : le contrôle bloquant
+ * les plafonds sur `/challenges/new` (cf. AGENTS.md) : le contrôle bloquant
  * reste `createChallenge`, qui revérifie tout et peut refuser si l'état a
  * changé entre l'affichage et la soumission.
  */
@@ -445,7 +445,7 @@ export async function refuseChallenge(challengeId: string, opponentId: string) {
  * propres défis"). Notifie les deux joueurs (ajouté 2026-08-23) : le
  * challenger, qui peut relancer un défi, et l'opponent, informé que le défi
  * qu'il n'a pas traité est désormais clos — même convention que partout
- * ailleurs dans ce fichier (cf. CLAUDE.md "Application notification
+ * ailleurs dans ce fichier (cf. AGENTS.md "Application notification
  * emails").
  *
  * `dryRun` (propagé depuis `?dryRun=1` sur `/api/cron`, cf. src/lib/batch.ts)

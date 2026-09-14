@@ -36,7 +36,7 @@ export type ScoreEntryPlayer = { id: string; nom: string };
  * "Victoire de X sur Y 6-4 6-3 ?" plutôt qu'un envoi silencieux.
  *
  * Convention 2026-07-31 : le score s'affichant toujours du point de vue du
- * vainqueur (cf. CLAUDE.md), la saisie suit la même règle — on demande
+ * vainqueur (cf. AGENTS.md), la saisie suit la même règle — on demande
  * d'abord qui a gagné ("Qui a gagné ?", ou "Qui a abandonné ?" si la case
  * abandon est cochée, qui détermine le vainqueur implicitement), puis le
  * score se saisit dans l'ordre vainqueur-perdant (indice dynamique sous le
@@ -116,7 +116,7 @@ export function ScoreEntryForm({
   const aideBoutonRef = useRef<HTMLButtonElement>(null);
   const aidePopoverRef = useRef<HTMLDivElement>(null);
 
-  // Bulle d'aide au clic (pas seulement au survol, cf. CLAUDE.md — un `title`
+  // Bulle d'aide au clic (pas seulement au survol, cf. AGENTS.md — un `title`
   // natif ne fonctionne pas au tactile et rend un tooltip plein-largeur peu
   // soigné) : même patron que PlayerHoverCard (portail + fermeture sur Échap/
   // clic extérieur/scroll), en plus simple puisqu'il n'y a qu'un seul

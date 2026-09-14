@@ -29,7 +29,7 @@ function erreurMessage(err: unknown): string {
 /**
  * Point d'entrée unique des tâches planifiées (cf. src/app/api/cron/route.ts,
  * appelé par Vercel Cron — voir vercel.json). Toutes les opérations "métier
- * différées dans le temps" documentées jusqu'ici dans CLAUDE.md comme
+ * différées dans le temps" documentées jusqu'ici dans AGENTS.md comme
  * fonctions existantes mais sans appelant (refus auto à 72h des défis,
  * rappels/validation auto des scores, génération auto du tirage des
  * tournois), plus l'expiration des invitations de tournoi périmées, le
@@ -39,7 +39,7 @@ function erreurMessage(err: unknown): string {
  * seul client service-role est créé et partagé par les sept batches : aucun
  * n'a de session utilisateur active dans ce contexte. `matchsNonJoues`
  * (ajouté migration 022) relance puis annule un match né d'un défi accepté
- * mais jamais joué (score_propose toujours null) — cf. CLAUDE.md.
+ * mais jamais joué (score_propose toujours null) — cf. AGENTS.md.
  *
  * Chaque batch est isolé dans son propre try/catch — une erreur dans l'un
  * (ex. un envoi d'email qui échoue de façon inattendue, un cas non prévu en
