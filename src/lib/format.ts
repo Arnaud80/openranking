@@ -46,6 +46,17 @@ export function heuresRestantes(dateIso: string): number {
   return Math.max(0, Math.ceil((new Date(dateIso).getTime() - Date.now()) / 3_600_000));
 }
 
+/** Libellé court d'un délai restant : heures en dessous de 48 h, jours au-delà
+ * (un défi vers un non-inscrit expire à 7 jours — « 168 h » n'est pas lisible). */
+export function libelleDelaiRestant(dateIso: string): string {
+  const heures = heuresRestantes(dateIso);
+  if (heures >= 48) {
+    const jours = Math.max(1, Math.ceil(heures / 24));
+    return `${jours} j`;
+  }
+  return `${heures} h`;
+}
+
 /** Période « 20 – 31 juillet » (même mois) ou « 28 juillet – 3 août ». */
 export function formatPeriode(
   debut: string | null | undefined,

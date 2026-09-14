@@ -25,6 +25,13 @@ function traduireErreurSupabase(message: string): string {
   return `Erreur : ${message}`;
 }
 
+function LienSignup() {
+  const searchParams = useSearchParams();
+  const next = cheminInterneSur(searchParams.get("next"));
+  const href = next !== "/" ? `/signup?next=${encodeURIComponent(next)}` : "/signup";
+  return <Link href={href}>Créer un compte</Link>;
+}
+
 function CallbackError() {
   const searchParams = useSearchParams();
   if (searchParams.get("error") !== "auth_callback_failed") {
@@ -123,7 +130,10 @@ export function LoginForm({ facebookArriveBientot }: { facebookArriveBientot: bo
         </button>
       </form>
       <p style={{ marginTop: "0.5rem" }}>
-        Pas encore de compte ? <Link href="/signup">Créer un compte</Link>
+        Pas encore de compte ?{" "}
+        <Suspense fallback={<Link href="/signup">Créer un compte</Link>}>
+          <LienSignup />
+        </Suspense>
       </p>
 
       <p style={{ marginTop: "1.5rem" }}>Ou choisissez votre méthode de connexion :</p>

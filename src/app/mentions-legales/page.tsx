@@ -48,7 +48,11 @@ export default function MentionsLegalesPage() {
         éventuellement de votre classement fédéral déclaré, afin de calculer votre classement ELO
         et de vous permettre de défier d&apos;autres joueurs. Vous pouvez également renseigner, de
         façon facultative, un numéro de téléphone, un contact WhatsApp et un profil Facebook,
-        afin que vos partenaires de jeu puissent vous contacter. Ces données sont traitées par les
+        afin que vos partenaires de jeu puissent vous contacter. Lorsqu&apos;un joueur invite
+        quelqu&apos;un qui n&apos;a pas encore de compte (défi ou tournoi), l&apos;adresse email
+        saisie est conservée le temps de l&apos;invitation, pour envoyer le lien d&apos;inscription
+        et rattacher le compte une fois créé ; elle est ensuite liée au compte, ou n&apos;est plus
+        utilisée si l&apos;invitation expire ou est annulée. Ces données sont traitées par les
         prestataires suivants :
       </p>
       <ul>

@@ -270,7 +270,15 @@ export default async function AidePage() {
             chez votre adversaire. Les trois chemins (page Défis, fiche joueur, carte de survol)
             proposent ce champ.
           </li>
-          <li>Un défi non traité par son destinataire expire après 72h.</li>
+          <li>
+            Vous pouvez aussi défier quelqu&apos;un qui n&apos;est pas encore inscrit : saisissez
+            son email (Openranking lui envoie un lien) ou créez un lien à lui envoyer vous-même
+            (WhatsApp, SMS, etc.). Le lien est à usage unique. Ce défi expire après 7 jours, le
+            temps de créer un compte ; une fois le compte créé, le défi apparaît comme un défi
+            reçu classique, à accepter ou refuser. Un défi entre deux joueurs déjà inscrits expire
+            toujours après 72h.
+          </li>
+          <li>Un défi non traité par un destinataire déjà inscrit expire après 72h.</li>
           <li>
             Un match issu d&apos;un défi accepté mais dont le score n&apos;a jamais été saisi
             (rappels à J+7, 14, 21, 28, 29 et 30 après l&apos;acceptation) est automatiquement
@@ -381,8 +389,9 @@ export default async function AidePage() {
         </p>
         <p>
           L&apos;organisateur peut inviter des joueurs déjà inscrits sur Openranking, inviter par
-          email un joueur qui n&apos;a pas encore de compte, ou partager un lien
-          d&apos;inscription. Une date limite d&apos;inscription optionnelle peut être définie :
+          email un joueur qui n&apos;a pas encore de compte (lien d&apos;inscription Openranking,
+          le destinataire crée son compte normalement), ou partager un lien d&apos;inscription
+          réutilisable. Une date limite d&apos;inscription optionnelle peut être définie :
           une fois passée, le tableau ou les poules sont générés dès que l&apos;organisateur
           revisite la page du tournoi. Une fois généré, les inscriptions sont verrouillées.
         </p>
