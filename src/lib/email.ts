@@ -77,6 +77,27 @@ export async function getUserEmail(userId: string): Promise<string | null> {
 }
 
 /**
+ * Inverse de getUserEmail : retrouve un compte actif à partir d'une adresse
+ * (invitation d'un « non-inscrit » qui l'est déjà). `ilike` pour absorber
+ * une casse différente de celle stockée ; les jokers LIKE (`%`, `_`) de
+ * l'adresse sont échappés. Service-role : public.users n'est pas lisible
+ * autrement.
+ */
+export async function findUserByEmail(
+  email: string
+): Promise<{ id: string; is_deleted: boolean } | null> {
+  const admin = createAdminClient();
+  const motif = email.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
+  const { data } = await admin
+    .from("users")
+    .select("id, is_deleted")
+    .ilike("email", motif)
+    .limit(1)
+    .maybeSingle();
+  return data ?? null;
+}
+
+/**
  * Échappe les caractères HTML d'une valeur contrôlée par l'utilisateur avant
  * de l'interpoler dans le HTML d'un email (faille H6). Sans ça, un pseudo/nom/
  * nom de tournoi tel que `<a href="https://evil">…</a>` était injecté brut dans

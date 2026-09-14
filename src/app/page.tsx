@@ -12,8 +12,8 @@ import {
   formatDelta,
   formatElo,
   formatPeriode,
-  heuresRestantes,
   jourAbrege,
+  libelleDelaiRestant,
   nomAffiche,
 } from "@/lib/format";
 
@@ -485,7 +485,7 @@ export default async function HomePage({
                           <div className="name">
                             <PlayerHoverCard userId={defi.challenger_id}>{prenomChallenger}</PlayerHoverCard> vous défie
                           </div>
-                          <div className="expiry">Expire dans {heuresRestantes(defi.expires_at)} h</div>
+                          <div className="expiry">Expire dans {libelleDelaiRestant(defi.expires_at)}</div>
                           {defi.message && <div className="challenge-message">{defi.message}</div>}
                         </div>
                         <div className="icon-actions">
@@ -542,15 +542,26 @@ export default async function HomePage({
                 <div className="stack-col">
                   <div className="eyebrow eyebrow--sub">Envoyés</div>
                   {defisEnvoyes.map((defi: any) => {
-                    const opponent = profils.get(defi.opponent_id);
+                    const sansAdversaire = !defi.opponent_id;
+                    const opponent = sansAdversaire ? undefined : profils.get(defi.opponent_id);
                     const prenomOpponent = opponent?.prenom ?? opponent?.pseudo ?? "Un joueur";
                     return (
                       <div key={defi.id} className="challenge-inline challenge-inline--sent">
                         <div>
                           <div className="name">
-                            Vous défiez <PlayerHoverCard userId={defi.opponent_id}>{prenomOpponent}</PlayerHoverCard>
+                            {sansAdversaire ? (
+                              <>Invitation en attente d&apos;inscription</>
+                            ) : (
+                              <>
+                                Vous défiez <PlayerHoverCard userId={defi.opponent_id}>{prenomOpponent}</PlayerHoverCard>
+                              </>
+                            )}
                           </div>
-                          <div className="expiry">Réponse attendue sous {heuresRestantes(defi.expires_at)} h</div>
+                          <div className="expiry">
+                            {sansAdversaire
+                              ? `Expire dans ${libelleDelaiRestant(defi.expires_at)}`
+                              : `Réponse attendue sous ${libelleDelaiRestant(defi.expires_at)}`}
+                          </div>
                           {defi.message && <div className="challenge-message">{defi.message}</div>}
                         </div>
                       </div>

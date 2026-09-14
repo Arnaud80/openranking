@@ -1,14 +1,17 @@
 import { randomUUID } from "crypto";
 import { createClient } from "@/lib/supabase/server";
+import { emailInviteErreur, normaliserEmailInvite } from "@/lib/invite-email";
+import { envoyerEmailInvitationTournoi, insererInvitation } from "@/lib/invitations";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { seedBracket, seedPools, type BracketResult, type Pool, type SeedablePlayer } from "@/lib/tournament-seeding";
 import { siteOrigin } from "@/lib/site";
-import { echapperHtml, emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
+import { echapperHtml, emailTemplate, findUserByEmail, getUserEmail, sendEmail } from "@/lib/email";
 import { ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { verifierCompatibiliteTournoi } from "@/lib/matching-preferences";
 import { cloturerPouleSiTerminee } from "@/lib/pools";
 import { FORMAT_JEU_PAR_DEFAUT, type FormatJeu } from "@/lib/score";
+import { nomAffiche } from "@/lib/format";
 
 export * from "@/lib/tournament-seeding";
 
@@ -101,29 +104,73 @@ export async function inviteExistingPlayer(tournamentId: string, userId: string)
   );
 }
 
-/** Invite par email un joueur non encore inscrit : enregistre l'invitation
- * puis délègue l'envoi du mail à l'API admin Supabase Auth (seule à pouvoir
- * créer une invitation auth.users et envoyer l'email correspondant). */
+/** Invite par email un joueur non encore inscrit : jeton applicatif + mail
+ * Resend (plus d'inviteUserByEmail, qui créait un compte Auth avant que la
+ * personne se soit inscrite). Si l'adresse correspond déjà à un compte,
+ * on bascule sur inviteExistingPlayer. `tournamentPath` est conservé pour
+ * ne pas casser les call sites ; le CTA du mail pointe vers `/i/[token]`. */
 export async function inviteByEmail(
   tournamentId: string,
   invitedById: string,
   email: string,
-  tournamentPath: string
+  _tournamentPath?: string
 ) {
+  const erreurEmail = emailInviteErreur(email);
+  if (erreurEmail) throw new Error(erreurEmail);
+  const invitedEmail = normaliserEmailInvite(email);
+
+  const existant = await findUserByEmail(invitedEmail);
+  if (existant) {
+    if (existant.is_deleted) throw new Error("Ce compte a été supprimé.");
+    if (existant.id === invitedById) throw new Error("Vous ne pouvez pas vous inviter vous-même.");
+    await inviteExistingPlayer(tournamentId, existant.id);
+    return;
+  }
+
   const supabase = createClient();
   const { error: insertError } = await supabase.from("tournament_invites").insert({
     tournament_id: tournamentId,
     invited_by_id: invitedById,
     channel: "email",
-    invited_email: email,
+    invited_email: invitedEmail,
   });
   if (insertError) throw insertError;
 
-  const admin = createAdminClient();
-  const { error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
-    redirectTo: `${siteOrigin()}/auth/callback?next=${encodeURIComponent(`${tournamentPath}?invite=1`)}`,
-  });
-  if (inviteError) throw inviteError;
+  const { data: tournoi } = await supabase
+    .from("tournaments")
+    .select("nom, date_limite_inscription")
+    .eq("id", tournamentId)
+    .single();
+
+  const expiresAt = tournoi?.date_limite_inscription
+    ? new Date(`${tournoi.date_limite_inscription}T23:59:59.000Z`).toISOString()
+    : new Date(Date.now() + 90 * 24 * 3_600_000).toISOString();
+
+  try {
+    const invitation = await insererInvitation({
+      kind: "tournament",
+      resourceId: tournamentId,
+      createdById: invitedById,
+      invitedEmail,
+      expiresAt,
+    });
+    const profils = await getPublicProfiles([invitedById]);
+    await envoyerEmailInvitationTournoi({
+      to: invitedEmail,
+      organisateurNom: nomAffiche(profils.get(invitedById)),
+      tournoiNom: tournoi?.nom ?? "tournoi",
+      inviteUrl: invitation.url,
+    });
+  } catch (err) {
+    await supabase
+      .from("tournament_invites")
+      .update({ statut: "annulee", responded_at: new Date().toISOString() })
+      .eq("tournament_id", tournamentId)
+      .eq("channel", "email")
+      .eq("invited_email", invitedEmail)
+      .eq("statut", "en_attente");
+    throw err;
+  }
 }
 
 export async function getInvitationLink(tournamentId: string): Promise<string> {
@@ -234,6 +281,16 @@ export async function confirmRegistration(tournamentId: string, userId: string) 
     }
   }
 
+  // Invitation email déjà rattachée par claim_invitation (le compte a pu
+  // être créé avec une autre adresse que celle invitée — le jeton fait foi).
+  await supabase
+    .from("tournament_invites")
+    .update({ statut: "acceptee", responded_at: new Date().toISOString() })
+    .eq("tournament_id", tournamentId)
+    .eq("channel", "email")
+    .eq("invited_user_id", userId)
+    .eq("statut", "en_attente");
+
   await supabase
     .from("tournament_invites")
     .update({ statut: "acceptee", responded_at: new Date().toISOString() })
@@ -254,12 +311,27 @@ export async function confirmRegistration(tournamentId: string, userId: string) 
  * update de tournament_invites. */
 export async function cancelEmailInvite(inviteId: string) {
   const supabase = createClient();
+  const { data: invite } = await supabase
+    .from("tournament_invites")
+    .select("tournament_id, invited_email")
+    .eq("id", inviteId)
+    .eq("channel", "email")
+    .maybeSingle();
   const { error } = await supabase
     .from("tournament_invites")
     .update({ statut: "annulee", responded_at: new Date().toISOString() })
     .eq("id", inviteId)
     .eq("channel", "email");
   if (error) throw error;
+  if (invite?.invited_email) {
+    await supabase
+      .from("invitations")
+      .update({ statut: "annulee" })
+      .eq("kind", "tournament")
+      .eq("resource_id", invite.tournament_id)
+      .eq("invited_email", invite.invited_email)
+      .eq("statut", "en_attente");
+  }
 }
 
 /** Inscription instantanée à un tournoi ouvert (comportement historique,
@@ -646,6 +718,15 @@ export async function expireStaleTournamentInvites(
   const tournoisParId = new Map((tournoisExpires ?? []).map((t) => [t.id, t.nom]));
   const ids = [...tournoisParId.keys()];
   if (ids.length === 0) return 0;
+
+  if (!dryRun) {
+    await supabase
+      .from("invitations")
+      .update({ statut: "expiree" })
+      .eq("kind", "tournament")
+      .in("resource_id", ids)
+      .eq("statut", "en_attente");
+  }
 
   const { data: invitesExpirees, error: fetchInvitesError } = await supabase
     .from("tournament_invites")
