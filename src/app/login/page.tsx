@@ -2,7 +2,7 @@ import { LoginForm } from "@/components/login-form";
 import { IS_INDEXABLE } from "@/lib/seo";
 
 /**
- * Server Component minimal (comme `/signup`, cf. CLAUDE.md) : seul son rôle
+ * Server Component minimal (comme `/signup`, cf. AGENTS.md) : seul son rôle
  * est de résoudre `IS_INDEXABLE` (même condition que le badge PRÉPROD du
  * layout, `process.env.VERCEL_ENV === "production"`) côté serveur — un
  * Client Component ne peut pas lire cette variable de façon fiable

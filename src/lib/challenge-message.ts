@@ -1,7 +1,7 @@
 /**
  * Règles du message personnel joint à un défi — fonctions pures, sans aucun
  * import serveur, pour la même raison que optionsClassementFederal vit dans
- * format.ts et non dans federal-ranking.ts (cf. CLAUDE.md) : les composants
+ * format.ts et non dans federal-ranking.ts (cf. AGENTS.md) : les composants
  * client (formulaire de défi) doivent pouvoir importer la limite et la
  * normalisation sans tirer `next/headers` via src/lib/challenges.ts.
  * Testées unitairement comme score.ts / password.ts.

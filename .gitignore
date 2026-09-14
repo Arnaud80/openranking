@@ -31,6 +31,6 @@ next-env.d.ts
 # supabase
 .supabase/
 
-# claude code (local/personal settings only — launch.json is shared)
+# agent local/personal settings (`.claude/launch.json` and `.grok/config.toml` are shared)
 .claude/settings.local.json
 

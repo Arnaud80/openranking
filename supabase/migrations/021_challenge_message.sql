@@ -9,7 +9,7 @@
 -- message, ce qui reste le cas par défaut) valent NULL. La longueur est
 -- bornée côté base en plus de la validation applicative — la contrainte est
 -- le seul garde-fou contre une écriture directe via l'API PostgREST, la RLS
--- ne faisant pas de granularité colonne (cf. CLAUDE.md, checklist sécurité).
+-- ne faisant pas de granularité colonne (cf. AGENTS.md, checklist sécurité).
 -- Pas de trigger de protection ici, contrairement aux colonnes compétitives
 -- (ELO, statut de match) : le message appartient au challenger, qui a déjà
 -- le droit d'écrire sa propre ligne de défi.

@@ -23,11 +23,11 @@ create table public.users (
   club text,
   numero_licence text,
   classement_federal text, -- ex: "15/1", "NC" pour la FFT
-  avatar_url text, -- URL externe (OAuth) ou du bucket Storage "avatars" (upload) — cf. CLAUDE.md
+  avatar_url text, -- URL externe (OAuth) ou du bucket Storage "avatars" (upload) — cf. AGENTS.md
   avatar_source text check (avatar_source is null or avatar_source in ('google', 'facebook', 'twitter', 'upload')),
-  sexe text check (sexe is null or sexe in ('F', 'M')), -- nullable en base, "obligatoire" appliqué côté app, cf. CLAUDE.md
+  sexe text check (sexe is null or sexe in ('F', 'M')), -- nullable en base, "obligatoire" appliqué côté app, cf. AGENTS.md
   preference_mixite text not null default 'peu_importe' check (preference_mixite in ('peu_importe', 'non_mixte')),
-  visibilite jsonb not null default '{"nom": "amis", "telephone": "prive", "email": "prive"}'::jsonb, -- scaffold non utilisé côté code, cf. CLAUDE.md
+  visibilite jsonb not null default '{"nom": "amis", "telephone": "prive", "email": "prive"}'::jsonb, -- scaffold non utilisé côté code, cf. AGENTS.md
   is_blocked boolean not null default false,
   blocked_message text,
   is_deleted boolean not null default false, -- suppression de compte = anonymisation en place, jamais un DELETE (cf. src/lib/account.ts)
@@ -127,8 +127,8 @@ create table public.tournaments (
   date_limite_inscription date, -- dernier jour où les inscriptions sont prises en compte (inclus) ; passé cette date, le tirage (poules/tableau) est généré automatiquement, cf. autoGenerateIfDeadlinePassed dans src/lib/tournaments.ts
   max_participants integer,
   pool_size integer check (pool_size is null or pool_size between 3 and 5), -- taille de poule choisie (format 'poule' uniquement)
-  mixite text not null default 'mixte' check (mixite in ('mixte', 'masculin', 'feminin')), -- fixé à la création, non modifiable ensuite — cf. CLAUDE.md
-  format_jeu text not null default 'deux_sets_gagnants' check (format_jeu in ('deux_sets_gagnants', 'deux_sets_gagnants_super_tie_break')), -- format de score des matchs du tournoi (2 sets gagnants classiques, ou avec super tie-break en 10 points au 3e set) ; fixé à la création, non modifiable ensuite — même posture que mixite, cf. CLAUDE.md et src/lib/score.ts
+  mixite text not null default 'mixte' check (mixite in ('mixte', 'masculin', 'feminin')), -- fixé à la création, non modifiable ensuite — cf. AGENTS.md
+  format_jeu text not null default 'deux_sets_gagnants' check (format_jeu in ('deux_sets_gagnants', 'deux_sets_gagnants_super_tie_break')), -- format de score des matchs du tournoi (2 sets gagnants classiques, ou avec super tie-break en 10 points au 3e set) ; fixé à la création, non modifiable ensuite — même posture que mixite, cf. AGENTS.md et src/lib/score.ts
   lien_invitation text unique default uuid_generate_v4()::text, -- token du lien d'inscription partageable (/tournaments/join/[token])
   inscriptions_ouvertes boolean not null default true,
   created_at timestamptz not null default now()
@@ -579,7 +579,7 @@ begin
 
   -- Genre + préférence de mixité : saisis dès /signup (jamais fournis par
   -- OAuth). "Obligatoire" côté produit est appliqué côté app, pas par une
-  -- contrainte NOT NULL ici — cf. la caveat dans CLAUDE.md sur ce choix.
+  -- contrainte NOT NULL ici — cf. la caveat dans AGENTS.md sur ce choix.
   v_sexe := nullif(new.raw_user_meta_data->>'sexe', '');
   v_preference_mixite := coalesce(nullif(new.raw_user_meta_data->>'preference_mixite', ''), 'peu_importe');
 

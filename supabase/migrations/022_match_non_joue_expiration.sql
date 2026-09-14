@@ -10,7 +10,7 @@
 -- delai_validation_score_heures), rien ne le faisait jamais expirer — il
 -- bloquait donc indéfiniment tout nouveau défi entre les deux mêmes joueurs
 -- (règle anti-double-engagement de createChallenge/getDefiPossibilite, cf.
--- CLAUDE.md) sans être visible nulle part comme "en attente".
+-- AGENTS.md) sans être visible nulle part comme "en attente".
 --
 -- Cf. relancerOuAnnulerMatchsNonJoues dans src/lib/matches.ts : relance les
 -- deux joueurs à J+7/14/21/28/29/30 (comptés depuis matches.created_at,
