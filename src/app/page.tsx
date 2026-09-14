@@ -38,7 +38,7 @@ function sparklinePoints(values: number[]): string {
 
 /** Accepter/refuser en un clic depuis la carte "Mes défis" de l'accueil —
  * même logique que accepter()/refuser() sur /challenges, mais redirige vers
- * "/" (avec ?erreur= en cas de limite de matchs atteinte, cf. CLAUDE.md). */
+ * "/" (avec ?erreur= en cas de limite de matchs atteinte, cf. AGENTS.md). */
 async function accepterDepuisAccueil(formData: FormData) {
   "use server";
   const supabase = createClient();
@@ -139,7 +139,7 @@ export default async function HomePage({
 
     // Défis envoyés encore en attente de réponse : les lignes elles-mêmes,
     // pas seulement leur nombre — la carte "Mes défis" les liste maintenant
-    // à côté des défis reçus. Le plafond étant de 3 (cf. CLAUDE.md), la
+    // à côté des défis reçus. Le plafond étant de 3 (cf. AGENTS.md), la
     // liste tient aussi lieu de compteur pour les pastilles.
     const { data: envoyes } = await supabase
       .from("challenges")
@@ -194,7 +194,7 @@ export default async function HomePage({
     // Lecture publique du pseudo/prénom/nom (challenger + adversaires) via
     // get_public_profiles : une jointure imbriquée classique sur
     // public.users renvoie null pour quiconque n'est pas soi-même (RLS
-    // self-only, cf. CLAUDE.md) — produisait déjà "Joueur vous défie" et "vs
+    // self-only, cf. AGENTS.md) — produisait déjà "Joueur vous défie" et "vs
     // Joueur" ici avant d'être corrigé.
     profils = await getPublicProfiles([
       ...defisRecus.map((c: any) => c.challenger_id),
@@ -212,7 +212,7 @@ export default async function HomePage({
   // jusqu'ici aucune trace sur l'accueil dans la carte "Mes défis" (seuls les
   // défis encore "pending" y étaient listés) alors qu'ils bloquent tout
   // nouveau défi avec le même adversaire (cf. règle anti-double-engagement,
-  // CLAUDE.md) — d'où la confusion possible pour un joueur ne les retrouvant
+  // AGENTS.md) — d'où la confusion possible pour un joueur ne les retrouvant
   // que dans "Prochaines rencontres" ou "Mes matchs à jouer" sur /challenges.
   const matchsDefiAJouer = rencontres.filter((m: any) => m.challenge_id);
 

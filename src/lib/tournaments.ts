@@ -437,7 +437,7 @@ export async function deleteTournament(tournamentId: string, organizerId: string
  * generate_tournament_matches, puis notifie chaque participant actif que le
  * tirage est disponible — jusqu'ici aucun email n'accompagnait cette étape,
  * contrairement à toute autre action de statut dans challenges.ts/matches.ts/
- * tournaments.ts (cf. convention dans CLAUDE.md) ; ajouté ici plutôt que
+ * tournaments.ts (cf. convention dans AGENTS.md) ; ajouté ici plutôt que
  * dupliqué dans les deux appelants (bouton organisateur sur
  * /tournaments/[id] et runTournamentDrawBatch ci-dessous), les deux en
  * profitent. `supabase` est injectable pour ce dernier cas (job planifié via

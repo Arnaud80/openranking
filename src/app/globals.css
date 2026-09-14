@@ -1251,7 +1251,7 @@ main > div:not(.page) {
 }
 /* Variante claire-sur-fond-sombre de .challenge-message, pour le petit
    message personnel affiché sur .score-card (.card--primary) — même piège
-   que badge--gray sur fond sombre, cf. CLAUDE.md : .challenge-message
+   que badge--gray sur fond sombre, cf. AGENTS.md : .challenge-message
    (texte var(--text-2), bordure var(--primary)) y serait quasi invisible. */
 .score-message {
   margin-top: 8px;
@@ -1777,7 +1777,7 @@ details.counter form {
 
 /* ---------- Saisie de score : bulle d'aide + popup de confirmation ---------- */
 
-/* Un <button> (pas un <span title="...">, cf. CLAUDE.md) : ouvre le
+/* Un <button> (pas un <span title="...">, cf. AGENTS.md) : ouvre le
    .help-popover au clic/à l'activation clavier, pas seulement au survol —
    un `title` natif ne se déclenche jamais au tactile. */
 .help-bubble {
@@ -1808,7 +1808,7 @@ details.counter form {
 }
 
 /* Popover de la bulle d'aide — rendu via un portail dans document.body,
-   même raison que .player-card-popover/.modal-card (cf. CLAUDE.md) :
+   même raison que .player-card-popover/.modal-card (cf. AGENTS.md) :
    échapper à l'animation `rise` de .page qui en fait un containing block
    pour position:fixed. Remplace un ancien `title` natif : plein-largeur,
    uniquement au survol, illisible au tactile. */

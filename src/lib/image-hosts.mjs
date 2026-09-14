@@ -8,7 +8,7 @@
  * fatalement diverger — une photo servie depuis un hôte absent de
  * remotePatterns fait échouer next/image (image cassée, pas de dégradation).
  *
- * Origines possibles, cf. CLAUDE.md "Photo de profil" :
+ * Origines possibles, cf. AGENTS.md "Photo de profil" :
  * - Supabase Storage (bucket `avatars`) — les DEUX projets sont épinglés
  *   explicitement (préprod + prod). Un joker `**.supabase.co` couvrait TOUT
  *   projet Supabase du net : n'importe qui pouvait déposer une image dans un

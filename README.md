@@ -111,7 +111,7 @@ Authentication > Providers > Facebook, activer, coller le même App ID / App Sec
 
 Côté code, `src/app/login/page.tsx`'s `providers` array décide quels boutons sont affichés —
 `handleLogin()` gère déjà tous les providers, réactiver un bouton masqué (comme X aujourd'hui) est
-un changement d'une ligne, cf. CLAUDE.md.
+un changement d'une ligne, cf. AGENTS.md.
 
 ## Emails applicatifs (défis, matchs, tournois)
 
@@ -133,7 +133,7 @@ automatique des défis expirés (72h sans réponse), relance puis validation aut
 attente de réaction, génération automatique du tirage des tournois dont la date limite d'inscription
 est dépassée, expiration des invitations de tournoi non traitées, rappel quotidien aux joueurs
 ayant un match de tournoi à jouer, et clôture des poules dont tous les matchs sont terminés (filet
-de sécurité de la clôture en temps réel effectuée à la validation du dernier score) — cf. CLAUDE.md,
+de sécurité de la clôture en temps réel effectuée à la validation du dernier score) — cf. AGENTS.md,
 section "Scheduled batches", pour le détail de chaque fonction. Protégé par la variable d'env `CRON_SECRET` (voir `.env.example` et section
 "Secrets à configurer" ci-dessous) : Vercel Cron l'envoie automatiquement en
 `Authorization: Bearer <CRON_SECRET>`, et la route la vérifie elle-même. Sans cette variable, la
@@ -244,7 +244,7 @@ Les fondations SEO sont générées par Next à partir de `src/lib/seo.ts` (cons
   `next/og`, sans fichier binaire à maintenir.
 - `src/app/manifest.ts`, `src/app/favicon.ico`, `src/app/icon.svg`, `src/app/apple-icon.png`.
 - Metadata : le layout racine porte le gabarit de titre, la description, Open Graph et Twitter ;
-  **chaque page déclare son propre `canonique("/son-chemin")`** (cf. CLAUDE.md).
+  **chaque page déclare son propre `canonique("/son-chemin")`** (cf. AGENTS.md).
 - `src/components/json-ld.tsx` — données structurées schema.org : `WebSite`/`SportsOrganization`
   (layout), `FAQPage` (`/aide`), `ItemList` (`/classement`), `ProfilePage` (fiches joueur),
   `SportsEvent` (tournois ouverts).
@@ -274,7 +274,7 @@ Côté performance (les Core Web Vitals sont un critère de classement) :
 
 ## Périmètre de cette itération (Itération 1)
 
-- Authentification Google/Facebook (X supporté par le code mais masqué, cf. CLAUDE.md) ou
+- Authentification Google/Facebook (X supporté par le code mais masqué, cf. AGENTS.md) ou
   email/mot de passe via Supabase Auth (confirmation d'adresse email obligatoire pour cette
   dernière, politique de mot de passe 12+ caractères avec majuscule/minuscule/chiffre/caractère
   spécial)
