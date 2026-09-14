@@ -45,7 +45,7 @@ function contactRows(profile: PlayerProfile["profile"]): ContactRow[] {
  * Carte d'identification affichée au survol (ou au clic, pour le tactile)
  * du nom d'un joueur : identité, ELO, et coordonnées de contact avec lien
  * cliquable + picto copier. Rendue via un portail dans document.body — même
- * raison que la popup de confirmation de ScoreEntryForm (cf. CLAUDE.md) :
+ * raison que la popup de confirmation de ScoreEntryForm (cf. AGENTS.md) :
  * échapper aux ancêtres avec overflow:auto (ranking-scroll) ou à un
  * containing block position:fixed involontaire.
  */

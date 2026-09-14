@@ -12,7 +12,7 @@ export type JoueurCompatibilite = {
  * limité aux rencontres non-mixtes ("non_mixte") et qu'ils ne sont pas du
  * même sexe. Un sexe non déclaré (sexe null) est traité comme incompatible
  * dès qu'une préférence non-mixte est en jeu — le genre est censé être
- * obligatoire, cf. CLAUDE.md, mais on ne laisse jamais passer un défi sur la
+ * obligatoire, cf. AGENTS.md, mais on ne laisse jamais passer un défi sur la
  * base d'une donnée manquante.
  */
 export function verifierCompatibiliteDefi(joueurA: JoueurCompatibilite, joueurB: JoueurCompatibilite): string | null {

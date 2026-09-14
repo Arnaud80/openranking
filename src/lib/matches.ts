@@ -94,7 +94,7 @@ async function notifierAdversaire(
  * ELO. Crée une ligne `matches` nue (`challenge_id` et `tournament_id` tous
  * deux `null`), sans score : l'auteur la retrouve ensuite dans "Mes matchs à
  * jouer" sur `/challenges`, qui liste déjà tout match `en_attente` sans
- * `score_propose` quelle que soit son origine (cf. CLAUDE.md) — aucune
+ * `score_propose` quelle que soit son origine (cf. AGENTS.md) — aucune
  * nouvelle surface de saisie de score n'est donc créée, `ScoreEntryForm` y
  * est réutilisé tel quel.
  *
@@ -173,7 +173,7 @@ export async function declarerMatchNonPlanifie(auteurId: string, adversaireId: s
  * dans l'ordre vainqueur-perdant. Le score entré est revérifié par rapport
  * au vainqueur désigné (vainqueurScore) — sert de garde-fou si le
  * formulaire est contourné. Le résultat est reconverti dans l'ordre de
- * stockage stable joueur1/joueur2 (scoreDuPointDeVue) — cf. CLAUDE.md. Si
+ * stockage stable joueur1/joueur2 (scoreDuPointDeVue) — cf. AGENTS.md. Si
  * abandonParId est fourni, le match s'est arrêté avant la fin normale : le
  * vainqueur est l'autre joueur quel que soit le score (vainqueurAbandon,
  * vainqueurDeclare est alors ignoré), et le score n'est validé que par
@@ -320,7 +320,7 @@ export async function validerScore(matchId: string, userId: string) {
 
   await applyEloAndClose(matchId, match.joueur1_id, match.joueur2_id, vainqueurId, "valide");
 
-  // Score toujours affiché vue vainqueur (cf. CLAUDE.md) — match.score_propose
+  // Score toujours affiché vue vainqueur (cf. AGENTS.md) — match.score_propose
   // est stocké dans l'ordre joueur1/joueur2, pas dans l'ordre d'affichage.
   const scoreAffiche = scoreDuPointDeVue(match.score_propose, match.joueur1_id === vainqueurId);
   const validateurId = match.joueur1_id === match.propose_par_id ? match.joueur2_id : match.joueur1_id;
@@ -370,9 +370,9 @@ export async function relancerOuValiderAuto(
   const vainqueurId = match.abandon_par_id
     ? vainqueurAbandon(match.abandon_par_id, match.joueur1_id, match.joueur2_id)
     : vainqueurScore(match.score_propose, match.joueur1_id, match.joueur2_id, formatJeu);
-  // Score toujours affiché vue vainqueur (cf. CLAUDE.md) — match.score_propose
+  // Score toujours affiché vue vainqueur (cf. AGENTS.md) — match.score_propose
   // est stocké dans l'ordre joueur1/joueur2. Un score legacy illisible
-  // (vainqueurId null, cf. le cas documenté dans CLAUDE.md) retombe sur
+  // (vainqueurId null, cf. le cas documenté dans AGENTS.md) retombe sur
   // l'ordre stocké tel quel plutôt que de faire échouer le rappel lui-même ;
   // la branche de validation auto ci-dessous continue elle de lever une
   // erreur dans ce cas, comme avant.
@@ -426,13 +426,13 @@ export async function relancerOuValiderAuto(
  * "en_attente" ou "contre_proposition" — jamais "litige", cf. l'invariant
  * documenté sur applyEloAndClose) et applique relancerOuValiderAuto à
  * chacun. relancerOuValiderAuto elle-même ne traite qu'un seul match à la
- * fois et n'avait jusqu'ici aucun appelant (cf. CLAUDE.md) ; c'est ce
+ * fois et n'avait jusqu'ici aucun appelant (cf. AGENTS.md) ; c'est ce
  * balayage, exécuté par le job planifié (src/lib/batch.ts), qui en fait un
  * mécanisme réellement actif. `dryRun` : cf. relancerOuValiderAuto.
  *
  * Chaque match est traité dans son propre try/catch — un `score_propose`
  * illisible sur un seul match (typiquement le match antérieur au 2026-07-29
- * déjà documenté comme cassé, cf. CLAUDE.md) ne doit pas empêcher tous les
+ * déjà documenté comme cassé, cf. AGENTS.md) ne doit pas empêcher tous les
  * autres matchs, valides eux, de recevoir leur relance/validation auto.
  * Confirmé en préprod (2026-08-05) : sans cet isolement, une erreur
  * "Score invalide : impossible de déterminer le vainqueur." sur ce match
@@ -497,7 +497,7 @@ async function delaiPremierScoreHeures(supabase: AnySupabaseClient): Promise<num
  * joué (score_propose toujours null — contrairement à relancerOuValiderAuto,
  * qui ne traite que les matchs où un score a déjà été proposé). Un tel match
  * n'avait jusqu'ici aucune échéance et bloquait indéfiniment tout nouveau
- * défi/déclaration entre les deux mêmes joueurs (cf. migration 022, CLAUDE.md
+ * défi/déclaration entre les deux mêmes joueurs (cf. migration 022, AGENTS.md
  * — la même échéance s'applique aux matchs déclarés depuis le 2026-09-11,
  * sans changement de code : seul le filtre de `runMatchNonJoueBatch`,
  * ci-dessous, a été élargi).

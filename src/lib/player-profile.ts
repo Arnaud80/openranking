@@ -126,7 +126,7 @@ export async function getPlayerProfile(userId: string): Promise<PlayerProfile | 
 
 /** Derniers matchs d'un joueur, toutes origines confondues (défi ou
  * tournoi) — même requête que "Mes derniers matchs" sur /challenges, cf.
- * CLAUDE.md, réutilisée ici pour /players/[id]. Couvre les matchs terminés
+ * AGENTS.md, réutilisée ici pour /players/[id]. Couvre les matchs terminés
  * (`valide`/`valide_auto`) **et** ceux dont un score a été proposé mais pas
  * encore validé (`en_attente`/`contre_proposition` avec `score_propose` non
  * null — même critère que `runScoreValidationBatch`, "réellement en attente
@@ -152,7 +152,7 @@ export async function getPlayerRecentMatches(userId: string, limit = 10): Promis
     const formatJeu = (m.format_jeu ?? m.tournament?.format_jeu ?? FORMAT_JEU_PAR_DEFAUT) as FormatJeu;
     const enAttenteValidation = m.statut === "en_attente" || m.statut === "contre_proposition";
     // Un match terminé lit son vainqueur déjà figé (jamais recalculé, cf.
-    // CLAUDE.md) ; un match encore en attente n'a pas de vainqueur_id posé,
+    // AGENTS.md) ; un match encore en attente n'a pas de vainqueur_id posé,
     // donc on le dérive du score proposé — même calcul que "Score à
     // valider" sur /challenges, résultat provisoire par définition ici.
     const vainqueurId = enAttenteValidation
@@ -165,9 +165,9 @@ export async function getPlayerRecentMatches(userId: string, limit = 10): Promis
       adversaireId: m.joueur1_id === userId ? m.joueur2_id : m.joueur1_id,
       victoire: vainqueurId === userId,
       abandon: Boolean(m.abandon_par_id),
-      // Toujours affiché du point de vue du vainqueur (cf. CLAUDE.md, convention 2026-07-30) —
+      // Toujours affiché du point de vue du vainqueur (cf. AGENTS.md, convention 2026-07-30) —
       // repli sur le score brut si le vainqueur n'a pas pu être déterminé (score historique
-      // illisible, cf. CLAUDE.md).
+      // illisible, cf. AGENTS.md).
       score: vainqueurId ? scoreDuPointDeVue(m.score_propose, m.joueur1_id === vainqueurId) : m.score_propose,
       updatedAt: m.updated_at,
       dateJouee: m.date_jouee,

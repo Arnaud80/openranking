@@ -99,7 +99,7 @@ export function echapperHtml(valeur: string | null | undefined): string {
  * saisi, pour que l'appelant puisse concaténer sans condition.
  *
  * Le message et le nom de son auteur sont saisis par un utilisateur : ils
- * passent obligatoirement par echapperHtml (cf. CLAUDE.md, checklist
+ * passent obligatoirement par echapperHtml (cf. AGENTS.md, checklist
  * sécurité), et les retours à la ligne sont convertis en <br> après
  * échappement — jamais avant, sinon la balise insérée serait ré-échappée.
  */
