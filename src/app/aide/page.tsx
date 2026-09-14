@@ -267,8 +267,8 @@ export default async function AidePage() {
           <li>
             Vous pouvez joindre un message personnel facultatif à votre défi (500 caractères max) :
             il est repris dans l&apos;email de notification et affiché avec le défi, chez vous comme
-            chez votre adversaire. Le défi lancé en un clic depuis la carte de survol part sans
-            message.
+            chez votre adversaire. Les trois chemins (page Défis, fiche joueur, carte de survol)
+            proposent ce champ.
           </li>
           <li>Un défi non traité par son destinataire expire après 72h.</li>
           <li>

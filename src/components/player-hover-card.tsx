@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { getPlayerProfile, type PlayerProfile } from "@/lib/player-profile";
 import { defierJoueur } from "@/lib/challenge-actions";
+import { MESSAGE_DEFI_MAX } from "@/lib/challenge-message";
 import { formatElo, lienContact, nomAffiche } from "@/lib/format";
 import { CopyButton } from "@/components/copy-button";
 import { Avatar } from "@/components/avatar";
@@ -45,7 +46,7 @@ function contactRows(profile: PlayerProfile["profile"]): ContactRow[] {
  * Carte d'identification affichée au survol (ou au clic, pour le tactile)
  * du nom d'un joueur : identité, ELO, et coordonnées de contact avec lien
  * cliquable + picto copier. Rendue via un portail dans document.body — même
- * raison que la popup de confirmation de ScoreEntryForm (cf. CLAUDE.md) :
+ * raison que la popup de confirmation de ScoreEntryForm (cf. AGENTS.md) :
  * échapper aux ancêtres avec overflow:auto (ranking-scroll) ou à un
  * containing block position:fixed involontaire.
  */
@@ -57,19 +58,24 @@ export function PlayerHoverCard({ userId, children }: { userId: string; children
     statut: "idle",
     erreur: null,
   });
+  const [message, setMessage] = useState("");
   const triggerRef = useRef<HTMLAnchorElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout>>();
+  const focusDansCarte = useRef(false);
+  const pointeurDansCarte = useRef(false);
   const router = useRouter();
 
-  // Envoi du défi en un clic : le retour ({ok} | {ok:false, erreur}) est
-  // affiché dans la carte elle-même — les règles métier (plafonds, défi déjà
-  // en cours, mixité) sont toutes revérifiées côté serveur par
-  // createChallenge, on ne fait que relayer son message d'erreur.
+  // Envoi du défi : le message personnel est facultatif (vide = un clic,
+  // comme avant). Le retour ({ok} | {ok:false, erreur}) s'affiche dans la
+  // carte — les règles métier (plafonds, défi déjà en cours, mixité) sont
+  // toutes revérifiées côté serveur par createChallenge.
   async function envoyerDefi() {
     setDefi({ statut: "envoi", erreur: null });
-    const res = await defierJoueur(userId);
+    const res = await defierJoueur(userId, message);
     if (res.ok) {
       setDefi({ statut: "envoye", erreur: null });
+      setMessage("");
       // Le profil en cache dit encore "défi possible" : sans cette purge, une
       // autre occurrence du même joueur sur la page (classement + derniers
       // matchs, par exemple) rouvrirait avec un bouton actif alors que le
@@ -98,16 +104,36 @@ export function PlayerHoverCard({ userId, children }: { userId: string; children
   }
 
   function fermerAvecDelai() {
-    closeTimer.current = setTimeout(() => setOpen(false), 180);
+    clearTimeout(closeTimer.current);
+    closeTimer.current = setTimeout(() => {
+      // Un champ focus (textarea du message) doit garder la carte ouverte
+      // même si la souris en sort — sinon taper un message est inutilisable.
+      // Le pointeur aussi : après un clic sur « Défier », le bouton se
+      // démonte (remplacé par « ✓ Défi envoyé ») et son blur ne doit pas
+      // fermer la carte tant que la souris est encore dessus.
+      if (focusDansCarte.current || pointeurDansCarte.current) return;
+      setOpen(false);
+    }, 180);
+  }
+
+  function focusResteDansCarte(relatedTarget: EventTarget | null) {
+    return relatedTarget instanceof Node && !!popoverRef.current?.contains(relatedTarget);
+  }
+
+  function fermerImmediat() {
+    clearTimeout(closeTimer.current);
+    focusDansCarte.current = false;
+    pointeurDansCarte.current = false;
+    setOpen(false);
   }
 
   useEffect(() => {
     if (!open) return;
     function surEchap(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") fermerImmediat();
     }
     function surScroll() {
-      setOpen(false);
+      fermerImmediat();
     }
     document.addEventListener("keydown", surEchap);
     window.addEventListener("scroll", surScroll, true);
@@ -136,7 +162,13 @@ export function PlayerHoverCard({ userId, children }: { userId: string; children
         onMouseEnter={ouvrir}
         onMouseLeave={fermerAvecDelai}
         onFocus={ouvrir}
-        onBlur={fermerAvecDelai}
+        onBlur={(e) => {
+          if (focusResteDansCarte(e.relatedTarget)) {
+            clearTimeout(closeTimer.current);
+            return;
+          }
+          fermerAvecDelai();
+        }}
       >
         {children}
       </Link>
@@ -145,10 +177,26 @@ export function PlayerHoverCard({ userId, children }: { userId: string; children
         typeof document !== "undefined" &&
         createPortal(
           <div
+            ref={popoverRef}
             className="player-card-popover"
             style={{ top: coords.top, left: coords.left }}
-            onMouseEnter={() => clearTimeout(closeTimer.current)}
-            onMouseLeave={fermerAvecDelai}
+            onMouseEnter={() => {
+              pointeurDansCarte.current = true;
+              clearTimeout(closeTimer.current);
+            }}
+            onMouseLeave={() => {
+              pointeurDansCarte.current = false;
+              fermerAvecDelai();
+            }}
+            onFocus={() => {
+              focusDansCarte.current = true;
+              clearTimeout(closeTimer.current);
+            }}
+            onBlur={(e) => {
+              if (focusResteDansCarte(e.relatedTarget)) return;
+              focusDansCarte.current = false;
+              fermerAvecDelai();
+            }}
           >
             {data === undefined && <div className="text-note">Chargement…</div>}
             {data === null && <div className="text-note">Profil introuvable.</div>}
@@ -237,6 +285,23 @@ export function PlayerHoverCard({ userId, children }: { userId: string; children
                           </span>
                         ) : (
                           <>
+                            {data.defi.possible && (
+                              <label className="field">
+                                <span>Message personnel (optionnel)</span>
+                                <textarea
+                                  rows={2}
+                                  maxLength={MESSAGE_DEFI_MAX}
+                                  value={message}
+                                  onChange={(e) => setMessage(e.target.value)}
+                                  placeholder="Dispo samedi matin au club ?"
+                                  disabled={defi.statut === "envoi"}
+                                />
+                                <span className="text-note" style={{ fontWeight: 500 }}>
+                                  Joint à l&apos;email de notification et affiché avec le défi.{" "}
+                                  {message.length}/{MESSAGE_DEFI_MAX}
+                                </span>
+                              </label>
+                            )}
                             <button
                               type="button"
                               className="pill pill--primary pill--sm"

@@ -79,7 +79,7 @@ export function jourAbrege(date: Date): string {
 }
 
 /** Badge compact de résultat : V (victoire) ou D (défaite), avec un "a" en
- * suffixe si le match s'est terminé par abandon (Va / Da) — cf. CLAUDE.md,
+ * suffixe si le match s'est terminé par abandon (Va / Da) — cf. AGENTS.md,
  * convention établie 2026-07-30 : le score s'affiche toujours du point de
  * vue du vainqueur, ce badge indique le résultat du point de vue du joueur
  * consulté. */
@@ -116,7 +116,7 @@ export function libelleContact(u: ContactLike): string | null {
 /** Normalise la saisie du champ "Pseudo Facebook" : accepte aussi bien un
  * pseudo nu ("arnaud.duhamel") qu'une URL collée par réflexe
  * ("https://www.facebook.com/arnaud.duhamel/") — on ne demande que le
- * pseudo (cf. CLAUDE.md, un pseudo public suffit à construire un lien
+ * pseudo (cf. AGENTS.md, un pseudo public suffit à construire un lien
  * Messenger/profil, pas besoin d'une URL complète). */
 export function normaliserPseudoFacebook(input: string): string | null {
   const trim = input.trim();
@@ -138,7 +138,7 @@ export function facebookLiens(pseudo: string | null | undefined): { messenger: s
 
 /** Lien "cliquer pour contacter" par moyen de contact, pour la carte de
  * survol joueur et /players/[id] — contrairement à libelleContact() qui
- * reste un texte brut ailleurs dans l'app (cf. CLAUDE.md, tableau des
+ * reste un texte brut ailleurs dans l'app (cf. AGENTS.md, tableau des
  * participants d'un tournoi), ces deux écrans affichent explicitement un
  * lien cliquable, comme demandé côté produit. Le lien WhatsApp est un
  * meilleur effort (numéros stockés au format FR local, préfixés en +33) —

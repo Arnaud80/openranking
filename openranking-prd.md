@@ -92,8 +92,9 @@
 - Le challenger peut joindre un **message personnel facultatif** (500 caractères max) à son défi :
   repris dans l'email de notification envoyé à l'adversaire et affiché avec le défi des deux côtés
   (accueil et page Défis).
-- Un défi peut être lancé depuis la page « Lancer un défi », la page de profil d'un joueur, ou en un
-  clic depuis la carte affichée au survol de son nom (sans message dans ce dernier cas).
+- Un défi peut être lancé depuis la page « Lancer un défi », la page de profil d'un joueur, ou
+  depuis la carte affichée au survol de son nom (message personnel facultatif dans les trois cas ;
+  un champ vide depuis la carte de survol envoie toujours en un clic).
 - Le challenger peut annuler lui-même un défi envoyé tant qu'il est encore en attente de réponse.
 - Délai de réponse : 72h, refus automatique passé ce délai.
 - Saisie du score après le match, validation par les deux joueurs. Format unique : match en 2 sets
@@ -214,7 +215,7 @@
 
 ## 6. Exigences non-fonctionnelles
 
-- **Sécurité** : chiffrement des données sensibles au repos et en transit (TLS), conformité RGPD (le service traite des données personnelles d'utilisateurs européens), gestion des consentements, droit à l'oubli — **implémenté** via la suppression de compte en libre-service sur "Mon profil" (anonymisation + bannissement, cf. §4.1). **Sécurité par défaut** : l'autorisation est vérifiée côté serveur (jamais uniquement par la RLS), les fonctions `security definer` sont fermées à `anon` par défaut (`revoke ... from anon, public` + `est_appel_service_role()` pour le batch), les colonnes compétitives/sensibles sont protégées par triggers, les redirections `?next=` et les données interpolées dans les emails sont validées/échappées, et des en-têtes de sécurité (CSP, anti-clickjacking, HSTS) sont posés. Un audit de sécurité complet a été mené le 2026-08-30 et les correctifs consolidés dans `supabase/migrations/019_security_hardening.sql` ; le linter de sécurité Supabase (Advisors) est le contrôle à relancer après toute évolution de schéma/RLS/RPC. Détails et checklist : section « Sécurité » du README et « Sécurité par défaut » de CLAUDE.md.
+- **Sécurité** : chiffrement des données sensibles au repos et en transit (TLS), conformité RGPD (le service traite des données personnelles d'utilisateurs européens), gestion des consentements, droit à l'oubli — **implémenté** via la suppression de compte en libre-service sur "Mon profil" (anonymisation + bannissement, cf. §4.1). **Sécurité par défaut** : l'autorisation est vérifiée côté serveur (jamais uniquement par la RLS), les fonctions `security definer` sont fermées à `anon` par défaut (`revoke ... from anon, public` + `est_appel_service_role()` pour le batch), les colonnes compétitives/sensibles sont protégées par triggers, les redirections `?next=` et les données interpolées dans les emails sont validées/échappées, et des en-têtes de sécurité (CSP, anti-clickjacking, HSTS) sont posés. Un audit de sécurité complet a été mené le 2026-08-30 et les correctifs consolidés dans `supabase/migrations/019_security_hardening.sql` ; le linter de sécurité Supabase (Advisors) est le contrôle à relancer après toute évolution de schéma/RLS/RPC. Détails et checklist : section « Sécurité » du README et « Sécurité par défaut » de AGENTS.md.
 - **Performance** : temps de réponse < 300ms sur les pages clés, recalcul ELO asynchrone si besoin.
 - **Scalabilité** : architecture permettant l'ajout futur d'autres sports sans refonte.
 - **Visibilité (SEO)** : le site doit être découvrable et indexable par les moteurs de recherche — `robots.txt` et `sitemap.xml` générés, metadata et Open Graph propres à chaque page, URL canoniques, contenu public accessible sans compte. Seule la production est indexable ; préprod et previews sont en `noindex`. **Partiellement implémenté** (fondations techniques livrées, cf. §10).

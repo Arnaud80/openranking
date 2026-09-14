@@ -176,7 +176,7 @@ export default async function TournamentsPage({
                       const joue = m.statut === "valide" || m.statut === "valide_auto";
                       const victoire = m.vainqueur_id === user!.id;
                       // Toujours affiché du point de vue du vainqueur (cf.
-                      // CLAUDE.md, convention 2026-07-30) ; le badge V/D(+a)
+                      // AGENTS.md, convention 2026-07-30) ; le badge V/D(+a)
                       // porte le résultat individuel.
                       const scoreAffiche = joue
                         ? scoreDuPointDeVue(m.score_propose, m.joueur1_id === m.vainqueur_id)

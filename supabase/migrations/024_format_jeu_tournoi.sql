@@ -17,7 +17,7 @@
 -- d'elle-même sur les lignes existantes dans le même ADD COLUMN.
 --
 -- Fixé à la création, jamais modifiable ensuite (même posture que
--- `mixite` — cf. CLAUDE.md) : aucun contrôle d'édition n'est ajouté côté
+-- `mixite` — cf. AGENTS.md) : aucun contrôle d'édition n'est ajouté côté
 -- panneau d'édition du tournoi. Non compétitif/sensible (contrairement à
 -- l'ELO ou au statut d'un match) : pas de trigger de protection nécessaire,
 -- la policy UPDATE existante sur `tournaments` (organisateur uniquement)
