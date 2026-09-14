@@ -2256,11 +2256,19 @@ details.counter form {
 }
 .player-card-defi {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: stretch;
   gap: 8px;
   border-top: 1px solid var(--card-border);
   padding-top: 10px;
+}
+.player-card-defi textarea {
+  /* .field textarea impose 140px, trop haut pour un popover de 300px. */
+  min-height: 0;
+  resize: vertical;
+}
+.player-card-defi .pill {
+  align-self: flex-start;
 }
 
 .copy-btn {
