@@ -394,8 +394,9 @@ validation delay) rather than hardcoding them:
   **Three surfaces create a challenge**, not just `/challenges/new`: the "Défier ce joueur" card on
   `/players/[id]` (inline Server Action, `?erreur=` redirect, same proactive pre-checks as
   `/challenges/new` — slot cap, existing challenge/match with that player, mixité — so the reason a
-  challenge is unavailable is shown instead of the button), and a one-click "⚔️ Défier" button in
-  `PlayerHoverCard`. The hover card is a **client** component rendered all over the app, so it goes
+  challenge is unavailable is shown instead of the button), and a "⚔️ Défier" button in
+  `PlayerHoverCard` (same optional personal message as the other two surfaces; an empty field
+  still sends in one click). The hover card is a **client** component rendered all over the app, so it goes
   through `defierJoueur` (`src/lib/challenge-actions.ts`) — a dedicated `"use server"` file, *not*
   `challenges.ts` marked `"use server"`: that would expose `createChallenge` (which takes an
   arbitrary `challengerId`) as a browser-callable endpoint letting anyone challenge on another
@@ -409,7 +410,9 @@ validation delay) rather than hardcoding them:
   `MESSAGE_DEFI_MAX` from it and must not pull in `next/headers`), rendered into the notification
   email by `blocMessagePersonnel` (`email.ts`, `echapperHtml`-escaped like every user value there),
   and displayed with the challenge on both sides (`.challenge-message`, homepage + `/challenges`).
-  The one-click hover-card path deliberately sends no message — it would stop being one click.
+  The hover-card path shows the same optional textarea; leaving it empty still sends in one click.
+  While the textarea (or any control inside the popover) has focus, the card stays open even if
+  the pointer leaves — otherwise composing a message would close the popover mid-keystroke.
   **`getDefiPossibilite(challengerId, opponentId)`** (`challenges.ts`) is the single source for "can
   A challenge B right now?" — self, deleted account, existing pending challenge or active
   challenge-born match in either direction, slot cap, mixité — returning `{possible, raison}` with a
