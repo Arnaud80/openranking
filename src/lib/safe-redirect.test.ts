@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cheminInterneSur } from "./safe-redirect";
+import { cheminApresConfirmationEmail, cheminInterneSur } from "./safe-redirect";
 
 describe("cheminInterneSur", () => {
   it("laisse passer un chemin interne", () => {
@@ -25,5 +25,18 @@ describe("cheminInterneSur", () => {
     // Un chemin contenant un backslash ou un saut de ligne est rejeté.
     expect(cheminInterneSur("/a\\b")).toBe("/");
     expect(cheminInterneSur("/a\nb")).toBe("/");
+  });
+});
+
+describe("cheminApresConfirmationEmail", () => {
+  it("ajoute ?confirme=1 sur une invitation", () => {
+    expect(cheminApresConfirmationEmail("/i/abc")).toBe("/i/abc?confirme=1");
+    expect(cheminApresConfirmationEmail("/i/abc?x=1")).toBe("/i/abc?x=1&confirme=1");
+  });
+
+  it("laisse les autres destinations intactes", () => {
+    expect(cheminApresConfirmationEmail("/")).toBe("/");
+    expect(cheminApresConfirmationEmail("/challenges")).toBe("/challenges");
+    expect(cheminApresConfirmationEmail("https://evil.com")).toBe("/");
   });
 });

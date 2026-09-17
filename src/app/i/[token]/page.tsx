@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { acceptChallenge, refuseChallenge } from "@/lib/challenges";
 import { claimInvitation, cheminInvitation, getInvitationPreview, invitationEncoreValable } from "@/lib/invitations";
 import { confirmRegistration } from "@/lib/tournaments";
 import { formatElo, formatDate, nomAffiche } from "@/lib/format";
@@ -12,13 +14,14 @@ import { siteOrigin } from "@/lib/site";
 
 export const metadata = { robots: { index: false, follow: false } };
 
-async function reclamer(formData: FormData) {
+async function repondre(formData: FormData) {
   "use server";
   const supabase = createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   const token = String(formData.get("token") ?? "");
+  const decision = String(formData.get("decision") ?? "");
   if (!user) {
     redirect(`/login?next=${encodeURIComponent(cheminInvitation(token))}`);
   }
@@ -36,8 +39,30 @@ async function reclamer(formData: FormData) {
       const libelle = error instanceof Error ? error.message : "Impossible de rejoindre ce tournoi.";
       redirect(`/i/${token}?erreur=${encodeURIComponent(libelle)}`);
     }
+    revalidatePath(`/tournaments/${resultat.resource_id}`);
     redirect(`/tournaments/${resultat.resource_id}`);
   }
+  // Défi : le jeton est réclamé (opponent_id posé). Accepter ou refuser
+  // ici évite un second clic « Rattacher » puis « Accepter » sur /challenges.
+  // Si l'acceptation échoue (plafond de matchs actifs, mixité…), le défi
+  // reste pending et /challenges affiche l'erreur — l'invité peut réessayer.
+  if (decision === "refuser") {
+    try {
+      await refuseChallenge(resultat.resource_id, user.id);
+    } catch (error) {
+      const libelle = error instanceof Error ? error.message : "Impossible de refuser ce défi.";
+      redirect(`/challenges?erreur=${encodeURIComponent(libelle)}`);
+    }
+    revalidatePath("/challenges");
+    redirect("/challenges");
+  }
+  try {
+    await acceptChallenge(resultat.resource_id, user.id);
+  } catch (error) {
+    const libelle = error instanceof Error ? error.message : "Impossible d'accepter ce défi.";
+    redirect(`/challenges?erreur=${encodeURIComponent(libelle)}`);
+  }
+  revalidatePath("/challenges");
   redirect("/challenges");
 }
 
@@ -46,7 +71,7 @@ export default async function InvitationPage({
   searchParams,
 }: {
   params: { token: string };
-  searchParams: { erreur?: string };
+  searchParams: { erreur?: string; confirme?: string };
 }) {
   const preview = await getInvitationPreview(params.token);
   if (!preview) {
@@ -81,6 +106,7 @@ export default async function InvitationPage({
   const elo = eloRow ? Number(eloRow.elo_rating) : ELO_INITIAL_PAR_DEFAUT;
   const valable = invitationEncoreValable(preview);
   const estAuteur = user?.id === preview.created_by_id;
+  const vientDeConfirmer = searchParams.confirme === "1";
   const next = cheminInvitation(params.token);
   const titre = preview.kind === "challenge" ? "Invitation à un défi" : "Invitation à un tournoi";
 
@@ -98,7 +124,17 @@ export default async function InvitationPage({
         </div>
       )}
       <div className="card stack-col">
-        <div className="card-head-row">
+        {vientDeConfirmer && user && !estAuteur && (
+          <p>
+            Merci, votre adresse email est confirmée. Votre compte est prêt
+            {valable
+              ? preview.kind === "challenge"
+                ? " — vous pouvez accepter ce défi, ou le refuser."
+                : " — vous pouvez rejoindre ce tournoi."
+              : "."}
+          </p>
+        )}
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <Avatar url={auteur?.avatar_url} nom={nomAffiche(auteur)} size={44} />
           <div>
             <div className="sent-name">{nomAffiche(auteur)}</div>
@@ -142,11 +178,22 @@ export default async function InvitationPage({
         )}
 
         {user && !estAuteur && valable && (
-          <form action={reclamer}>
+          <form action={repondre}>
             <input type="hidden" name="token" value={params.token} />
-            <button className="pill pill--primary" type="submit">
-              {preview.kind === "challenge" ? "Rattacher ce défi à mon compte" : "Rejoindre le tournoi"}
-            </button>
+            {preview.kind === "challenge" ? (
+              <div className="field-row" style={{ alignItems: "center" }}>
+                <button className="pill pill--primary" type="submit" name="decision" value="accepter">
+                  Accepter le défi
+                </button>
+                <button className="pill pill--outline" type="submit" name="decision" value="refuser">
+                  Refuser
+                </button>
+              </div>
+            ) : (
+              <button className="pill pill--primary" type="submit" name="decision" value="rejoindre">
+                Rejoindre le tournoi
+              </button>
+            )}
           </form>
         )}
       </div>
