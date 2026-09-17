@@ -271,7 +271,12 @@ SMTP configured to route through Resend instead — see README.md "Emails d'auth
 for the DNS/dashboard setup. This is dashboard-only configuration (Supabase Project Settings >
 Authentication > SMTP Settings + Resend account), nothing in the app code or `.env` files reflects
 it — if a user reports auth emails not arriving, check the Resend dashboard/logs first, not the
-Supabase default mailer.
+Supabase default mailer. **The email bodies themselves** (confirm signup, reset password, magic
+link, change email) are also dashboard-only — Authentication > Email Templates, on each project.
+The HTML to paste lives in `supabase/email-templates/` (same visual as `emailTemplate()` in
+`src/lib/email.ts`). Changing a file in the repo does **not** update what Supabase sends ; the
+dashboard (or the Management API) has to be updated in the same change. Don't skip the production
+project when the templates change.
 
 **Application notification emails** (`src/lib/email.ts`, added 2026-07-28): distinct from the Auth
 SMTP relay above — these are custom transactional emails sent by app code (not Supabase Auth) via a
@@ -391,6 +396,18 @@ validation delay) rather than hardcoding them:
   nulls the whole query result unless you check the `error`. `src/app/challenges/page.tsx` looks up
   match status via a separate `.in("id", matchIds)` query + a `Map`, same pattern as the
   `get_public_profiles` lookups on the same page — don't reach for the embed shorthand here.
+  **Invitation d'un non-inscrit** (migration `026_invitations_non_inscrits.sql`) : `createChallenge`
+  accepte `opponentId` **ou** `invitedEmail` **ou** `asLink`. Aucun `auth.users` n'est créé à
+  l'avance (plus d'`inviteUserByEmail`). Un jeton `invitations` (kind `challenge`, usage unique)
+  pointe vers `/i/[token]` ; l'email part via Resend. `opponent_id` reste null jusqu'à
+  `claim_invitation` (RPC, drapeau `app.autoriser_claim_invitation` — la RLS UPDATE ne permettrait
+  pas au réclamant d'écrire). Expire à 7 jours (`delai_reponse_defi_non_inscrit_heures`, 168).
+  Mixité contrôlée au claim. Un email déjà inscrit retombe sur le flux classique. Surfaces :
+  uniquement `/challenges/new` (pas la carte de survol ni `/players/[id]`). `/signup` propage
+  `?next=` dans `emailRedirectTo` (avec `?confirme=1` sur `/i/…`) pour revenir au jeton après
+  confirmation mail : la landing remercie de la validation du compte et propose Accepter / Refuser
+  (claim + accept/refuse en un clic, plus d'étape « Rattacher ce défi à mon compte »). Un visiteur
+  déjà connecté sur le même lien voit les mêmes boutons, sans le message de bienvenue.
   **Three surfaces create a challenge**, not just `/challenges/new`: the "Défier ce joueur" card on
   `/players/[id]` (inline Server Action, `?erreur=` redirect, same proactive pre-checks as
   `/challenges/new` — slot cap, existing challenge/match with that player, mixité — so the reason a
@@ -536,9 +553,11 @@ validation delay) rather than hardcoding them:
   a défi to begin with.
 - `tournaments.ts` — covers both formats (`format` column: `poule` | `elimination_directe`).
   Invitations go through three paths: `inviteExistingPlayer` (RPC, organizer writes on behalf of an
-  already-registered player), `inviteByEmail` (Supabase Auth Admin `inviteUserByEmail` for a player
-  with no account yet, requires `SUPABASE_SERVICE_ROLE_KEY`), and a regenerable shareable link
-  (`getInvitationLink` / `regenerateInvitationLink`). `generateMatches` calls the
+  already-registered player), `inviteByEmail` (jeton applicatif dans `invitations` + mail Resend
+  Openranking — plus d'`inviteUserByEmail`, qui créait un compte Auth fantôme ; si l'email matche
+  déjà un compte, bascule sur `inviteExistingPlayer`), and a regenerable shareable link
+  (`getInvitationLink` / `regenerateInvitationLink`). Un non-inscrit réclame le jeton sur
+  `/i/[token]` après inscription normale. `generateMatches` calls the
   `generate_tournament_matches` security-definer RPC, which locks registrations once a bracket/pools
   have been published — matching the poule-vs-elimination branch server-side (`schema.sql`) — then
   emails every active participant that the draw is published (added 2026-08-05, see "Scheduled

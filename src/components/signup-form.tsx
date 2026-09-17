@@ -5,6 +5,7 @@ import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { validatePassword } from "@/lib/password";
 import { normaliserPseudoFacebook, optionsClassementFederal } from "@/lib/format";
+import { cheminApresConfirmationEmail } from "@/lib/safe-redirect";
 import type { BaremeClassementFederal } from "@/lib/federal-ranking";
 
 const OPTIONS_CONTACT_PREFERE: { valeur: string; libelle: string }[] = [
@@ -30,7 +31,14 @@ function traduireErreurSupabase(message: string): string {
   return `Erreur : ${message}`;
 }
 
-export function SignupForm({ bareme }: { bareme: BaremeClassementFederal[] }) {
+export function SignupForm({
+  bareme,
+  next = "/",
+}: {
+  bareme: BaremeClassementFederal[];
+  /** Chemin interne post-confirmation (invitation, etc.), déjà validé côté serveur. */
+  next?: string;
+}) {
   const supabase = createClient();
   const options = optionsClassementFederal(bareme);
   const [pseudo, setPseudo] = useState("");
@@ -125,7 +133,7 @@ export function SignupForm({ bareme }: { bareme: BaremeClassementFederal[] }) {
             classement_federal: classementFederal,
             numero_licence: numeroLicence.trim(),
           },
-          emailRedirectTo: `${window.location.origin}/auth/callback`,
+          emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(cheminApresConfirmationEmail(next))}`,
         },
       });
 
@@ -146,8 +154,14 @@ export function SignupForm({ bareme }: { bareme: BaremeClassementFederal[] }) {
         <h1>Vérifiez votre boîte mail</h1>
         <p>
           Un email de confirmation a été envoyé à <strong>{email}</strong>. Cliquez sur le lien
-          qu&apos;il contient pour activer votre compte, puis{" "}
-          <Link href="/login">connectez-vous</Link>.
+          qu&apos;il contient pour activer votre compte
+          {next && next !== "/" ? (
+            " : vous serez ensuite renvoyé vers l'invitation."
+          ) : (
+            <>
+              , puis <Link href="/login">connectez-vous</Link>.
+            </>
+          )}
         </p>
       </div>
     );
@@ -352,7 +366,10 @@ export function SignupForm({ bareme }: { bareme: BaremeClassementFederal[] }) {
         </button>
       </form>
       <p style={{ marginTop: "1rem" }}>
-        Déjà un compte ? <Link href="/login">Se connecter</Link>
+        Déjà un compte ?{" "}
+        <Link href={next && next !== "/" ? `/login?next=${encodeURIComponent(next)}` : "/login"}>
+          Se connecter
+        </Link>
       </p>
     </div>
   );

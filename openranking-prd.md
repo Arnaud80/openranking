@@ -95,6 +95,13 @@
 - Un défi peut être lancé depuis la page « Lancer un défi », la page de profil d'un joueur, ou
   depuis la carte affichée au survol de son nom (message personnel facultatif dans les trois cas ;
   un champ vide depuis la carte de survol envoie toujours en un clic).
+- Un joueur non encore inscrit peut être invité à un défi par **saisie de son email** (mail
+  Openranking contenant un lien) ou par **lien copiable** à envoyer sur le canal de son choix
+  (WhatsApp, SMS, etc.). Le lien est à **usage unique**. Aucun compte n'est créé tant que la
+  personne ne s'est pas inscrite elle-même. Le défi pending consomme un slot dès l'envoi et expire
+  après **7 jours**. Après confirmation de l'email, la landing `/i/[token]` remercie de la
+  validation du compte et propose d'accepter ou de refuser le défi. Si l'email saisi correspond
+  déjà à un compte, le flux classique s'applique.
 - Le challenger peut annuler lui-même un défi envoyé tant qu'il est encore en attente de réponse.
 - Délai de réponse : 72h, refus automatique passé ce délai.
 - Saisie du score après le match, validation par les deux joueurs. Format unique : match en 2 sets
@@ -121,7 +128,8 @@
 
 ### 4.4 Tournois
 - Création : nom, type (privé/ouvert), mixité (mixte/masculin/féminin — mixte par défaut, choix
-  définitif une fois le tournoi créé), invitation par liste de contacts ou lien partageable, dates
+  définitif une fois le tournoi créé), invitation par liste de contacts, par email (jeton +
+  inscription normale, sans création de compte Auth à l'avance) ou lien partageable réutilisable, dates
   début/fin, nombre max d'inscrits, date limite d'inscription optionnelle. Un tournoi masculin ou
   féminin ne peut recevoir d'inscription ou d'invitation que de joueurs du genre correspondant — pas
   d'impact sur l'algorithme de tirage lui-même, qui continue de s'appliquer à la liste des inscrits
@@ -307,7 +315,7 @@ Fait :
    invalides).
 6. ✅ Gestion complète des tournois (section 4.4) : mode élimination directe en plus du mode poule
    (génération de tableau), invitations (joueur déjà inscrit, email à un joueur non inscrit via
-   Supabase Auth Admin, lien partageable régénérable), désinscription, verrouillage des inscriptions
+   jeton applicatif + mail Openranking et inscription normale, lien partageable régénérable), désinscription, verrouillage des inscriptions
    une fois le tableau/les poules publiés, date limite d'inscription optionnelle avec génération
    automatique du tirage une fois dépassée, auto-inscription de l'organisateur à son propre tournoi,
    saisie du résultat par l'organisateur sans validation à deux joueurs — livré en avance sur le plan

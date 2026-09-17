@@ -15,10 +15,19 @@ async function envoyerDefi(formData: FormData) {
   } = await supabase.auth.getUser();
   if (!user) return;
 
-  const opponentId = String(formData.get("opponent_id"));
+  const opponentId = String(formData.get("opponent_id") ?? "");
+  const inviteEmail = String(formData.get("invite_email") ?? "");
+  const canal = String(formData.get("canal") ?? "");
   const message = String(formData.get("message") ?? "");
   try {
-    await createChallenge({ challengerId: user.id, opponentId, sport: "tennis", message });
+    await createChallenge({
+      challengerId: user.id,
+      opponentId: opponentId || null,
+      invitedEmail: inviteEmail || null,
+      asLink: canal === "lien",
+      sport: "tennis",
+      message,
+    });
   } catch (error) {
     // Erreur métier attendue (ex. limite de défis en attente atteinte) :
     // affichée sur la page plutôt que de laisser planter le rendu du Server
@@ -82,7 +91,9 @@ export default async function NewChallengePage({
           .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`),
       ]);
   const adversairesDejaEngages = new Set([
-    ...(defisEnCours ?? []).map((c) => (c.challenger_id === user.id ? c.opponent_id : c.challenger_id)),
+    ...(defisEnCours ?? [])
+      .map((c) => (c.challenger_id === user.id ? c.opponent_id : c.challenger_id))
+      .filter((id): id is string => Boolean(id)),
     ...(matchsActifs ?? []).map((m) => (m.joueur1_id === user.id ? m.joueur2_id : m.joueur1_id)),
   ]);
 
@@ -131,8 +142,6 @@ export default async function NewChallengePage({
             Vous avez déjà {maxDefis} défis en attente. Attendez une réponse (ou annulez-en un
             depuis la page Défis) avant d&apos;en envoyer un nouveau.
           </p>
-        ) : joueurs.length === 0 ? (
-          <p className="text-note">Aucun autre joueur disponible.</p>
         ) : (
           <ChallengeOpponentForm joueurs={joueurs} envoyerDefi={envoyerDefi} />
         )}

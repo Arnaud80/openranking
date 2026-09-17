@@ -28,6 +28,7 @@ export default function robots(): MetadataRoute.Robots {
           "/profile",
           "/tournaments/join/",
           "/tournaments/new",
+          "/i/",
         ],
       },
     ],

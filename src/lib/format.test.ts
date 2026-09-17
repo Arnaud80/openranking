@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { facebookLiens, initiales, libelleContact, nomAffiche, normaliserPseudoFacebook, resultatBadge } from "./format";
+import { facebookLiens, initiales, libelleContact, libelleDelaiRestant, nomAffiche, normaliserPseudoFacebook, resultatBadge } from "./format";
 
 describe("nomAffiche", () => {
   it("retourne « Joueur » pour un utilisateur inconnu", () => {
@@ -114,5 +114,17 @@ describe("facebookLiens", () => {
       messenger: "https://m.me/arnaud.duhamel",
       profil: "https://facebook.com/arnaud.duhamel",
     });
+  });
+});
+
+describe("libelleDelaiRestant", () => {
+  it("affiche des heures en dessous de 48 h", () => {
+    const dans12h = new Date(Date.now() + 12 * 3_600_000).toISOString();
+    expect(libelleDelaiRestant(dans12h)).toMatch(/^\d+ h$/);
+  });
+
+  it("affiche des jours à partir de 48 h", () => {
+    const dans5j = new Date(Date.now() + 5 * 24 * 3_600_000).toISOString();
+    expect(libelleDelaiRestant(dans5j)).toMatch(/^\d+ j$/);
   });
 });
