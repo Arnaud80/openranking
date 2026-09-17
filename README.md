@@ -87,6 +87,23 @@ classiques, sans conflit) :
 - Host `smtp.resend.com`, Port `587`, User `resend`, Password = clé API Resend
 - Sender email `no-reply@openranking.fr` (ou équivalent `@openranking.fr`), Sender name `OpenRanking`
 
+**Templates des emails d'auth** (confirmation d'inscription, reset mot de passe, magic link,
+changement d'email) — Dashboard > Authentication > Email Templates, **sur chaque projet**. Le
+SMTP ci-dessus n'envoie que ce que ces gabarits produisent : sans les personnaliser, le destinataire
+reçoit le mail anglais par défaut de Supabase, visuellement décalé des notifications applicatives
+(`src/lib/email.ts`). Les HTML à coller (même palette vert `#1c3d2e`, même bouton CTA) sont dans
+`supabase/email-templates/` :
+
+| Template dashboard | Sujet | Fichier |
+|---|---|---|
+| Confirm signup | Confirmez votre compte Openranking | `confirmation.html` |
+| Reset password | Réinitialiser votre mot de passe Openranking | `recovery.html` |
+| Magic Link | Connexion à Openranking | `magic_link.html` |
+| Change Email Address | Confirmez votre nouvelle adresse Openranking | `email_change.html` |
+
+Ne pas modifier `{{ .ConfirmationURL }}` : c'est le lien signé généré par Supabase (il reprend
+déjà `emailRedirectTo`, donc un inscrit via invitation atterrit sur `/i/[token]?confirme=1`).
+
 ## Connexion Facebook (OAuth)
 
 Comme pour le SMTP ci-dessus, entièrement configuré dans les dashboards — rien dans le code ou les
@@ -207,9 +224,11 @@ environnements Preview et Production :
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY` — contourne toute RLS, ne jamais préfixer `NEXT_PUBLIC_`. Requis en
-  runtime (pas au build) pour l'invitation par email d'un joueur non encore inscrit à un tournoi
-  (`src/lib/supabase/admin.ts`, Supabase Auth Admin `inviteUserByEmail`) ; absent, cette invitation
-  échoue en production (le build passe quand même, la variable n'étant lue qu'à l'exécution).
+  runtime (pas au build) pour lire l'email d'un autre joueur (notifications), retrouver un compte
+  à partir d'une adresse saisie à l'invitation, et les opérations admin (suppression de compte,
+  batches). L'invitation d'un non-inscrit n'utilise plus `inviteUserByEmail` (jeton applicatif +
+  mail Resend). Absent, ces lectures/écritures admin échouent en production (le build passe
+  quand même, la variable n'étant lue qu'à l'exécution).
 - `NEXT_PUBLIC_SITE_URL` — optionnel pour les liens d'email (sinon déduit de l'en-tête `Host`),
   mais **fortement recommandé en Production** : c'est lui qui fixe le domaine canonique utilisé
   par `metadataBase`, les balises `<link rel="canonical">` et le `sitemap.xml`

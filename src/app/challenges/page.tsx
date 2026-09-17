@@ -9,7 +9,10 @@ import {
   refuseChallenge,
 } from "@/lib/challenges";
 import { contreProposer, mettreEnLitige, proposerScore, validerScore } from "@/lib/matches";
-import { formatDate, formatElo, heuresRestantes, nomAffiche, resultatBadge } from "@/lib/format";
+import { formatDate, formatElo, libelleDelaiRestant, nomAffiche, resultatBadge } from "@/lib/format";
+import { masquerEmail } from "@/lib/invite-email";
+import { getInvitationsEnAttente, urlInvitation } from "@/lib/invitations";
+import { InvitationLinkBox } from "@/components/invitation-link-box";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import {
   FORMAT_JEU_PAR_DEFAUT,
@@ -181,7 +184,7 @@ export default async function ChallengesPage({
 
   const { data: envoyes } = await supabase
     .from("challenges")
-    .select("id, statut, expires_at, opponent_id, match_id, message")
+    .select("id, statut, expires_at, opponent_id, match_id, message, invited_email")
     .eq("challenger_id", user.id)
     .in("statut", ["pending", "accepted"])
     .order("created_at", { ascending: false });
@@ -277,6 +280,7 @@ export default async function ChallengesPage({
   const eloParUserId = new Map((eloData ?? []).map((p: any) => [p.user_id, Number(p.elo_rating)]));
 
   const envoyesEnAttente = (envoyes ?? []).filter((c: any) => c.statut === "pending").length;
+  const invitationsParDefi = await getInvitationsEnAttente(user.id, "challenge");
 
   // Les défis dont le match est déjà terminé ne sont plus affichés ici : le
   // résultat (victoire/défaite) vit désormais uniquement dans "Mes derniers
@@ -397,7 +401,7 @@ export default async function ChallengesPage({
                     </span>
                   )}
                 </div>
-                <div className="countdown">⏱ Expire dans {heuresRestantes(c.expires_at)} h</div>
+                <div className="countdown">⏱ Expire dans {libelleDelaiRestant(c.expires_at)}</div>
                 {c.message && <div className="challenge-message">{c.message}</div>}
               </div>
               <div className="actions">
@@ -432,8 +436,10 @@ export default async function ChallengesPage({
       <div className="sent-grid section-gap">
         {envoyesActifs.length === 0 && <p className="text-note">Aucun défi envoyé en cours.</p>}
         {envoyesActifs.map((c: any) => {
-          const opponent = profils.get(c.opponent_id);
-          const elo = eloParUserId.get(c.opponent_id) ?? null;
+          const sansAdversaire = !c.opponent_id;
+          const invitation = invitationsParDefi.get(c.id);
+          const opponent = sansAdversaire ? undefined : profils.get(c.opponent_id);
+          const elo = sansAdversaire ? null : eloParUserId.get(c.opponent_id) ?? null;
           const accepte = c.statut === "accepted";
 
           let statutLabel: string;
@@ -443,17 +449,27 @@ export default async function ChallengesPage({
             statutLabel = "Accepté";
             statutBadge = "badge--accent";
             autreInfo = "Match à planifier";
+          } else if (sansAdversaire) {
+            statutLabel = "En attente d'inscription";
+            statutBadge = "badge--gray";
+            autreInfo = `Expire dans ${libelleDelaiRestant(c.expires_at)}`;
           } else {
             statutLabel = "En attente";
             statutBadge = "badge--gray";
-            autreInfo = `Réponse attendue sous ${heuresRestantes(c.expires_at)} h`;
+            autreInfo = `Réponse attendue sous ${libelleDelaiRestant(c.expires_at)}`;
           }
 
           return (
             <div key={c.id} className="card sent-card">
               <div className="card-head-row">
                 <div className="sent-name">
-                  <PlayerHoverCard userId={c.opponent_id}>{nomAffiche(opponent)}</PlayerHoverCard>
+                  {sansAdversaire
+                    ? invitation?.invited_email
+                      ? masquerEmail(invitation.invited_email)
+                      : "Lien d'invitation"
+                    : (
+                      <PlayerHoverCard userId={c.opponent_id}>{nomAffiche(opponent)}</PlayerHoverCard>
+                    )}
                 </div>
                 <span className={`badge ${statutBadge}`}>{statutLabel}</span>
               </div>
@@ -467,6 +483,9 @@ export default async function ChallengesPage({
                 {autreInfo}
               </div>
               {c.message && <div className="challenge-message">{c.message}</div>}
+              {sansAdversaire && invitation && (
+                <InvitationLinkBox link={urlInvitation(invitation.token)} title="Invitation à un défi Openranking" />
+              )}
               {c.statut === "pending" && (
                 <form action={annuler} className="form-inline">
                   <input type="hidden" name="challenge_id" value={c.id} />
