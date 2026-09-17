@@ -28,3 +28,22 @@ export function cheminInterneSur(next: string | null | undefined): string {
     return "/";
   }
 }
+
+/**
+ * Destination du lien de confirmation d'email (`emailRedirectTo` →
+ * `/auth/callback?next=`). Pour une invitation `/i/…`, pose `?confirme=1`
+ * afin que la landing sache afficher le message de bienvenue après
+ * validation de l'adresse. Les autres destinations (accueil, etc.) sont
+ * inchangées.
+ */
+export function cheminApresConfirmationEmail(next: string | null | undefined): string {
+  const base = cheminInterneSur(next);
+  if (!base.startsWith("/i/")) return base;
+  try {
+    const u = new URL(base, "https://openranking.invalid");
+    u.searchParams.set("confirme", "1");
+    return u.pathname + u.search + u.hash;
+  } catch {
+    return base;
+  }
+}

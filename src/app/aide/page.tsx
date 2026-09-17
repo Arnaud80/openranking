@@ -274,9 +274,9 @@ export default async function AidePage() {
             Vous pouvez aussi défier quelqu&apos;un qui n&apos;est pas encore inscrit : saisissez
             son email (Openranking lui envoie un lien) ou créez un lien à lui envoyer vous-même
             (WhatsApp, SMS, etc.). Le lien est à usage unique. Ce défi expire après 7 jours, le
-            temps de créer un compte ; une fois le compte créé, le défi apparaît comme un défi
-            reçu classique, à accepter ou refuser. Un défi entre deux joueurs déjà inscrits expire
-            toujours après 72h.
+            temps de créer un compte ; une fois l&apos;email confirmé, un message remercie de la
+            validation du compte et propose d&apos;accepter (ou de refuser) le défi. Un défi entre
+            deux joueurs déjà inscrits expire toujours après 72h.
           </li>
           <li>Un défi non traité par un destinataire déjà inscrit expire après 72h.</li>
           <li>

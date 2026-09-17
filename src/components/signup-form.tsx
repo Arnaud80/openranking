@@ -5,7 +5,7 @@ import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { validatePassword } from "@/lib/password";
 import { normaliserPseudoFacebook, optionsClassementFederal } from "@/lib/format";
-import { cheminInterneSur } from "@/lib/safe-redirect";
+import { cheminApresConfirmationEmail } from "@/lib/safe-redirect";
 import type { BaremeClassementFederal } from "@/lib/federal-ranking";
 
 const OPTIONS_CONTACT_PREFERE: { valeur: string; libelle: string }[] = [
@@ -133,7 +133,7 @@ export function SignupForm({
             classement_federal: classementFederal,
             numero_licence: numeroLicence.trim(),
           },
-          emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(cheminInterneSur(next))}`,
+          emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(cheminApresConfirmationEmail(next))}`,
         },
       });
 
