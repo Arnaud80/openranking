@@ -271,7 +271,12 @@ SMTP configured to route through Resend instead — see README.md "Emails d'auth
 for the DNS/dashboard setup. This is dashboard-only configuration (Supabase Project Settings >
 Authentication > SMTP Settings + Resend account), nothing in the app code or `.env` files reflects
 it — if a user reports auth emails not arriving, check the Resend dashboard/logs first, not the
-Supabase default mailer.
+Supabase default mailer. **The email bodies themselves** (confirm signup, reset password, magic
+link, change email) are also dashboard-only — Authentication > Email Templates, on each project.
+The HTML to paste lives in `supabase/email-templates/` (same visual as `emailTemplate()` in
+`src/lib/email.ts`). Changing a file in the repo does **not** update what Supabase sends ; the
+dashboard (or the Management API) has to be updated in the same change. Don't skip the production
+project when the templates change.
 
 **Application notification emails** (`src/lib/email.ts`, added 2026-07-28): distinct from the Auth
 SMTP relay above — these are custom transactional emails sent by app code (not Supabase Auth) via a
@@ -397,10 +402,12 @@ validation delay) rather than hardcoding them:
   pointe vers `/i/[token]` ; l'email part via Resend. `opponent_id` reste null jusqu'à
   `claim_invitation` (RPC, drapeau `app.autoriser_claim_invitation` — la RLS UPDATE ne permettrait
   pas au réclamant d'écrire). Expire à 7 jours (`delai_reponse_defi_non_inscrit_heures`, 168).
-  Mixité contrôlée au claim. Un email déjà inscrit retombe sur le flux classique. Après claim le
-  défi reste `pending` (accepter/refuser). Surfaces : uniquement `/challenges/new` (pas la carte
-  de survol ni `/players/[id]`). `/signup` propage `?next=` dans `emailRedirectTo` pour revenir au
-  jeton après confirmation mail.
+  Mixité contrôlée au claim. Un email déjà inscrit retombe sur le flux classique. Surfaces :
+  uniquement `/challenges/new` (pas la carte de survol ni `/players/[id]`). `/signup` propage
+  `?next=` dans `emailRedirectTo` (avec `?confirme=1` sur `/i/…`) pour revenir au jeton après
+  confirmation mail : la landing remercie de la validation du compte et propose Accepter / Refuser
+  (claim + accept/refuse en un clic, plus d'étape « Rattacher ce défi à mon compte »). Un visiteur
+  déjà connecté sur le même lien voit les mêmes boutons, sans le message de bienvenue.
   **Three surfaces create a challenge**, not just `/challenges/new`: the "Défier ce joueur" card on
   `/players/[id]` (inline Server Action, `?erreur=` redirect, same proactive pre-checks as
   `/challenges/new` — slot cap, existing challenge/match with that player, mixité — so the reason a

@@ -99,9 +99,9 @@
   Openranking contenant un lien) ou par **lien copiable** à envoyer sur le canal de son choix
   (WhatsApp, SMS, etc.). Le lien est à **usage unique**. Aucun compte n'est créé tant que la
   personne ne s'est pas inscrite elle-même. Le défi pending consomme un slot dès l'envoi et expire
-  après **7 jours**. Une fois le compte créé et le jeton réclamé, le défi reste à accepter ou
-  refuser comme un défi classique. Si l'email saisi correspond déjà à un compte, le flux classique
-  s'applique.
+  après **7 jours**. Après confirmation de l'email, la landing `/i/[token]` remercie de la
+  validation du compte et propose d'accepter ou de refuser le défi. Si l'email saisi correspond
+  déjà à un compte, le flux classique s'applique.
 - Le challenger peut annuler lui-même un défi envoyé tant qu'il est encore en attente de réponse.
 - Délai de réponse : 72h, refus automatique passé ce délai.
 - Saisie du score après le match, validation par les deux joueurs. Format unique : match en 2 sets
