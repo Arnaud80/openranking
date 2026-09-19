@@ -432,7 +432,8 @@ validation delay) rather than hardcoding them:
   `normaliserMessageDefi` (`src/lib/challenge-message.ts` — a **pure** module with no server import,
   same reason `optionsClassementFederal` lives in `format.ts`: the client-side challenge form imports
   `MESSAGE_DEFI_MAX` from it and must not pull in `next/headers`), rendered into the notification
-  email by `blocMessagePersonnel` (`email.ts`, `echapperHtml`-escaped like every user value there),
+  email by `blocMessagePersonnel` (`email.ts`, `echapperHtml`-escaped like every user value there,
+  passed as `emailTemplate`'s 5th argument so the CTA stays above Gmail's « … » fold),
   and displayed with the challenge on both sides (`.challenge-message`, homepage + `/challenges`).
   The hover-card path shows the same optional textarea; leaving it empty still sends in one click.
   While the textarea (or any control inside the popover) has focus, the card stays open even if
@@ -1290,7 +1291,9 @@ trigger change needed, both belong to the two players (or the tournament organiz
 have UPDATE rights on their own match row. **A contre-proposition overwrites the date/message of
 the initial proposal**, same "last write wins" rule already governing `score_propose` itself. The
 message is folded into the existing score-notification email via `blocMessagePersonnel` (the same
-helper `challenges.message` already used, cf. above) — `saisirScoreOrganisateur`'s notification
+helper `challenges.message` already used, cf. above) as the 5th argument of `emailTemplate`,
+**after** the CTA — Gmail hides everything following a quote-like block behind « … », which used
+to swallow the button. `saisirScoreOrganisateur`'s notification
 attributes it to the organizer's own name, since that function has no "proposer" distinct from the
 declared winner. Displayed on `/challenges` ("Score à valider" — date folded into the existing
 `.score-note` line, message via a new `.score-message` class; "Mes derniers matchs" — date via
