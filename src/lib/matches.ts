@@ -85,7 +85,8 @@ async function notifierAdversaire(
   sujet: (nomAuteur: string) => string,
   message: (nomAuteur: string) => string,
   cta: { href: string; label: string } = { href: `${siteOrigin()}/challenges`, label: "Voir le match" },
-  dryRun = false
+  dryRun = false,
+  extraHtml = ""
 ) {
   const [profils, email] = await Promise.all([getPublicProfiles([auteurId]), getUserEmail(destinataireId)]);
   const nomAuteur = nomAffiche(profils.get(auteurId));
@@ -94,7 +95,7 @@ async function notifierAdversaire(
   await sendEmail(
     email,
     sujet(nomAuteur),
-    emailTemplate(sujet(nomAuteur), message(echapperHtml(nomAuteur)), cta.href, cta.label),
+    emailTemplate(sujet(nomAuteur), message(echapperHtml(nomAuteur)), cta.href, cta.label, extraHtml),
     dryRun
   );
 }
@@ -287,18 +288,20 @@ export async function proposerScore(
   if (error) throw error;
 
   const delaiHeures = await delaiValidationScoreHeures(supabase);
-  const profils = await getPublicProfiles([vainqueurId, perdantId]);
+  const profils = await getPublicProfiles([vainqueurId, perdantId, proposePar]);
   const vainqueurNom = echapperHtml(nomAffiche(profils.get(vainqueurId)));
   const perdantNom = echapperHtml(nomAffiche(profils.get(perdantId)));
   await notifierAdversaire(
     adversaireId,
     proposePar,
     (nom) => `${nom} a saisi un score`,
-    (nom) =>
-      (abandonParId
+    () =>
+      abandonParId
         ? `Score saisi : <strong>${score}</strong> — victoire de <strong>${vainqueurNom}</strong> par abandon de <strong>${perdantNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`
-        : `Score saisi : <strong>${score}</strong> — victoire de <strong>${vainqueurNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`) +
-      blocMessagePersonnel(messagePropre, nom)
+        : `Score saisi : <strong>${score}</strong> — victoire de <strong>${vainqueurNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`,
+    { href: `${siteOrigin()}/challenges`, label: "Voir le match" },
+    false,
+    blocMessagePersonnel(messagePropre, nomAffiche(profils.get(proposePar)))
   );
 }
 
@@ -732,18 +735,20 @@ export async function contreProposer(
   if (error) throw error;
 
   const delaiHeures = await delaiValidationScoreHeures(supabase);
-  const profils = await getPublicProfiles([vainqueurId, perdantId]);
+  const profils = await getPublicProfiles([vainqueurId, perdantId, proposePar]);
   const vainqueurNom = echapperHtml(nomAffiche(profils.get(vainqueurId)));
   const perdantNom = echapperHtml(nomAffiche(profils.get(perdantId)));
   await notifierAdversaire(
     matchAvant.propose_par_id,
     proposePar,
     (nom) => `${nom} a fait une contre-proposition`,
-    (nom) =>
-      (abandonParId
+    () =>
+      abandonParId
         ? `Nouvelle contre-proposition : <strong>${score}</strong> — victoire de <strong>${vainqueurNom}</strong> par abandon de <strong>${perdantNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`
-        : `Nouvelle contre-proposition : <strong>${score}</strong> — victoire de <strong>${vainqueurNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`) +
-      blocMessagePersonnel(messagePropre, nom)
+        : `Nouvelle contre-proposition : <strong>${score}</strong> — victoire de <strong>${vainqueurNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`,
+    { href: `${siteOrigin()}/challenges`, label: "Voir le match" },
+    false,
+    blocMessagePersonnel(messagePropre, nomAffiche(profils.get(proposePar)))
   );
 }
 
@@ -843,12 +848,12 @@ export async function saisirScoreOrganisateur(
   const profils = await getPublicProfiles([match.joueur1_id, match.joueur2_id, userId]);
   const vainqueurNom = echapperHtml(nomAffiche(profils.get(vainqueurId)));
   const perdantNom = echapperHtml(nomAffiche(profils.get(perdantId)));
-  const organisateurNom = echapperHtml(nomAffiche(profils.get(userId)));
+  const organisateurNom = nomAffiche(profils.get(userId));
   const tournamentNomEsc = echapperHtml(tournamentNom);
   const sujet = `Résultat enregistré${tournamentNom ? ` — ${tournamentNom}` : ""}`;
   const message = `L'organisateur${tournamentNom ? ` du tournoi <strong>${tournamentNomEsc}</strong>` : ""} a déclaré : Victoire de <strong>${vainqueurNom}</strong>${
     abandonParId ? ` par abandon de <strong>${perdantNom}</strong>` : ` sur le score de <strong>${echapperHtml(score)}</strong>`
-  }.` + blocMessagePersonnel(messagePropre, organisateurNom);
+  }.`;
 
   await Promise.all(
     [match.joueur1_id, match.joueur2_id].map(async (joueurId) => {
@@ -856,7 +861,13 @@ export async function saisirScoreOrganisateur(
       await sendEmail(
         email,
         sujet,
-        emailTemplate("Résultat de match enregistré", message, `${siteOrigin()}/classement`, "Voir mon classement")
+        emailTemplate(
+          "Résultat de match enregistré",
+          message,
+          `${siteOrigin()}/classement`,
+          "Voir mon classement",
+          blocMessagePersonnel(messagePropre, organisateurNom)
+        )
       );
     })
   );

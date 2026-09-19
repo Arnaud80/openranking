@@ -390,10 +390,10 @@ async function createChallengeVersInscrit(params: {
     `Nouveau défi de ${challengerNom}`,
     emailTemplate(
       "Vous avez reçu un défi",
-      `<strong>${echapperHtml(challengerNom)}</strong> vous a défié sur Openranking. ${echeance ? `Répondez avant le ${echeance}.` : "Répondez avant l'expiration du défi."}` +
-        blocMessagePersonnel(params.message, challengerNom),
+      `<strong>${echapperHtml(challengerNom)}</strong> vous a défié sur Openranking. ${echeance ? `Répondez avant le ${echeance}.` : "Répondez avant l'expiration du défi."}`,
       `${siteOrigin()}/challenges`,
-      "Voir le défi"
+      "Voir le défi",
+      blocMessagePersonnel(params.message, challengerNom)
     )
   );
 
