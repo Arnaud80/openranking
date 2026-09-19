@@ -32,12 +32,19 @@ version first.
 
 ## Local testing — auth and email
 
-- **Ask the user to handle sign-in themselves** whenever verifying a flow locally (e.g. in the
-  browser, when browser tools are available) requires an authenticated session. Don't try to work
-  around this with seeded accounts — `supabase/seed_preprod.sql` accounts have no real OAuth identity
-  behind them and can't actually log in (see Seed data below) — and don't attempt any other login
-  workaround. Ask in chat and wait for the user to complete sign-in before continuing the
-  verification.
+- **Temporary preprod accounts (agent-created)** — convention 2026-09-19. For autonomous
+  browser QA of authenticated flows, create throwaway accounts **on preprod only**
+  (`dldrcvloqomuyovbwcem`, never prod) via `node scripts/preprod-temp-account.mjs create …`.
+  That script talks to Auth with the service-role key (`email_confirm: true`, so no Auth SMTP
+  mail is sent). Emails are `tmp.<slug>@openranking.invalid` (RFC 2606, non-deliverable).
+  Passwords live only in gitignored `.tmp-accounts.json` — never in chat, commits, or docs.
+  `user_metadata` always includes `user_name` (pseudo) and `sexe` (`F`|`M`) so `handle_new_user`
+  populates matching + sport profile. Play against other tmp accounts or seeded demo UUIDs, not
+  against the user's personal account unless they ask. After the test, `node scripts/preprod-temp-account.mjs wipe`
+  anonymizes+bans like `deleteAccount` (no hard `auth.admin.deleteUser()`, which would cascade
+  other players' match history). Seeded `seed_preprod.sql` accounts still cannot log in (no Auth
+  identity) — don't use those for browser sessions. When verifying **the user's own** data or
+  account, still ask them to sign in themselves rather than touching their session.
 - **Never let a local test send a real email.** Both Supabase projects (preprod/dev and prod) have
   `RESEND_API_KEY` configured — see "Application notification emails" below — so any flow that goes
   through `createChallenge`/`acceptChallenge`/`refuseChallenge`/`cancelChallenge`, the score-lifecycle
@@ -536,6 +543,18 @@ validation delay) rather than hardcoding them:
   the "Score à valider" card specifically, since that card is a dark `.card--primary` and
   `badge--gray`'s light-gray text would be nearly invisible there (same pitfall as the
   `.btn-link`/`.btn-link-light` caveat elsewhere in this file).
+  **Invitation d'un non-inscrit à la saisie d'un score** (migration `027_match_invitation_score.sql`) :
+  sur `/challenges/new-match` uniquement (pas la carte de survol ni `/players/[id]`), A saisit
+  l'email de B **et** le score (`ScoreEntryForm`, sentinelle `ADVERSAIRE_INVITE_ID`). Pas de lien
+  unique. Une ligne `match_proposals` + jeton `invitations.kind = 'match'` ; `matches.joueur2_id`
+  reste NOT NULL. B reçoit le score par Resend, landing `/i/[token]` : créer un compte / se
+  connecter / « Je ne m'inscris pas » (RPC `refuser_invitation_match`, anon). Une fois connecté :
+  **Valider le score** (`claim_invitation` crée le match puis `validerScore` — ELO = cote de
+  départ de B, barème ou 1100) ou **Refuser**. Pas de contestation sur cette landing. Email déjà
+  inscrit → `declarerMatchNonPlanifie` + `proposerScore`. Expire à 7 jours
+  (`delai_reponse_defi_non_inscrit_heures`) ; `expireStaleMatchProposals` dans le batch quotidien.
+  Compte dans le plafond de 3 matchs actifs (`getActiveChallengeMatchesInfo` additionne les
+  propositions `en_attente` de l'auteur). Mixité au claim.
   **The "3 active matches" cap and the "no duplicate active match with the same person" check now
   cover unplanned matches too**, via a filter swap applied everywhere those checks live
   (`getActiveChallengeMatchesInfo`, `getDefiPossibilite`, `createChallenge` in `challenges.ts`;
@@ -628,6 +647,10 @@ run with an active user session:
   match even exists. No `nb_rappels_envoyes`-style counter here — a match stays "to play" until a
   score lands, so every daily run re-sends the reminder for whatever's still outstanding, which is
   exactly the "quotidien" cadence the PRD asked for.
+- `expireStaleMatchProposals` (`matches.ts`, added 2026-09-17, migration `027_match_invitation_score.sql`)
+  — `match_proposals` encore `en_attente` passées `expires_at` (7 j) deviennent `expiree`, invitation
+  associée aussi, l'auteur est notifié. Pas de validation auto : il n'y a pas encore de ligne
+  `matches`. Per-row try/catch, `{ traites, echecs }`.
 - `runPoolClosureBatch` (`pools.ts`, added 2026-09-06 — see "Pool completion" below) — sweeps every
   pool whose participants have no `classement_poule` yet and calls `cloturerPouleSiTerminee` on
   each (a still-in-progress pool is a cheap no-op, the RPC returns false). Safety net only: the
