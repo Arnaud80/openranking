@@ -56,7 +56,7 @@ const FAQ: { question: string; reponse: string }[] = [
   {
     question: "J'ai joué sans passer par un défi Openranking, puis-je quand même l'enregistrer ?",
     reponse:
-      "Oui : depuis la page Défis, « + Match déjà joué » vous permet de choisir votre adversaire et d'entrer directement dans le circuit habituel de saisie/validation du score, exactement comme pour un match né d'un défi.",
+      "Oui : depuis la page Défis, « + Match déjà joué » vous permet de choisir un adversaire déjà inscrit, ou d'inviter par email quelqu'un qui n'a pas encore de compte — dans ce cas vous saisissez le score tout de suite. L'invité reçoit le score, crée son compte, et valide (l'ELO utilise sa cote de départ : classement fédéral déclaré, ou 1100). Sans réponse sous 7 jours, l'invitation expire et rien n'est enregistré.",
   },
   {
     question: "Puis-je supprimer mon compte ?",
@@ -296,18 +296,23 @@ export default async function AidePage() {
           le classement ELO, depuis « + Match déjà joué » sur la page Défis :
         </p>
         <ul>
-          <li>Choisissez votre adversaire (les mêmes règles de compatibilité que pour un défi s&apos;appliquent : mixité, compte non supprimé…).</li>
+          <li>Choisissez un adversaire déjà inscrit (les mêmes règles de compatibilité que pour un défi s&apos;appliquent : mixité, compte non supprimé…), ou invitez par email quelqu&apos;un qui n&apos;a pas encore de compte.</li>
           <li>
-            Le match apparaît aussitôt dans « Mes matchs à jouer », avec l&apos;étiquette « Match
-            déclaré » : saisissez-y le score comme pour n&apos;importe quel autre match.
+            Adversaire inscrit : le match apparaît dans « Mes matchs à jouer », avec l&apos;étiquette « Match
+            déclaré » : saisissez-y le score comme pour n&apos;importe quel autre match. Il pourra ensuite
+            valider, contester ou mettre en litige.
           </li>
           <li>
-            Votre adversaire est notifié et doit ensuite valider ce score, le contester ou le
-            mettre en litige — exactement comme pour un match né d&apos;un défi.
+            Adversaire non inscrit : vous saisissez le score tout de suite. Il reçoit un email avec le
+            score et un lien pour créer son compte, puis valider. L&apos;ELO est calculé à partir de sa
+            cote de départ (classement fédéral déclaré à l&apos;inscription, ou 1100 par défaut). Il peut
+            aussi refuser de s&apos;inscrire : rien n&apos;est alors enregistré. L&apos;invitation expire au bout
+            de 7 jours.
           </li>
           <li>
-            Un match déclaré compte dans le même plafond de « 3 matchs actifs » qu&apos;un défi, et
-            est lui aussi annulé automatiquement si aucun score n&apos;est saisi sous 30 jours.
+            Un match déclaré (ou une invitation de score encore en attente) compte dans le même plafond
+            de « 3 matchs actifs » qu&apos;un défi. Un match déclaré contre un inscrit est annulé
+            automatiquement si aucun score n&apos;est saisi sous 30 jours.
           </li>
         </ul>
       </section>
