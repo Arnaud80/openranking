@@ -187,9 +187,10 @@ export async function envoyerEmailInvitationDefi(params: {
       "Vous avez reçu un défi",
       `<strong>${echapperHtml(params.challengerNom)}</strong> vous a défié sur Openranking. Créez votre compte (gratuit) pour accepter ou refuser.${
         params.echeance ? ` Répondez avant le ${params.echeance}.` : ""
-      }` + blocMessagePersonnel(params.message, params.challengerNom),
+      }`,
       params.inviteUrl,
-      "Voir l'invitation"
+      "Voir l'invitation",
+      blocMessagePersonnel(params.message, params.challengerNom)
     )
   );
 }
@@ -212,9 +213,10 @@ export async function envoyerEmailInvitationMatch(params: {
         params.score
       )}</strong> le ${echapperHtml(params.dateJouee)}. Créez votre compte (gratuit) pour valider ce résultat et l'enregistrer dans le classement.${
         params.echeance ? ` Valable jusqu'au ${params.echeance}.` : ""
-      }` + blocMessagePersonnel(params.message, params.auteurNom),
+      }`,
       params.inviteUrl,
-      "Créer un compte et valider le score"
+      "Créer un compte et valider le score",
+      blocMessagePersonnel(params.message, params.auteurNom)
     )
   );
 }
