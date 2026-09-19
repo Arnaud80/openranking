@@ -8,7 +8,14 @@ import {
   getActiveChallengeMatchesInfo,
   refuseChallenge,
 } from "@/lib/challenges";
-import { contreProposer, mettreEnLitige, proposerScore, validerScore } from "@/lib/matches";
+import {
+  annulerPropositionMatch,
+  contreProposer,
+  mettreEnLitige,
+  proposerScore,
+  validerScore,
+} from "@/lib/matches";
+import { scoreInviteAffiche } from "@/lib/match-invite";
 import { formatDate, formatElo, libelleDelaiRestant, nomAffiche, resultatBadge } from "@/lib/format";
 import { masquerEmail } from "@/lib/invite-email";
 import { getInvitationsEnAttente, urlInvitation } from "@/lib/invitations";
@@ -66,6 +73,22 @@ async function annuler(formData: FormData) {
   } = await supabase.auth.getUser();
   if (!user) return;
   await cancelChallenge(String(formData.get("challenge_id")), user.id);
+  revalidatePath("/challenges");
+}
+
+async function annulerProposition(formData: FormData) {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+  try {
+    await annulerPropositionMatch(String(formData.get("proposal_id")), user.id);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Impossible d'annuler cette invitation.";
+    redirect(`/challenges?erreur=${encodeURIComponent(message)}`);
+  }
   revalidatePath("/challenges");
 }
 
@@ -281,6 +304,14 @@ export default async function ChallengesPage({
 
   const envoyesEnAttente = (envoyes ?? []).filter((c: any) => c.statut === "pending").length;
   const invitationsParDefi = await getInvitationsEnAttente(user.id, "challenge");
+  const { data: propositionsMatch } = await supabase
+    .from("match_proposals")
+    .select(
+      "id, invited_email, score_propose, vainqueur_est_auteur, abandon_par, date_jouee, format_jeu, message_score, expires_at"
+    )
+    .eq("auteur_id", user.id)
+    .eq("statut", "en_attente")
+    .order("expires_at", { ascending: true });
 
   // Les défis dont le match est déjà terminé ne sont plus affichés ici : le
   // résultat (victoire/défaite) vit désormais uniquement dans "Mes derniers
@@ -498,6 +529,38 @@ export default async function ChallengesPage({
           );
         })}
       </div>
+
+      {(propositionsMatch ?? []).length > 0 && (
+        <>
+          <h2 className="list-heading">Invitations de match en attente</h2>
+          <div className="sent-grid section-gap">
+            {(propositionsMatch ?? []).map((p) => {
+              const scoreAffiche = scoreInviteAffiche(p.score_propose, p.vainqueur_est_auteur);
+              return (
+                <div key={p.id} className="card sent-card">
+                  <div className="card-head-row">
+                    <div className="sent-name">{masquerEmail(p.invited_email)}</div>
+                    <span className="badge badge--gray">En attente d&apos;inscription</span>
+                  </div>
+                  <div className="sent-meta">
+                    <span className="score-nowrap">{scoreAffiche}</span>
+                    {" · "}
+                    Expire dans {libelleDelaiRestant(p.expires_at)}
+                    {p.date_jouee ? ` · ${formatDate(p.date_jouee)}` : ""}
+                  </div>
+                  {p.message_score && <div className="challenge-message">{p.message_score}</div>}
+                  <form action={annulerProposition} className="form-inline">
+                    <input type="hidden" name="proposal_id" value={p.id} />
+                    <button className="btn-link" type="submit">
+                      Annuler l&apos;invitation
+                    </button>
+                  </form>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
 
       <h2 className="list-heading">Score à valider</h2>
       <div className="section-gap">

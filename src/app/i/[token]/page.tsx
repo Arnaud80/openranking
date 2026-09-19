@@ -3,13 +3,22 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { acceptChallenge, refuseChallenge } from "@/lib/challenges";
-import { claimInvitation, cheminInvitation, getInvitationPreview, invitationEncoreValable } from "@/lib/invitations";
+import {
+  claimInvitation,
+  cheminInvitation,
+  getInvitationPreview,
+  invitationEncoreValable,
+  refuserInvitationMatch,
+} from "@/lib/invitations";
 import { confirmRegistration } from "@/lib/tournaments";
 import { formatElo, formatDate, nomAffiche } from "@/lib/format";
+import { notifierAuteurInvitationMatchRefusee, validerScore } from "@/lib/matches";
+import { libelleFormatJeu, type FormatJeu } from "@/lib/score";
+import { scoreInviteAffiche } from "@/lib/match-invite";
+import { ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { InvitationLinkBox } from "@/components/invitation-link-box";
 import { Avatar } from "@/components/avatar";
-import { ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
 import { siteOrigin } from "@/lib/site";
 
 export const metadata = { robots: { index: false, follow: false } };
@@ -25,7 +34,7 @@ async function repondre(formData: FormData) {
   if (!user) {
     redirect(`/login?next=${encodeURIComponent(cheminInvitation(token))}`);
   }
-  let resultat: { kind: "challenge" | "tournament"; resource_id: string };
+  let resultat: { kind: "challenge" | "tournament" | "match"; resource_id: string; match_id?: string | null };
   try {
     resultat = await claimInvitation(token, user.id);
   } catch (error) {
@@ -41,6 +50,20 @@ async function repondre(formData: FormData) {
     }
     revalidatePath(`/tournaments/${resultat.resource_id}`);
     redirect(`/tournaments/${resultat.resource_id}`);
+  }
+  if (resultat.kind === "match") {
+    if (!resultat.match_id) {
+      redirect(`/challenges?erreur=${encodeURIComponent("Le match n'a pas pu être créé.")}`);
+    }
+    try {
+      await validerScore(resultat.match_id, user.id);
+    } catch (error) {
+      const libelle = error instanceof Error ? error.message : "Impossible de valider le score.";
+      redirect(`/challenges?erreur=${encodeURIComponent(libelle)}`);
+    }
+    revalidatePath("/challenges");
+    revalidatePath("/classement");
+    redirect("/challenges");
   }
   // Défi : le jeton est réclamé (opponent_id posé). Accepter ou refuser
   // ici évite un second clic « Rattacher » puis « Accepter » sur /challenges.
@@ -64,6 +87,22 @@ async function repondre(formData: FormData) {
   }
   revalidatePath("/challenges");
   redirect("/challenges");
+}
+
+async function refuserMatch(formData: FormData) {
+  "use server";
+  const token = String(formData.get("token") ?? "");
+  const preview = await getInvitationPreview(token);
+  try {
+    await refuserInvitationMatch(token);
+  } catch (error) {
+    const libelle = error instanceof Error ? error.message : "Impossible de refuser cette invitation.";
+    redirect(`/i/${token}?erreur=${encodeURIComponent(libelle)}`);
+  }
+  if (preview?.created_by_id) {
+    await notifierAuteurInvitationMatchRefusee(preview.created_by_id);
+  }
+  redirect(`/i/${token}`);
 }
 
 export default async function InvitationPage({
@@ -97,18 +136,30 @@ export default async function InvitationPage({
 
   const profils = await getPublicProfiles([preview.created_by_id, user?.id]);
   const auteur = profils.get(preview.created_by_id);
-  const { data: eloRow } = await supabase
+  const idsElo = [preview.created_by_id, user?.id].filter((id): id is string => Boolean(id));
+  const { data: eloRows } = await supabase
     .from("sport_profiles")
-    .select("elo_rating")
-    .eq("user_id", preview.created_by_id)
-    .eq("sport", "tennis")
-    .maybeSingle();
-  const elo = eloRow ? Number(eloRow.elo_rating) : ELO_INITIAL_PAR_DEFAUT;
+    .select("user_id, elo_rating")
+    .in("user_id", idsElo)
+    .eq("sport", "tennis");
+  const eloParUser = new Map((eloRows ?? []).map((r) => [r.user_id, Number(r.elo_rating)]));
+  const elo = eloParUser.get(preview.created_by_id) ?? ELO_INITIAL_PAR_DEFAUT;
+  const eloInvite = user ? eloParUser.get(user.id) ?? ELO_INITIAL_PAR_DEFAUT : null;
   const valable = invitationEncoreValable(preview);
   const estAuteur = user?.id === preview.created_by_id;
   const vientDeConfirmer = searchParams.confirme === "1";
   const next = cheminInvitation(params.token);
-  const titre = preview.kind === "challenge" ? "Invitation à un défi" : "Invitation à un tournoi";
+  const titre =
+    preview.kind === "challenge"
+      ? "Invitation à un défi"
+      : preview.kind === "match"
+        ? "Un match vous attend"
+        : "Invitation à un tournoi";
+  const scoreMatch =
+    preview.kind === "match" && preview.match_score
+      ? scoreInviteAffiche(preview.match_score, preview.match_vainqueur_est_auteur ?? true)
+      : null;
+  const formatMatch = preview.match_format_jeu as FormatJeu | null;
 
   return (
     <div className="page page--narrow">
@@ -130,7 +181,9 @@ export default async function InvitationPage({
             {valable
               ? preview.kind === "challenge"
                 ? " — vous pouvez accepter ce défi, ou le refuser."
-                : " — vous pouvez rejoindre ce tournoi."
+                : preview.kind === "match"
+                  ? " — vous pouvez valider ce score, ou refuser d'enregistrer le match."
+                  : " — vous pouvez rejoindre ce tournoi."
               : "."}
           </p>
         )}
@@ -145,12 +198,45 @@ export default async function InvitationPage({
         </div>
         {preview.kind === "challenge" ? (
           <p>vous défie sur Openranking.</p>
+        ) : preview.kind === "match" ? (
+          <p>a saisi le score d&apos;un match joué avec vous.</p>
         ) : (
           <p>
             vous invite au tournoi <strong>{preview.tournament_nom ?? "tournoi"}</strong>.
           </p>
         )}
+        {preview.kind === "match" && scoreMatch && (
+          <>
+            <p>
+              Score : <strong className="score-nowrap">{scoreMatch}</strong>
+              {preview.match_abandon_par
+                ? preview.match_abandon_par === "auteur"
+                  ? ` — abandon de ${nomAffiche(auteur)}`
+                  : " — abandon de l'adversaire"
+                : preview.match_vainqueur_est_auteur
+                  ? ` — victoire de ${nomAffiche(auteur)}`
+                  : " — victoire de l'invité"}
+            </p>
+            {preview.match_date_jouee && (
+              <p className="text-note">Joué le {formatDate(preview.match_date_jouee)}.</p>
+            )}
+            {formatMatch && <p className="text-note">{libelleFormatJeu(formatMatch)}.</p>}
+            {user && !estAuteur && eloInvite !== null && (
+              <p className="text-note">
+                Votre cote de départ : ELO {formatElo(eloInvite)}. C&apos;est cette cote qui servira
+                au calcul si vous validez.
+              </p>
+            )}
+            {!user && valable && (
+              <p className="text-note">
+                Votre cote de départ sera calculée à l&apos;inscription (classement fédéral, ou 1100
+                par défaut).
+              </p>
+            )}
+          </>
+        )}
         {preview.challenge_message && <div className="challenge-message">{preview.challenge_message}</div>}
+        {preview.match_message_score && <div className="challenge-message">{preview.match_message_score}</div>}
         <p className="text-note">
           {valable
             ? `Valable jusqu'au ${formatDate(preview.expires_at)}.`
@@ -159,25 +245,53 @@ export default async function InvitationPage({
               : "Cette invitation n'est plus valable."}
         </p>
 
-        {estAuteur && valable && (
+        {estAuteur && valable && preview.kind !== "match" && (
           <>
             <p className="text-note">C&apos;est votre invitation — envoyez ce lien à la personne visée.</p>
             <InvitationLinkBox link={`${siteOrigin()}${next}`} title={titre} />
           </>
         )}
+        {estAuteur && valable && preview.kind === "match" && (
+          <p className="text-note">C&apos;est votre invitation — l&apos;adversaire l&apos;a reçue par email.</p>
+        )}
 
         {!user && valable && (
-          <div className="field-row" style={{ alignItems: "center" }}>
+          <div className="field-row" style={{ alignItems: "center", flexWrap: "wrap" }}>
             <Link href={`/signup?next=${encodeURIComponent(next)}`} className="pill pill--primary">
               Créer un compte
             </Link>
             <Link href={`/login?next=${encodeURIComponent(next)}`} className="pill pill--outline">
               Se connecter
             </Link>
+            {preview.kind === "match" && (
+              <form action={refuserMatch}>
+                <input type="hidden" name="token" value={params.token} />
+                <button className="btn-link" type="submit">
+                  Je ne m&apos;inscris pas
+                </button>
+              </form>
+            )}
           </div>
         )}
 
-        {user && !estAuteur && valable && (
+        {user && !estAuteur && valable && preview.kind === "match" && (
+          <div className="field-row" style={{ alignItems: "center" }}>
+            <form action={repondre}>
+              <input type="hidden" name="token" value={params.token} />
+              <button className="pill pill--primary" type="submit" name="decision" value="valider">
+                Valider le score
+              </button>
+            </form>
+            <form action={refuserMatch}>
+              <input type="hidden" name="token" value={params.token} />
+              <button className="pill pill--outline" type="submit">
+                Refuser
+              </button>
+            </form>
+          </div>
+        )}
+
+        {user && !estAuteur && valable && preview.kind !== "match" && (
           <form action={repondre}>
             <input type="hidden" name="token" value={params.token} />
             {preview.kind === "challenge" ? (

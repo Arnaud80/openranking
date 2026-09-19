@@ -95,6 +95,7 @@ export default async function HomePage({
   let defisRecus: any[] = [];
   let rencontres: any[] = [];
   let matchsEnValidation: any[] = [];
+  let propositionsMatch: { id: string; invited_email: string; expires_at: string; score_propose: string; vainqueur_est_auteur: boolean }[] = [];
   let profils = new Map<string, { pseudo: string; prenom: string | null; nom: string | null }>();
 
   let monClassementFederal: string | null = null;
@@ -148,6 +149,14 @@ export default async function HomePage({
       .eq("statut", "pending")
       .order("expires_at", { ascending: true });
     defisEnvoyes = envoyes ?? [];
+
+    const { data: propsMatch } = await supabase
+      .from("match_proposals")
+      .select("id, invited_email, expires_at, score_propose, vainqueur_est_auteur")
+      .eq("auteur_id", user.id)
+      .eq("statut", "en_attente")
+      .order("expires_at", { ascending: true });
+    propositionsMatch = propsMatch ?? [];
 
     const { data: recus } = await supabase
       .from("challenges")
@@ -538,6 +547,20 @@ export default async function HomePage({
                   seul leur nombre était visible via les pastilles — l'adversaire
                   défié et le mot qu'on lui a laissé n'étaient lisibles que sur
                   /challenges. */}
+              {propositionsMatch.length > 0 && (
+                <div className="stack-col">
+                  <div className="eyebrow eyebrow--sub">Scores envoyés</div>
+                  {propositionsMatch.map((p) => (
+                    <div key={p.id} className="challenge-inline challenge-inline--sent">
+                      <div>
+                        <div className="name">Score envoyé, en attente d&apos;inscription</div>
+                        <div className="expiry">Expire dans {libelleDelaiRestant(p.expires_at)}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               {defisEnvoyes.length > 0 && (
                 <div className="stack-col">
                   <div className="eyebrow eyebrow--sub">Envoyés</div>

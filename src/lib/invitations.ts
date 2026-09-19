@@ -4,7 +4,7 @@ import { nomAffiche } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { siteOrigin } from "@/lib/site";
 
-export type InvitationKind = "challenge" | "tournament";
+export type InvitationKind = "challenge" | "tournament" | "match";
 
 export type InvitationPreview = {
   kind: InvitationKind;
@@ -14,6 +14,12 @@ export type InvitationPreview = {
   resource_id: string;
   challenge_message: string | null;
   tournament_nom: string | null;
+  match_score: string | null;
+  match_date_jouee: string | null;
+  match_format_jeu: string | null;
+  match_vainqueur_est_auteur: boolean | null;
+  match_abandon_par: "auteur" | "invite" | null;
+  match_message_score: string | null;
 };
 
 export type InvitationPending = {
@@ -55,11 +61,17 @@ export function invitationEncoreValable(preview: InvitationPreview): boolean {
 export async function claimInvitation(
   token: string,
   userId: string
-): Promise<{ kind: InvitationKind; resource_id: string }> {
+): Promise<{ kind: InvitationKind; resource_id: string; match_id?: string | null }> {
   const supabase = createClient();
   const { data, error } = await supabase.rpc("claim_invitation", { p_token: token });
   if (error) throw new Error(error.message);
-  const resultat = data as { ok?: boolean; erreur?: string; kind?: InvitationKind; resource_id?: string } | null;
+  const resultat = data as {
+    ok?: boolean;
+    erreur?: string;
+    kind?: InvitationKind;
+    resource_id?: string;
+    match_id?: string | null;
+  } | null;
   if (!resultat || resultat.ok === false) {
     throw new Error(resultat?.erreur ?? "Impossible de réclamer cette invitation.");
   }
@@ -90,7 +102,17 @@ export async function claimInvitation(
     }
   }
 
-  return { kind: resultat.kind, resource_id: resultat.resource_id };
+  return { kind: resultat.kind, resource_id: resultat.resource_id, match_id: resultat.match_id ?? null };
+}
+
+export async function refuserInvitationMatch(token: string): Promise<void> {
+  const supabase = createClient();
+  const { data, error } = await supabase.rpc("refuser_invitation_match", { p_token: token });
+  if (error) throw new Error(error.message);
+  const resultat = data as { ok?: boolean; erreur?: string } | null;
+  if (!resultat || resultat.ok === false) {
+    throw new Error(resultat?.erreur ?? "Impossible de refuser cette invitation.");
+  }
 }
 
 export async function getInvitationsEnAttente(
@@ -168,6 +190,31 @@ export async function envoyerEmailInvitationDefi(params: {
       }` + blocMessagePersonnel(params.message, params.challengerNom),
       params.inviteUrl,
       "Voir l'invitation"
+    )
+  );
+}
+
+export async function envoyerEmailInvitationMatch(params: {
+  to: string;
+  auteurNom: string;
+  score: string;
+  dateJouee: string;
+  inviteUrl: string;
+  message: string | null;
+  echeance: string | null;
+}) {
+  await sendEmail(
+    params.to,
+    `${params.auteurNom} a enregistré un match contre vous sur Openranking`,
+    emailTemplate(
+      "Un match vous attend",
+      `<strong>${echapperHtml(params.auteurNom)}</strong> a saisi le score d'un match joué avec vous : <strong>${echapperHtml(
+        params.score
+      )}</strong> le ${echapperHtml(params.dateJouee)}. Créez votre compte (gratuit) pour valider ce résultat et l'enregistrer dans le classement.${
+        params.echeance ? ` Valable jusqu'au ${params.echeance}.` : ""
+      }` + blocMessagePersonnel(params.message, params.auteurNom),
+      params.inviteUrl,
+      "Créer un compte et valider le score"
     )
   );
 }

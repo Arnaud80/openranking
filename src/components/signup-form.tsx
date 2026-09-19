@@ -336,8 +336,9 @@ export function SignupForm({
           ))}
         </select>
         <p style={{ color: "var(--text-3)", fontSize: "0.85rem", marginTop: "-0.4rem" }}>
-          Sert uniquement à calculer votre ELO de départ — modifiable plus tard depuis « Mon
-          profil » tant que vous n&apos;avez pas encore joué de match.
+          {next.startsWith("/i/")
+            ? "Sert de cote de départ pour le match que vous allez valider (sinon 1100). Modifiable plus tard depuis « Mon profil » tant que vous n'avez pas encore joué de match."
+            : "Sert uniquement à calculer votre ELO de départ — modifiable plus tard depuis « Mon profil » tant que vous n'avez pas encore joué de match."}
         </p>
 
         <label className="field">
