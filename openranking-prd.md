@@ -102,6 +102,12 @@
   après **7 jours**. Après confirmation de l'email, la landing `/i/[token]` remercie de la
   validation du compte et propose d'accepter ou de refuser le défi. Si l'email saisi correspond
   déjà à un compte, le flux classique s'applique.
+- Un match déjà joué contre un non-inscrit peut être déclaré depuis « + Match déjà joué » : le
+  joueur saisit le score et l'email de l'adversaire. L'invité reçoit le score et un lien pour créer
+  son compte, puis **valider** (l'ELO utilise sa cote de départ : classement fédéral à
+  l'inscription, sinon 1100) ou **refuser de s'inscrire**. Pas de contre-proposition sur cette
+  landing. Sans réponse sous 7 jours, rien n'est enregistré. Si l'email appartient déjà à un
+  compte, le flux classique (match déclaré + score à valider) s'applique.
 - Le challenger peut annuler lui-même un défi envoyé tant qu'il est encore en attente de réponse.
 - Délai de réponse : 72h, refus automatique passé ce délai.
 - Saisie du score après le match, validation par les deux joueurs. Format unique : match en 2 sets

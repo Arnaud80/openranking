@@ -21,6 +21,9 @@ yarn-error.log*
 .env
 .env*.local
 
+# comptes temporaires de QA agent (préprod) — mots de passe, jamais committer
+.tmp-accounts.json
+
 # vercel
 .vercel
 
