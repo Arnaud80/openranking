@@ -505,12 +505,12 @@ validation delay) rather than hardcoding them:
   both `null`, `statut = 'en_attente'`, `score_propose` still null) and stops there — no schema/RLS
   change was needed, since the INSERT policy ("Les deux joueurs d'un match peuvent le créer",
   `auth.uid() = joueur1_id or joueur2_id`) already allowed either party to create such a row;
-  `acceptChallenge` was simply the only caller that had ever used it. The new match then surfaces
-  through the **existing**, origin-agnostic "Mes matchs à jouer" query
+  `acceptChallenge` was simply the only caller that had ever used it. The page no longer stops
+  there: it proposes the score in the same submission (see the UI note below), so a successful
+  declaration shows up as a score awaiting validation rather than in "Mes matchs à jouer". A row
+  that stays scoreless still surfaces through that origin-agnostic query
   (`statut = 'en_attente' AND score_propose IS NULL`, regardless of `challenge_id`/`tournament_id`)
-  and is scored with the same `ScoreEntryForm` — per the "every score-entry surface goes through
-  `ScoreEntryForm`" convention below, this is deliberately *not* a new score-entry surface, just a
-  new way to get a match row created before the existing one. Reapplies the same guards as
+  and is scored with the same `ScoreEntryForm`. Reapplies the same guards as
   `createChallenge`/`acceptChallenge` before inserting: `verifierCompatibiliteDefi` (mixité),
   `is_deleted` on the opponent, and the active-match cap (`getActiveChallengeMatchesInfo`, imported
   from `challenges.ts` — the only intentional cross-import between these two otherwise-decoupled
@@ -520,18 +520,24 @@ validation delay) rather than hardcoding them:
   score" — was removed 2026-09-12 per user feedback: it fired before any score existed and asked
   nothing of the recipient, so it read as noise; the actionable notification is still sent once a
   score is actually proposed, via `proposerScore`'s own `notifierAdversaire` call ("a saisi un
-  score"), same as for a challenge-born match). UI: `/challenges/new-match` (mirrors
-  `/challenges/new`'s opponent-picker page, minus the personal-message field, which has no
-  equivalent column outside `challenges`) plus a "+ Match déjà joué" entry point next to "+ Lancer
-  un défi" on `/challenges`; both "Mes matchs à jouer" and "Score à valider" cards there show a
+  score"), same as for a challenge-born match). UI: `/challenges/new-match` is one screen for both
+  kinds of opponent. A `<select>` labeled "Sur Openranking" sits beside the player search
+  ("Déjà inscrit" / "Pas encore inscrit"); choosing the latter hides the search and shows an email
+  field instead. Format, winner, score, date and message (`ScoreEntryForm`, `formatJeuModifiable`)
+  are filled on that same screen either way — a registered opponent is `declarerMatchNonPlanifie`
+  then `proposerScore`, an unregistered one stays `declarerMatchInvite` (an email that already
+  belongs to an account falls back to the registered path). Entry point: "+ Match déjà joué" next
+  to "+ Lancer un défi" on `/challenges`. Both "Mes matchs à jouer" and "Score à valider" cards
+  there show a
   "Match déclaré" badge for a match with both ids null — `badge--accent`, not `badge--gray`, on
   the "Score à valider" card specifically, since that card is a dark `.card--primary` and
   `badge--gray`'s light-gray text would be nearly invisible there (same pitfall as the
   `.btn-link`/`.btn-link-light` caveat elsewhere in this file).
   **Invitation d'un non-inscrit à la saisie d'un score** (migration `027_match_invitation_score.sql`) :
-  sur `/challenges/new-match` uniquement (pas la carte de survol ni `/players/[id]`), A saisit
-  l'email de B **et** le score (`ScoreEntryForm`, sentinelle `ADVERSAIRE_INVITE_ID`). Pas de lien
-  unique. Une ligne `match_proposals` + jeton `invitations.kind = 'match'` ; `matches.joueur2_id`
+  sur `/challenges/new-match` uniquement (pas la carte de survol ni `/players/[id]`), le même
+  formulaire que pour un inscrit : le sélecteur « Pas encore inscrit » remplace la recherche par
+  l'email de B, et le score est saisi en dessous (`ScoreEntryForm`, sentinelle `ADVERSAIRE_INVITE_ID`).
+  Pas de lien unique. Une ligne `match_proposals` + jeton `invitations.kind = 'match'` ; `matches.joueur2_id`
   reste NOT NULL. B reçoit le score par Resend, landing `/i/[token]` : créer un compte / se
   connecter / « Je ne m'inscris pas » (RPC `refuser_invitation_match`, anon). Une fois connecté :
   **Valider le score** (`claim_invitation` crée le match puis `validerScore` — ELO = cote de
