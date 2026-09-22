@@ -105,11 +105,14 @@ async function notifierAdversaire(
  * par un défi (ni par un tournoi) — ex. une rencontre décidée de vive voix au
  * club — peuvent tout de même faire compter le résultat dans le classement
  * ELO. Crée une ligne `matches` nue (`challenge_id` et `tournament_id` tous
- * deux `null`), sans score : l'auteur la retrouve ensuite dans "Mes matchs à
- * jouer" sur `/challenges`, qui liste déjà tout match `en_attente` sans
- * `score_propose` quelle que soit son origine (cf. AGENTS.md) — aucune
- * nouvelle surface de saisie de score n'est donc créée, `ScoreEntryForm` y
- * est réutilisé tel quel.
+ * deux `null`, `score_propose` encore null). Depuis le 2026-09-22,
+ * `/challenges/new-match` enchaîne cet insert avec `proposerScore` dans la
+ * même action : format, vainqueur, score, date et message sont saisis sur le
+ * même écran que le choix de l'adversaire, inscrit ou invité par email.
+ * Cette fonction reste sans score — `declarerMatchInvite` s'en sert aussi
+ * quand l'email appartient déjà à un compte, juste avant `proposerScore`.
+ * Une ligne laissée sans score (échec après l'insert, ou match antérieur)
+ * apparaît encore dans « Mes matchs à jouer », qui réutilise `ScoreEntryForm`.
  *
  * L'INSERT lui-même ne nécessite aucun changement de schéma/RLS : la policy
  * "Les deux joueurs d'un match peuvent le créer" (`auth.uid() = joueur1_id or
