@@ -1359,12 +1359,11 @@ bespoke form) when adding another score-entry surface.
 
 **Schema application**: `supabase/schema.sql` is the full schema — there is no `supabase db push`
 pipeline yet. Migrations (`supabase/migrations/`, incremental additions on top of that base; not
-itself the source of truth for the whole schema) are applied to each Supabase project via the
-Supabase MCP server's `apply_migration` tool (not by hand-pasting into the SQL editor, despite
-older wording in this file — updated 2026-09-11) — preprod first, prod only when explicitly asked,
-same higher-stakes posture as everywhere else in this file. `schema.sql` itself is still updated by
-hand in the same change (cf. doc-sync rule below), since there's no tooling that derives it from
-the applied migrations.
+itself the source of truth for the whole schema) are applied via the Supabase MCP `apply_migration`
+tool (OAuth, not the PAT in `.env.local`) — preprod first (`mcp_servers.supabase`, ref
+`dldrcvloqomuyovbwcem`), prod only when explicitly asked (`mcp_servers.supabase_prod`, ref
+`uydypocljqfjrloupiea`). `schema.sql` itself is still updated by hand in the same change (cf. the
+doc-sync rule below), since there's no tooling that derives it from the applied migrations.
 
 **Design tokens**: `src/app/globals.css` exposes the active sport's palette as CSS custom properties
 (`--primary`, `--accent`, `--bg`, `--primary-soft`) so a future per-sport theme provider can swap
