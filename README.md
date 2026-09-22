@@ -317,10 +317,11 @@ Côté performance (les Core Web Vitals sont un critère de classement) :
   la page dédiée, une fiche joueur ou la carte de survol, avec message personnel facultatif joint à
   la notification
 - Déclaration d'un match déjà joué sans être passé par un défi (`/challenges/new-match`) : même
-  plafond de 3 matchs actifs et mêmes règles de compatibilité qu'un défi ; adversaire déjà inscrit
-  (le match rejoint le circuit standard de saisie/validation) ou invitation par email d'un
-  non-inscrit (score saisi tout de suite, l'invité crée son compte et valide — ELO calculé sur sa
-  cote de départ, 1100 par défaut)
+  plafond de 3 matchs actifs et mêmes règles de compatibilité qu'un défi. Adversaire déjà inscrit
+  ou pas encore inscrit, c'est le même écran : un sélecteur à côté de la recherche remplace celle-ci
+  par un email, puis le format, le vainqueur, le score et le message se saisissent tout de suite.
+  L'inscrit valide le score (ou le conteste) ; le non-inscrit reçoit un lien pour créer son compte
+  et valider — ELO calculé sur sa cote de départ, 1100 par défaut
 - Validation des scores avec logique rappels / contre-proposition / litige ; date réelle du match et
   petit message personnel facultatif saisis en même temps que le score, ce dernier repris dans
   l'email de notification à l'adversaire
