@@ -82,6 +82,7 @@ export function ScoreEntryForm({
   hiddenFields,
   formatJeu = FORMAT_JEU_PAR_DEFAUT,
   formatJeuModifiable = false,
+  erreurPrealable = null,
 }: {
   /** Absent pour une invitation de non-inscrit (pas encore de ligne matches). */
   matchId?: string;
@@ -102,6 +103,10 @@ export function ScoreEntryForm({
   /** Affiche un sélecteur "Format de jeu" — uniquement pertinent pour la 1ère
    * saisie de score d'un match sans tournoi (cf. `proposerScore`). */
   formatJeuModifiable?: boolean;
+  /** Bloque la confirmation tant que cette raison est définie (ex. adversaire
+   * pas encore choisi sur `/challenges/new-match`). Affichée seulement au
+   * moment de l'envoi, pas en permanence. */
+  erreurPrealable?: string | null;
 }) {
   const [score, setScore] = useState("");
   const [vainqueurManuel, setVainqueurManuel] = useState<string | null>(null);
@@ -116,6 +121,17 @@ export function ScoreEntryForm({
   const [aideCoords, setAideCoords] = useState<{ top: number; left: number } | null>(null);
   const aideBoutonRef = useRef<HTMLButtonElement>(null);
   const aidePopoverRef = useRef<HTMLDivElement>(null);
+  const erreurPrealableRef = useRef(erreurPrealable);
+
+  // Une erreur « adversaire manquant » disparaît dès que le choix est corrigé,
+  // sans effacer une erreur de score sans rapport.
+  useEffect(() => {
+    const precedente = erreurPrealableRef.current;
+    erreurPrealableRef.current = erreurPrealable;
+    if (precedente && precedente !== erreurPrealable) {
+      setErreur((actuelle) => (actuelle === precedente ? null : actuelle));
+    }
+  }, [erreurPrealable]);
 
   // Bulle d'aide au clic (pas seulement au survol, cf. AGENTS.md — un `title`
   // natif ne fonctionne pas au tactile et rend un tooltip plein-largeur peu
@@ -175,6 +191,10 @@ export function ScoreEntryForm({
 
   function demanderConfirmation(e: React.FormEvent) {
     e.preventDefault();
+    if (erreurPrealable) {
+      setErreur(erreurPrealable);
+      return;
+    }
     const raisonDate = dateJoueeErreur(dateJouee);
     if (raisonDate) {
       setErreur(raisonDate);

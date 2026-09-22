@@ -56,7 +56,7 @@ const FAQ: { question: string; reponse: string }[] = [
   {
     question: "J'ai joué sans passer par un défi Openranking, puis-je quand même l'enregistrer ?",
     reponse:
-      "Oui : depuis la page Défis, « + Match déjà joué » vous permet de choisir un adversaire déjà inscrit, ou d'inviter par email quelqu'un qui n'a pas encore de compte — dans ce cas vous saisissez le score tout de suite. L'invité reçoit le score, crée son compte, et valide (l'ELO utilise sa cote de départ : classement fédéral déclaré, ou 1100). Sans réponse sous 7 jours, l'invitation expire et rien n'est enregistré.",
+      "Oui : depuis la page Défis, « + Match déjà joué » demande l'adversaire et le score sur le même écran. S'il n'a pas encore de compte, indiquez-le à côté de la recherche : le champ email remplace la recherche, et le format, le vainqueur, le score et le message se saisissent pareil. Un joueur déjà inscrit reçoit le score à valider. Un joueur pas encore inscrit reçoit le score et un lien pour créer son compte, puis valider (l'ELO utilise sa cote de départ : classement fédéral déclaré, ou 1100). Sans réponse sous 7 jours, l'invitation expire et rien n'est enregistré.",
   },
   {
     question: "Puis-je supprimer mon compte ?",
@@ -296,23 +296,30 @@ export default async function AidePage() {
           le classement ELO, depuis « + Match déjà joué » sur la page Défis :
         </p>
         <ul>
-          <li>Choisissez un adversaire déjà inscrit (les mêmes règles de compatibilité que pour un défi s&apos;appliquent : mixité, compte non supprimé…), ou invitez par email quelqu&apos;un qui n&apos;a pas encore de compte.</li>
           <li>
-            Adversaire inscrit : le match apparaît dans « Mes matchs à jouer », avec l&apos;étiquette « Match
-            déclaré » : saisissez-y le score comme pour n&apos;importe quel autre match. Il pourra ensuite
-            valider, contester ou mettre en litige.
+            Choisissez un adversaire déjà inscrit (les mêmes règles de compatibilité que pour un défi
+            s&apos;appliquent : mixité, compte non supprimé…). S&apos;il n&apos;a pas encore de compte,
+            sélectionnez « Pas encore inscrit » à côté de la recherche : le champ est remplacé par son
+            email.
           </li>
           <li>
-            Adversaire non inscrit : vous saisissez le score tout de suite. Il reçoit un email avec le
-            score et un lien pour créer son compte, puis valider. L&apos;ELO est calculé à partir de sa
-            cote de départ (classement fédéral déclaré à l&apos;inscription, ou 1100 par défaut). Il peut
-            aussi refuser de s&apos;inscrire : rien n&apos;est alors enregistré. L&apos;invitation expire au bout
-            de 7 jours.
+            Dans les deux cas, le format, le vainqueur, le score, la date et un petit message se
+            saisissent sur le même écran.
           </li>
           <li>
-            Un match déclaré (ou une invitation de score encore en attente) compte dans le même plafond
-            de « 3 matchs actifs » qu&apos;un défi. Un match déclaré contre un inscrit est annulé
-            automatiquement si aucun score n&apos;est saisi sous 30 jours.
+            Adversaire déjà inscrit : il reçoit le score et peut le valider, le contester ou le mettre
+            en litige. Sans réaction sous 72 h, le score est validé automatiquement.
+          </li>
+          <li>
+            Adversaire pas encore inscrit : il reçoit le score et un lien pour créer son compte, puis
+            valider. L&apos;ELO est calculé à partir de sa cote de départ (classement fédéral déclaré à
+            l&apos;inscription, ou 1100 par défaut). Il peut aussi refuser : rien n&apos;est alors
+            enregistré. L&apos;invitation expire au bout de 7 jours. Si l&apos;email correspond déjà à un
+            compte, le score lui est proposé directement.
+          </li>
+          <li>
+            Le match (ou l&apos;invitation de score encore en attente) compte dans le même plafond de
+            « 3 matchs actifs » qu&apos;un défi.
           </li>
         </ul>
       </section>
@@ -336,8 +343,8 @@ export default async function AidePage() {
             ou <strong>2 sets gagnants avec super tie-break</strong> — dans ce second format, le 3e
             set (s&apos;il est nécessaire) se joue en super tie-break à 10 points (2 points
             d&apos;écart minimum), indiqué directement en points sans parenthèses (ex.{" "}
-            <strong>6-4 3-6 10-6</strong>). Pour un match issu d&apos;un défi ou déclaré directement
-            (« Mes matchs à jouer »), c&apos;est le premier joueur à saisir un score qui choisit le
+            <strong>6-4 3-6 10-6</strong>). Pour un match issu d&apos;un défi ou déclaré directement,
+            c&apos;est le premier joueur à saisir un score qui choisit le
             format — classique par défaut — et ce choix est ensuite figé pour ce match (contre-
             proposition et validation automatique le réutilisent tel quel). Pour un match de
             tournoi, le format vient du tournoi (choisi à sa création, voir ci-dessous) : aucun
