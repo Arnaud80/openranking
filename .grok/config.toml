@@ -28,11 +28,15 @@ deny = [
     "Bash(git branch -D main)",
 ]
 
-# Préprod only (`dldrcvloqomuyovbwcem`). Must be the 20-char project ref, not
-# the slug `openranking-preprod` (Supabase 400s that). Scoping here also makes
-# Grok look up OAuth tokens under this exact URL — the plugin's unscoped
-# `https://mcp.supabase.com/mcp` never matched the stored credential, so
-# handshake ran with no Bearer token.
+# Two scoped MCP URLs (20-char project refs, not slugs — Supabase 400s those).
+# Scoping makes Grok look up OAuth tokens under this exact URL — the plugin's
+# unscoped `https://mcp.supabase.com/mcp` never matched the stored credential,
+# so handshake ran with no Bearer token. Migrations prod = `apply_migration`
+# on `supabase_prod` (OAuth), never `SUPABASE_ACCESS_TOKEN_PROD` in `.env.local`.
 [mcp_servers.supabase]
 url = "https://mcp.supabase.com/mcp?project_ref=dldrcvloqomuyovbwcem"
+enabled = true
+
+[mcp_servers.supabase_prod]
+url = "https://mcp.supabase.com/mcp?project_ref=uydypocljqfjrloupiea"
 enabled = true
