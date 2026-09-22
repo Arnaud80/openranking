@@ -115,9 +115,11 @@ export function echapperHtml(valeur: string | null | undefined): string {
 }
 
 /**
- * Encadré "message personnel" inséré dans le corps d'un email de défi, sous
- * la phrase d'annonce. Renvoie une chaîne vide quand aucun message n'a été
- * saisi, pour que l'appelant puisse concaténer sans condition.
+ * Encadré "message personnel" à passer en 5e argument de `emailTemplate`
+ * (après le CTA), jamais concaténé dans `messageHtml`. Gmail replie tout ce
+ * qui suit un bloc à bordure gauche (il le prend pour une citation) derrière
+ * « … » : si le bouton est après, il disparaît. Pas de `border-left` pour la
+ * même raison. Renvoie une chaîne vide s'il n'y a pas de message.
  *
  * Le message et le nom de son auteur sont saisis par un utilisateur : ils
  * passent obligatoirement par echapperHtml (cf. AGENTS.md, checklist
@@ -127,26 +129,33 @@ export function echapperHtml(valeur: string | null | undefined): string {
 export function blocMessagePersonnel(message: string | null, auteur: string): string {
   if (!message) return "";
   const corps = echapperHtml(message).replace(/\n/g, "<br>");
-  return `</p>
-  <div style="margin-top: 16px; padding: 12px 14px; background: #f4f6f4; border-left: 3px solid #1c3d2e; border-radius: 6px; font-size: 14px; line-height: 1.5; color: #1a1a1a;">
+  return `<div style="margin-top: 16px; padding: 12px 14px; background: #f4f6f4; border-radius: 6px; font-size: 14px; line-height: 1.5; color: #1a1a1a;">
     <div style="font-size: 12px; color: #666; margin-bottom: 4px;">Message de ${echapperHtml(auteur)}</div>
     ${corps}
-  </div>
-  <p style="margin: 0; font-size: 15px; line-height: 1.5;">`;
+  </div>`;
 }
 
 /** Gabarit HTML partagé par toutes les notifications applicatives. `titre` et
  * `ctaLabel` sont du texte d'affichage (jamais du HTML voulu) : ils sont
  * échappés ici, ce qui couvre les cas où un nom de joueur y figure. `messageHtml`
  * contient du balisage voulu (`<strong>`) : ses valeurs utilisateur doivent être
- * échappées par l'appelant via echapperHtml avant interpolation. */
-export function emailTemplate(titre: string, messageHtml: string, ctaHref: string, ctaLabel: string): string {
+ * échappées par l'appelant via echapperHtml avant interpolation.
+ * `apresCtaHtml` (message personnel) est rendu APRÈS le bouton : Gmail masque
+ * souvent ce qui suit un encadré, jamais ce qui le précède. */
+export function emailTemplate(
+  titre: string,
+  messageHtml: string,
+  ctaHref: string,
+  ctaLabel: string,
+  apresCtaHtml = ""
+): string {
   return `<div style="font-family: -apple-system, Helvetica, Arial, sans-serif; max-width: 480px; margin: 0 auto; color: #1a1a1a;">
   <h1 style="font-size: 20px; margin-bottom: 12px;">${echapperHtml(titre)}</h1>
   <p style="font-size: 15px; line-height: 1.5;">${messageHtml}</p>
   <p style="margin-top: 24px;">
     <a href="${encodeURI(ctaHref)}" style="display:inline-block; background:#1c3d2e; color:#fff; padding:10px 20px; border-radius:8px; text-decoration:none; font-weight:600;">${echapperHtml(ctaLabel)}</a>
   </p>
+  ${apresCtaHtml}
   <p style="margin-top: 32px; font-size: 12px; color: #888;">Openranking v${packageJson.version} — classement ELO communautaire, mixte, gratuit et transparent.</p>
 </div>`;
 }

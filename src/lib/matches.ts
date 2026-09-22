@@ -4,8 +4,8 @@ import { computeNewRatings } from "@/lib/elo";
 import { awardTrophies } from "@/lib/trophies";
 import { cloturerPouleSiTerminee } from "@/lib/pools";
 import { getPublicProfiles, type PublicProfile } from "@/lib/public-profiles";
-import { nomAffiche } from "@/lib/format";
-import { blocMessagePersonnel, echapperHtml, emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
+import { formatDate, nomAffiche } from "@/lib/format";
+import { blocMessagePersonnel, echapperHtml, emailTemplate, findUserByEmail, getUserEmail, sendEmail } from "@/lib/email";
 import { siteOrigin } from "@/lib/site";
 import {
   FORMAT_JEU_PAR_DEFAUT,
@@ -20,6 +20,18 @@ import { getActiveChallengeMatchesInfo } from "@/lib/challenges";
 import { verifierCompatibiliteDefi } from "@/lib/matching-preferences";
 import { dateJoueeErreur } from "@/lib/match-date";
 import { normaliserMessageScore } from "@/lib/score-message";
+import { emailInviteErreur, normaliserEmailInvite } from "@/lib/invite-email";
+import {
+  annulerInvitationRessource,
+  envoyerEmailInvitationMatch,
+  insererInvitation,
+} from "@/lib/invitations";
+import {
+  estFormatJeu,
+  idInviteOuAuteur,
+  normaliserScoreInvite,
+  scoreInviteAffiche,
+} from "@/lib/match-invite";
 
 type AnySupabaseClient = ReturnType<typeof createClient> | ReturnType<typeof createAdminClient>;
 
@@ -73,7 +85,8 @@ async function notifierAdversaire(
   sujet: (nomAuteur: string) => string,
   message: (nomAuteur: string) => string,
   cta: { href: string; label: string } = { href: `${siteOrigin()}/challenges`, label: "Voir le match" },
-  dryRun = false
+  dryRun = false,
+  extraHtml = ""
 ) {
   const [profils, email] = await Promise.all([getPublicProfiles([auteurId]), getUserEmail(destinataireId)]);
   const nomAuteur = nomAffiche(profils.get(auteurId));
@@ -82,7 +95,7 @@ async function notifierAdversaire(
   await sendEmail(
     email,
     sujet(nomAuteur),
-    emailTemplate(sujet(nomAuteur), message(echapperHtml(nomAuteur)), cta.href, cta.label),
+    emailTemplate(sujet(nomAuteur), message(echapperHtml(nomAuteur)), cta.href, cta.label, extraHtml),
     dryRun
   );
 }
@@ -275,18 +288,20 @@ export async function proposerScore(
   if (error) throw error;
 
   const delaiHeures = await delaiValidationScoreHeures(supabase);
-  const profils = await getPublicProfiles([vainqueurId, perdantId]);
+  const profils = await getPublicProfiles([vainqueurId, perdantId, proposePar]);
   const vainqueurNom = echapperHtml(nomAffiche(profils.get(vainqueurId)));
   const perdantNom = echapperHtml(nomAffiche(profils.get(perdantId)));
   await notifierAdversaire(
     adversaireId,
     proposePar,
     (nom) => `${nom} a saisi un score`,
-    (nom) =>
-      (abandonParId
+    () =>
+      abandonParId
         ? `Score saisi : <strong>${score}</strong> — victoire de <strong>${vainqueurNom}</strong> par abandon de <strong>${perdantNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`
-        : `Score saisi : <strong>${score}</strong> — victoire de <strong>${vainqueurNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`) +
-      blocMessagePersonnel(messagePropre, nom)
+        : `Score saisi : <strong>${score}</strong> — victoire de <strong>${vainqueurNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`,
+    { href: `${siteOrigin()}/challenges`, label: "Voir le match" },
+    false,
+    blocMessagePersonnel(messagePropre, nomAffiche(profils.get(proposePar)))
   );
 }
 
@@ -720,18 +735,20 @@ export async function contreProposer(
   if (error) throw error;
 
   const delaiHeures = await delaiValidationScoreHeures(supabase);
-  const profils = await getPublicProfiles([vainqueurId, perdantId]);
+  const profils = await getPublicProfiles([vainqueurId, perdantId, proposePar]);
   const vainqueurNom = echapperHtml(nomAffiche(profils.get(vainqueurId)));
   const perdantNom = echapperHtml(nomAffiche(profils.get(perdantId)));
   await notifierAdversaire(
     matchAvant.propose_par_id,
     proposePar,
     (nom) => `${nom} a fait une contre-proposition`,
-    (nom) =>
-      (abandonParId
+    () =>
+      abandonParId
         ? `Nouvelle contre-proposition : <strong>${score}</strong> — victoire de <strong>${vainqueurNom}</strong> par abandon de <strong>${perdantNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`
-        : `Nouvelle contre-proposition : <strong>${score}</strong> — victoire de <strong>${vainqueurNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`) +
-      blocMessagePersonnel(messagePropre, nom)
+        : `Nouvelle contre-proposition : <strong>${score}</strong> — victoire de <strong>${vainqueurNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`,
+    { href: `${siteOrigin()}/challenges`, label: "Voir le match" },
+    false,
+    blocMessagePersonnel(messagePropre, nomAffiche(profils.get(proposePar)))
   );
 }
 
@@ -831,12 +848,12 @@ export async function saisirScoreOrganisateur(
   const profils = await getPublicProfiles([match.joueur1_id, match.joueur2_id, userId]);
   const vainqueurNom = echapperHtml(nomAffiche(profils.get(vainqueurId)));
   const perdantNom = echapperHtml(nomAffiche(profils.get(perdantId)));
-  const organisateurNom = echapperHtml(nomAffiche(profils.get(userId)));
+  const organisateurNom = nomAffiche(profils.get(userId));
   const tournamentNomEsc = echapperHtml(tournamentNom);
   const sujet = `Résultat enregistré${tournamentNom ? ` — ${tournamentNom}` : ""}`;
   const message = `L'organisateur${tournamentNom ? ` du tournoi <strong>${tournamentNomEsc}</strong>` : ""} a déclaré : Victoire de <strong>${vainqueurNom}</strong>${
     abandonParId ? ` par abandon de <strong>${perdantNom}</strong>` : ` sur le score de <strong>${echapperHtml(score)}</strong>`
-  }.` + blocMessagePersonnel(messagePropre, organisateurNom);
+  }.`;
 
   await Promise.all(
     [match.joueur1_id, match.joueur2_id].map(async (joueurId) => {
@@ -844,7 +861,13 @@ export async function saisirScoreOrganisateur(
       await sendEmail(
         email,
         sujet,
-        emailTemplate("Résultat de match enregistré", message, `${siteOrigin()}/classement`, "Voir mon classement")
+        emailTemplate(
+          "Résultat de match enregistré",
+          message,
+          `${siteOrigin()}/classement`,
+          "Voir mon classement",
+          blocMessagePersonnel(messagePropre, organisateurNom)
+        )
       );
     })
   );
@@ -1014,4 +1037,245 @@ async function applyEloAndClose(
       console.error(`[poule] clôture de la poule ${matchTermine.pool_id} échouée :`, err);
     }
   }
+}
+
+async function delaiReponseNonInscritHeures(supabase: AnySupabaseClient): Promise<number> {
+  const { data } = await supabase
+    .from("admin_settings")
+    .select("valeur")
+    .eq("cle", "delai_reponse_defi_non_inscrit_heures")
+    .maybeSingle();
+  const n = Number(data?.valeur);
+  return Number.isFinite(n) && n > 0 ? n : 168;
+}
+
+/**
+ * Saisie d'un score + invitation d'un non-inscrit (ou retombée sur le flux
+ * classique si l'email appartient déjà à un compte). Compte dans le plafond
+ * de 3 matchs actifs. L'ELO n'est appliqué que lorsque B valide.
+ */
+export async function declarerMatchInvite(params: {
+  auteurId: string;
+  invitedEmail: string;
+  score: string;
+  vainqueurDeclare: string | null;
+  abandonParId?: string | null;
+  dateJouee?: string | null;
+  message?: string | null;
+  formatJeu?: string | null;
+}) {
+  const erreurEmail = emailInviteErreur(params.invitedEmail);
+  if (erreurEmail) throw new Error(erreurEmail);
+  const invitedEmail = normaliserEmailInvite(params.invitedEmail);
+  if (params.formatJeu && !estFormatJeu(params.formatJeu)) {
+    throw new Error("Format de jeu invalide.");
+  }
+  const formatJeu = estFormatJeu(params.formatJeu) ? params.formatJeu : FORMAT_JEU_PAR_DEFAUT;
+
+  const existant = await findUserByEmail(invitedEmail);
+  if (existant) {
+    if (existant.is_deleted) throw new Error("Ce compte a été supprimé.");
+    if (existant.id === params.auteurId) {
+      throw new Error("Vous ne pouvez pas déclarer un match contre vous-même.");
+    }
+    const match = await declarerMatchNonPlanifie(params.auteurId, existant.id);
+    await proposerScore(
+      match.id,
+      params.auteurId,
+      params.score,
+      idInviteOuAuteur(params.vainqueurDeclare, params.auteurId, existant.id),
+      idInviteOuAuteur(params.abandonParId, params.auteurId, existant.id),
+      params.dateJouee,
+      params.message,
+      formatJeu
+    );
+    return { kind: "inscrit" as const, matchId: match.id };
+  }
+
+  const stocke = normaliserScoreInvite({
+    auteurId: params.auteurId,
+    score: params.score,
+    vainqueurDeclare: params.vainqueurDeclare,
+    abandonParId: params.abandonParId,
+    formatJeu,
+  });
+  const raisonDate = dateJoueeErreur(params.dateJouee);
+  if (raisonDate) throw new Error(raisonDate);
+  const messagePropre = normaliserMessageScore(params.message);
+
+  const supabase = createClient();
+  const actifs = await getActiveChallengeMatchesInfo(params.auteurId);
+  if (actifs.count >= actifs.max) {
+    throw new Error(
+      `Vous avez déjà ${actifs.max} matchs en attente de résultat. Terminez-en un avant d'en déclarer un nouveau.`
+    );
+  }
+
+  const { count: dejaCetEmail } = await supabase
+    .from("match_proposals")
+    .select("id", { count: "exact", head: true })
+    .eq("auteur_id", params.auteurId)
+    .eq("statut", "en_attente")
+    .eq("invited_email", invitedEmail);
+  if ((dejaCetEmail ?? 0) > 0) {
+    throw new Error("Vous avez déjà une invitation de match en attente vers cette adresse email.");
+  }
+
+  const heures = await delaiReponseNonInscritHeures(supabase);
+  const expiresAt = new Date(Date.now() + heures * 3_600_000).toISOString();
+
+  const { data: proposal, error } = await supabase
+    .from("match_proposals")
+    .insert({
+      auteur_id: params.auteurId,
+      invited_email: invitedEmail,
+      score_propose: stocke.scoreStocke,
+      format_jeu: formatJeu,
+      vainqueur_est_auteur: stocke.vainqueurEstAuteur,
+      abandon_par: stocke.abandonPar,
+      date_jouee: params.dateJouee,
+      message_score: messagePropre,
+      expires_at: expiresAt,
+    })
+    .select("id, expires_at")
+    .single();
+  if (error || !proposal) throw error ?? new Error("Impossible d'enregistrer cette invitation.");
+
+  let inviteUrl: string;
+  try {
+    const invitation = await insererInvitation({
+      kind: "match",
+      resourceId: proposal.id,
+      createdById: params.auteurId,
+      invitedEmail,
+      expiresAt,
+    });
+    inviteUrl = invitation.url;
+  } catch (err) {
+    await supabase
+      .from("match_proposals")
+      .update({ statut: "annulee" })
+      .eq("id", proposal.id)
+      .eq("statut", "en_attente");
+    throw err;
+  }
+
+  const profils = await getPublicProfiles([params.auteurId]);
+  const auteurNom = nomAffiche(profils.get(params.auteurId));
+  const scoreAffiche = scoreInviteAffiche(stocke.scoreStocke, stocke.vainqueurEstAuteur);
+  await envoyerEmailInvitationMatch({
+    to: invitedEmail,
+    auteurNom,
+    score: scoreAffiche,
+    dateJouee: formatDate(params.dateJouee) ?? "",
+    inviteUrl,
+    message: messagePropre,
+    echeance: formatDate(proposal.expires_at) ?? "",
+  });
+
+  return { kind: "invite" as const, proposalId: proposal.id, inviteUrl };
+}
+
+export async function annulerPropositionMatch(proposalId: string, auteurId: string) {
+  const supabase = createClient();
+  const { data: proposal, error: fetchError } = await supabase
+    .from("match_proposals")
+    .select("invited_email")
+    .eq("id", proposalId)
+    .eq("auteur_id", auteurId)
+    .eq("statut", "en_attente")
+    .single();
+  if (fetchError || !proposal) throw fetchError ?? new Error("Invitation introuvable");
+
+  const { error } = await supabase
+    .from("match_proposals")
+    .update({ statut: "annulee" })
+    .eq("id", proposalId)
+    .eq("auteur_id", auteurId)
+    .eq("statut", "en_attente");
+  if (error) throw error;
+
+  await annulerInvitationRessource("match", proposalId);
+
+  const profils = await getPublicProfiles([auteurId]);
+  const auteurNom = nomAffiche(profils.get(auteurId));
+  await sendEmail(
+    proposal.invited_email,
+    `${auteurNom} a annulé l'invitation à enregistrer un match`,
+    emailTemplate(
+      "Invitation annulée",
+      `<strong>${echapperHtml(auteurNom)}</strong> a annulé l'invitation à enregistrer un match sur Openranking.`,
+      `${siteOrigin()}/`,
+      "Voir Openranking"
+    )
+  );
+}
+
+export async function notifierAuteurInvitationMatchRefusee(auteurId: string) {
+  const email = await getUserEmail(auteurId);
+  await sendEmail(
+    email,
+    "L'invité a refusé d'enregistrer le match",
+    emailTemplate(
+      "Invitation refusée",
+      `La personne invitée a refusé de s'inscrire pour enregistrer le match. Aucun résultat n'a été comptabilisé. Vous pouvez en déclarer un autre.`,
+      `${siteOrigin()}/challenges/new-match`,
+      "Déclarer un match"
+    )
+  );
+}
+
+export async function expireStaleMatchProposals(
+  supabase: AnySupabaseClient = createAdminClient(),
+  dryRun = false
+): Promise<{ traites: number; echecs: number }> {
+  const { data: expires, error } = await supabase
+    .from("match_proposals")
+    .select("id, auteur_id")
+    .eq("statut", "en_attente")
+    .lt("expires_at", new Date().toISOString());
+  if (error) throw error;
+  if (!expires || expires.length === 0) return { traites: 0, echecs: 0 };
+
+  let traites = 0;
+  let echecs = 0;
+  for (const proposal of expires) {
+    try {
+      if (dryRun) {
+        console.log(`[batch:dry-run] expirerait la proposition de match ${proposal.id}`);
+      } else {
+        const { error: updateError } = await supabase
+          .from("match_proposals")
+          .update({ statut: "expiree" })
+          .eq("id", proposal.id)
+          .eq("statut", "en_attente");
+        if (updateError) throw updateError;
+        await supabase
+          .from("invitations")
+          .update({ statut: "expiree" })
+          .eq("kind", "match")
+          .eq("resource_id", proposal.id)
+          .eq("statut", "en_attente");
+      }
+
+      const emailAuteur = await getUserEmail(proposal.auteur_id);
+      await sendEmail(
+        emailAuteur,
+        "Votre invitation de match a expiré",
+        emailTemplate(
+          "Invitation expirée",
+          `Personne ne s'est inscrit pour valider le score dans le délai imparti. L'invitation est close, aucun résultat n'a été comptabilisé.`,
+          `${siteOrigin()}/challenges/new-match`,
+          "Déclarer un match"
+        ),
+        dryRun
+      );
+      traites += 1;
+    } catch (err) {
+      echecs += 1;
+      console.error(`[batch] proposition de match ${proposal.id} :`, err);
+    }
+  }
+
+  return { traites, echecs };
 }

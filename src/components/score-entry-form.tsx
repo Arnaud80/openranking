@@ -83,7 +83,8 @@ export function ScoreEntryForm({
   formatJeu = FORMAT_JEU_PAR_DEFAUT,
   formatJeuModifiable = false,
 }: {
-  matchId: string;
+  /** Absent pour une invitation de non-inscrit (pas encore de ligne matches). */
+  matchId?: string;
   action: (formData: FormData) => void;
   /** Les deux joueurs du match, dans l'ordre matches.joueur1_id/joueur2_id.
    * Toujours affichés par leur vrai nom, jamais "Vous". */
@@ -444,7 +445,7 @@ export function ScoreEntryForm({
                   Annuler
                 </button>
                 <form action={action}>
-                  <input type="hidden" name="match_id" value={matchId} />
+                  {matchId ? <input type="hidden" name="match_id" value={matchId} /> : null}
                   <input type="hidden" name="score" value={scoreTrim} />
                   <input type="hidden" name="vainqueur_id" value={vainqueur.id} />
                   <input type="hidden" name="date_jouee" value={dateJouee} />

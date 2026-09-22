@@ -63,6 +63,13 @@ export async function deleteAccount(userId: string): Promise<void> {
     .eq("statut", "en_attente");
   if (invitationsError) throw invitationsError;
 
+  const { error: propositionsError } = await admin
+    .from("match_proposals")
+    .update({ statut: "annulee" })
+    .eq("auteur_id", userId)
+    .eq("statut", "en_attente");
+  if (propositionsError) throw propositionsError;
+
   // c. Matchs en cours (score pas encore validé) : annulés. Un match déjà
   // validé reste inchangé, il fait partie de l'historique ELO définitif de
   // l'autre joueur.
