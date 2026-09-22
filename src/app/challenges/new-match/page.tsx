@@ -2,36 +2,44 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { getActiveChallengeMatchesInfo } from "@/lib/challenges";
-import { declarerMatchInvite, declarerMatchNonPlanifie } from "@/lib/matches";
+import { declarerMatchInvite, declarerMatchNonPlanifie, proposerScore } from "@/lib/matches";
 import { nomAffiche } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { verifierCompatibiliteDefi } from "@/lib/matching-preferences";
-import { LogMatchOpponentForm } from "@/components/log-match-opponent-form";
-import { InviteMatchScoreForm } from "@/components/invite-match-score-form";
-import { FORMAT_JEU_PAR_DEFAUT } from "@/lib/score";
+import { LogMatchForm } from "@/components/log-match-form";
+import { FORMAT_JEU_PAR_DEFAUT, type FormatJeu } from "@/lib/score";
+import { estFormatJeu } from "@/lib/match-invite";
 
-async function declarerMatch(formData: FormData) {
-  "use server";
-  const supabase = createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return;
-
-  const opponentId = String(formData.get("opponent_id"));
-  try {
-    await declarerMatchNonPlanifie(user.id, opponentId);
-  } catch (error) {
-    // Erreur métier attendue (ex. plafond de matchs en attente de résultat
-    // atteint) : affichée sur la page plutôt que de laisser planter le rendu
-    // du Server Action, même logique que /challenges/new.
-    const libelle = error instanceof Error ? error.message : "Impossible d'enregistrer ce match.";
-    redirect(`/challenges/new-match?erreur=${encodeURIComponent(libelle)}`);
+function messageErreur(error: unknown, repli: string): string {
+  if (error instanceof Error && error.message) return error.message;
+  if (error && typeof error === "object" && "message" in error) {
+    const message = (error as { message?: unknown }).message;
+    if (typeof message === "string" && message) return message;
   }
-  redirect("/challenges");
+  return repli;
 }
 
-async function envoyerInvitationMatch(formData: FormData) {
+function lireSaisie(formData: FormData) {
+  const formatBrut = String(formData.get("format_jeu") ?? "");
+  if (formatBrut && !estFormatJeu(formatBrut)) {
+    throw new Error("Format de jeu invalide.");
+  }
+  const formatJeu: FormatJeu = estFormatJeu(formatBrut) ? formatBrut : FORMAT_JEU_PAR_DEFAUT;
+  const vainqueur = formData.get("vainqueur_id");
+  const abandon = formData.get("abandon_par_id");
+  const dateJouee = formData.get("date_jouee");
+  const message = formData.get("message");
+  return {
+    score: String(formData.get("score") ?? "").trim(),
+    vainqueurDeclare: vainqueur ? String(vainqueur) : null,
+    abandonParId: abandon ? String(abandon) : null,
+    dateJouee: dateJouee ? String(dateJouee) : null,
+    message: message ? String(message) : null,
+    formatJeu,
+  };
+}
+
+async function enregistrerMatch(formData: FormData) {
   "use server";
   const supabase = createClient();
   const {
@@ -39,26 +47,51 @@ async function envoyerInvitationMatch(formData: FormData) {
   } = await supabase.auth.getUser();
   if (!user) return;
 
-  const score = String(formData.get("score") ?? "").trim();
-  if (!score) return;
-  const vainqueurId = formData.get("vainqueur_id");
-  const abandonParId = formData.get("abandon_par_id");
-  const dateJouee = formData.get("date_jouee");
-  const message = formData.get("message");
-  const formatJeu = formData.get("format_jeu");
   try {
-    await declarerMatchInvite({
-      auteurId: user.id,
-      invitedEmail: String(formData.get("invite_email") ?? ""),
-      score,
-      vainqueurDeclare: vainqueurId ? String(vainqueurId) : null,
-      abandonParId: abandonParId ? String(abandonParId) : null,
-      dateJouee: dateJouee ? String(dateJouee) : null,
-      message: message ? String(message) : null,
-      formatJeu: formatJeu ? String(formatJeu) : FORMAT_JEU_PAR_DEFAUT,
-    });
+    const saisie = lireSaisie(formData);
+    if (!saisie.score) throw new Error("Le score est obligatoire.");
+
+    const canal = String(formData.get("canal") ?? "");
+    if (canal === "invite") {
+      await declarerMatchInvite({
+        auteurId: user.id,
+        invitedEmail: String(formData.get("invite_email") ?? ""),
+        ...saisie,
+      });
+    } else {
+      const opponentId = String(formData.get("opponent_id") ?? "");
+      const match = await declarerMatchNonPlanifie(user.id, opponentId);
+      try {
+        await proposerScore(
+          match.id,
+          user.id,
+          saisie.score,
+          saisie.vainqueurDeclare,
+          saisie.abandonParId,
+          saisie.dateJouee,
+          saisie.message,
+          saisie.formatJeu
+        );
+      } catch (scoreErr) {
+        // L'insert a déjà eu lieu : sans cette annulation, un score refusé
+        // laisserait un match nu qui bloque un nouveau défi avec la même
+        // personne. On n'annule que si le score n'a pas été écrit.
+        const { error: annulationError } = await supabase
+          .from("matches")
+          .update({ statut: "annule" })
+          .eq("id", match.id)
+          .eq("joueur1_id", user.id)
+          .is("score_propose", null);
+        if (annulationError) {
+          console.error("[new-match] annulation du match sans score échouée :", annulationError);
+        }
+        throw scoreErr;
+      }
+    }
   } catch (error) {
-    const libelle = error instanceof Error ? error.message : "Impossible d'envoyer l'invitation.";
+    // Erreur métier attendue (plafond, score, email) : affichée sur la page
+    // plutôt que de laisser planter le rendu du Server Action.
+    const libelle = messageErreur(error, "Impossible d'enregistrer ce match.");
     redirect(`/challenges/new-match?erreur=${encodeURIComponent(libelle)}`);
   }
   redirect("/challenges");
@@ -80,8 +113,8 @@ export default async function NewMatchPage({
   // Vérifié en amont pour ne pas afficher le formulaire quand le plafond de
   // matchs en attente de résultat est déjà atteint (cf.
   // getActiveChallengeMatchesInfo, qui compte désormais aussi les matchs
-  // déclarés directement, pas seulement ceux nés d'un défi) —
-  // declarerMatchNonPlanifie revérifie quand même la règle au moment de
+  // déclarés directement et les invitations de score, pas seulement ceux nés
+  // d'un défi) — l'action revérifie quand même la règle au moment de
   // l'envoi, en garde-fou contre une soumission concurrente.
   const mesMatchsActifs = await getActiveChallengeMatchesInfo(user.id);
   const limiteAtteinte = mesMatchsActifs.count >= mesMatchsActifs.max;
@@ -144,8 +177,8 @@ export default async function NewMatchPage({
         </Link>
       </div>
       <p className="page-intro">
-        Vous avez joué sans passer par un défi Openranking ? Choisissez un adversaire déjà inscrit,
-        ou invitez-le par email en saisissant le score tout de suite.
+        Vous avez joué sans passer par un défi ? Indiquez l&apos;adversaire et le résultat : il
+        pourra valider le score.
       </p>
       {searchParams.erreur && (
         <div className="card" style={{ marginBottom: 20, borderColor: "var(--down)" }}>
@@ -159,26 +192,11 @@ export default async function NewMatchPage({
             la page Défis) avant d&apos;en déclarer un nouveau.
           </p>
         ) : (
-          <>
-            {joueurs.length === 0 ? (
-              <p className="text-note">Aucun autre joueur inscrit disponible pour le moment.</p>
-            ) : (
-              <LogMatchOpponentForm joueurs={joueurs} declarerMatch={declarerMatch} />
-            )}
-            <div className="list-heading">Ou inviter quelqu&apos;un qui n&apos;est pas encore inscrit</div>
-            <p className="text-note">
-              L&apos;adversaire n&apos;a pas encore de cote Openranking. Le calcul ELO se fera à
-              partir de sa cote de départ une fois inscrit (classement fédéral déclaré à
-              l&apos;inscription, ou 1100 par défaut).
-            </p>
-            <InviteMatchScoreForm
-              auteur={{
-                id: user.id,
-                nom: nomAffiche(profils.get(user.id)),
-              }}
-              envoyerInvitation={envoyerInvitationMatch}
-            />
-          </>
+          <LogMatchForm
+            joueurs={joueurs}
+            auteur={{ id: user.id, nom: nomAffiche(profils.get(user.id)) }}
+            enregistrerMatch={enregistrerMatch}
+          />
         )}
       </div>
     </div>
