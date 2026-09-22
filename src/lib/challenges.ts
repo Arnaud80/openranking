@@ -62,7 +62,9 @@ export async function getChallengeSlotsInfo(challengerId: string) {
  * null` plutôt que sur `challenge_id is not null` (jusqu'au 2026-09-11) inclut
  * désormais aussi les matchs non planifiés dans ce même plafond, tout en
  * excluant toujours les matchs de tournoi — un match n'a jamais les deux id
- * renseignés en même temps.
+ * renseignés en même temps. Les `match_proposals` encore `en_attente` de
+ * l'auteur (invitation d'un non-inscrit à la saisie d'un score) occupent le
+ * même slot : sinon on pourrait en envoyer hors plafond.
  */
 export async function getActiveChallengeMatchesInfo(userId: string) {
   const supabase = createClient();
@@ -82,7 +84,13 @@ export async function getActiveChallengeMatchesInfo(userId: string) {
     .in("statut", ["en_attente", "contre_proposition", "litige"])
     .or(`joueur1_id.eq.${userId},joueur2_id.eq.${userId}`);
 
-  return { max, count: count ?? 0 };
+  const { count: propositions } = await supabase
+    .from("match_proposals")
+    .select("id", { count: "exact", head: true })
+    .eq("auteur_id", userId)
+    .eq("statut", "en_attente");
+
+  return { max, count: (count ?? 0) + (propositions ?? 0) };
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -382,10 +390,10 @@ async function createChallengeVersInscrit(params: {
     `Nouveau défi de ${challengerNom}`,
     emailTemplate(
       "Vous avez reçu un défi",
-      `<strong>${echapperHtml(challengerNom)}</strong> vous a défié sur Openranking. ${echeance ? `Répondez avant le ${echeance}.` : "Répondez avant l'expiration du défi."}` +
-        blocMessagePersonnel(params.message, challengerNom),
+      `<strong>${echapperHtml(challengerNom)}</strong> vous a défié sur Openranking. ${echeance ? `Répondez avant le ${echeance}.` : "Répondez avant l'expiration du défi."}`,
       `${siteOrigin()}/challenges`,
-      "Voir le défi"
+      "Voir le défi",
+      blocMessagePersonnel(params.message, challengerNom)
     )
   );
 
