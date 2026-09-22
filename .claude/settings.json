@@ -25,7 +25,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "branch=$(git branch --show-current 2>/dev/null); if [ -n \"$branch\" ] && [ \"$branch\" != \"main\" ] && [ \"$branch\" != \"develop\" ]; then jq -n --arg b \"$branch\" '{systemMessage: (\"Rappel : une fois la branche « \" + $b + \" » mergée, supprime-la manuellement sur GitHub (liste des branches, ou `git push origin --delete \" + $b + \"`) — une session Claude Code cloud ne peut pas supprimer les branches distantes elle-même (git push --delete échoue en 403).\")}'; fi"
+            "command": "python3 -c 'import json, subprocess; name = (subprocess.run([\"git\", \"branch\", \"--show-current\"], capture_output=True, text=True).stdout or \"\").strip(); print(json.dumps({\"systemMessage\": \"Rappel : une fois la branche « \" + name + \" » mergée dans develop, supprime la distante (`git push origin --delete \" + name + \"`) puis la copie locale (`git branch -d \" + name + \"`). GitHub ne supprime plus les branches distantes automatiquement.\"})) if name and name not in (\"main\", \"develop\") else None'"
           }
         ]
       }
