@@ -422,6 +422,15 @@ validation delay) rather than hardcoding them:
   The hover-card path shows the same optional textarea; leaving it empty still sends in one click.
   While the textarea (or any control inside the popover) has focus, the card stays open even if
   the pointer leaves — otherwise composing a message would close the popover mid-keystroke.
+  On a narrow or no-hover display the same rule covers the virtual keyboard: focusing the field
+  scrolls the page and iOS can retarget the click outside the card (`scrollDoitGarderLaCarte` /
+  `clicDehorsDoitFermer` / `pointDansBoite` in `src/lib/player-card-popover.ts`). That gesture keeps
+  the card open, pins it inside the visual viewport, and a later page scroll still dismisses it.
+  The field is 16px on that display so iOS does not zoom the page on focus. Dismissing the keyboard
+  by itself leaves the card open so « Défier » stays reachable. A pointer press outside the card
+  closes it at once, including while the field is focused — the close listens to `pointerdown`,
+  because iOS often swallows the click that only dismisses the keyboard. A press anywhere inside
+  the card (field, link, button, or the card itself), or on the name that opened it, does not.
   **`getDefiPossibilite(challengerId, opponentId)`** (`challenges.ts`) is the single source for "can
   A challenge B right now?" — self, deleted account, existing pending challenge or active
   challenge-born match in either direction, slot cap, mixité — returning `{possible, raison}` with a
