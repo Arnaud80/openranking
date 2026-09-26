@@ -1,5 +1,6 @@
 import { canonique } from "@/lib/seo";
 import { kFactorFor, expectedScore, ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
+import { DELAI_SANS_MATCH_MOIS_DEFAUT } from "@/lib/inactivite";
 import { JsonLd } from "@/components/json-ld";
 import { getBaremeClassementFederal } from "@/lib/federal-ranking";
 
@@ -57,6 +58,18 @@ const FAQ: { question: string; reponse: string }[] = [
     question: "J'ai joué sans passer par un défi Openranking, puis-je quand même l'enregistrer ?",
     reponse:
       "Oui : depuis la page Défis, « + Match déjà joué » demande l'adversaire et le score sur le même écran. S'il n'a pas encore de compte, indiquez-le à côté de la recherche : le champ email remplace la recherche, et le format, le vainqueur, le score et le message se saisissent pareil. Un joueur déjà inscrit reçoit le score à valider. Un joueur pas encore inscrit reçoit le score et un lien pour créer son compte, puis valider (l'ELO utilise sa cote de départ : classement fédéral déclaré, ou 1100). Sans réponse sous 7 jours, l'invitation expire et rien n'est enregistré.",
+  },
+  {
+    question: "Pourquoi je n'apparais plus dans le classement ?",
+    reponse:
+      "Sans match validé, vous restez dans le classement public pendant " +
+      `${DELAI_SANS_MATCH_MOIS_DEFAUT} mois après votre inscription. Passé ce délai, vous en sortez et un email vous le signale. Votre compte et votre ELO de départ ne changent pas. Dès qu'un match est validé, vous réapparaissez.`,
+  },
+  {
+    question: "Un tournoi sans match est-il conservé indéfiniment ?",
+    reponse:
+      "Non. Si le tournoi a une date de fin et qu'aucun match n'y a été joué dans les " +
+      `${DELAI_SANS_MATCH_MOIS_DEFAUT} mois qui suivent, il est supprimé, qu'il soit public ou privé. L'organisateur et les joueurs inscrits reçoivent un email. Un tournoi sans date de fin n'est pas supprimé tout seul.`,
   },
   {
     question: "Puis-je supprimer mon compte ?",
@@ -184,6 +197,12 @@ export default async function AidePage() {
             devient plus stable.
           </li>
         </ul>
+        <p>
+          La colonne Δ du classement public montre les points gagnés ou perdus au dernier match
+          validé. Elle est renseignée dès le premier : c&apos;est l&apos;écart avec l&apos;ELO que
+          vous aviez juste avant ce match. Tant qu&apos;aucun match n&apos;est validé, la colonne
+          affiche « — ».
+        </p>
 
         <h3>ELO de départ</h3>
         <p>
@@ -194,6 +213,13 @@ export default async function AidePage() {
           de départ par défaut est de <strong>1100</strong> points (équivalent à « 30/4 »). Une fois
           votre premier match validé, votre ELO ne suit plus que vos résultats — déclarer ou modifier
           votre classement fédéral après coup n&apos;y change plus rien.
+        </p>
+        <p>
+          Tant que vous n&apos;avez aucun match validé, vous figurez dans le classement public
+          pendant <strong>{DELAI_SANS_MATCH_MOIS_DEFAUT} mois</strong> à compter de votre
+          inscription. Passé ce délai, vous en sortez et un email vous le signale. Votre compte et
+          votre ELO de départ restent en place : dès qu&apos;un match est validé, vous
+          réapparaissez dans le classement.
         </p>
 
         <h3>Tableau de correspondance classement fédéral / ELO de départ</h3>
@@ -431,6 +457,12 @@ export default async function AidePage() {
           et le classement des joueurs concernés, seul leur rattachement à ce tournoi disparaît ; les
           matchs encore en attente d&apos;un résultat sont annulés.
         </p>
+        <p>
+          Un tournoi, public ou privé, qui a une date de fin et dont aucun match n&apos;a été joué
+          est supprimé automatiquement {DELAI_SANS_MATCH_MOIS_DEFAUT} mois après cette date.
+          L&apos;organisateur et les joueurs inscrits reçoivent un email. Un tournoi sans date de
+          fin n&apos;est pas concerné.
+        </p>
       </section>
 
       <section id="profil">
@@ -475,8 +507,10 @@ export default async function AidePage() {
         <p>
           Openranking vous envoie un email lors des principales actions qui vous concernent :
           réception d&apos;un défi ou réponse à celui-ci, proposition ou validation d&apos;un
-          score, invitation à un tournoi, fin d&apos;une poule (avec son classement final). Ces
-          emails contiennent un lien direct vers l&apos;action à effectuer.
+          score, invitation à un tournoi, fin d&apos;une poule (avec son classement final), sortie
+          du classement public faute de match, et suppression d&apos;un tournoi resté sans match
+          après sa date de fin. Ces emails contiennent un lien direct vers l&apos;action à
+          effectuer.
         </p>
       </section>
 

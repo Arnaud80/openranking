@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { expectedScore, kFactorFor, ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
+import { DELAI_SANS_MATCH_MOIS_DEFAUT } from "@/lib/inactivite";
 import { canonique } from "@/lib/seo";
 import { CtaInscription } from "../cta";
 
@@ -114,7 +115,9 @@ export default function ClassementEloTennisPage() {
         <p>
           Sur Openranking, les deux s&apos;articulent : le classement fédéral que vous déclarez à
           l&apos;inscription détermine votre ELO de départ ({ELO_INITIAL_PAR_DEFAUT} si vous n&apos;en
-          déclarez pas), puis vos résultats prennent le relais.{" "}
+          déclarez pas), puis vos résultats prennent le relais. Sans match validé, ce classement de
+          départ reste visible {DELAI_SANS_MATCH_MOIS_DEFAUT} mois, puis la fiche quitte le classement
+          public jusqu&apos;au premier match validé.{" "}
           <Link href="/equivalence-classement-fft-elo">
             Voir le tableau de correspondance complet
           </Link>

@@ -149,8 +149,10 @@ variables d'env plus bas) pour qu'ils partent réellement en préprod/prod.
 automatique des défis expirés (72h sans réponse), relance puis validation automatique des scores en
 attente de réaction, génération automatique du tirage des tournois dont la date limite d'inscription
 est dépassée, expiration des invitations de tournoi non traitées, rappel quotidien aux joueurs
-ayant un match de tournoi à jouer, et clôture des poules dont tous les matchs sont terminés (filet
-de sécurité de la clôture en temps réel effectuée à la validation du dernier score) — cf. AGENTS.md,
+ayant un match de tournoi à jouer, clôture des poules dont tous les matchs sont terminés (filet
+de sécurité de la clôture en temps réel effectuée à la validation du dernier score), email aux
+inscrits sans match qui quittent le classement public au bout de 3 mois, et suppression des
+tournois sans match joué 3 mois après leur date de fin — cf. AGENTS.md,
 section "Scheduled batches", pour le détail de chaque fonction. Protégé par la variable d'env `CRON_SECRET` (voir `.env.example` et section
 "Secrets à configurer" ci-dessous) : Vercel Cron l'envoie automatiquement en
 `Authorization: Bearer <CRON_SECRET>`, et la route la vérifie elle-même. Sans cette variable, la
@@ -311,7 +313,9 @@ Côté performance (les Core Web Vitals sont un critère de classement) :
   violerait la préférence de l'un des deux joueurs est bloqué
 - Page de profil public par joueur (`/players/[id]`) et carte d'identification au survol de son nom
   (classement, tournois, défis) avec lien de contact cliquable et copie en un clic des coordonnées
-- Classement ELO public avec K-factor transparent (page d'accueil)
+- Classement ELO public avec K-factor transparent (page d'accueil). Un inscrit sans match validé
+  en sort au bout de 3 mois (un email le prévient) et y revient dès qu'un match est validé. Un
+  tournoi public ou privé sans match joué est supprimé 3 mois après sa date de fin.
 - Défis directs (limite de 3 défis en attente + 3 matchs en cours en parallèle, annulation par le
   challenger, pas de double invitation à la même personne, délai de réponse 72h), lançables depuis
   la page dédiée, une fiche joueur ou la carte de survol, avec message personnel facultatif joint à
