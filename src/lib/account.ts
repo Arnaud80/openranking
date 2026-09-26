@@ -108,6 +108,11 @@ export async function deleteAccount(userId: string): Promise<void> {
     .eq("id", userId);
   if (updateError) throw updateError;
 
+  // L'anonymisation ne supprime pas la ligne users : les notifications
+  // resteraient branchées sur ce compte. On les retire explicitement.
+  const { error: pushError } = await admin.from("push_subscriptions").delete().eq("user_id", userId);
+  if (pushError) throw pushError;
+
   // e. Bannissement du compte auth (pas de suppression, cf. commentaire
   // ci-dessus) — email remplacé par une adresse .invalid (RFC 2606, non
   // délivrable) pour libérer l'email d'origine et retirer la PII de

@@ -5,7 +5,7 @@ import { awardTrophies } from "@/lib/trophies";
 import { cloturerPouleSiTerminee } from "@/lib/pools";
 import { getPublicProfiles, type PublicProfile } from "@/lib/public-profiles";
 import { formatDate, nomAffiche } from "@/lib/format";
-import { blocMessagePersonnel, echapperHtml, emailTemplate, findUserByEmail, getUserEmail, sendEmail } from "@/lib/email";
+import { blocMessagePersonnel, echapperHtml, emailTemplate, findUserByEmail, notifierJoueur, sendEmail } from "@/lib/email";
 import { siteOrigin } from "@/lib/site";
 import {
   FORMAT_JEU_PAR_DEFAUT,
@@ -89,14 +89,20 @@ async function notifierAdversaire(
   dryRun = false,
   extraHtml = ""
 ) {
-  const [profils, email] = await Promise.all([getPublicProfiles([auteurId]), getUserEmail(destinataireId)]);
+  const profils = await getPublicProfiles([auteurId]);
   const nomAuteur = nomAffiche(profils.get(auteurId));
   // Sujet en texte brut (nom non échappé) ; corps en HTML (nom échappé, faille
   // H6). Le titre passé à emailTemplate est rééchappé par emailTemplate lui-même.
-  await sendEmail(
-    email,
-    sujet(nomAuteur),
-    emailTemplate(sujet(nomAuteur), message(echapperHtml(nomAuteur)), cta.href, cta.label, extraHtml),
+  await notifierJoueur(
+    destinataireId,
+    {
+      sujet: sujet(nomAuteur),
+      titre: sujet(nomAuteur),
+      messageHtml: message(echapperHtml(nomAuteur)),
+      url: cta.href,
+      cta: cta.label,
+      apresCtaHtml: extraHtml,
+    },
     dryRun
   );
 }
@@ -402,20 +408,19 @@ export async function relancerOuValiderAuto(
     await applyEloAndClose(matchId, match.joueur1_id, match.joueur2_id, vainqueurId, "valide_auto", supabase, dryRun);
 
     await Promise.all(
-      [match.joueur1_id, match.joueur2_id].map(async (joueurId) => {
-        const email = await getUserEmail(joueurId);
-        await sendEmail(
-          email,
-          "Score validé automatiquement",
-          emailTemplate(
-            "Score validé automatiquement",
-            `Personne n'a réagi à la proposition de score <strong>${scoreAffiche}</strong> dans le délai imparti (${delaiHeures}h) : elle a été validée automatiquement et le classement ELO mis à jour.`,
-            `${siteOrigin()}/classement`,
-            "Voir mon classement"
-          ),
+      [match.joueur1_id, match.joueur2_id].map((joueurId) =>
+        notifierJoueur(
+          joueurId,
+          {
+            sujet: "Score validé automatiquement",
+            titre: "Score validé automatiquement",
+            messageHtml: `Personne n'a réagi à la proposition de score <strong>${scoreAffiche}</strong> dans le délai imparti (${delaiHeures}h) : elle a été validée automatiquement et le classement ELO mis à jour.`,
+            url: `${siteOrigin()}/classement`,
+            cta: "Voir mon classement",
+          },
           dryRun
-        );
-      })
+        )
+      )
     );
   } else {
     const destinataireId = match.joueur1_id === match.propose_par_id ? match.joueur2_id : match.joueur1_id;
@@ -562,20 +567,20 @@ async function relancerOuAnnulerMatchNonJoue(
     }
 
     await Promise.all(
-      [match.joueur1_id, match.joueur2_id].map(async (joueurId) => {
-        const email = await getUserEmail(joueurId);
-        await sendEmail(
-          email,
-          "Match annulé — aucun score saisi",
-          emailTemplate(
-            "Match annulé",
-            "Aucun score n'a été saisi dans les 30 jours suivant la création de ce match : il est annulé et retiré de vos rencontres en cours. Vous pouvez lancer un nouveau défi (ou déclarer un match déjà joué) à tout moment.",
-            `${siteOrigin()}/challenges`,
-            "Voir mes défis"
-          ),
+      [match.joueur1_id, match.joueur2_id].map((joueurId) =>
+        notifierJoueur(
+          joueurId,
+          {
+            sujet: "Match annulé — aucun score saisi",
+            titre: "Match annulé",
+            messageHtml:
+              "Aucun score n'a été saisi dans les 30 jours suivant la création de ce match : il est annulé et retiré de vos rencontres en cours. Vous pouvez lancer un nouveau défi (ou déclarer un match déjà joué) à tout moment.",
+            url: `${siteOrigin()}/challenges`,
+            cta: "Voir mes défis",
+          },
           dryRun
-        );
-      })
+        )
+      )
     );
     return;
   }
@@ -583,20 +588,19 @@ async function relancerOuAnnulerMatchNonJoue(
   const seuilJours = JOURS_RAPPEL_MATCH_NON_JOUE[match.nb_rappels_envoyes];
   const joursRestants = 30 - seuilJours;
   await Promise.all(
-    [match.joueur1_id, match.joueur2_id].map(async (joueurId) => {
-      const email = await getUserEmail(joueurId);
-      await sendEmail(
-        email,
-        "Rappel : un match à jouer attend son score",
-        emailTemplate(
-          "Match à jouer",
-          `Un match créé il y a ${seuilJours} jours n'a toujours pas de score saisi. Sans saisie sous ${joursRestants} jour${joursRestants > 1 ? "s" : ""}, le match sera automatiquement annulé.`,
-          `${siteOrigin()}/challenges`,
-          "Saisir le score"
-        ),
+    [match.joueur1_id, match.joueur2_id].map((joueurId) =>
+      notifierJoueur(
+        joueurId,
+        {
+          sujet: "Rappel : un match à jouer attend son score",
+          titre: "Match à jouer",
+          messageHtml: `Un match créé il y a ${seuilJours} jours n'a toujours pas de score saisi. Sans saisie sous ${joursRestants} jour${joursRestants > 1 ? "s" : ""}, le match sera automatiquement annulé.`,
+          url: `${siteOrigin()}/challenges`,
+          cta: "Saisir le score",
+        },
         dryRun
-      );
-    })
+      )
+    )
   );
 
   if (dryRun) {
@@ -860,20 +864,16 @@ export async function saisirScoreOrganisateur(
   }.`;
 
   await Promise.all(
-    [match.joueur1_id, match.joueur2_id].map(async (joueurId) => {
-      const email = await getUserEmail(joueurId);
-      await sendEmail(
-        email,
+    [match.joueur1_id, match.joueur2_id].map((joueurId) =>
+      notifierJoueur(joueurId, {
         sujet,
-        emailTemplate(
-          "Résultat de match enregistré",
-          message,
-          `${siteOrigin()}/classement`,
-          "Voir mon classement",
-          blocMessagePersonnel(messagePropre, organisateurNom)
-        )
-      );
-    })
+        titre: "Résultat de match enregistré",
+        messageHtml: message,
+        url: `${siteOrigin()}/classement`,
+        cta: "Voir mon classement",
+        apresCtaHtml: blocMessagePersonnel(messagePropre, organisateurNom),
+      })
+    )
   );
 }
 
@@ -1268,17 +1268,13 @@ export async function annulerPropositionMatch(proposalId: string, auteurId: stri
 }
 
 export async function notifierAuteurInvitationMatchRefusee(auteurId: string) {
-  const email = await getUserEmail(auteurId);
-  await sendEmail(
-    email,
-    "L'invité a refusé d'enregistrer le match",
-    emailTemplate(
-      "Invitation refusée",
-      `La personne invitée a refusé de s'inscrire pour enregistrer le match. Aucun résultat n'a été comptabilisé. Vous pouvez en déclarer un autre.`,
-      `${siteOrigin()}/challenges/new-match`,
-      "Déclarer un match"
-    )
-  );
+  await notifierJoueur(auteurId, {
+    sujet: "L'invité a refusé d'enregistrer le match",
+    titre: "Invitation refusée",
+    messageHtml: `La personne invitée a refusé de s'inscrire pour enregistrer le match. Aucun résultat n'a été comptabilisé. Vous pouvez en déclarer un autre.`,
+    url: `${siteOrigin()}/challenges/new-match`,
+    cta: "Déclarer un match",
+  });
 }
 
 export async function expireStaleMatchProposals(
@@ -1314,16 +1310,15 @@ export async function expireStaleMatchProposals(
           .eq("statut", "en_attente");
       }
 
-      const emailAuteur = await getUserEmail(proposal.auteur_id);
-      await sendEmail(
-        emailAuteur,
-        "Votre invitation de match a expiré",
-        emailTemplate(
-          "Invitation expirée",
-          `Personne ne s'est inscrit pour valider le score dans le délai imparti. L'invitation est close, aucun résultat n'a été comptabilisé.`,
-          `${siteOrigin()}/challenges/new-match`,
-          "Déclarer un match"
-        ),
+      await notifierJoueur(
+        proposal.auteur_id,
+        {
+          sujet: "Votre invitation de match a expiré",
+          titre: "Invitation expirée",
+          messageHtml: `Personne ne s'est inscrit pour valider le score dans le délai imparti. L'invitation est close, aucun résultat n'a été comptabilisé.`,
+          url: `${siteOrigin()}/challenges/new-match`,
+          cta: "Déclarer un match",
+        },
         dryRun
       );
       traites += 1;
