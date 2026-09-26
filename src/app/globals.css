@@ -1557,7 +1557,8 @@ details.counter form {
 /* Repli progressif du header dans le picto ☰ : plutôt qu'un seuil unique,
    on replie d'abord le poste le moins prioritaire, puis le suivant, au fil
    des paliers. Le panneau du menu contient toujours nav + action de compte
-   (cf. layout.tsx), seule leur copie inline est masquée palier par palier.
+   (cf. layout.tsx). « Déconnexion » quitte le bandeau sous 620 px ; « Se
+   connecter » y reste, même libellé qu'au-dessus de ce palier.
 
    Les seuils sont calés sur la largeur réellement occupée par le header
    dans son cas le plus large (badge PRÉPROD de préprod + utilisateur
@@ -1578,7 +1579,8 @@ details.counter form {
   }
 }
 
-/* Puis l'action de compte (Connexion/Déconnexion) rejoint le picto ☰. */
+/* « Déconnexion » rejoint le picto ☰. « Se connecter » reste dans le
+   bandeau, à gauche du ☰, avec le même libellé que sur un écran large. */
 @media (max-width: 620px) {
   .site-header {
     padding: 0 12px;
@@ -1586,6 +1588,12 @@ details.counter form {
   }
   .header-action-inline {
     display: none;
+  }
+  .header-right {
+    gap: 8px;
+  }
+  .header-right .header-action {
+    padding: 6px 10px;
   }
   .header-menu {
     display: block;
@@ -1621,7 +1629,8 @@ details.counter form {
 }
 
 /* En dessous de ~470px, la nav elle-même rejoint le menu replié : il ne
-   reste inline que le logo, l'avatar (si connecté) et le picto ☰. */
+   reste inline que le logo, l'avatar (si connecté), « Se connecter »
+   (visiteur non connecté) et le picto ☰. */
 @media (max-width: 470px) {
   .nav-inline {
     display: none;
@@ -2215,6 +2224,8 @@ details.counter form {
   z-index: 200;
   width: 300px;
   max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
   background: #fff;
   border: 1px solid var(--card-border);
   border-radius: 14px;
@@ -2335,6 +2346,11 @@ details.counter form {
 .player-profile-club {
   color: var(--text-2);
   font-size: 14px;
+}
+.player-profile-activite {
+  margin: 4px 0 0;
+  color: var(--text-2);
+  font-size: 13px;
 }
 
 .player-profile-stats {

@@ -18,10 +18,20 @@ export type PlayerProfileStats = {
   defaites: number;
 } | null;
 
+export type JoueurActivite = {
+  /** public.users.created_at — création du compte. */
+  inscritLe: string;
+  /** Plus récente entre la dernière authentification et la dernière
+   * activité de session. Null si Supabase n'a aucune des deux. */
+  derniereConnexion: string | null;
+};
+
 export type PlayerProfile = {
   profile: PublicProfile;
   /** null si le joueur n'a pas encore d'ELO tennis (profil pas encore complété). */
   stats: PlayerProfileStats;
+  /** null pour un compte supprimé, ou si la RPC n'a rien renvoyé. */
+  activite: JoueurActivite | null;
   /** false pour un visiteur non connecté : les champs de contact de `profile`
    * sont alors systématiquement null (gate côté RPC, cf. get_public_profiles
    * dans schema.sql), pas nécessairement parce que le joueur n'a rien
@@ -64,6 +74,18 @@ export type RecentMatch = {
   enAttenteValidation: boolean;
 };
 
+function lireActivite(data: unknown): JoueurActivite | null {
+  const row = Array.isArray(data) ? data[0] : null;
+  if (!row || typeof row !== "object" || !("inscrit_le" in row)) return null;
+  const inscritLe = (row as { inscrit_le?: unknown }).inscrit_le;
+  if (typeof inscritLe !== "string" || !inscritLe) return null;
+  const derniere = (row as { derniere_connexion?: unknown }).derniere_connexion;
+  return {
+    inscritLe,
+    derniereConnexion: typeof derniere === "string" && derniere ? derniere : null,
+  };
+}
+
 /**
  * Profil + stats ELO d'un joueur (carte de survol et /players/[id]).
  * "use server" : appelé directement depuis PlayerHoverCard (client
@@ -82,16 +104,22 @@ export async function getPlayerProfile(userId: string): Promise<PlayerProfile | 
   const defi = viewerId && viewerId !== userId ? await getDefiPossibilite(viewerId, userId) : null;
 
   // Compte anonymisé : ni ELO ni historique à afficher, cf. src/lib/account.ts.
-  if (profile.is_deleted) return { profile, stats: null, viewerAuthenticated, viewerId, defi };
+  // Pas de dates non plus : l'inscription et la dernière connexion sont des
+  // données personnelles qu'on ne laisse pas sur « Joueur supprimé ».
+  if (profile.is_deleted) return { profile, stats: null, activite: null, viewerAuthenticated, viewerId, defi };
 
-  const { data: sp } = await supabase
-    .from("sport_profiles")
-    .select("elo_rating, elo_k_factor, nb_matchs_joues")
-    .eq("user_id", userId)
-    .eq("sport", "tennis")
-    .maybeSingle();
+  const [{ data: sp }, { data: activiteRows }] = await Promise.all([
+    supabase
+      .from("sport_profiles")
+      .select("elo_rating, elo_k_factor, nb_matchs_joues")
+      .eq("user_id", userId)
+      .eq("sport", "tennis")
+      .maybeSingle(),
+    supabase.rpc("get_joueur_activite", { p_user_id: userId }),
+  ]);
+  const activite = lireActivite(activiteRows);
 
-  if (!sp) return { profile, stats: null, viewerAuthenticated, viewerId, defi };
+  if (!sp) return { profile, stats: null, activite, viewerAuthenticated, viewerId, defi };
 
   const [{ count: victoires }, { count: defaites }] = await Promise.all([
     supabase
@@ -114,6 +142,7 @@ export async function getPlayerProfile(userId: string): Promise<PlayerProfile | 
     viewerAuthenticated,
     viewerId,
     defi,
+    activite,
     stats: {
       elo: Number(sp.elo_rating),
       k: Number(sp.elo_k_factor),
