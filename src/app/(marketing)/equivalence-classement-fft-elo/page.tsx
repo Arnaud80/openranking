@@ -30,7 +30,7 @@ export default async function EquivalencePage() {
       <section>
         <h2>Deux logiques différentes</h2>
         <p>
-          Le classement fédéral est <strong>calculé une fois par an</strong> par la fédération, à
+          Le classement fédéral est <strong>calculé une fois par mois</strong> par la fédération, à
           partir des matchs joués en compétition officielle. C&apos;est un échelon : on est
           « 30/2 », puis « 30/1 », et on y reste jusqu&apos;au prochain calcul, quels que soient les
           matchs joués entre-temps hors compétition officielle.
