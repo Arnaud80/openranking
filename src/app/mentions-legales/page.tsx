@@ -73,7 +73,8 @@ export default function MentionsLegalesPage() {
       <h2>Visibilité publique de votre profil</h2>
       <p>
         Openranking est un classement public : votre profil de joueur (nom ou pseudo affiché, photo
-        si vous en avez ajouté une, club, genre, classement ELO et historique des matchs terminés)
+        si vous en avez ajouté une, club, genre, classement ELO, date d&apos;inscription, date de
+        dernière connexion et historique des matchs terminés)
         est consultable par toute personne visitant le site, sans compte, et{" "}
         <strong>peut être indexé par les moteurs de recherche</strong> — votre fiche joueur est donc
         susceptible d&apos;apparaître dans les résultats de recherche sur votre nom. C&apos;est la
