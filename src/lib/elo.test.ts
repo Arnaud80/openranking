@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeNewRatings, expectedScore, kFactorFor } from "./elo";
+import { computeNewRatings, deltaDepuisHistorique, expectedScore, kFactorFor } from "./elo";
 
 describe("expectedScore", () => {
   it("retourne 0.5 pour deux joueurs de même niveau", () => {
@@ -52,5 +52,31 @@ describe("computeNewRatings", () => {
     const result = computeNewRatings(1600, 1200, 0.5, 25, 25);
     expect(result.deltaA).toBeLessThan(0);
     expect(result.deltaB).toBeGreaterThan(0);
+  });
+});
+
+describe("deltaDepuisHistorique", () => {
+  it("reste vide sans point, ou avec un seul point sans cote d'avant", () => {
+    expect(deltaDepuisHistorique([])).toBeNull();
+    expect(deltaDepuisHistorique([{ elo: 1086 }])).toBeNull();
+    expect(deltaDepuisHistorique([{ elo: 1086, eloAvant: null }])).toBeNull();
+  });
+
+  it("affiche l'écart du premier match quand la cote d'avant est connue", () => {
+    expect(deltaDepuisHistorique([{ elo: 1086, eloAvant: 1100 }])).toBe(-14);
+    expect(deltaDepuisHistorique([{ elo: 1164, eloAvant: 1150 }])).toBe(14);
+  });
+
+  it("préfère la cote d'avant du dernier match à l'écart avec le point précédent", () => {
+    expect(
+      deltaDepuisHistorique([
+        { elo: 1100, eloAvant: 1050 },
+        { elo: 1116, eloAvant: 1100 },
+      ])
+    ).toBe(16);
+  });
+
+  it("retombe sur les deux derniers points si la cote d'avant manque", () => {
+    expect(deltaDepuisHistorique([{ elo: 1100 }, { elo: 1116 }])).toBe(16);
   });
 });

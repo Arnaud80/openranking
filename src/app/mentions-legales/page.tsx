@@ -81,6 +81,12 @@ export default function MentionsLegalesPage() {
         vous proposer une rencontre.
       </p>
       <p>
+        Si aucun de vos matchs n&apos;est validé dans les trois mois qui suivent votre inscription,
+        votre fiche quitte le classement public et le sitemap. Votre compte reste ouvert, avec le
+        même ELO de départ, et un email vous le signale. Dès qu&apos;un match est validé, vous
+        réapparaissez dans le classement. La page de votre profil reste accessible par son lien.
+      </p>
+      <p>
         Vos coordonnées de contact (email, téléphone, WhatsApp, profil Facebook) ne sont en revanche{" "}
         <strong>jamais visibles sans être connecté</strong> et ne sont donc pas accessibles aux
         moteurs de recherche. Votre numéro de licence n&apos;est jamais affiché publiquement, quel

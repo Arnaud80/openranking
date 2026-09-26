@@ -11,7 +11,8 @@ import { getPublicProfiles } from "@/lib/public-profiles";
 import { verifierCompatibiliteTournoi } from "@/lib/matching-preferences";
 import { cloturerPouleSiTerminee } from "@/lib/pools";
 import { FORMAT_JEU_PAR_DEFAUT, type FormatJeu } from "@/lib/score";
-import { nomAffiche } from "@/lib/format";
+import { formatDate, nomAffiche } from "@/lib/format";
+import { lireDelaiSansMatchMois, matchCompteCommeJoue } from "@/lib/inactivite";
 
 export * from "@/lib/tournament-seeding";
 
@@ -830,4 +831,109 @@ export async function sendTournamentMatchReminders(
   }
 
   return matches.length;
+}
+
+type TournoiVideExpire = {
+  id: string;
+  nom: string;
+  date_fin: string;
+  organisateur_id: string;
+};
+
+/**
+ * Supprime les tournois, publics ou privés, dont la date de fin annoncée est
+ * dépassée de `delai_sans_match_mois` (défaut 3) sans qu'aucun match n'ait
+ * été joué. La liste vient de `lister_tournois_vides_expires` ; chaque
+ * tournoi est revérifié (un score a pu arriver entre-temps) puis supprimé
+ * via `delete_tournament` (annule les matchs non terminés, cascade les
+ * inscrits). L'organisateur et les joueurs au statut `inscrit` reçoivent
+ * un email. Les invitations de non-inscrits encore ouvertes sont annulées
+ * avant la suppression, sinon le lien `/i/…` pointerait un tournoi disparu.
+ *
+ * Un tournoi sans `date_fin` n'est jamais concerné. `dryRun` ne supprime
+ * rien et n'envoie rien.
+ */
+export async function runTournoisVidesBatch(
+  supabase: AnySupabaseClient = createAdminClient(),
+  dryRun = false
+): Promise<{ supprimes: number; echecs: number }> {
+  const { data, error } = await supabase.rpc("lister_tournois_vides_expires");
+  if (error) throw error;
+
+  const tournois = (data ?? []) as TournoiVideExpire[];
+  const mois = await lireDelaiSansMatchMois(supabase);
+  let supprimes = 0;
+  let echecs = 0;
+
+  for (const tournoi of tournois) {
+    try {
+      const { data: matchs, error: matchsError } = await supabase
+        .from("matches")
+        .select("statut, score_propose")
+        .eq("tournament_id", tournoi.id);
+      if (matchsError) throw matchsError;
+      if ((matchs ?? []).some((m) => matchCompteCommeJoue(m.statut, m.score_propose))) continue;
+
+      const { data: inscrits, error: inscritsError } = await supabase
+        .from("tournament_participants")
+        .select("user_id")
+        .eq("tournament_id", tournoi.id)
+        .eq("statut", "inscrit");
+      if (inscritsError) throw inscritsError;
+
+      const destinataireIds = [
+        ...new Set([tournoi.organisateur_id, ...(inscrits ?? []).map((p) => p.user_id)]),
+      ];
+
+      if (dryRun) {
+        console.log(
+          `[batch:dry-run] supprimerait le tournoi ${tournoi.id} (${tournoi.nom}), notifierait ${destinataireIds.length} joueur(s)`
+        );
+        supprimes++;
+        continue;
+      }
+
+      const { error: invitationsError } = await supabase
+        .from("invitations")
+        .update({ statut: "annulee" })
+        .eq("kind", "tournament")
+        .eq("resource_id", tournoi.id)
+        .eq("statut", "en_attente");
+      if (invitationsError) throw invitationsError;
+
+      const { error: deleteError } = await supabase.rpc("delete_tournament", {
+        p_tournament_id: tournoi.id,
+      });
+      if (deleteError) throw deleteError;
+
+      const { data: comptes } = await supabase
+        .from("users")
+        .select("id, email, is_deleted")
+        .in("id", destinataireIds);
+      const dateFin = formatDate(tournoi.date_fin) ?? tournoi.date_fin;
+      const sujetNom = tournoi.nom.replace(/[\r\n]+/g, " ").trim();
+      await Promise.all(
+        (comptes ?? [])
+          .filter((c) => !c.is_deleted)
+          .map((c) =>
+            sendEmail(
+              c.email,
+              `Tournoi supprimé — ${sujetNom}`,
+              emailTemplate(
+                "Tournoi supprimé",
+                `Le tournoi <strong>${echapperHtml(tournoi.nom)}</strong> (date de fin : ${echapperHtml(dateFin)}) n'a eu aucun match joué dans les ${mois} mois qui ont suivi. Il a été supprimé.`,
+                siteOrigin(),
+                "Retour à l'accueil"
+              )
+            )
+          )
+      );
+      supprimes++;
+    } catch (err) {
+      echecs++;
+      console.error(`[batch] suppression du tournoi ${tournoi.id} échouée :`, err);
+    }
+  }
+
+  return { supprimes, echecs };
 }

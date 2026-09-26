@@ -2,7 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { getClassement } from "@/lib/classement";
+import { getClassement, lireHistoriqueElo } from "@/lib/classement";
+import { deltaDepuisHistorique } from "@/lib/elo";
 import { RankingTable } from "@/components/ranking-table";
 import { PlayerHoverCard } from "@/components/player-hover-card";
 import { acceptChallenge, refuseChallenge } from "@/lib/challenges";
@@ -91,6 +92,7 @@ export default async function HomePage({
   let monProfil: { profileId: string; elo: number; k: number; matchs: number } | null = null;
   let monRang: number | null = null;
   let monHisto: number[] = [];
+  let monPoints: { elo: number; eloAvant: number | null }[] = [];
   let defisEnvoyes: any[] = [];
   let defisRecus: any[] = [];
   let rencontres: any[] = [];
@@ -130,12 +132,8 @@ export default async function HomePage({
     }
 
     if (monProfil) {
-      const { data: h } = await supabase
-        .from("elo_history")
-        .select("elo_rating")
-        .eq("sport_profile_id", monProfil.profileId)
-        .order("recorded_at", { ascending: true });
-      monHisto = (h ?? []).map((e: any) => Number(e.elo_rating)).slice(-12);
+      monPoints = (await lireHistoriqueElo(supabase, [monProfil.profileId])).slice(-12);
+      monHisto = monPoints.map((point) => point.elo);
     }
 
     // Défis envoyés encore en attente de réponse : les lignes elles-mêmes,
@@ -213,8 +211,7 @@ export default async function HomePage({
     ]);
   }
 
-  const monDelta =
-    monHisto.length >= 2 ? monHisto[monHisto.length - 1] - monHisto[monHisto.length - 2] : null;
+  const monDelta = deltaDepuisHistorique(monPoints);
 
   // Matchs nés d'un défi accepté mais jamais joué (sous-ensemble de
   // `rencontres`, qui couvre aussi les matchs de tournoi) : ils n'avaient
