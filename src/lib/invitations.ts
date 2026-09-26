@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { blocMessagePersonnel, echapperHtml, emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
+import { blocMessagePersonnel, echapperHtml, emailTemplate, notifierJoueur, sendEmail } from "@/lib/email";
 import { nomAffiche } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { siteOrigin } from "@/lib/site";
@@ -88,17 +88,13 @@ export async function claimInvitation(
     if (challenge?.challenger_id) {
       const profils = await getPublicProfiles([userId]);
       const nom = nomAffiche(profils.get(userId));
-      const emailChallenger = await getUserEmail(challenge.challenger_id);
-      await sendEmail(
-        emailChallenger,
-        `${nom} a rejoint votre défi`,
-        emailTemplate(
-          "Invitation reçue",
-          `<strong>${echapperHtml(nom)}</strong> a créé son compte et a reçu votre défi. Il peut maintenant l'accepter ou le refuser.`,
-          `${siteOrigin()}/challenges`,
-          "Voir le défi"
-        )
-      );
+      await notifierJoueur(challenge.challenger_id, {
+        sujet: `${nom} a rejoint votre défi`,
+        titre: "Invitation reçue",
+        messageHtml: `<strong>${echapperHtml(nom)}</strong> a créé son compte et a reçu votre défi. Il peut maintenant l'accepter ou le refuser.`,
+        url: `${siteOrigin()}/challenges`,
+        cta: "Voir le défi",
+      });
     }
   }
 

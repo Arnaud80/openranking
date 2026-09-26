@@ -5,7 +5,7 @@ import { envoyerEmailInvitationTournoi, insererInvitation } from "@/lib/invitati
 import { createAdminClient } from "@/lib/supabase/admin";
 import { seedBracket, seedPools, type BracketResult, type Pool, type SeedablePlayer } from "@/lib/tournament-seeding";
 import { siteOrigin } from "@/lib/site";
-import { echapperHtml, emailTemplate, findUserByEmail, getUserEmail, sendEmail } from "@/lib/email";
+import { echapperHtml, emailTemplate, findUserByEmail, notifierJoueur, sendEmail } from "@/lib/email";
 import { ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { verifierCompatibiliteTournoi } from "@/lib/matching-preferences";
@@ -92,17 +92,13 @@ export async function inviteExistingPlayer(tournamentId: string, userId: string)
   if (error) throw error;
 
   const { data: tournoi } = await supabase.from("tournaments").select("nom").eq("id", tournamentId).single();
-  const email = await getUserEmail(userId);
-  await sendEmail(
-    email,
-    `Invitation au tournoi ${tournoi?.nom ?? ""}`.trim(),
-    emailTemplate(
-      "Invitation à un tournoi",
-      `Vous avez été invité(e) à participer au tournoi <strong>${echapperHtml(tournoi?.nom)}</strong> sur Openranking.`,
-      `${siteOrigin()}/tournaments/${tournamentId}`,
-      "Voir le tournoi"
-    )
-  );
+  await notifierJoueur(userId, {
+    sujet: `Invitation au tournoi ${tournoi?.nom ?? ""}`.trim(),
+    titre: "Invitation à un tournoi",
+    messageHtml: `Vous avez été invité(e) à participer au tournoi <strong>${echapperHtml(tournoi?.nom)}</strong> sur Openranking.`,
+    url: `${siteOrigin()}/tournaments/${tournamentId}`,
+    cta: "Voir le tournoi",
+  });
 }
 
 /** Invite par email un joueur non encore inscrit : jeton applicatif + mail
@@ -489,19 +485,15 @@ export async function deleteTournament(tournamentId: string, organizerId: string
   if (error) throw error;
 
   await Promise.all(
-    (participantsData ?? []).map(async (p) => {
-      const email = await getUserEmail(p.user_id);
-      await sendEmail(
-        email,
-        `Tournoi annulé — ${tournoi?.nom ?? ""}`,
-        emailTemplate(
-          "Le tournoi a été supprimé",
-          `Le tournoi <strong>${echapperHtml(tournoi?.nom)}</strong> a été supprimé par son organisateur. Vos matchs déjà validés dans ce tournoi restent dans votre historique ; les matchs en attente ont été annulés.`,
-          siteOrigin(),
-          "Voir Openranking"
-        )
-      );
-    })
+    (participantsData ?? []).map((p) =>
+      notifierJoueur(p.user_id, {
+        sujet: `Tournoi annulé — ${tournoi?.nom ?? ""}`,
+        titre: "Le tournoi a été supprimé",
+        messageHtml: `Le tournoi <strong>${echapperHtml(tournoi?.nom)}</strong> a été supprimé par son organisateur. Vos matchs déjà validés dans ce tournoi restent dans votre historique ; les matchs en attente ont été annulés.`,
+        url: siteOrigin(),
+        cta: "Voir Openranking",
+      })
+    )
   );
 }
 
@@ -557,20 +549,19 @@ export async function generateMatches(
     .neq("statut", "retire");
 
   await Promise.all(
-    (participantsData ?? []).map(async (p) => {
-      const email = await getUserEmail(p.user_id);
-      await sendEmail(
-        email,
-        `Tirage disponible — ${tournoi?.nom ?? "votre tournoi"}`,
-        emailTemplate(
-          "Le tirage est disponible",
-          `Le tirage du tournoi <strong>${echapperHtml(tournoi?.nom)}</strong> a été généré. Consultez vos matchs à jouer.`,
-          `${siteOrigin()}/tournaments/${tournamentId}`,
-          "Voir le tournoi"
-        ),
+    (participantsData ?? []).map((p) =>
+      notifierJoueur(
+        p.user_id,
+        {
+          sujet: `Tirage disponible — ${tournoi?.nom ?? "votre tournoi"}`,
+          titre: "Le tirage est disponible",
+          messageHtml: `Le tirage du tournoi <strong>${echapperHtml(tournoi?.nom)}</strong> a été généré. Consultez vos matchs à jouer.`,
+          url: `${siteOrigin()}/tournaments/${tournamentId}`,
+          cta: "Voir le tournoi",
+        },
         dryRun
-      );
-    })
+      )
+    )
   );
 }
 
@@ -758,18 +749,28 @@ export async function expireStaleTournamentInvites(
     }
 
     const tournamentNom = tournoisParId.get(invite.tournament_id) ?? "";
-    const email = invite.invited_user_id ? await getUserEmail(invite.invited_user_id) : invite.invited_email;
-    await sendEmail(
-      email,
-      `Invitation expirée — ${tournamentNom}`,
-      emailTemplate(
-        "Invitation expirée",
-        `La date limite d'inscription du tournoi <strong>${echapperHtml(tournamentNom)}</strong> est passée sans réponse de votre part. L'invitation est expirée.`,
-        `${siteOrigin()}/tournaments`,
-        "Voir les tournois"
-      ),
-      dryRun
-    );
+    const sujet = `Invitation expirée — ${tournamentNom}`;
+    const messageHtml = `La date limite d'inscription du tournoi <strong>${echapperHtml(tournamentNom)}</strong> est passée sans réponse de votre part. L'invitation est expirée.`;
+    if (invite.invited_user_id) {
+      await notifierJoueur(
+        invite.invited_user_id,
+        {
+          sujet,
+          titre: "Invitation expirée",
+          messageHtml,
+          url: `${siteOrigin()}/tournaments`,
+          cta: "Voir les tournois",
+        },
+        dryRun
+      );
+    } else {
+      await sendEmail(
+        invite.invited_email,
+        sujet,
+        emailTemplate("Invitation expirée", messageHtml, `${siteOrigin()}/tournaments`, "Voir les tournois"),
+        dryRun
+      );
+    }
   }
 
   return invitesExpirees.length;
@@ -813,20 +814,19 @@ export async function sendTournamentMatchReminders(
   for (const match of matches) {
     const tournamentNom = nomParTournoi.get(match.tournament_id as string) ?? "";
     await Promise.all(
-      [match.joueur1_id, match.joueur2_id].map(async (joueurId) => {
-        const email = await getUserEmail(joueurId);
-        await sendEmail(
-          email,
-          `Rappel — un match vous attend (${tournamentNom})`,
-          emailTemplate(
-            "Un match de tournoi vous attend",
-            `Vous avez un match à jouer dans le tournoi <strong>${echapperHtml(tournamentNom)}</strong>. Une fois joué, saisissez le score sur Openranking.`,
-            `${siteOrigin()}/tournaments/${match.tournament_id}`,
-            "Voir le tournoi"
-          ),
+      [match.joueur1_id, match.joueur2_id].map((joueurId) =>
+        notifierJoueur(
+          joueurId,
+          {
+            sujet: `Rappel — un match vous attend (${tournamentNom})`,
+            titre: "Un match de tournoi vous attend",
+            messageHtml: `Vous avez un match à jouer dans le tournoi <strong>${echapperHtml(tournamentNom)}</strong>. Une fois joué, saisissez le score sur Openranking.`,
+            url: `${siteOrigin()}/tournaments/${match.tournament_id}`,
+            cta: "Voir le tournoi",
+          },
           dryRun
-        );
-      })
+        )
+      )
     );
   }
 
@@ -916,16 +916,13 @@ export async function runTournoisVidesBatch(
         (comptes ?? [])
           .filter((c) => !c.is_deleted)
           .map((c) =>
-            sendEmail(
-              c.email,
-              `Tournoi supprimé — ${sujetNom}`,
-              emailTemplate(
-                "Tournoi supprimé",
-                `Le tournoi <strong>${echapperHtml(tournoi.nom)}</strong> (date de fin : ${echapperHtml(dateFin)}) n'a eu aucun match joué dans les ${mois} mois qui ont suivi. Il a été supprimé.`,
-                siteOrigin(),
-                "Retour à l'accueil"
-              )
-            )
+            notifierJoueur(c.id, {
+              sujet: `Tournoi supprimé — ${sujetNom}`,
+              titre: "Tournoi supprimé",
+              messageHtml: `Le tournoi <strong>${echapperHtml(tournoi.nom)}</strong> (date de fin : ${echapperHtml(dateFin)}) n'a eu aucun match joué dans les ${mois} mois qui ont suivi. Il a été supprimé.`,
+              url: siteOrigin(),
+              cta: "Retour à l'accueil",
+            })
           )
       );
       supprimes++;

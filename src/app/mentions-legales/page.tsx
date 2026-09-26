@@ -64,6 +64,13 @@ export default function MentionsLegalesPage() {
           scores, invitations, et messages envoyés via le formulaire de contact)
         </li>
         <li>
+          <strong>Apple, Google et Mozilla</strong> — relais des notifications affichées sur votre
+          téléphone, si vous les activez. Le message est chiffré : ces services acheminent
+          l&apos;abonnement technique et le texte chiffré, le téléphone seul affiche le contenu.
+          L&apos;abonnement est conservé dans Supabase et retiré quand vous désactivez les
+          notifications ou supprimez votre compte.
+        </li>
+        <li>
           <strong>Vercel Inc.</strong> — hébergement et déploiement du site
         </li>
         <li>
