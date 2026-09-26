@@ -8,6 +8,7 @@ import { CoordonneesAutosave } from "@/components/coordonnees-autosave";
 import { LicenseCard } from "@/components/license-card";
 import { GenrePreferencesCard } from "@/components/genre-preferences-card";
 import { AvatarUploadCard } from "@/components/avatar-upload-card";
+import { InstallerApplication } from "@/components/installer-application";
 import { Avatar } from "@/components/avatar";
 import { PlayerHoverCard } from "@/components/player-hover-card";
 import type { SaveResult } from "@/components/profile-status";
@@ -518,6 +519,17 @@ export default async function ProfilePage({
                 créez un tournoi !
               </p>
             )}
+          </div>
+
+          <div className="card">
+            <h2 className="section-title section-title--sm" style={{ marginBottom: 8 }}>
+              Sur votre téléphone
+            </h2>
+            <InstallerApplication
+              variante="profil"
+              clePublique={process.env.VAPID_PUBLIC_KEY ?? ""}
+              connecte
+            />
           </div>
 
           <div className="card card--danger">

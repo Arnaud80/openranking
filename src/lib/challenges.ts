@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPublicProfiles, type PublicProfile } from "@/lib/public-profiles";
 import { formatDate, nomAffiche } from "@/lib/format";
-import { blocMessagePersonnel, echapperHtml, emailTemplate, findUserByEmail, getUserEmail, sendEmail } from "@/lib/email";
+import { blocMessagePersonnel, echapperHtml, emailTemplate, findUserByEmail, notifierJoueur, sendEmail } from "@/lib/email";
 import { emailInviteErreur, normaliserEmailInvite } from "@/lib/invite-email";
 import {
   annulerInvitationRessource,
@@ -379,23 +379,17 @@ async function createChallengeVersInscrit(params: {
 
   if (error) throw error;
 
-  const [profils, opponentEmail] = await Promise.all([
-    getPublicProfiles([params.challengerId]),
-    getUserEmail(params.opponentId),
-  ]);
+  const profils = await getPublicProfiles([params.challengerId]);
   const challengerNom = nomAffiche(profils.get(params.challengerId));
   const echeance = formatDate(data.expires_at);
-  await sendEmail(
-    opponentEmail,
-    `Nouveau défi de ${challengerNom}`,
-    emailTemplate(
-      "Vous avez reçu un défi",
-      `<strong>${echapperHtml(challengerNom)}</strong> vous a défié sur Openranking. ${echeance ? `Répondez avant le ${echeance}.` : "Répondez avant l'expiration du défi."}`,
-      `${siteOrigin()}/challenges`,
-      "Voir le défi",
-      blocMessagePersonnel(params.message, challengerNom)
-    )
-  );
+  await notifierJoueur(params.opponentId, {
+    sujet: `Nouveau défi de ${challengerNom}`,
+    titre: "Vous avez reçu un défi",
+    messageHtml: `<strong>${echapperHtml(challengerNom)}</strong> vous a défié sur Openranking. ${echeance ? `Répondez avant le ${echeance}.` : "Répondez avant l'expiration du défi."}`,
+    url: `${siteOrigin()}/challenges`,
+    cta: "Voir le défi",
+    apresCtaHtml: blocMessagePersonnel(params.message, challengerNom),
+  });
 
   return data;
 }
@@ -474,21 +468,15 @@ export async function acceptChallenge(challengeId: string, opponentId: string) {
 
   await supabase.from("challenges").update({ match_id: match.id }).eq("id", challengeId);
 
-  const [profils, challengerEmail] = await Promise.all([
-    getPublicProfiles([challenge.opponent_id]),
-    getUserEmail(challenge.challenger_id),
-  ]);
+  const profils = await getPublicProfiles([challenge.opponent_id]);
   const opponentNom = nomAffiche(profils.get(challenge.opponent_id));
-  await sendEmail(
-    challengerEmail,
-    `${opponentNom} a accepté votre défi`,
-    emailTemplate(
-      "Défi accepté",
-      `<strong>${echapperHtml(opponentNom)}</strong> a accepté votre défi. Le match est lancé, à vous de jouer !`,
-      `${siteOrigin()}/challenges`,
-      "Voir le match"
-    )
-  );
+  await notifierJoueur(challenge.challenger_id, {
+    sujet: `${opponentNom} a accepté votre défi`,
+    titre: "Défi accepté",
+    messageHtml: `<strong>${echapperHtml(opponentNom)}</strong> a accepté votre défi. Le match est lancé, à vous de jouer !`,
+    url: `${siteOrigin()}/challenges`,
+    cta: "Voir le match",
+  });
 
   return match;
 }
@@ -523,19 +511,23 @@ export async function cancelChallenge(challengeId: string, challengerId: string)
 
   const profils = await getPublicProfiles([challengerId]);
   const challengerNom = nomAffiche(profils.get(challengerId));
-  const opponentEmail = challenge.opponent_id
-    ? await getUserEmail(challenge.opponent_id)
-    : challenge.invited_email;
-  await sendEmail(
-    opponentEmail,
-    `${challengerNom} a annulé son défi`,
-    emailTemplate(
-      "Défi annulé",
-      `<strong>${echapperHtml(challengerNom)}</strong> a annulé le défi qu'il vous avait envoyé.`,
-      `${siteOrigin()}/challenges`,
-      "Voir mes défis"
-    )
-  );
+  const sujet = `${challengerNom} a annulé son défi`;
+  const messageHtml = `<strong>${echapperHtml(challengerNom)}</strong> a annulé le défi qu'il vous avait envoyé.`;
+  if (challenge.opponent_id) {
+    await notifierJoueur(challenge.opponent_id, {
+      sujet,
+      titre: "Défi annulé",
+      messageHtml,
+      url: `${siteOrigin()}/challenges`,
+      cta: "Voir mes défis",
+    });
+  } else {
+    await sendEmail(
+      challenge.invited_email,
+      sujet,
+      emailTemplate("Défi annulé", messageHtml, `${siteOrigin()}/challenges`, "Voir mes défis")
+    );
+  }
 }
 
 /**
@@ -561,21 +553,15 @@ export async function refuseChallenge(challengeId: string, opponentId: string) {
     .eq("opponent_id", opponentId);
   if (error) throw error;
 
-  const [profils, challengerEmail] = await Promise.all([
-    getPublicProfiles([opponentId]),
-    getUserEmail(challenge.challenger_id),
-  ]);
+  const profils = await getPublicProfiles([opponentId]);
   const opponentNom = nomAffiche(profils.get(opponentId));
-  await sendEmail(
-    challengerEmail,
-    `${opponentNom} a refusé votre défi`,
-    emailTemplate(
-      "Défi refusé",
-      `<strong>${echapperHtml(opponentNom)}</strong> a refusé votre défi. Vous pouvez en lancer un autre.`,
-      `${siteOrigin()}/challenges/new`,
-      "Lancer un défi"
-    )
-  );
+  await notifierJoueur(challenge.challenger_id, {
+    sujet: `${opponentNom} a refusé votre défi`,
+    titre: "Défi refusé",
+    messageHtml: `<strong>${echapperHtml(opponentNom)}</strong> a refusé votre défi. Vous pouvez en lancer un autre.`,
+    url: `${siteOrigin()}/challenges/new`,
+    cta: "Lancer un défi",
+  });
 }
 
 /**
@@ -629,43 +615,49 @@ export async function autoRefuseExpiredChallenges(
     }
 
     const ids = [challenge.challenger_id, challenge.opponent_id].filter(Boolean) as string[];
-    const [profils, challengerEmail, opponentEmail] = await Promise.all([
-      getPublicProfiles(ids),
-      getUserEmail(challenge.challenger_id),
-      challenge.opponent_id ? getUserEmail(challenge.opponent_id) : Promise.resolve(challenge.invited_email),
-    ]);
+    const profils = await getPublicProfiles(ids);
     const challengerNom = nomAffiche(profils.get(challenge.challenger_id));
     const opponentNom = challenge.opponent_id
       ? nomAffiche(profils.get(challenge.opponent_id))
       : challenge.invited_email
         ? "l'invité"
         : "personne";
-    await sendEmail(
-      challengerEmail,
-      challenge.opponent_id
-        ? `Votre défi envoyé à ${opponentNom} a expiré`
-        : "Votre invitation de défi a expiré",
-      emailTemplate(
-        "Défi expiré",
-        challenge.opponent_id
+    await notifierJoueur(
+      challenge.challenger_id,
+      {
+        sujet: challenge.opponent_id
+          ? `Votre défi envoyé à ${opponentNom} a expiré`
+          : "Votre invitation de défi a expiré",
+        titre: "Défi expiré",
+        messageHtml: challenge.opponent_id
           ? `<strong>${echapperHtml(opponentNom)}</strong> n'a pas répondu à votre défi dans le délai imparti. Il est automatiquement refusé, vous pouvez en lancer un autre.`
           : `Personne n'a rejoint votre défi dans le délai imparti. L'invitation est close, vous pouvez en lancer un autre.`,
-        `${siteOrigin()}/challenges/new`,
-        "Lancer un défi"
-      ),
+        url: `${siteOrigin()}/challenges/new`,
+        cta: "Lancer un défi",
+      },
       dryRun
     );
-    await sendEmail(
-      opponentEmail,
-      `Le défi de ${challengerNom} a expiré`,
-      emailTemplate(
-        "Défi expiré",
-        `Vous n'avez pas répondu au défi de <strong>${echapperHtml(challengerNom)}</strong> dans le délai imparti. Il est automatiquement clos.`,
-        `${siteOrigin()}/challenges`,
-        "Voir mes défis"
-      ),
-      dryRun
-    );
+    const messageAdversaire = `Vous n'avez pas répondu au défi de <strong>${echapperHtml(challengerNom)}</strong> dans le délai imparti. Il est automatiquement clos.`;
+    if (challenge.opponent_id) {
+      await notifierJoueur(
+        challenge.opponent_id,
+        {
+          sujet: `Le défi de ${challengerNom} a expiré`,
+          titre: "Défi expiré",
+          messageHtml: messageAdversaire,
+          url: `${siteOrigin()}/challenges`,
+          cta: "Voir mes défis",
+        },
+        dryRun
+      );
+    } else if (challenge.invited_email) {
+      await sendEmail(
+        challenge.invited_email,
+        `Le défi de ${challengerNom} a expiré`,
+        emailTemplate("Défi expiré", messageAdversaire, `${siteOrigin()}/challenges`, "Voir mes défis"),
+        dryRun
+      );
+    }
   }
 
   return expires.length;

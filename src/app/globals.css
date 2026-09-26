@@ -2450,3 +2450,39 @@ details.counter form {
   background: var(--primary-soft);
   font-weight: 700;
 }
+
+/* Bandeau « ajouter à l'écran d'accueil », téléphone uniquement. */
+.install-banner {
+  display: none;
+}
+@media (max-width: 900px) {
+  .install-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    background: var(--primary-soft);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.4;
+  }
+}
+.install-banner p {
+  margin: 0;
+  flex: 1 1 200px;
+}
+.install-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.install-actions .pill {
+  cursor: pointer;
+}
+.phone-app p {
+  margin: 0 0 8px;
+}
+.phone-app .install-actions {
+  margin: 4px 0 12px;
+}
