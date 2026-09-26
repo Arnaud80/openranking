@@ -55,6 +55,11 @@ const FAQ: { question: string; reponse: string }[] = [
       "Jusqu'à 3 défis envoyés en attente de réponse, et jusqu'à 3 matchs en cours en parallèle (nés d'un défi ou déclarés directement). Ces deux plafonds sont indépendants. Un défi sans réponse expire au bout de 72 heures.",
   },
   {
+    question: "Puis-je annuler un défi déjà accepté ?",
+    reponse:
+      "Oui, tant qu'aucun score n'a été saisi. Le joueur qui a envoyé le défi et celui qui l'a accepté peuvent tous les deux l'annuler, depuis l'accueil ou la page Défis. Le match est retiré pour les deux, l'autre joueur est prévenu, et vous pouvez vous défier à nouveau. Une fois un score proposé, le défi ne s'annule plus ainsi : il se valide, se contre-propose, ou part en litige.",
+  },
+  {
     question: "J'ai joué sans passer par un défi Openranking, puis-je quand même l'enregistrer ?",
     reponse:
       "Oui : depuis la page Défis, « + Match déjà joué » demande l'adversaire et le score sur le même écran. S'il n'a pas encore de compte, indiquez-le à côté de la recherche : le champ email remplace la recherche, et le format, le vainqueur, le score et le message se saisissent pareil. Un joueur déjà inscrit reçoit le score à valider. Un joueur pas encore inscrit reçoit le score et un lien pour créer son compte, puis valider (l'ELO utilise sa cote de départ : classement fédéral déclaré, ou 1100). Sans réponse sous 7 jours, l'invitation expire et rien n'est enregistré.",
@@ -290,7 +295,10 @@ export default async function AidePage() {
           <li>
             L&apos;adversaire peut accepter ou refuser votre défi ; en cas d&apos;acceptation, un
             match est créé. Vous pouvez annuler vous-même un défi que vous avez envoyé tant
-            qu&apos;il est encore en attente.
+            qu&apos;il est encore en attente. Une fois accepté, et tant qu&apos;aucun score n&apos;a
+            été saisi, vous et votre adversaire pouvez l&apos;annuler l&apos;un comme l&apos;autre
+            (accueil, carte « Matchs à jouer », ou page Défis). L&apos;autre joueur est prévenu, et
+            le créneau est libéré.
           </li>
           <li>
             Vous pouvez joindre un message personnel facultatif à votre défi (500 caractères max) :

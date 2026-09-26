@@ -9,6 +9,7 @@ import {
   refuseChallenge,
 } from "@/lib/challenges";
 import {
+  annulerDefiAccepte,
   annulerPropositionMatch,
   contreProposer,
   mettreEnLitige,
@@ -33,6 +34,7 @@ import { ScoreEntryForm } from "@/components/score-entry-form";
 import { PlayerHoverCard } from "@/components/player-hover-card";
 import { Avatar } from "@/components/avatar";
 import { DisputeMatchButton } from "@/components/dispute-match-button";
+import { AnnulerDefiAccepteButton } from "@/components/annuler-defi-accepte-button";
 
 async function accepter(formData: FormData) {
   "use server";
@@ -74,6 +76,24 @@ async function annuler(formData: FormData) {
   if (!user) return;
   await cancelChallenge(String(formData.get("challenge_id")), user.id);
   revalidatePath("/challenges");
+}
+
+/** Défi déjà accepté, sans score : l'un ou l'autre joueur retire le match. */
+async function annulerAccepte(formData: FormData) {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+  try {
+    await annulerDefiAccepte(String(formData.get("match_id")), user.id);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Impossible d'annuler ce défi.";
+    redirect(`/challenges?erreur=${encodeURIComponent(message)}`);
+  }
+  revalidatePath("/challenges");
+  revalidatePath("/");
 }
 
 async function annulerProposition(formData: FormData) {
@@ -313,13 +333,12 @@ export default async function ChallengesPage({
     .eq("statut", "en_attente")
     .order("expires_at", { ascending: true });
 
-  // Les défis dont le match est déjà terminé ne sont plus affichés ici : le
-  // résultat (victoire/défaite) vit désormais uniquement dans "Mes derniers
-  // matchs", qui couvre aussi les défis reçus — l'afficher aux deux endroits
-  // était redondant.
+  // Un match déjà terminé (score validé, ou défi accepté ensuite annulé) ne
+  // reste pas ici. Le résultat vit dans "Mes derniers matchs" ; une
+  // annulation n'a plus rien à afficher dans cette liste.
   const envoyesActifs = (envoyes ?? []).filter((c: any) => {
     const match = c.match_id ? matchParId.get(c.match_id) : undefined;
-    return !(match?.statut === "valide" || match?.statut === "valide_auto");
+    return !(match?.statut === "valide" || match?.statut === "valide_auto" || match?.statut === "annule");
   });
 
   return (
@@ -471,7 +490,10 @@ export default async function ChallengesPage({
           const invitation = invitationsParDefi.get(c.id);
           const opponent = sansAdversaire ? undefined : profils.get(c.opponent_id);
           const elo = sansAdversaire ? null : eloParUserId.get(c.opponent_id) ?? null;
+          const matchLie = c.match_id ? matchParId.get(c.match_id) : undefined;
           const accepte = c.statut === "accepted";
+          const accepteAnnulable =
+            accepte && matchLie?.statut === "en_attente" && !matchLie?.score_propose;
 
           let statutLabel: string;
           let statutBadge: string;
@@ -524,6 +546,9 @@ export default async function ChallengesPage({
                     Annuler le défi
                   </button>
                 </form>
+              )}
+              {accepteAnnulable && (
+                <AnnulerDefiAccepteButton matchId={c.match_id} action={annulerAccepte} />
               )}
             </div>
           );
@@ -652,8 +677,11 @@ export default async function ChallengesPage({
                 <div className="score-title">
                   vs <PlayerHoverCard userId={adversaireId}>{nomAffiche(profils.get(adversaireId))}</PlayerHoverCard>
                 </div>
-                {m.tournament && <span className="badge badge--gray">{m.tournament.nom}</span>}
-                {!m.tournament && !m.challenge_id && <span className="badge badge--gray">Match déclaré</span>}
+                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                  {m.challenge_id && <AnnulerDefiAccepteButton matchId={m.id} action={annulerAccepte} />}
+                  {m.tournament && <span className="badge badge--gray">{m.tournament.nom}</span>}
+                  {!m.tournament && !m.challenge_id && <span className="badge badge--gray">Match déclaré</span>}
+                </div>
               </div>
               <div style={{ marginTop: 10 }}>
                 <ScoreEntryForm
