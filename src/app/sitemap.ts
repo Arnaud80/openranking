@@ -29,10 +29,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const supabase = createPublicClient();
 
   // Joueurs : la RPC get_classement_tennis est security definer, appelable par
-  // le rôle anon, et exclut déjà les comptes supprimés (is_deleted) côté
-  // serveur — cf. src/lib/classement.ts. Un select direct sur sport_profiles
-  // ne permettrait pas ce filtrage (public.users n'est pas lisible
-  // publiquement).
+  // le rôle anon, et exclut déjà les comptes supprimés (is_deleted) ainsi que
+  // les inscrits sans match depuis plus de delai_sans_match_mois — cf.
+  // src/lib/classement.ts. Un select direct sur sport_profiles ne permettrait
+  // pas ce filtrage (public.users n'est pas lisible publiquement).
   const { data: joueurs, error: erreurJoueurs } = await supabase.rpc("get_classement_tennis", {
     p_limit: MAX_JOUEURS,
   });
