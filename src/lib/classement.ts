@@ -31,8 +31,9 @@ export type Classement = {
 /**
  * Classement public tennis : top 50 via la RPC get_classement_tennis
  * (security definer, cf. supabase/schema.sql), qui exclut déjà les comptes
- * supprimés (is_deleted = true) et les inscrits sans match validé depuis
- * plus de `delai_sans_match_mois` — un simple filtrage côté client après
+ * supprimés (is_deleted = true) et les inscrits sans match validé dont
+ * l'inscription et la dernière demande de défi datent de plus de
+ * `delai_sans_match_mois` — un simple filtrage côté client après
  * `.limit(50)` casserait la pagination dès qu'un compte du top est
  * retiré, cf. commentaire de la RPC. Enrichi des deltas ELO calculés
  * depuis elo_history (elo_avant du dernier point, cf. migration 029).

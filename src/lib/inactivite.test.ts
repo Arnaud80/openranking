@@ -52,4 +52,17 @@ describe("réglage SQL", () => {
     expect(migration).toContain("score_propose is not null");
     expect(migration).toContain("'valide', 'valide_auto', 'litige', 'contre_proposition'");
   });
+
+  it("prolonge le délai jusqu'à la dernière demande de défi, envoyée ou reçue", () => {
+    const migration = readFileSync(
+      "supabase/migrations/030_compte_fantome_derniere_demande.sql",
+      "utf8"
+    );
+    expect(migration).toContain("c.challenger_id = u.id");
+    expect(migration).toContain("c.opponent_id = u.id");
+    expect(migration).toContain("c.created_at > now() - d.duree");
+    expect(migration).toContain("u.created_at <= now() - d.duree");
+    expect(migration).toContain("challenges_challenger_created_idx");
+    expect(migration).toContain("challenges_opponent_created_idx");
+  });
 });

@@ -76,9 +76,11 @@
 - Historique de progression (graphique). La colonne Δ du classement public montre l'écart du
   dernier match validé, y compris le premier (`elo_history.elo_avant`).
 - Un inscrit sans match validé figure dans le classement public pendant 3 mois
-  (`admin_settings.delai_sans_match_mois`) après la création du compte, puis en sort. Un email le
-  prévient une fois. Le compte et l'ELO de départ restent. Dès qu'un match est validé, il
-  réapparaît. Le compteur « Joueurs openranking » continue de compter ces comptes.
+  (`admin_settings.delai_sans_match_mois`) après la plus récente de ces deux dates : la création
+  du compte, et la dernière demande de défi où il est l'auteur ou l'adversaire. Il en sort ensuite.
+  Un email le prévient une fois. Le compte et l'ELO de départ restent. Une nouvelle demande de défi
+  le fait réapparaître pour un nouveau délai. Dès qu'un match est validé, il reste au classement.
+  Le compteur « Joueurs openranking » continue de compter ces comptes.
 
 ### 4.3 Défis (matchmaking direct)
 - Un joueur peut défier un autre joueur visible dans le classement public.

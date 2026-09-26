@@ -3,7 +3,9 @@
  *
  * La même échéance, `admin_settings.delai_sans_match_mois` (défaut 3), est
  * appliquée en SQL par `get_classement_tennis`, `lister_joueurs_sortie_classement`
- * et `lister_tournois_vides_expires` (migration 028). Ce module ne recalcule
+ * et `lister_tournois_vides_expires` (migrations 028 et 030). Pour le
+ * classement, le délai court depuis la plus récente de l'inscription et de
+ * la dernière demande de défi (envoyée ou reçue). Ce module ne recalcule
  * pas les mois : il porte le défaut affiché dans l'aide et le critère
  * « match joué », revérifié par le batch juste avant une suppression.
  */
