@@ -116,8 +116,10 @@ export default function ClassementEloTennisPage() {
           Sur Openranking, les deux s&apos;articulent : le classement fédéral que vous déclarez à
           l&apos;inscription détermine votre ELO de départ ({ELO_INITIAL_PAR_DEFAUT} si vous n&apos;en
           déclarez pas), puis vos résultats prennent le relais. Sans match validé, ce classement de
-          départ reste visible {DELAI_SANS_MATCH_MOIS_DEFAUT} mois, puis la fiche quitte le classement
-          public jusqu&apos;au premier match validé.{" "}
+          départ reste visible {DELAI_SANS_MATCH_MOIS_DEFAUT} mois après l&apos;inscription, ou
+          jusqu&apos;à {DELAI_SANS_MATCH_MOIS_DEFAUT} mois après la dernière demande de défi envoyée
+          ou reçue. Passé ce délai, la fiche quitte le classement public. Une nouvelle demande de
+          défi la fait revenir, et un match validé l&apos;y maintient.{" "}
           <Link href="/equivalence-classement-fft-elo">
             Voir le tableau de correspondance complet
           </Link>

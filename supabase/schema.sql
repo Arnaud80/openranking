@@ -124,6 +124,11 @@ create table public.challenges (
 create unique index challenges_unique_pending_email on public.challenges (challenger_id, invited_email)
   where statut = 'pending' and invited_email is not null;
 
+-- Dernière demande de défi (classement des comptes sans match) : égalité sur
+-- l'acteur, puis borne sur la date. Couvre aussi les clés étrangères.
+create index challenges_challenger_created_idx on public.challenges (challenger_id, created_at);
+create index challenges_opponent_created_idx on public.challenges (opponent_id, created_at);
+
 -- Un joueur ne peut avoir plus de 3 défis "pending" envoyés simultanément (contrainte applicative,
 -- vérifiée côté backend/RLS function ci-dessous plutôt qu'en contrainte SQL pure).
 
@@ -373,7 +378,7 @@ insert into public.admin_settings (cle, valeur, description) values
   ('delai_reponse_defi_non_inscrit_heures', '168'::jsonb, 'Délai (en heures) avant expiration d''un défi envoyé à un joueur non encore inscrit (email ou lien). 168 h = 7 jours.'),
   ('delai_validation_score_heures', '72'::jsonb, 'Délai (en heures) sans réaction avant validation automatique d''un score non contesté'),
   ('delai_premier_score_heures', '720'::jsonb, 'Délai (en heures) après acceptation d''un défi sans qu''aucun score ne soit saisi, avant annulation automatique du match'),
-  ('delai_sans_match_mois', '3'::jsonb, 'Mois sans match validé avant de sortir du classement public, et mois après la date de fin d''un tournoi sans match joué avant sa suppression.');
+  ('delai_sans_match_mois', '3'::jsonb, 'Mois sans match validé et sans demande de défi (envoyée ou reçue) avant de sortir du classement public, et mois après la date de fin d''un tournoi sans match joué avant sa suppression.');
 
 -- ============================================================
 -- ROW LEVEL SECURITY
@@ -922,8 +927,10 @@ $$;
 -- dès qu'un compte du top est supprimé.
 --
 -- Un inscrit sans match validé n'y figure que pendant delai_sans_match_mois
--- (défaut 3, même valeur que DELAI_SANS_MATCH_MOIS_DEFAUT) après
--- users.created_at. Le compteur count_active_players, lui, continue de
+-- (défaut 3, même valeur que DELAI_SANS_MATCH_MOIS_DEFAUT) après la plus
+-- récente de ces deux dates : users.created_at, et la dernière ligne
+-- challenges où il est challenger ou adversaire. Sans demande de défi, seule
+-- l'inscription compte. Le compteur count_active_players, lui, continue de
 -- compter tous les comptes non supprimés : sortir du classement n'efface
 -- pas le joueur. Le délai est inliné (pas de helper) pour que l'appel anon
 -- de cette fonction ne dépende pas des droits d'une autre fonction.
@@ -940,27 +947,42 @@ security definer
 set search_path = public
 stable
 as $$
+  with delai as (
+    select make_interval(months => coalesce(
+      (select (valeur #>> '{}')::integer from public.admin_settings where cle = 'delai_sans_match_mois'),
+      3
+    )) as duree
+  )
   select sp.id, sp.user_id, sp.elo_rating, sp.elo_k_factor, sp.nb_matchs_joues
   from public.sport_profiles sp
   join public.users u on u.id = sp.user_id
+  cross join delai d
   where sp.sport = 'tennis'
     and u.is_deleted = false
     and (
       sp.nb_matchs_joues > 0
-      or u.created_at + make_interval(months => coalesce(
-        (select (valeur #>> '{}')::integer from public.admin_settings where cle = 'delai_sans_match_mois'),
-        3
-      )) > now()
+      or u.created_at > now() - d.duree
+      or exists (
+        select 1 from public.challenges c
+        where c.challenger_id = u.id
+          and c.created_at > now() - d.duree
+      )
+      or exists (
+        select 1 from public.challenges c
+        where c.opponent_id = u.id
+          and c.created_at > now() - d.duree
+      )
     )
   order by sp.elo_rating desc
   -- Borne serveur (faille L1) : empêche un dump massif via un p_limit énorme.
   limit least(coalesce(p_limit, 50), 500);
 $$;
 
--- Comptes à prévenir qu'ils ont quitté le classement : 0 match, échéance
--- dépassée, email pas encore envoyé. Réservé au batch (service_role) : la
--- fonction renvoie des emails. Le retour au classement ne passe pas par
--- cette liste — get_classement_tennis relit nb_matchs_joues.
+-- Comptes à prévenir qu'ils ont quitté le classement : 0 match, inscription
+-- et dernière demande de défi plus vieilles que le délai, email pas encore
+-- envoyé. Réservé au batch (service_role) : la fonction renvoie des emails.
+-- Un nouveau défi ou un match validé les réaffiche via get_classement_tennis,
+-- sans passer par cette liste et sans effacer le tampon d'email.
 create or replace function public.lister_joueurs_sortie_classement()
 returns table (user_id uuid, email text)
 language sql
@@ -968,16 +990,30 @@ security definer
 set search_path = public
 stable
 as $$
+  with delai as (
+    select make_interval(months => coalesce(
+      (select (valeur #>> '{}')::integer from public.admin_settings where cle = 'delai_sans_match_mois'),
+      3
+    )) as duree
+  )
   select u.id, u.email
   from public.users u
   join public.sport_profiles sp on sp.user_id = u.id and sp.sport = 'tennis'
+  cross join delai d
   where u.is_deleted = false
     and u.classement_sortie_notifiee_at is null
     and sp.nb_matchs_joues = 0
-    and u.created_at + make_interval(months => coalesce(
-      (select (valeur #>> '{}')::integer from public.admin_settings where cle = 'delai_sans_match_mois'),
-      3
-    )) <= now();
+    and u.created_at <= now() - d.duree
+    and not exists (
+      select 1 from public.challenges c
+      where c.challenger_id = u.id
+        and c.created_at > now() - d.duree
+    )
+    and not exists (
+      select 1 from public.challenges c
+      where c.opponent_id = u.id
+        and c.created_at > now() - d.duree
+    );
 $$;
 
 -- Tournois ouverts ou privés dont la date de fin + N mois est passée et où
