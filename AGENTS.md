@@ -642,10 +642,12 @@ run with an active user session:
   — `match_proposals` encore `en_attente` passées `expires_at` (7 j) deviennent `expiree`, invitation
   associée aussi, l'auteur est notifié. Pas de validation auto : il n'y a pas encore de ligne
   `matches`. Per-row try/catch, `{ traites, echecs }`.
-- `runSortieClassementBatch` (`classement-inactivite.ts`, migration `028`) — email unique aux
-  inscrits sans match dont l'échéance `delai_sans_match_mois` est dépassée (RPC
+- `runSortieClassementBatch` (`classement-inactivite.ts`, migrations `028` et `030`) — email
+  unique aux inscrits sans match validé dont l'inscription et la dernière demande de défi
+  (challenger ou adversaire, tout statut) dépassent `delai_sans_match_mois` (RPC
   `lister_joueurs_sortie_classement`, service-role only). Pose
-  `classement_sortie_notifiee_at` seulement si l'email est parti. `{ notifies, echecs }`.
+  `classement_sortie_notifiee_at` seulement si l'email est parti. Un nouveau défi les réaffiche
+  sans second email. `{ notifies, echecs }`.
 - `runTournoisVidesBatch` (`tournaments.ts`, migration `028`) — tournoi public ou privé avec une
   `date_fin`, aucun match joué (score saisi, ou statut `valide` / `valide_auto` / `litige` /
   `contre_proposition`) au-delà de `date_fin` + `delai_sans_match_mois`. RPC
@@ -1046,14 +1048,18 @@ since there'd be no way to backfill the players who'd have been pushed into the 
 This only removes the deleted player themselves from ranking/count — their already-validated match
 history stays visible to their opponents under "Joueur supprimé" (`nomAffiche()`, unchanged).
 
-**Inscrits sans match validé** (migration `028_sortie_classement_et_tournois_vides.sql`) : ils
-restent dans `get_classement_tennis` pendant `admin_settings.delai_sans_match_mois` (défaut 3 mois
-calendaires après `users.created_at`), puis en sortent. Le sitemap, qui passe par cette RPC, les
-perd en même temps. `count_active_players` continue de les compter : le compte n'est pas supprimé.
-Le batch `runSortieClassementBatch` envoie un seul email (tampon
-`users.classement_sortie_notifiee_at`, protégé par `trg_protege_user`, réservé au service-role) ;
-un échec d'envoi ne pose pas le tampon. Dès qu'un match est validé (`nb_matchs_joues > 0`), la RPC
-les réaffiche, sans effacer le tampon. La fiche `/players/[id]` reste accessible par son lien.
+**Inscrits sans match validé** (migrations `028_sortie_classement_et_tournois_vides.sql` et
+`030_compte_fantome_derniere_demande.sql`) : ils restent dans `get_classement_tennis` pendant
+`admin_settings.delai_sans_match_mois` (défaut 3 mois calendaires) après la plus récente de
+`users.created_at` et de la dernière ligne `challenges` où ils sont `challenger_id` ou
+`opponent_id` (tout statut, y compris refusé, expiré ou annulé). Sans aucune demande, seule
+l'inscription compte. Le sitemap, qui passe par cette RPC, les perd en même temps.
+`count_active_players` continue de les compter : le compte n'est pas supprimé. Le batch
+`runSortieClassementBatch` envoie un seul email (tampon `users.classement_sortie_notifiee_at`,
+protégé par `trg_protege_user`, réservé au service-role) ; un échec d'envoi ne pose pas le tampon.
+Une nouvelle demande de défi les réaffiche pour un nouveau délai, sans effacer le tampon et donc
+sans second email. Dès qu'un match est validé (`nb_matchs_joues > 0`), la RPC les garde, sans
+effacer le tampon. La fiche `/players/[id]` reste accessible par son lien.
 
 **Convention: every ELO display gets a `classement_federal` hover tooltip** (established
 2026-07-25) — a plain `title={classementFederal ? \`Classement fédéral : ${classementFederal}\` :

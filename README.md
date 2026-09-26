@@ -151,7 +151,7 @@ attente de réaction, génération automatique du tirage des tournois dont la da
 est dépassée, expiration des invitations de tournoi non traitées, rappel quotidien aux joueurs
 ayant un match de tournoi à jouer, clôture des poules dont tous les matchs sont terminés (filet
 de sécurité de la clôture en temps réel effectuée à la validation du dernier score), email aux
-inscrits sans match qui quittent le classement public au bout de 3 mois, et suppression des
+inscrits sans match ni demande de défi depuis 3 mois qui quittent le classement public, et suppression des
 tournois sans match joué 3 mois après leur date de fin — cf. AGENTS.md,
 section "Scheduled batches", pour le détail de chaque fonction. Protégé par la variable d'env `CRON_SECRET` (voir `.env.example` et section
 "Secrets à configurer" ci-dessous) : Vercel Cron l'envoie automatiquement en
@@ -314,7 +314,9 @@ Côté performance (les Core Web Vitals sont un critère de classement) :
 - Page de profil public par joueur (`/players/[id]`) et carte d'identification au survol de son nom
   (classement, tournois, défis) avec lien de contact cliquable et copie en un clic des coordonnées
 - Classement ELO public avec K-factor transparent (page d'accueil). Un inscrit sans match validé
-  en sort au bout de 3 mois (un email le prévient) et y revient dès qu'un match est validé. Un
+  en sort quand son inscription et sa dernière demande de défi (envoyée ou reçue) datent de plus
+  de 3 mois (un email le prévient). Une nouvelle demande le fait revenir ; un match validé l'y
+  maintient. Un
   tournoi public ou privé sans match joué est supprimé 3 mois après sa date de fin.
 - Défis directs (limite de 3 défis en attente + 3 matchs en cours en parallèle, annulation par le
   challenger, pas de double invitation à la même personne, délai de réponse 72h), lançables depuis
