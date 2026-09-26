@@ -2225,6 +2225,9 @@ details.counter form {
   width: 300px;
   max-width: calc(100vw - 16px);
   max-height: calc(100vh - 16px);
+  /* Un défilement au bout de la carte ne doit pas enchaîner sur la page :
+     ce scroll fermerait la carte pendant la lecture du message. */
+  overscroll-behavior: contain;
   overflow-y: auto;
   background: #fff;
   border: 1px solid var(--card-border);
@@ -2302,6 +2305,13 @@ details.counter form {
   /* .field textarea impose 140px, trop haut pour un popover de 300px. */
   min-height: 0;
   resize: vertical;
+}
+@media (max-width: 900px), (hover: none) {
+  .player-card-defi textarea {
+    /* Sous 16px, iOS zoome la page au focus. Ce zoom émet un scroll et
+       fermait la carte au moment d'écrire le message. */
+    font-size: 16px;
+  }
 }
 .player-card-defi .pill {
   align-self: flex-start;
