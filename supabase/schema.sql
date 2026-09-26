@@ -32,6 +32,9 @@ create table public.users (
   blocked_message text,
   is_deleted boolean not null default false, -- suppression de compte = anonymisation en place, jamais un DELETE (cf. src/lib/account.ts)
   deleted_at timestamptz,
+  -- Email « plus dans le classement » déjà envoyé. Null = pas encore notifié.
+  -- Le retour au classement se fait tout seul dès qu'un match est validé.
+  classement_sortie_notifiee_at timestamptz,
   created_at timestamptz not null default now()
 );
 
@@ -54,6 +57,9 @@ create table public.elo_history (
   id uuid primary key default uuid_generate_v4(),
   sport_profile_id uuid not null references public.sport_profiles(id) on delete cascade,
   elo_rating numeric not null,
+  -- Cote du profil juste avant ce match. Posée par apply_elo_update pour que
+  -- le delta du classement existe dès le premier match validé (migration 029).
+  elo_avant numeric,
   match_id uuid, -- référence logique vers matches.id (pas de FK stricte pour permettre litige/annulation)
   recorded_at timestamptz not null default now()
 );
@@ -117,6 +123,11 @@ create table public.challenges (
 
 create unique index challenges_unique_pending_email on public.challenges (challenger_id, invited_email)
   where statut = 'pending' and invited_email is not null;
+
+-- Dernière demande de défi (classement des comptes sans match) : égalité sur
+-- l'acteur, puis borne sur la date. Couvre aussi les clés étrangères.
+create index challenges_challenger_created_idx on public.challenges (challenger_id, created_at);
+create index challenges_opponent_created_idx on public.challenges (opponent_id, created_at);
 
 -- Un joueur ne peut avoir plus de 3 défis "pending" envoyés simultanément (contrainte applicative,
 -- vérifiée côté backend/RLS function ci-dessous plutôt qu'en contrainte SQL pure).
@@ -366,7 +377,8 @@ insert into public.admin_settings (cle, valeur, description) values
   ('delai_reponse_defi_heures', '72'::jsonb, 'Délai avant refus automatique d''un défi'),
   ('delai_reponse_defi_non_inscrit_heures', '168'::jsonb, 'Délai (en heures) avant expiration d''un défi envoyé à un joueur non encore inscrit (email ou lien). 168 h = 7 jours.'),
   ('delai_validation_score_heures', '72'::jsonb, 'Délai (en heures) sans réaction avant validation automatique d''un score non contesté'),
-  ('delai_premier_score_heures', '720'::jsonb, 'Délai (en heures) après acceptation d''un défi sans qu''aucun score ne soit saisi, avant annulation automatique du match');
+  ('delai_premier_score_heures', '720'::jsonb, 'Délai (en heures) après acceptation d''un défi sans qu''aucun score ne soit saisi, avant annulation automatique du match'),
+  ('delai_sans_match_mois', '3'::jsonb, 'Mois sans match validé et sans demande de défi (envoyée ou reçue) avant de sortir du classement public, et mois après la date de fin d''un tournoi sans match joué avant sa suppression.');
 
 -- ============================================================
 -- ROW LEVEL SECURITY
@@ -399,8 +411,9 @@ create policy "Un utilisateur peut modifier son propre profil"
   on public.users for update
   using (auth.uid() = id)
   with check (auth.uid() = id);
-  -- Colonnes sensibles (id, is_deleted/deleted_at, is_blocked/blocked_message)
-  -- protégées en plus par le trigger trg_protege_user (cf. plus bas).
+  -- Colonnes sensibles (id, is_deleted/deleted_at, is_blocked/blocked_message,
+  -- classement_sortie_notifiee_at) protégées en plus par le trigger
+  -- trg_protege_user (cf. plus bas).
 
 create policy "Sport profiles lisibles publiquement (classement public)"
   on public.sport_profiles for select
@@ -819,8 +832,10 @@ begin
     set elo_rating = p_new_elo, nb_matchs_joues = p_nb_matchs_joues
     where id = p_sport_profile_id;
 
-  insert into public.elo_history (sport_profile_id, elo_rating, match_id)
-    values (p_sport_profile_id, p_new_elo, p_match_id);
+  -- elo_avant est la cote encore en place avant cet update : le delta affiché
+  -- (dernier elo_rating − elo_avant) existe dès le premier match.
+  insert into public.elo_history (sport_profile_id, elo_rating, elo_avant, match_id)
+    values (p_sport_profile_id, p_new_elo, v_profile.elo_rating, p_match_id);
 end;
 $$;
 
@@ -910,6 +925,15 @@ $$;
 -- get_public_profiles ci-dessus, résolue de la même façon plutôt que par un
 -- over-fetch + filtrage côté client, qui casserait la pagination du top 50
 -- dès qu'un compte du top est supprimé.
+--
+-- Un inscrit sans match validé n'y figure que pendant delai_sans_match_mois
+-- (défaut 3, même valeur que DELAI_SANS_MATCH_MOIS_DEFAUT) après la plus
+-- récente de ces deux dates : users.created_at, et la dernière ligne
+-- challenges où il est challenger ou adversaire. Sans demande de défi, seule
+-- l'inscription compte. Le compteur count_active_players, lui, continue de
+-- compter tous les comptes non supprimés : sortir du classement n'efface
+-- pas le joueur. Le délai est inliné (pas de helper) pour que l'appel anon
+-- de cette fonction ne dépende pas des droits d'une autre fonction.
 create or replace function public.get_classement_tennis(p_limit integer)
 returns table (
   profile_id uuid,
@@ -923,13 +947,107 @@ security definer
 set search_path = public
 stable
 as $$
+  with delai as (
+    select make_interval(months => coalesce(
+      (select (valeur #>> '{}')::integer from public.admin_settings where cle = 'delai_sans_match_mois'),
+      3
+    )) as duree
+  )
   select sp.id, sp.user_id, sp.elo_rating, sp.elo_k_factor, sp.nb_matchs_joues
   from public.sport_profiles sp
   join public.users u on u.id = sp.user_id
-  where sp.sport = 'tennis' and u.is_deleted = false
+  cross join delai d
+  where sp.sport = 'tennis'
+    and u.is_deleted = false
+    and (
+      sp.nb_matchs_joues > 0
+      or u.created_at > now() - d.duree
+      or exists (
+        select 1 from public.challenges c
+        where c.challenger_id = u.id
+          and c.created_at > now() - d.duree
+      )
+      or exists (
+        select 1 from public.challenges c
+        where c.opponent_id = u.id
+          and c.created_at > now() - d.duree
+      )
+    )
   order by sp.elo_rating desc
   -- Borne serveur (faille L1) : empêche un dump massif via un p_limit énorme.
   limit least(coalesce(p_limit, 50), 500);
+$$;
+
+-- Comptes à prévenir qu'ils ont quitté le classement : 0 match, inscription
+-- et dernière demande de défi plus vieilles que le délai, email pas encore
+-- envoyé. Réservé au batch (service_role) : la fonction renvoie des emails.
+-- Un nouveau défi ou un match validé les réaffiche via get_classement_tennis,
+-- sans passer par cette liste et sans effacer le tampon d'email.
+create or replace function public.lister_joueurs_sortie_classement()
+returns table (user_id uuid, email text)
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  with delai as (
+    select make_interval(months => coalesce(
+      (select (valeur #>> '{}')::integer from public.admin_settings where cle = 'delai_sans_match_mois'),
+      3
+    )) as duree
+  )
+  select u.id, u.email
+  from public.users u
+  join public.sport_profiles sp on sp.user_id = u.id and sp.sport = 'tennis'
+  cross join delai d
+  where u.is_deleted = false
+    and u.classement_sortie_notifiee_at is null
+    and sp.nb_matchs_joues = 0
+    and u.created_at <= now() - d.duree
+    and not exists (
+      select 1 from public.challenges c
+      where c.challenger_id = u.id
+        and c.created_at > now() - d.duree
+    )
+    and not exists (
+      select 1 from public.challenges c
+      where c.opponent_id = u.id
+        and c.created_at > now() - d.duree
+    );
+$$;
+
+-- Tournois ouverts ou privés dont la date de fin + N mois est passée et où
+-- aucun match n'a été joué (score saisi, ou statut de résultat — même liste
+-- que matchCompteCommeJoue). La suppression elle-même est faite par le batch,
+-- qui peut ainsi simuler un dry-run.
+create or replace function public.lister_tournois_vides_expires()
+returns table (
+  id uuid,
+  nom text,
+  date_fin date,
+  organisateur_id uuid
+)
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select t.id, t.nom, t.date_fin, t.organisateur_id
+  from public.tournaments t
+  where t.date_fin is not null
+    and (t.date_fin + make_interval(months => coalesce(
+      (select (valeur #>> '{}')::integer from public.admin_settings where cle = 'delai_sans_match_mois'),
+      3
+    )))::date <= current_date
+    and not exists (
+      select 1
+      from public.matches m
+      where m.tournament_id = t.id
+        and (
+          m.score_propose is not null
+          or m.statut in ('valide', 'valide_auto', 'litige', 'contre_proposition')
+        )
+    );
 $$;
 
 create or replace function public.count_active_players(p_sport text)
@@ -1643,6 +1761,9 @@ begin
      or new.blocked_message is distinct from old.blocked_message then
     raise exception 'Le statut de blocage est réservé à la modération';
   end if;
+  if new.classement_sortie_notifiee_at is distinct from old.classement_sortie_notifiee_at then
+    raise exception 'La notification de sortie du classement est gérée par le serveur';
+  end if;
   return new;
 end;
 $$;
@@ -2179,3 +2300,9 @@ grant execute on function public.refuser_invitation_match(text) to anon, authent
 -- trigger continue de tourner avec les droits du propriétaire de la table.
 revoke execute on function public.handle_new_user() from anon, authenticated, public;
 revoke execute on function public.protege_challenge_opponent() from anon, authenticated, public;
+revoke execute on function public.protege_colonnes_sensibles_user() from anon, authenticated, public;
+revoke execute on function public.lister_joueurs_sortie_classement() from anon, authenticated, public;
+revoke execute on function public.lister_tournois_vides_expires() from anon, authenticated, public;
+
+grant execute on function public.lister_joueurs_sortie_classement() to service_role;
+grant execute on function public.lister_tournois_vides_expires() to service_role;

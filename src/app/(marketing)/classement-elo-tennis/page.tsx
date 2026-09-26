@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { expectedScore, kFactorFor, ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
+import { DELAI_SANS_MATCH_MOIS_DEFAUT } from "@/lib/inactivite";
 import { canonique } from "@/lib/seo";
 import { CtaInscription } from "../cta";
 
@@ -107,14 +108,18 @@ export default function ClassementEloTennisPage() {
       <section>
         <h2>ELO et classement fédéral</h2>
         <p>
-          Un classement fédéral est recalculé une fois par an à partir des seuls matchs de
+          Un classement fédéral est recalculé une fois par mois à partir des seuls matchs de
           compétition officielle. Un classement ELO bouge après chaque match, y compris entre deux
           joueurs qui se sont simplement donné rendez-vous.
         </p>
         <p>
           Sur Openranking, les deux s&apos;articulent : le classement fédéral que vous déclarez à
           l&apos;inscription détermine votre ELO de départ ({ELO_INITIAL_PAR_DEFAUT} si vous n&apos;en
-          déclarez pas), puis vos résultats prennent le relais.{" "}
+          déclarez pas), puis vos résultats prennent le relais. Sans match validé, ce classement de
+          départ reste visible {DELAI_SANS_MATCH_MOIS_DEFAUT} mois après l&apos;inscription, ou
+          jusqu&apos;à {DELAI_SANS_MATCH_MOIS_DEFAUT} mois après la dernière demande de défi envoyée
+          ou reçue. Passé ce délai, la fiche quitte le classement public. Une nouvelle demande de
+          défi la fait revenir, et un match validé l&apos;y maintient.{" "}
           <Link href="/equivalence-classement-fft-elo">
             Voir le tableau de correspondance complet
           </Link>
