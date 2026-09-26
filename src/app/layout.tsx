@@ -150,19 +150,19 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 {avatarUrl ? <PhotoProfil url={avatarUrl} taille={36} /> : initiales(nomJoueur)}
               </Link>
             )}
-            <span className="header-action-inline">
-              {user ? (
+            {user ? (
+              <span className="header-action-inline">
                 <form action={seDeconnecter}>
                   <button type="submit" className="header-action" style={{ cursor: "pointer" }}>
                     Déconnexion
                   </button>
                 </form>
-              ) : (
-                <Link href="/login" className="header-action">
-                  Connexion
-                </Link>
-              )}
-            </span>
+              </span>
+            ) : (
+              <Link href="/login" className="header-action">
+                Se connecter
+              </Link>
+            )}
             <HeaderMenu>
               <summary className="header-menu-btn" aria-label="Menu">
                 ☰
@@ -174,7 +174,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                     <button type="submit">Déconnexion</button>
                   </form>
                 ) : (
-                  <Link href="/login">Connexion</Link>
+                  <Link href="/login">Se connecter</Link>
                 )}
               </div>
             </HeaderMenu>
