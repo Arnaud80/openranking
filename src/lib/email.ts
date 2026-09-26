@@ -1,5 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import packageJson from "../../package.json";
+import { sendPush, type ResultatPush } from "@/lib/push";
 
 const RESEND_API_KEY = process.env.RESEND_API_KEY;
 const FROM = "Openranking <no-reply@openranking.fr>";
@@ -70,6 +71,51 @@ export async function sendEmail(
  * standard. Le client admin (service-role) contourne cette RLS — même
  * pattern que inviteByEmail dans tournaments.ts, réservé au code serveur.
  */
+export type ContenuNotification = {
+  sujet: string;
+  titre: string;
+  messageHtml: string;
+  url: string;
+  cta: string;
+  apresCtaHtml?: string;
+};
+
+export type ResultatNotification = { emailOk: boolean; push: ResultatPush };
+
+/**
+ * E-mail + notification du téléphone pour un compte inscrit. L'e-mail part
+ * comme avant. La notification reprend l'objet et la phrase courte (pas le
+ * message personnel, qui reste dans `apresCtaHtml`). Un joueur sans
+ * abonnement ne reçoit que l'e-mail. L'échec d'un canal n'empêche pas l'autre.
+ */
+export async function notifierJoueur(
+  userId: string,
+  contenu: ContenuNotification,
+  dryRun = false
+): Promise<ResultatNotification> {
+  const html = emailTemplate(
+    contenu.titre,
+    contenu.messageHtml,
+    contenu.url,
+    contenu.cta,
+    contenu.apresCtaHtml ?? ""
+  );
+  const email = await getUserEmail(userId);
+  const emailOk = await sendEmail(email, contenu.sujet, html, dryRun);
+  let push: ResultatPush = { envoyes: 0, echecs: 0, abonnes: 0 };
+  try {
+    push = await sendPush(
+      userId,
+      { sujet: contenu.sujet, messageHtml: contenu.messageHtml, url: contenu.url },
+      dryRun
+    );
+  } catch (err) {
+    console.error("[push] échec inattendu :", err);
+    push = { envoyes: 0, echecs: 1, abonnes: 0 };
+  }
+  return { emailOk, push };
+}
+
 export async function getUserEmail(userId: string): Promise<string | null> {
   const admin = createAdminClient();
   const { data } = await admin.from("users").select("email").eq("id", userId).single();

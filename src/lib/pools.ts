@@ -3,7 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { awardTrophies } from "@/lib/trophies";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { nomAffiche } from "@/lib/format";
-import { echapperHtml, emailTemplate, getUserEmail, sendEmail } from "@/lib/email";
+import { echapperHtml, notifierJoueur } from "@/lib/email";
 import { siteOrigin } from "@/lib/site";
 
 type AnySupabaseClient = ReturnType<typeof createClient> | ReturnType<typeof createAdminClient>;
@@ -109,19 +109,15 @@ export async function cloturerPouleSiTerminee(
   if (tournoi?.organisateur_id) destinataires.add(tournoi.organisateur_id);
 
   await Promise.all(
-    [...destinataires].map(async (userId) => {
-      const email = await getUserEmail(userId);
-      await sendEmail(
-        email,
+    [...destinataires].map((userId) =>
+      notifierJoueur(userId, {
         sujet,
-        emailTemplate(
-          "Poule terminée",
-          message,
-          `${siteOrigin()}/tournaments/${pool.tournament_id}`,
-          "Voir le classement de la poule"
-        )
-      );
-    })
+        titre: "Poule terminée",
+        messageHtml: message,
+        url: `${siteOrigin()}/tournaments/${pool.tournament_id}`,
+        cta: "Voir le classement de la poule",
+      })
+    )
   );
 
   for (const c of classes) {
