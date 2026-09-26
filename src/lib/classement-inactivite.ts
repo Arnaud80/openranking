@@ -1,6 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { emailTemplate, sendEmail } from "@/lib/email";
+import { notifierJoueur } from "@/lib/email";
 import { lireDelaiSansMatchMois } from "@/lib/inactivite";
 import { siteOrigin } from "@/lib/site";
 
@@ -13,8 +13,10 @@ type JoueurSortie = { user_id: string; email: string | null };
  * classement public : 0 match validé, et ni l'inscription ni une demande de
  * défi (envoyée ou reçue) dans les `delai_sans_match_mois` derniers mois.
  * La liste vient de la RPC (même échéance que `get_classement_tennis`).
- * L'email parti, `classement_sortie_notifiee_at` est posé — un échec
- * d'envoi ne pose pas le tampon, le lendemain réessaie. Un nouveau défi ou
+ * L'e-mail ou la notification partis, `classement_sortie_notifiee_at` est
+ * posé — un échec des deux ne pose pas le tampon, le lendemain réessaie.
+ * Sans adresse et sans téléphone abonné, le tampon est posé quand même :
+ * il n'y a rien à renvoyer. Un nouveau défi ou
  * un match validé les fait revenir sans effacer ce tampon : l'email ne
  * part qu'une fois.
  *
@@ -64,28 +66,17 @@ export async function runSortieClassementBatch(
         continue;
       }
 
-      // Pas d'adresse : rien à envoyer, et rien à réessayer chaque nuit.
-      if (!joueur.email) {
-        const { error: stampVide } = await supabase
-          .from("users")
-          .update({ classement_sortie_notifiee_at: new Date().toISOString() })
-          .eq("id", joueur.user_id)
-          .is("classement_sortie_notifiee_at", null);
-        if (stampVide) throw stampVide;
-        continue;
-      }
-
-      const envoye = await sendEmail(
-        joueur.email,
-        "Vous n'apparaissez plus dans le classement",
-        emailTemplate(
-          "Vous n'apparaissez plus dans le classement",
-          `Vous êtes inscrit depuis plus de ${mois} mois et aucun match n'a été validé. Aucune demande de défi vous concernant, envoyée par vous ou par un autre joueur, n'a été faite au cours de ces ${mois} mois. Vous n'apparaissez plus dans le classement public. Votre compte et votre ELO de départ restent inchangés. Une nouvelle demande de défi vous y ramène. Dès qu'un match est validé, vous y restez.`,
-          `${siteOrigin()}/challenges`,
-          "Jouer un match"
-        )
-      );
-      if (!envoye) {
+      const phrase = `Vous êtes inscrit depuis plus de ${mois} mois et aucun match n'a été validé. Aucune demande de défi vous concernant, envoyée par vous ou par un autre joueur, n'a été faite au cours de ces ${mois} mois. Vous n'apparaissez plus dans le classement public. Votre compte et votre ELO de départ restent inchangés. Une nouvelle demande de défi vous y ramène. Dès qu'un match est validé, vous y restez.`;
+      const resultat = await notifierJoueur(joueur.user_id, {
+        sujet: "Vous n'apparaissez plus dans le classement",
+        titre: "Vous n'apparaissez plus dans le classement",
+        messageHtml: phrase,
+        url: `${siteOrigin()}/challenges`,
+        cta: "Jouer un match",
+      });
+      const informe = resultat.emailOk || resultat.push.envoyes > 0;
+      const rienAEnvoyer = !joueur.email && resultat.push.abonnes === 0;
+      if (!informe && !rienAEnvoyer) {
         echecs++;
         continue;
       }

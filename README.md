@@ -142,6 +142,12 @@ séparée. Sans cette variable, ces emails sont simplement loggés au lieu d'êt
 dev local, mais à bien renseigner sur Vercel (Preview **et** Production, cf. note sur le scope des
 variables d'env plus bas) pour qu'ils partent réellement en préprod/prod.
 
+Les mêmes alertes, pour un compte déjà inscrit, partent aussi en notification sur le
+téléphone si le joueur l'a activée depuis son profil (`VAPID_PUBLIC_KEY` et
+`VAPID_PRIVATE_KEY`, voir `.env.example`). Le site peut être ajouté à l'écran d'accueil
+(Android : bouton « Installer » ; iPhone : Partager, puis « Sur l'écran d'accueil »). Sur
+iPhone, la notification ne fonctionne qu'une fois l'icône ouverte depuis l'écran d'accueil.
+
 ## Batchs planifiés (Vercel Cron)
 
 `vercel.json` déclare un Cron Job Vercel quotidien (`0 3 * * *`) qui appelle `GET /api/cron`
@@ -240,6 +246,11 @@ environnements Preview et Production :
   « balise HTML »), injecté dans `<meta name="google-site-verification">`. À définir sur le
   scope Production uniquement : préprod et previews sont en `noindex` (cf. section
   "Référencement (SEO)" ci-dessous).
+- `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` — paire qui signe les notifications du
+  téléphone (`src/lib/push.ts`). Générée une fois (`npx web-push generate-vapid-keys`),
+  jamais commitée. Sans elle, l'ajout à l'écran d'accueil fonctionne et le bouton
+  « Activer les notifications » reste masqué. À définir en local et sur Vercel
+  (Preview et Production).
 - `CRON_SECRET` — protège `/api/cron` (cf. section "Batchs planifiés" ci-dessus). Généré soi-même
   (ex. `openssl rand -hex 32`), à définir sur Vercel uniquement, jamais dans `.env.local`.
 - `VERCEL_AUTOMATION_BYPASS_SECRET` — généré par Vercel (Project Settings > Deployment Protection >

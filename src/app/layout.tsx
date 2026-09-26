@@ -10,6 +10,7 @@ import { initiales, nomAffiche } from "@/lib/format";
 import { IS_INDEXABLE, SITE_NAME, SITE_URL } from "@/lib/seo";
 import { JsonLd } from "@/components/json-ld";
 import { PhotoProfil } from "@/components/avatar";
+import { InstallerApplication } from "@/components/installer-application";
 import packageJson from "../../package.json";
 import "./globals.css";
 
@@ -62,6 +63,17 @@ export const metadata: Metadata = {
   },
   // Préprod et previews sont derrière le SSO Vercel, mais on pose le noindex
   // explicitement plutôt que de s'en remettre à cette protection.
+  appleWebApp: {
+    capable: true,
+    title: SITE_NAME,
+    statusBarStyle: "default",
+  },
+  other: {
+    "mobile-web-app-capable": "yes",
+  },
+  icons: {
+    apple: [{ url: "/brand/apple-touch-icon.png", sizes: "180x180" }],
+  },
   robots: IS_INDEXABLE
     ? {
         index: true,
@@ -180,6 +192,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </HeaderMenu>
           </div>
         </header>
+        <InstallerApplication
+          variante="bandeau"
+          clePublique={process.env.VAPID_PUBLIC_KEY ?? ""}
+          connecte={!!user}
+        />
         <main>{children}</main>
         {/* Maillage interne : c'est ce bloc, présent sur chaque page, qui
             transmet de l'autorité aux pages éditoriales — sans lui elles ne

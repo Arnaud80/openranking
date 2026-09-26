@@ -78,6 +78,12 @@ const nextConfig = {
         ],
       },
       {
+        // Le service worker doit être revalidé à chaque visite, sinon un
+        // téléphone garde une ancienne version qui n'affiche pas les notifications.
+        source: "/sw.js",
+        headers: [{ key: "Cache-Control", value: "no-cache" }],
+      },
+      {
         // Ressources statiques de public/ : elles n'ont pas d'empreinte dans
         // leur nom (contrairement aux fichiers de /_next/static, déjà en
         // immutable), donc rien ne les met en cache sans cette règle.

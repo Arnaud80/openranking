@@ -40,6 +40,11 @@ const FAQ: { question: string; reponse: string }[] = [
       "Oui, tout le monde figure dans un classement unique, sans catégories séparées. Un vivier unique rend beaucoup plus facile la recherche d'un adversaire de son niveau. Chacun peut néanmoins indiquer dans son profil ne vouloir jouer que des rencontres non mixtes : les défis et inscriptions incompatibles sont alors bloqués.",
   },
   {
+    question: "Puis-je être prévenu sur mon téléphone ?",
+    reponse:
+      "Oui. Depuis votre profil, section « Sur votre téléphone », ajoutez Openranking à l'écran d'accueil puis activez les notifications. Vous recevez alors la même alerte que par email : défi, score, tournoi. Sur iPhone, les notifications ne partent qu'une fois l'icône ajoutée à l'écran d'accueil et l'application ouverte depuis cette icône.",
+  },
+  {
     question: "Que se passe-t-il si mon adversaire ne valide pas le score ?",
     reponse:
       "Un rappel lui est envoyé, puis le score proposé est validé automatiquement au bout de 72 heures sans réaction de sa part.",
@@ -136,7 +141,7 @@ export default async function AidePage() {
             <a href="#profil">Mon profil</a>
           </li>
           <li>
-            <a href="#notifications">Notifications par email</a>
+            <a href="#notifications">Notifications</a>
           </li>
           <li>
             <a href="#faq">Questions fréquentes</a>
@@ -513,7 +518,7 @@ export default async function AidePage() {
       </section>
 
       <section id="notifications">
-        <h2>Notifications par email</h2>
+        <h2>Notifications</h2>
         <p>
           Openranking vous envoie un email lors des principales actions qui vous concernent :
           réception d&apos;un défi ou réponse à celui-ci, proposition ou validation d&apos;un
@@ -521,6 +526,14 @@ export default async function AidePage() {
           du classement public faute de match et de défi récent, et suppression d&apos;un tournoi resté sans match
           après sa date de fin. Ces emails contiennent un lien direct vers l&apos;action à
           effectuer.
+        </p>
+        <p>
+          Le même message peut arriver sur votre téléphone, si vous activez les notifications
+          depuis votre profil. Sur Android, le site propose « Installer » pour créer une icône
+          sur l&apos;écran d&apos;accueil. Sur iPhone, touchez Partager puis « Sur l&apos;écran
+          d&apos;accueil », ouvrez Openranking depuis cette icône, puis activez les notifications
+          (à partir d&apos;iOS 16.4). L&apos;appui sur la notification ouvre la même page que le
+          bouton de l&apos;email.
         </p>
       </section>
 
