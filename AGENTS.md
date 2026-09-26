@@ -1085,13 +1085,21 @@ Components) — `PlayerHoverCard` (`src/components/player-hover-card.tsx`) is a 
 used inside lists rendered all over the app (ranking table, tournament bracket/pools/participant
 list, `/challenges`, homepage), and needs to call this data fetch directly on hover without
 prop-drilling full profile+contact data through every list item. `PlayerHoverCard` wraps a name with
-a `<span tabIndex>` trigger (mouse hover with an open/close delay, plus click/focus so it also works
-on touch and keyboard) and renders the card via `createPortal(..., document.body)` — same reason as
+a `<Link href="/players/…">` (mouse hover with an open/close delay ; on a narrow viewport or a
+screen without hover, the first click opens the card instead of following the link — « Voir le
+profil complet » and a second click still go to the profile). It renders the card via
+`createPortal(..., document.body)` — same reason as
 `ScoreEntryForm`'s confirmation popup (escaping `overflow: auto` ancestors like `.ranking-scroll`
 and the `.page` containing-block issue, both cf. above). Fetched profiles are cached in a
 module-level `Map` shared by every `PlayerHoverCard` instance on the page, so hovering the same
 player twice (e.g. in "Score à valider" and "Mes derniers matchs") doesn't re-fetch. The full
 profile page reuses the same `getPlayerProfile`/`getPlayerRecentMatches` functions server-side.
+**Inscription et dernière connexion** (migration `031_joueur_activite.sql`) : la fiche
+`/players/[id]` les affiche sous le nom, via la RPC publique `get_joueur_activite` (security
+definer, callable par `anon` comme `get_public_profiles` — `public.users` et `auth.users` ne sont
+pas lisibles autrement). L'inscription est `public.users.created_at`. La dernière connexion est la
+plus récente entre `auth.users.last_sign_in_at` et `auth.sessions.updated_at`, pour qu'une session
+encore ouverte compte. Un compte supprimé ne renvoie rien. La carte de survol ne les affiche pas.
 **Contact rows show every declared method, not just `contact_prefere`** (deliberately different from
 `libelleContact()`, which only ever renders the single preferred one elsewhere in the app) — each
 row has a click-to-contact link (`lienContact()` in `format.ts`: `mailto:`, `tel:`, a best-effort
@@ -1537,9 +1545,10 @@ n'existait donc dans le HTML servi : **toutes les pages `/players/[id]` étaient
 moteur**, y compris depuis le classement public — le seul lien serveur venait de `/profile`, qui est
 protégé par auth. Le déclencheur est maintenant un `<Link href={`/players/${userId}`}>`, ce qui
 corrige d'un coup les 30+ points d'appel (classement, accueil, tableau/poules de tournoi, liste des
-participants, `/challenges`, `/players/[id]`). Le survol ouvre toujours la carte ; le clic navigue
-vers le profil, ce que la carte proposait déjà via son propre lien — l'ancien `onClick` qui
-basculait l'ouverture a disparu. `.player-hover-trigger` (`globals.css`) porte pour cela
+participants, `/challenges`, `/players/[id]`). À la souris, le survol ouvre la carte et le clic
+suit le lien. En affichage mobile (largeur ≤ 900 px, ou écran sans survol), le premier clic ouvre
+la carte sans quitter la page ; « Voir le profil complet » et un second clic sur le nom mènent à
+la fiche. Le `<a href>` reste dans le HTML servi. `.player-hover-trigger` (`globals.css`) porte pour cela
 `color: inherit` et `text-decoration: none` : sans ça la règle globale `a { color: var(--primary) }`
 repeindrait les noms en vert foncé sur les fonds sombres (`.card--primary`, `.score-card`) où ils
 doivent rester clairs. **Ne pas remettre de `<span>` ici**, et vérifier l'absence d'ancre imbriquée
