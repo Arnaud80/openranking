@@ -81,10 +81,13 @@ export default function MentionsLegalesPage() {
         vous proposer une rencontre.
       </p>
       <p>
-        Si aucun de vos matchs n&apos;est validé dans les trois mois qui suivent votre inscription,
-        votre fiche quitte le classement public et le sitemap. Votre compte reste ouvert, avec le
-        même ELO de départ, et un email vous le signale. Dès qu&apos;un match est validé, vous
-        réapparaissez dans le classement. La page de votre profil reste accessible par son lien.
+        Si aucun de vos matchs n&apos;est validé, et qu&apos;aucune demande de défi vous concernant
+        (envoyée par vous ou par un autre joueur) n&apos;a été faite dans les trois mois, votre
+        fiche quitte le classement public et le sitemap. Le délai court depuis votre inscription
+        lorsqu&apos;il n&apos;y a jamais eu de demande. Votre compte reste ouvert, avec le même ELO
+        de départ, et un email vous le signale. Une nouvelle demande de défi vous fait
+        réapparaître. Dès qu&apos;un match est validé, vous restez dans le classement. La page de
+        votre profil reste accessible par son lien.
       </p>
       <p>
         Vos coordonnées de contact (email, téléphone, WhatsApp, profil Facebook) ne sont en revanche{" "}

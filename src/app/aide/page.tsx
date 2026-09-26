@@ -63,7 +63,7 @@ const FAQ: { question: string; reponse: string }[] = [
     question: "Pourquoi je n'apparais plus dans le classement ?",
     reponse:
       "Sans match validé, vous restez dans le classement public pendant " +
-      `${DELAI_SANS_MATCH_MOIS_DEFAUT} mois après votre inscription. Passé ce délai, vous en sortez et un email vous le signale. Votre compte et votre ELO de départ ne changent pas. Dès qu'un match est validé, vous réapparaissez.`,
+      `${DELAI_SANS_MATCH_MOIS_DEFAUT} mois après votre inscription, ou plus longtemps si une demande de défi vous concernant — envoyée par vous ou par un autre joueur — est plus récente. Passé ce délai, vous en sortez et un email vous le signale. Votre compte et votre ELO de départ ne changent pas. Une nouvelle demande de défi vous fait réapparaître. Dès qu'un match est validé, vous restez dans le classement.`,
   },
   {
     question: "Un tournoi sans match est-il conservé indéfiniment ?",
@@ -217,9 +217,11 @@ export default async function AidePage() {
         <p>
           Tant que vous n&apos;avez aucun match validé, vous figurez dans le classement public
           pendant <strong>{DELAI_SANS_MATCH_MOIS_DEFAUT} mois</strong> à compter de votre
-          inscription. Passé ce délai, vous en sortez et un email vous le signale. Votre compte et
-          votre ELO de départ restent en place : dès qu&apos;un match est validé, vous
-          réapparaissez dans le classement.
+          inscription. Une demande de défi, envoyée par vous ou par un autre joueur, repousse
+          cette échéance à la date de cette demande. Passé ce délai, vous en sortez et un email
+          vous le signale. Votre compte et votre ELO de départ restent en place. Une nouvelle
+          demande de défi vous fait réapparaître. Dès qu&apos;un match est validé, vous restez
+          dans le classement.
         </p>
 
         <h3>Tableau de correspondance classement fédéral / ELO de départ</h3>
@@ -508,7 +510,7 @@ export default async function AidePage() {
           Openranking vous envoie un email lors des principales actions qui vous concernent :
           réception d&apos;un défi ou réponse à celui-ci, proposition ou validation d&apos;un
           score, invitation à un tournoi, fin d&apos;une poule (avec son classement final), sortie
-          du classement public faute de match, et suppression d&apos;un tournoi resté sans match
+          du classement public faute de match et de défi récent, et suppression d&apos;un tournoi resté sans match
           après sa date de fin. Ces emails contiennent un lien direct vers l&apos;action à
           effectuer.
         </p>
