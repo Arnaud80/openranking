@@ -90,7 +90,9 @@ export default function TrouverPartenairePage() {
         <p>
           Vous pouvez avoir jusqu&apos;à trois défis en attente de réponse et trois matchs en cours
           en parallèle. Ces deux plafonds sont indépendants, et existent pour éviter qu&apos;un
-          joueur bloque une partie du vivier sans jouer.
+          joueur bloque une partie du vivier sans jouer. Une fois le défi accepté, tant qu&apos;aucun
+          score n&apos;a été saisi, chacun des deux joueurs peut l&apos;annuler : le match est retiré
+          pour les deux.
         </p>
       </section>
 

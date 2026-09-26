@@ -32,6 +32,7 @@ import {
   normaliserScoreInvite,
   scoreInviteAffiche,
 } from "@/lib/match-invite";
+import { raisonRefusAnnulationDefiAccepte } from "@/lib/annuler-defi-accepte";
 
 type AnySupabaseClient = ReturnType<typeof createClient> | ReturnType<typeof createAdminClient>;
 
@@ -924,6 +925,58 @@ export async function mettreEnLitige(matchId: string, userId: string) {
       console.error(`[poule] clôture de la poule ${match.pool_id} échouée :`, err);
     }
   }
+}
+
+/**
+ * Annule un défi déjà accepté, depuis l'un ou l'autre joueur. Le match né de
+ * l'acceptation passe à "annule" (jamais supprimé — même convention que
+ * l'annulation automatique à 30 jours et que account.ts). Le défi reste
+ * "accepted" : c'est le statut du match qui libère le plafond et la règle
+ * anti-double-engagement. Réservé à un match sans score (`en_attente`,
+ * `score_propose` null, `challenge_id` renseigné, hors tournoi) — un score
+ * déjà proposé se traite par validation, contre-proposition ou litige.
+ * Notifie l'autre joueur.
+ */
+export async function annulerDefiAccepte(matchId: string, userId: string) {
+  const supabase = createClient();
+
+  const { data: match, error: fetchError } = await supabase
+    .from("matches")
+    .select("joueur1_id, joueur2_id, challenge_id, tournament_id, statut, score_propose")
+    .eq("id", matchId)
+    .single();
+  if (fetchError || !match) throw fetchError ?? new Error("Match introuvable");
+
+  const refus = raisonRefusAnnulationDefiAccepte(match, userId);
+  if (refus) throw new Error(refus);
+
+  const autreId = userId === match.joueur1_id ? match.joueur2_id : match.joueur1_id;
+
+  // Filtres repris dans l'UPDATE : un score saisi entre la lecture et
+  // l'écriture ne doit pas être écrasé. `.select()` distingue une vraie
+  // mise à jour d'un no-op (0 ligne) — on ne notifie que dans le premier cas.
+  const { data: updated, error } = await supabase
+    .from("matches")
+    .update({ statut: "annule" })
+    .eq("id", matchId)
+    .eq("statut", "en_attente")
+    .is("score_propose", null)
+    .not("challenge_id", "is", null)
+    .is("tournament_id", null)
+    .select("id");
+  if (error) throw error;
+  if (!updated || updated.length === 0) {
+    throw new Error("Ce défi ne peut plus être annulé : un score a déjà été saisi, ou le match est déjà terminé.");
+  }
+
+  await notifierAdversaire(
+    autreId,
+    userId,
+    (nom) => `${nom} a annulé le défi`,
+    (nom) =>
+      `<strong>${nom}</strong> a annulé le défi accepté entre vous. Le match est retiré de vos rencontres en cours : vous pouvez vous défier à nouveau.`,
+    { href: `${siteOrigin()}/challenges`, label: "Voir mes défis" }
+  );
 }
 
 async function applyEloAndClose(
