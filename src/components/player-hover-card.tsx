@@ -8,6 +8,13 @@ import { getPlayerProfile, type PlayerProfile } from "@/lib/player-profile";
 import { defierJoueur } from "@/lib/challenge-actions";
 import { MESSAGE_DEFI_MAX } from "@/lib/challenge-message";
 import { formatElo, lienContact, nomAffiche } from "@/lib/format";
+import {
+  DELAI_SCROLL_APRES_POINTEUR_MS,
+  clicDehorsDoitFermer,
+  pointDansBoite,
+  positionCarteJoueur,
+  scrollDoitGarderLaCarte,
+} from "@/lib/player-card-popover";
 import { CopyButton } from "@/components/copy-button";
 import { Avatar } from "@/components/avatar";
 
@@ -59,7 +66,7 @@ function estAffichageMobile(): boolean {
 export function PlayerHoverCard({ userId, children }: { userId: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<PlayerProfile | null | undefined>(undefined);
-  const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
+  const [coords, setCoords] = useState<{ top: number; left: number; maxHeight: number } | null>(null);
   const [defi, setDefi] = useState<{ statut: "idle" | "envoi" | "envoye"; erreur: string | null }>({
     statut: "idle",
     erreur: null,
@@ -71,7 +78,85 @@ export function PlayerHoverCard({ userId, children }: { userId: string; children
   const focusDansCarte = useRef(false);
   const pointeurDansCarte = useRef(false);
   const ouvertA = useRef(0);
+  // Appui dans la carte : le clavier mobile scrolle la page (parfois avant
+  // le focus) et Safari retargete le click hors du champ. Ces deux refs
+  // empêchent ce geste de fermer la carte.
+  const dernierPointeurDansCarte = useRef(0);
+  const gestePartiDeLaCarte = useRef(false);
+  const focusTimer = useRef<ReturnType<typeof setTimeout>>();
   const router = useRouter();
+
+  function elementDansCarte(cible: EventTarget | null): boolean {
+    return cible instanceof Node && !!popoverRef.current?.contains(cible);
+  }
+
+  function saisieDansCarte(): boolean {
+    return focusDansCarte.current || elementDansCarte(document.activeElement);
+  }
+
+  function mesurerPosition() {
+    const trigger = triggerRef.current;
+    if (!trigger) return null;
+    const rect = trigger.getBoundingClientRect();
+    const vv = window.visualViewport;
+    const pop = popoverRef.current;
+    const vpWidth = vv?.width ?? window.innerWidth;
+    return positionCarteJoueur({
+      ancre: { top: rect.top, bottom: rect.bottom, left: rect.left },
+      viewport: {
+        top: vv?.offsetTop ?? 0,
+        left: vv?.offsetLeft ?? 0,
+        width: vpWidth,
+        height: vv?.height ?? window.innerHeight,
+      },
+      largeur: pop?.offsetWidth || Math.min(300, vpWidth - 16),
+      hauteur: pop?.offsetHeight || 0,
+    });
+  }
+
+  function recalerCarte() {
+    const next = mesurerPosition();
+    if (!next) return;
+    setCoords((prev) => {
+      if (
+        prev &&
+        Math.abs(prev.top - next.top) < 1 &&
+        Math.abs(prev.left - next.left) < 1 &&
+        Math.abs(prev.maxHeight - next.maxHeight) < 1
+      ) {
+        return prev;
+      }
+      return next;
+    });
+  }
+
+  // Le navigateur scrolle la page pour montrer un champ en position:fixed.
+  // On annule ce saut et on révèle le champ dans la carte, pas via
+  // scrollIntoView (qui referait défiler la page et la fermerait).
+  function revelerDansCarte(el: HTMLElement) {
+    const pop = popoverRef.current;
+    if (!pop || !pop.contains(el)) return;
+    const marge = 8;
+    const popRect = pop.getBoundingClientRect();
+    const elRect = el.getBoundingClientRect();
+    const vv = window.visualViewport;
+    const basVisible = (vv?.offsetTop ?? 0) + (vv?.height ?? window.innerHeight) - marge;
+    const limiteBas = Math.min(popRect.bottom, basVisible) - marge;
+    if (elRect.bottom > limiteBas) pop.scrollTop += elRect.bottom - limiteBas;
+    else if (elRect.top < popRect.top + marge) pop.scrollTop -= popRect.top + marge - elRect.top;
+  }
+
+  function figerPageEtReveler(el: HTMLElement) {
+    const x = window.scrollX;
+    const y = window.scrollY;
+    requestAnimationFrame(() => {
+      if (Math.abs(window.scrollX - x) > 1 || Math.abs(window.scrollY - y) > 1) {
+        window.scrollTo(x, y);
+      }
+      recalerCarte();
+      revelerDansCarte(el);
+    });
+  }
 
   // Envoi du défi : le message personnel est facultatif (vide = un clic,
   // comme avant). Le retour ({ok} | {ok:false, erreur}) s'affiche dans la
@@ -101,12 +186,8 @@ export function PlayerHoverCard({ userId, children }: { userId: string; children
   function ouvrir() {
     clearTimeout(closeTimer.current);
     ouvertA.current = Date.now();
-    const rect = triggerRef.current?.getBoundingClientRect();
-    if (rect) {
-      const largeurCarte = Math.min(300, window.innerWidth - 16);
-      const left = Math.min(Math.max(8, rect.left), window.innerWidth - largeurCarte - 8);
-      setCoords({ top: rect.bottom + 6, left });
-    }
+    const next = mesurerPosition();
+    if (next) setCoords(next);
     setOpen(true);
     if (data === undefined) fetchCached(userId).then(setData);
   }
@@ -145,58 +226,128 @@ export function PlayerHoverCard({ userId, children }: { userId: string; children
     setOpen(false);
   }
 
+  // Les écouteurs ne se réabonnent qu'à l'ouverture. Les callbacks lisent
+  // cette ref pour rester à jour sans relancer l'effet à chaque rendu.
+  const actions = useRef({
+    recalerCarte,
+    saisieDansCarte,
+    revelerDansCarte,
+    elementDansCarte,
+    fermerImmediat,
+  });
+  actions.current = { recalerCarte, saisieDansCarte, revelerDansCarte, elementDansCarte, fermerImmediat };
+
   useEffect(() => {
     if (!open) return;
     function surEchap(e: KeyboardEvent) {
-      if (e.key === "Escape") fermerImmediat();
+      if (e.key === "Escape") actions.current.fermerImmediat();
     }
     function surScroll(e: Event) {
-      // Un défilement dans la carte (elle peut dépasser l'écran) ne la ferme
-      // pas. Un scroll de page juste après l'ouverture non plus : sur mobile
-      // le navigateur en émet parfois un au tap.
-      const cible = e.target;
-      if (cible instanceof Node && popoverRef.current?.contains(cible)) return;
-      if (Date.now() - ouvertA.current < 400) return;
-      fermerImmediat();
+      // Le clavier virtuel fait défiler la page en focalisant le message.
+      // Ce scroll, et celui d'un tap tout juste posé dans la carte, ne doivent
+      // pas la fermer. Un défilement de la page, plus tard, la ferme toujours.
+      if (
+        scrollDoitGarderLaCarte({
+          scrollDansCarte: e.target instanceof Node && !!popoverRef.current?.contains(e.target),
+          depuisOuvertureMs: Date.now() - ouvertA.current,
+          focusDansCarte: actions.current.saisieDansCarte(),
+          depuisPointeurDansCarteMs:
+            dernierPointeurDansCarte.current === 0 ? null : Date.now() - dernierPointeurDansCarte.current,
+        })
+      ) {
+        return;
+      }
+      actions.current.fermerImmediat();
+    }
+    // iOS ne livre souvent pas le click qui ferme le clavier. L'appui
+    // (pointerdown), lui, part toujours : dehors il ferme tout de suite,
+    // dedans il ne ferme pas, y compris un champ, un lien ou un bouton.
+    function pointEvenement(e: Event): { x: number; y: number } | null {
+      if (!("clientX" in e) || !("clientY" in e)) return null;
+      const x = (e as PointerEvent).clientX;
+      const y = (e as PointerEvent).clientY;
+      if (typeof x !== "number" || typeof y !== "number" || (x === 0 && y === 0)) return null;
+      return { x, y };
+    }
+    function pointeurDans(e: Event, el: HTMLElement | null): boolean {
+      if (e.target instanceof Node && !!el?.contains(e.target)) return true;
+      const r = el?.getBoundingClientRect();
+      return pointDansBoite(
+        pointEvenement(e),
+        r ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null
+      );
+    }
+    function surPointerDown(e: Event) {
+      const dedans = pointeurDans(e, popoverRef.current);
+      gestePartiDeLaCarte.current = dedans;
+      if (dedans) {
+        dernierPointeurDansCarte.current = Date.now();
+        return;
+      }
+      if (
+        clicDehorsDoitFermer({
+          dansCarte: false,
+          surDeclencheur: pointeurDans(e, triggerRef.current),
+          gestePartiDeLaCarte: false,
+        })
+      ) {
+        actions.current.fermerImmediat();
+      }
     }
     function surClicDehors(e: MouseEvent) {
-      if (!estAffichageMobile()) return;
-      const cible = e.target;
-      if (!(cible instanceof Node)) return;
-      if (triggerRef.current?.contains(cible) || popoverRef.current?.contains(cible)) return;
-      fermerImmediat();
+      if (
+        !clicDehorsDoitFermer({
+          dansCarte: pointeurDans(e, popoverRef.current),
+          surDeclencheur: pointeurDans(e, triggerRef.current),
+          gestePartiDeLaCarte: gestePartiDeLaCarte.current,
+        })
+      ) {
+        return;
+      }
+      actions.current.fermerImmediat();
+    }
+    function viewportPendantSaisie() {
+      const pointeurRecent =
+        dernierPointeurDansCarte.current !== 0 &&
+        Date.now() - dernierPointeurDansCarte.current < DELAI_SCROLL_APRES_POINTEUR_MS;
+      if (!actions.current.saisieDansCarte() && !pointeurRecent) return;
+      actions.current.recalerCarte();
+      const actif = document.activeElement;
+      if (actif instanceof HTMLElement && actions.current.elementDansCarte(actif)) {
+        requestAnimationFrame(() => actions.current.revelerDansCarte(actif));
+      }
     }
     document.addEventListener("keydown", surEchap);
     window.addEventListener("scroll", surScroll, true);
+    document.addEventListener("pointerdown", surPointerDown, true);
     document.addEventListener("click", surClicDehors);
+    const vv = window.visualViewport;
+    vv?.addEventListener("resize", viewportPendantSaisie);
+    vv?.addEventListener("scroll", viewportPendantSaisie);
     return () => {
       document.removeEventListener("keydown", surEchap);
       window.removeEventListener("scroll", surScroll, true);
+      document.removeEventListener("pointerdown", surPointerDown, true);
       document.removeEventListener("click", surClicDehors);
+      vv?.removeEventListener("resize", viewportPendantSaisie);
+      vv?.removeEventListener("scroll", viewportPendantSaisie);
     };
   }, [open]);
 
   // Recale la carte une fois sa hauteur connue : sous le nom s'il reste de
-  // la place, au-dessus sinon, pour qu'un tap en bas d'écran la laisse lisible.
+  // la place, au-dessus sinon, et dans le viewport visible si le clavier est ouvert.
   useLayoutEffect(() => {
-    if (!open || !coords) return;
-    const trigger = triggerRef.current;
-    const pop = popoverRef.current;
-    if (!trigger || !pop) return;
-    const rect = trigger.getBoundingClientRect();
-    const largeur = pop.offsetWidth;
-    const hauteur = pop.offsetHeight;
-    const left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - largeur - 8));
-    let top = rect.bottom + 6;
-    if (top + hauteur > window.innerHeight - 8) {
-      const auDessus = rect.top - hauteur - 6;
-      top = auDessus >= 8 ? auDessus : 8;
-    }
-    if (Math.abs(top - coords.top) < 1 && Math.abs(left - coords.left) < 1) return;
-    setCoords({ top, left });
+    if (!open) return;
+    actions.current.recalerCarte();
   }, [open, data, coords]);
 
-  useEffect(() => () => clearTimeout(closeTimer.current), []);
+  useEffect(
+    () => () => {
+      clearTimeout(closeTimer.current);
+      clearTimeout(focusTimer.current);
+    },
+    []
+  );
 
   return (
     <>
@@ -244,23 +395,42 @@ export function PlayerHoverCard({ userId, children }: { userId: string; children
           <div
             ref={popoverRef}
             className="player-card-popover"
-            style={{ top: coords.top, left: coords.left }}
+            style={{ top: coords.top, left: coords.left, maxHeight: coords.maxHeight }}
             onMouseEnter={() => {
+              // Sur mobile le navigateur synthétise mouseenter/leave au tap
+              // et à l'ouverture du clavier : ce n'est pas un survol.
+              if (estAffichageMobile()) return;
               pointeurDansCarte.current = true;
               clearTimeout(closeTimer.current);
             }}
             onMouseLeave={() => {
               pointeurDansCarte.current = false;
+              if (estAffichageMobile()) return;
               fermerAvecDelai();
             }}
-            onFocus={() => {
+            onFocus={(e) => {
               focusDansCarte.current = true;
               clearTimeout(closeTimer.current);
+              if (e.target instanceof HTMLElement && e.target !== e.currentTarget) {
+                figerPageEtReveler(e.target);
+              }
             }}
             onBlur={(e) => {
               if (focusResteDansCarte(e.relatedTarget)) return;
-              focusDansCarte.current = false;
-              fermerAvecDelai();
+              // iOS laisse relatedTarget à null quand le focus passe au
+              // textarea. On relit activeElement juste après. Fermer le
+              // clavier ne ferme pas la carte : le bouton Défier doit rester.
+              clearTimeout(focusTimer.current);
+              focusTimer.current = setTimeout(() => {
+                const encore = elementDansCarte(document.activeElement);
+                focusDansCarte.current = encore;
+                if (encore) {
+                  clearTimeout(closeTimer.current);
+                  return;
+                }
+                if (estAffichageMobile()) return;
+                fermerAvecDelai();
+              }, 30);
             }}
           >
             {data === undefined && <div className="text-note">Chargement…</div>}
