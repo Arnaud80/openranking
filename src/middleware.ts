@@ -61,6 +61,6 @@ export const config = {
   // supabase.auth.getUser() avant la moindre réponse, et pose des cookies
   // sb-* sur des réponses qui devraient rester cachables par le CDN.
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|manifest.webmanifest|icon.svg|apple-icon.png|opengraph-image|twitter-image).*)",
+    "/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|manifest.webmanifest|icon.svg|apple-icon.png|sw.js|opengraph-image|twitter-image).*)",
   ],
 };

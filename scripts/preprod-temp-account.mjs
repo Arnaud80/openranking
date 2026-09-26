@@ -160,6 +160,8 @@ async function cmdWipe() {
         })
         .eq("id", row.id);
       if (upd) throw upd;
+      const { error: pushError } = await supabase.from("push_subscriptions").delete().eq("user_id", row.id);
+      if (pushError) throw pushError;
       const { error: ban } = await supabase.auth.admin.updateUserById(row.id, {
         ban_duration: "876000h",
         email: `deleted+${row.id}@${EMAIL_DOMAINE}`,
