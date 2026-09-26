@@ -108,7 +108,7 @@ export default function ClassementEloTennisPage() {
       <section>
         <h2>ELO et classement fédéral</h2>
         <p>
-          Un classement fédéral est recalculé une fois par an à partir des seuls matchs de
+          Un classement fédéral est recalculé une fois par mois à partir des seuls matchs de
           compétition officielle. Un classement ELO bouge après chaque match, y compris entre deux
           joueurs qui se sont simplement donné rendez-vous.
         </p>
