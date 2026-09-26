@@ -22,7 +22,7 @@ export default function TrouverPartenairePage() {
       <section>
         <h2>Pourquoi c&apos;est difficile</h2>
         <p>
-          Un classement fédéral donne une indication, mais il est recalculé une fois par an et ne
+          Un classement fédéral donne une indication, mais il est recalculé une fois par mois et ne
           concerne que les licenciés jouant en compétition officielle. Beaucoup de joueurs réguliers
           n&apos;en ont pas, ou en ont un qui ne reflète plus leur niveau réel. Résultat : on en est
           réduit à essayer, et à découvrir l&apos;écart au bout de trois jeux.
