@@ -915,6 +915,47 @@ as $$
 $$;
 
 -- ============================================================
+-- DATES DE LA FICHE JOUEUR (inscription, dernière connexion)
+-- ============================================================
+-- public.users n'est pas lisible par un tiers, et auth.users non plus.
+-- La fiche /players/[id] affiche ces deux dates à tout visiteur : même
+-- posture de lecture publique que get_public_profiles. « Dernière
+-- connexion » est la plus récente entre l'authentification
+-- (auth.users.last_sign_in_at) et la dernière activité de session
+-- (auth.sessions.updated_at) — une session encore ouverte compte, pas
+-- seulement le jour où le mot de passe a été saisi. max() ignore les nulls,
+-- là où la fonction greatest renverrait null dès qu'un argument manque.
+-- Un compte supprimé ne renvoie
+-- rien.
+create or replace function public.get_joueur_activite(p_user_id uuid)
+returns table (
+  inscrit_le timestamptz,
+  derniere_connexion timestamptz
+)
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select
+    u.created_at,
+    (
+      select max(candidat)
+      from unnest(array[
+        a.last_sign_in_at,
+        (select max(s.updated_at) from auth.sessions s where s.user_id = u.id)
+      ]) as candidat
+    )
+  from public.users u
+  left join auth.users a on a.id = u.id
+  where u.id = p_user_id
+    and u.is_deleted = false;
+$$;
+
+-- Lecture publique (fiche sans compte). Pas une fonction d'écriture.
+grant execute on function public.get_joueur_activite(uuid) to anon, authenticated, service_role;
+
+-- ============================================================
 -- CLASSEMENT PUBLIC ET COMPTEUR DE JOUEURS — EXCLUSION DES COMPTES SUPPRIMÉS
 -- ============================================================
 -- Un compte supprimé (is_deleted = true) doit disparaître du classement et
