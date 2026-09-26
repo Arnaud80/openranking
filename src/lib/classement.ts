@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { deltaDepuisHistorique } from "@/lib/elo";
 import { nomAffiche } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
 
@@ -14,7 +15,7 @@ export type LigneClassement = {
   elo: number;
   k: number;
   matchs: number;
-  /** Variation ELO depuis le match précédent, null si historique insuffisant. */
+  /** Écart du dernier match validé, null sans match ou si la cote d'avant est inconnue. */
   delta: number | null;
 };
 
@@ -30,11 +31,62 @@ export type Classement = {
 /**
  * Classement public tennis : top 50 via la RPC get_classement_tennis
  * (security definer, cf. supabase/schema.sql), qui exclut déjà les comptes
- * supprimés (is_deleted = true) — un simple filtrage côté client après
+ * supprimés (is_deleted = true) et les inscrits sans match validé dont
+ * l'inscription et la dernière demande de défi datent de plus de
+ * `delai_sans_match_mois` — un simple filtrage côté client après
  * `.limit(50)` casserait la pagination dès qu'un compte du top est
- * supprimé, cf. commentaire de la RPC. Enrichi des deltas ELO calculés
- * depuis elo_history.
+ * retiré, cf. commentaire de la RPC. Enrichi des deltas ELO calculés
+ * depuis elo_history (elo_avant du dernier point, cf. migration 029).
  */
+export type PointHistoriqueLu = {
+  sportProfileId: string;
+  elo: number;
+  eloAvant: number | null;
+};
+
+/**
+ * Historique ELO de plusieurs profils, du plus ancien au plus récent.
+ * Si la colonne `elo_avant` n'est pas encore migrée, relit sans elle :
+ * les deltas déjà calculables sur deux points restent affichés.
+ */
+export async function lireHistoriqueElo(
+  supabase: ReturnType<typeof createClient>,
+  profileIds: string[]
+): Promise<PointHistoriqueLu[]> {
+  if (profileIds.length === 0) return [];
+
+  const avecAvant = await supabase
+    .from("elo_history")
+    .select("sport_profile_id, elo_rating, elo_avant, recorded_at")
+    .in("sport_profile_id", profileIds)
+    .order("recorded_at", { ascending: true })
+    .order("id", { ascending: true });
+
+  const lignes = avecAvant.error
+    ? await (async () => {
+        const message = String(avecAvant.error.message ?? "");
+        if (!message.includes("elo_avant")) return [];
+        const repli = await supabase
+          .from("elo_history")
+          .select("sport_profile_id, elo_rating, recorded_at")
+          .in("sport_profile_id", profileIds)
+          .order("recorded_at", { ascending: true })
+          .order("id", { ascending: true });
+        return (repli.data ?? []).map((h) => ({
+          sportProfileId: h.sport_profile_id as string,
+          elo: Number(h.elo_rating),
+          eloAvant: null as number | null,
+        }));
+      })()
+    : (avecAvant.data ?? []).map((h) => ({
+        sportProfileId: h.sport_profile_id as string,
+        elo: Number(h.elo_rating),
+        eloAvant: h.elo_avant == null ? null : Number(h.elo_avant),
+      }));
+
+  return lignes;
+}
+
 export async function getClassement(afficher: number): Promise<Classement> {
   const supabase = createClient();
 
@@ -54,29 +106,21 @@ export async function getClassement(afficher: number): Promise<Classement> {
   // quiconque n'est pas soi-même (RLS self-only), cf. supabase/schema.sql.
   const profils = await getPublicProfiles(shown.map((r) => r.user_id));
 
-  let histo: any[] = [];
-  if (shown.length > 0) {
-    const { data: h } = await supabase
-      .from("elo_history")
-      .select("sport_profile_id, elo_rating, recorded_at")
-      .in(
-        "sport_profile_id",
-        shown.map((r) => r.id)
-      )
-      .order("recorded_at", { ascending: true });
-    histo = h ?? [];
-  }
+  const histo = await lireHistoriqueElo(
+    supabase,
+    shown.map((r) => r.id)
+  );
 
-  const parProfil = new Map<string, number[]>();
+  const parProfil = new Map<string, { elo: number; eloAvant: number | null }[]>();
   for (const h of histo) {
-    const liste = parProfil.get(h.sport_profile_id) ?? [];
-    liste.push(Number(h.elo_rating));
-    parProfil.set(h.sport_profile_id, liste);
+    const liste = parProfil.get(h.sportProfileId) ?? [];
+    liste.push({ elo: h.elo, eloAvant: h.eloAvant });
+    parProfil.set(h.sportProfileId, liste);
   }
 
   const lignes: LigneClassement[] = shown.map((r, i) => {
-    const serie = parProfil.get(r.id);
-    const delta = serie && serie.length >= 2 ? serie[serie.length - 1] - serie[serie.length - 2] : null;
+    const serie = parProfil.get(r.id) ?? [];
+    const delta = deltaDepuisHistorique(serie);
     const profil = profils.get(r.user_id);
     return {
       profileId: r.id,

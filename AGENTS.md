@@ -642,6 +642,17 @@ run with an active user session:
   — `match_proposals` encore `en_attente` passées `expires_at` (7 j) deviennent `expiree`, invitation
   associée aussi, l'auteur est notifié. Pas de validation auto : il n'y a pas encore de ligne
   `matches`. Per-row try/catch, `{ traites, echecs }`.
+- `runSortieClassementBatch` (`classement-inactivite.ts`, migrations `028` et `030`) — email
+  unique aux inscrits sans match validé dont l'inscription et la dernière demande de défi
+  (challenger ou adversaire, tout statut) dépassent `delai_sans_match_mois` (RPC
+  `lister_joueurs_sortie_classement`, service-role only). Pose
+  `classement_sortie_notifiee_at` seulement si l'email est parti. Un nouveau défi les réaffiche
+  sans second email. `{ notifies, echecs }`.
+- `runTournoisVidesBatch` (`tournaments.ts`, migration `028`) — tournoi public ou privé avec une
+  `date_fin`, aucun match joué (score saisi, ou statut `valide` / `valide_auto` / `litige` /
+  `contre_proposition`) au-delà de `date_fin` + `delai_sans_match_mois`. RPC
+  `lister_tournois_vides_expires`, puis `delete_tournament`, email à l'organisateur et aux
+  inscrits. Un tournoi sans date de fin n'est pas touché. `{ supprimes, echecs }`.
 - `runPoolClosureBatch` (`pools.ts`, added 2026-09-06 — see "Pool completion" below) — sweeps every
   pool whose participants have no `classement_poule` yet and calls `cloturerPouleSiTerminee` on
   each (a still-in-progress pool is a cheap no-op, the RPC returns false). Safety net only: the
@@ -749,7 +760,8 @@ threading goes deep: `autoRefuseExpiredChallenges` → (nothing further) · `run
 `relancerOuValiderAuto` → `applyEloAndClose` → `awardTrophies` · `runTournamentDrawBatch` →
 `autoGenerateIfDeadlinePassed` → `generateMatches` · `expireStaleTournamentInvites` → (nothing
 further) · `sendTournamentMatchReminders` → (nothing further, no writes to begin with) ·
-`runPoolClosureBatch` → `cloturerPouleSiTerminee` → `awardTrophies` (in dry-run,
+`runSortieClassementBatch` → email + tampon, sautés en dry-run · `runTournoisVidesBatch` →
+`delete_tournament`, sauté en dry-run · `runPoolClosureBatch` → `cloturerPouleSiTerminee` → `awardTrophies` (in dry-run,
 `cloturerPouleSiTerminee` never calls the RPC — it would write — and instead re-checks eligibility
 read-only via `pouleCloturable` before logging what it would do). Adding
 **another** batch later means adding `dryRun` the same way, all the way down its own call graph — don't
@@ -837,6 +849,16 @@ either profile — don't bypass it with direct table updates from application co
 table's UPDATE RLS policy was extended with the same `OR exists(... tournaments.organisateur_id =
 auth.uid() ...)` clause in the same migration, scoped to `matches.tournament_id` so plain
 challenge-born matches (no tournament) are unaffected.
+
+**Delta from the first validated match** (migration `029_elo_history_avant.sql`): `apply_elo_update`
+writes `elo_history.elo_avant` with the profile rating still in place before that update. The public
+ranking and the homepage "Mon ELO" badge show `elo_rating − elo_avant` of the latest history point,
+so one validated match is enough. When `elo_avant` is missing, the display falls back to the
+difference of the last two points. The migration backfill copies the previous point when one exists,
+and otherwise inverts the ELO formula only when every match of both players has a history
+row (so the K-factor is the one actually used) and a single pair of pre-match ratings
+reproduces both stored results. An ambiguous or incomplete row stays null and the column
+keeps "—".
 
 **Security hardening — migration `019_security_hardening.sql` (2026-08-30)**: a full security audit
 found and closed a class of authorization bypasses. The headline was **C1** (anonymous RPC bypass,
@@ -1025,6 +1047,19 @@ before ordering/limiting. Filtering client-side after fetching the top 50 was de
 since there'd be no way to backfill the players who'd have been pushed into the top 50 otherwise.
 This only removes the deleted player themselves from ranking/count — their already-validated match
 history stays visible to their opponents under "Joueur supprimé" (`nomAffiche()`, unchanged).
+
+**Inscrits sans match validé** (migrations `028_sortie_classement_et_tournois_vides.sql` et
+`030_compte_fantome_derniere_demande.sql`) : ils restent dans `get_classement_tennis` pendant
+`admin_settings.delai_sans_match_mois` (défaut 3 mois calendaires) après la plus récente de
+`users.created_at` et de la dernière ligne `challenges` où ils sont `challenger_id` ou
+`opponent_id` (tout statut, y compris refusé, expiré ou annulé). Sans aucune demande, seule
+l'inscription compte. Le sitemap, qui passe par cette RPC, les perd en même temps.
+`count_active_players` continue de les compter : le compte n'est pas supprimé. Le batch
+`runSortieClassementBatch` envoie un seul email (tampon `users.classement_sortie_notifiee_at`,
+protégé par `trg_protege_user`, réservé au service-role) ; un échec d'envoi ne pose pas le tampon.
+Une nouvelle demande de défi les réaffiche pour un nouveau délai, sans effacer le tampon et donc
+sans second email. Dès qu'un match est validé (`nb_matchs_joues > 0`), la RPC les garde, sans
+effacer le tampon. La fiche `/players/[id]` reste accessible par son lien.
 
 **Convention: every ELO display gets a `classement_federal` hover tooltip** (established
 2026-07-25) — a plain `title={classementFederal ? \`Classement fédéral : ${classementFederal}\` :

@@ -73,7 +73,14 @@
   déroulante (à l'inscription, ou depuis "Mon profil" tant qu'aucun match n'a encore été joué), via
   une table de correspondance classement fédéral → ELO de départ. Si le joueur ne communique pas de
   classement fédéral (email ou OAuth), l'ELO de départ par défaut est **1100** (≈ "30/4").
-- Historique de progression (graphique).
+- Historique de progression (graphique). La colonne Δ du classement public montre l'écart du
+  dernier match validé, y compris le premier (`elo_history.elo_avant`).
+- Un inscrit sans match validé figure dans le classement public pendant 3 mois
+  (`admin_settings.delai_sans_match_mois`) après la plus récente de ces deux dates : la création
+  du compte, et la dernière demande de défi où il est l'auteur ou l'adversaire. Il en sort ensuite.
+  Un email le prévient une fois. Le compte et l'ELO de départ restent. Une nouvelle demande de défi
+  le fait réapparaître pour un nouveau délai. Dès qu'un match est validé, il reste au classement.
+  Le compteur « Joueurs openranking » continue de compter ces comptes.
 
 ### 4.3 Défis (matchmaking direct)
 - Un joueur peut défier un autre joueur visible dans le classement public.
@@ -156,6 +163,9 @@
   tournoi) : les participants inscrits sont prévenus par email, les matchs en attente d'un résultat
   sont annulés, et les matchs déjà validés restent dans l'historique/le classement des joueurs
   concernés (seul le rattachement au tournoi disparaît).
+- Un tournoi public ou privé qui a une date de fin et dont aucun match n'a été joué est supprimé
+  automatiquement 3 mois après cette date (`delai_sans_match_mois`). L'organisateur et les joueurs
+  inscrits sont prévenus par email. Un tournoi sans date de fin n'est pas supprimé tout seul.
 - Rappels quotidiens automatiques aux joueurs ayant un match à jouer (job planifié, cf. section 10).
 - Clôture automatique d'une poule dès que tous ses matchs sont terminés : le classement final est
   figé (départage : victoires, puis confrontation directe entre deux joueurs à égalité, puis
