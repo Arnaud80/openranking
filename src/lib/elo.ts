@@ -69,3 +69,23 @@ export function computeNewRatings(
  * À tenir synchronisée avec le défaut de handle_new_user() (schema.sql).
  */
 export const ELO_INITIAL_PAR_DEFAUT = 1100;
+
+export type PointHistoriqueElo = {
+  elo: number;
+  /** Cote juste avant le match qui a produit ce point. */
+  eloAvant?: number | null;
+};
+
+/**
+ * Écart du dernier match validé. `eloAvant` du dernier point est la source
+ * (présent dès le premier match une fois la colonne renseignée). Sans elle,
+ * on retombe sur la différence des deux derniers points.
+ */
+export function deltaDepuisHistorique(points: PointHistoriqueElo[]): number | null {
+  const dernier = points[points.length - 1];
+  if (!dernier) return null;
+  if (dernier.eloAvant != null) return dernier.elo - dernier.eloAvant;
+  const precedent = points[points.length - 2];
+  if (!precedent) return null;
+  return dernier.elo - precedent.elo;
+}

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { formatPeriode } from "@/lib/format";
+import { DELAI_SANS_MATCH_MOIS_DEFAUT } from "@/lib/inactivite";
 import { canonique } from "@/lib/seo";
 import { createPublicClient } from "@/lib/supabase/public";
 import { CtaInscription } from "../cta";
@@ -70,7 +71,9 @@ export default async function TournoisAmateurPage() {
           Un tournoi peut être <strong>ouvert</strong> — visible de tous, inscription libre — ou{" "}
           <strong>privé</strong>, réservé aux personnes que vous invitez. Vous pouvez fixer une date
           limite d&apos;inscription : le tirage est alors généré automatiquement une fois cette date
-          passée, sans que vous ayez à y penser.
+          passée, sans que vous ayez à y penser. Si une date de fin est indiquée et qu&apos;aucun
+          match n&apos;a été joué dans les {DELAI_SANS_MATCH_MOIS_DEFAUT} mois qui suivent, le
+          tournoi est supprimé et les inscrits sont prévenus.
         </p>
       </section>
 
