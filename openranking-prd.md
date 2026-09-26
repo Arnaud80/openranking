@@ -119,6 +119,11 @@
   landing. Sans réponse sous 7 jours, rien n'est enregistré. Si l'email appartient déjà à un
   compte, le flux inscrit (score à valider) s'applique.
 - Le challenger peut annuler lui-même un défi envoyé tant qu'il est encore en attente de réponse.
+- Une fois le défi accepté, et tant qu'aucun score n'a été saisi, **l'un ou l'autre joueur** peut
+  l'annuler (accueil « Matchs à jouer », page Défis « Mes matchs à jouer », et pour l'émetteur la
+  carte « Défis en attente de validation »). Le match passe à `annule` (le défi reste `accepted`) :
+  le plafond et le blocage avec cet adversaire sont libérés, l'autre joueur est prévenu par email.
+  Un score déjà proposé ne s'annule pas par ce chemin (validation, contre-proposition ou litige).
 - Délai de réponse : 72h, refus automatique passé ce délai.
 - Saisie du score après le match, validation par les deux joueurs. Format unique : match en 2 sets
   gagnants (best of 3, pas de super tie-break), avec validation d'un vrai score de tennis (sets
@@ -200,7 +205,8 @@
 
 ### 4.10 Notifications par email
 - Un email est envoyé à l'action pour les principaux événements du cycle de vie d'un défi, d'un
-  match ou d'un tournoi : nouveau défi reçu, défi accepté / refusé / annulé par le challenger, score
+  match ou d'un tournoi : nouveau défi reçu, défi accepté / refusé / annulé (par l'émetteur tant
+  qu'il est en attente, ou par l'un ou l'autre joueur une fois accepté et avant tout score), score
   proposé / validé / contesté, résultat saisi par l'organisateur, invitation à un tournoi.
 - Distinct des emails d'authentification (Supabase Auth) : ceux-ci partent directement depuis le
   code applicatif via l'API Resend.
@@ -346,7 +352,8 @@ Fait :
    proposé/validé/contesté, résultat saisi par l'organisateur, invitation à un tournoi — cf. README,
    section "Emails applicatifs (défis, matchs, tournois)".
 9. ✅ Annulation d'un défi envoyé par le challenger, tant qu'il est encore en attente de réponse
-   (section 4.3), avec notification email à l'adversaire.
+   (section 4.3), avec notification email à l'adversaire. Une fois accepté, les deux joueurs
+   peuvent annuler le match tant qu'aucun score n'est saisi, avec notification à l'autre.
 10. ✅ Refonte des plafonds de défis (section 4.3) : suppression de la règle « premier défi accepté
     annule les autres », ajout d'un plafond indépendant sur les matchs en attente de résultat, et
     blocage d'une double invitation à la même personne. Vérifié en préprod.
