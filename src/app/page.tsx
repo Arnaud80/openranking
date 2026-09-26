@@ -7,6 +7,8 @@ import { deltaDepuisHistorique } from "@/lib/elo";
 import { RankingTable } from "@/components/ranking-table";
 import { PlayerHoverCard } from "@/components/player-hover-card";
 import { acceptChallenge, refuseChallenge } from "@/lib/challenges";
+import { annulerDefiAccepte } from "@/lib/matches";
+import { AnnulerDefiAccepteButton } from "@/components/annuler-defi-accepte-button";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { canonique } from "@/lib/seo";
 import {
@@ -66,6 +68,25 @@ async function refuserDepuisAccueil(formData: FormData) {
   if (!user) return;
   await refuseChallenge(String(formData.get("challenge_id")), user.id);
   revalidatePath("/");
+}
+
+/** Défi déjà accepté, sans score : l'un ou l'autre joueur le retire depuis
+ * la carte « Mes défis ». */
+async function annulerDefiAccepteDepuisAccueil(formData: FormData) {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+  try {
+    await annulerDefiAccepte(String(formData.get("match_id")), user.id);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Impossible d'annuler ce défi.";
+    redirect(`/?erreur=${encodeURIComponent(message)}`);
+  }
+  revalidatePath("/");
+  revalidatePath("/challenges");
 }
 
 export default async function HomePage({
@@ -591,9 +612,10 @@ export default async function HomePage({
               )}
 
               {/* Matchs de défi acceptés mais jamais joués : cf. matchsDefiAJouer
-                  ci-dessus. Sans score saisi sous 30 jours (rappels à J+7/14/
-                  21/28/29/30, cf. runMatchNonJoueBatch dans src/lib/matches.ts),
-                  le match est automatiquement annulé. */}
+                  ci-dessus. L'un ou l'autre joueur peut annuler tant qu'aucun
+                  score n'est saisi (annulerDefiAccepte). Sans score sous 30
+                  jours (rappels à J+7/14/21/28/29/30, cf. runMatchNonJoueBatch
+                  dans src/lib/matches.ts), le match est automatiquement annulé. */}
               {matchsDefiAJouer.length > 0 && (
                 <div className="stack-col">
                   <div className="eyebrow eyebrow--sub">Matchs à jouer</div>
@@ -612,6 +634,11 @@ export default async function HomePage({
                             <Link href="/challenges">Saisir le score →</Link>
                           </div>
                         </div>
+                        <AnnulerDefiAccepteButton
+                          matchId={m.id}
+                          action={annulerDefiAccepteDepuisAccueil}
+                          label="Annuler"
+                        />
                       </div>
                     );
                   })}

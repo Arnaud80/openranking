@@ -47,7 +47,7 @@ version first.
   account, still ask them to sign in themselves rather than touching their session.
 - **Never let a local test send a real email.** Both Supabase projects (preprod/dev and prod) have
   `RESEND_API_KEY` configured — see "Application notification emails" below — so any flow that goes
-  through `createChallenge`/`acceptChallenge`/`refuseChallenge`/`cancelChallenge`, the score-lifecycle
+  through `createChallenge`/`acceptChallenge`/`refuseChallenge`/`cancelChallenge`/`annulerDefiAccepte`, the score-lifecycle
   functions in `matches.ts`, or `inviteExistingPlayer` will actually send if the key is present.
   Before exercising one of these flows locally, confirm `RESEND_API_KEY` is **not** set in
   `.env.local` (the `sendEmail()` fail-soft fallback then just `console.warn`s instead of sending —
@@ -284,7 +284,8 @@ bypass-RLS pattern as `inviteByEmail` below) since that table isn't publicly rea
 another user's email any other way. `src/lib/site.ts` holds the shared `siteOrigin()` helper (used
 to build the CTA links in these emails) — it used to be a private copy inside `tournaments.ts`
 only, now shared since `challenges.ts`/`matches.ts` need it too. Wired into: `createChallenge`/
-`acceptChallenge`/`refuseChallenge`/`cancelChallenge` (`challenges.ts`), `proposerScore`/
+`acceptChallenge`/`refuseChallenge`/`cancelChallenge` (`challenges.ts`), `annulerDefiAccepte`
+(`matches.ts` — either player withdraws an accepted challenge before any score), `proposerScore`/
 `validerScore`/`contreProposer`/`mettreEnLitige`/`saisirScoreOrganisateur` (`matches.ts`), and
 `inviteExistingPlayer` (`tournaments.ts` — the existing-player invite path had no email at all
 before, unlike `inviteByEmail`'s new-player path which already emailed via Supabase Auth). **When
@@ -378,8 +379,14 @@ validation delay) rather than hardcoding them:
   a player can't be challenged by (or challenge) the same person twice at once. `cancelChallenge` lets
   the challenger withdraw their own still-`pending` challenge (guarded by `challenger_id` +
   `statut = 'pending'` in the query, on top of RLS) — wired into "Défis en attente de validation" on
-  `/challenges` (renamed from "Défis envoyés" 2026-07-29, see below); its
-  cancel link uses the `.btn-link` CSS class (dark text), not `.btn-link-light` (near-white,
+  `/challenges` (renamed from "Défis envoyés" 2026-07-29, see below). Once the challenge is
+  `accepted`, either player can still withdraw it while the born match has no score
+  (`annulerDefiAccepte` in `matches.ts`: `statut → annule`, challenge row stays `accepted`, the
+  other player is emailed, the active-match slot and the pairwise block clear). A score already
+  proposed is not cancellable this way. Surfaces: homepage "Matchs à jouer", `/challenges` "Mes
+  matchs à jouer" (both players), and the challenger's accepted card in "Défis en attente de
+  validation". A challenge whose match is `annule` drops out of that sent list, same as a validated
+  one. The pending cancel link uses the `.btn-link` CSS class (dark text), not `.btn-link-light` (near-white,
   originally built for the dark `.score-card` — used there it was invisible on the light
   `.sent-card`, caught 2026-07-28). **`challenges.match_id` is a plain `uuid` column, not a foreign
   key** (no `references public.matches(id)` in `schema.sql`) — a PostgREST embed like
