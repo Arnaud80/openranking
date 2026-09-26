@@ -97,7 +97,7 @@ export default async function PlayerProfilePage({
     );
   }
 
-  const { profile, stats, viewerAuthenticated, viewerId } = data;
+  const { profile, stats, activite, viewerAuthenticated, viewerId } = data;
   const nom = nomAffiche(profile);
 
   if (profile.is_deleted) {
@@ -160,6 +160,13 @@ export default async function PlayerProfilePage({
                   .filter(Boolean)
                   .join(" · ")}
               </div>
+            )}
+            {activite && (
+              <p className="player-profile-activite">
+                Inscrit le {formatDate(activite.inscritLe)}
+                {" · Dernière connexion : "}
+                {formatDate(activite.derniereConnexion) ?? "—"}
+              </p>
             )}
           </div>
         </div>

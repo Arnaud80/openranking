@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { getPlayerProfile, type PlayerProfile } from "@/lib/player-profile";
 import { defierJoueur } from "@/lib/challenge-actions";
@@ -42,9 +42,15 @@ function contactRows(profile: PlayerProfile["profile"]): ContactRow[] {
   return rows;
 }
 
+/** Fenêtre étroite ou écran sans survol : le premier clic ouvre la carte
+ * au lieu de suivre le lien. Le href reste dans le HTML pour les moteurs. */
+function estAffichageMobile(): boolean {
+  return window.matchMedia("(max-width: 900px), (hover: none)").matches;
+}
+
 /**
- * Carte d'identification affichée au survol (ou au clic, pour le tactile)
- * du nom d'un joueur : identité, ELO, et coordonnées de contact avec lien
+ * Carte d'identification affichée au survol du nom d'un joueur, et au clic
+ * en affichage mobile : identité, ELO, et coordonnées de contact avec lien
  * cliquable + picto copier. Rendue via un portail dans document.body — même
  * raison que la popup de confirmation de ScoreEntryForm (cf. AGENTS.md) :
  * échapper aux ancêtres avec overflow:auto (ranking-scroll) ou à un
@@ -64,6 +70,7 @@ export function PlayerHoverCard({ userId, children }: { userId: string; children
   const closeTimer = useRef<ReturnType<typeof setTimeout>>();
   const focusDansCarte = useRef(false);
   const pointeurDansCarte = useRef(false);
+  const ouvertA = useRef(0);
   const router = useRouter();
 
   // Envoi du défi : le message personnel est facultatif (vide = un clic,
@@ -93,14 +100,25 @@ export function PlayerHoverCard({ userId, children }: { userId: string; children
 
   function ouvrir() {
     clearTimeout(closeTimer.current);
+    ouvertA.current = Date.now();
     const rect = triggerRef.current?.getBoundingClientRect();
     if (rect) {
-      const largeurCarte = 300;
+      const largeurCarte = Math.min(300, window.innerWidth - 16);
       const left = Math.min(Math.max(8, rect.left), window.innerWidth - largeurCarte - 8);
       setCoords({ top: rect.bottom + 6, left });
     }
     setOpen(true);
     if (data === undefined) fetchCached(userId).then(setData);
+  }
+
+  function surClicNom(e: ReactMouseEvent<HTMLAnchorElement>) {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    if (!estAffichageMobile()) return;
+    // Déjà ouverte : ce second clic suit le lien vers la fiche. Le premier
+    // ne doit pas, sinon le tactile n'a aucun moyen de voir la carte.
+    if (open) return;
+    e.preventDefault();
+    ouvrir();
   }
 
   function fermerAvecDelai() {
@@ -132,37 +150,84 @@ export function PlayerHoverCard({ userId, children }: { userId: string; children
     function surEchap(e: KeyboardEvent) {
       if (e.key === "Escape") fermerImmediat();
     }
-    function surScroll() {
+    function surScroll(e: Event) {
+      // Un défilement dans la carte (elle peut dépasser l'écran) ne la ferme
+      // pas. Un scroll de page juste après l'ouverture non plus : sur mobile
+      // le navigateur en émet parfois un au tap.
+      const cible = e.target;
+      if (cible instanceof Node && popoverRef.current?.contains(cible)) return;
+      if (Date.now() - ouvertA.current < 400) return;
+      fermerImmediat();
+    }
+    function surClicDehors(e: MouseEvent) {
+      if (!estAffichageMobile()) return;
+      const cible = e.target;
+      if (!(cible instanceof Node)) return;
+      if (triggerRef.current?.contains(cible) || popoverRef.current?.contains(cible)) return;
       fermerImmediat();
     }
     document.addEventListener("keydown", surEchap);
     window.addEventListener("scroll", surScroll, true);
+    document.addEventListener("click", surClicDehors);
     return () => {
       document.removeEventListener("keydown", surEchap);
       window.removeEventListener("scroll", surScroll, true);
+      document.removeEventListener("click", surClicDehors);
     };
   }, [open]);
+
+  // Recale la carte une fois sa hauteur connue : sous le nom s'il reste de
+  // la place, au-dessus sinon, pour qu'un tap en bas d'écran la laisse lisible.
+  useLayoutEffect(() => {
+    if (!open || !coords) return;
+    const trigger = triggerRef.current;
+    const pop = popoverRef.current;
+    if (!trigger || !pop) return;
+    const rect = trigger.getBoundingClientRect();
+    const largeur = pop.offsetWidth;
+    const hauteur = pop.offsetHeight;
+    const left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - largeur - 8));
+    let top = rect.bottom + 6;
+    if (top + hauteur > window.innerHeight - 8) {
+      const auDessus = rect.top - hauteur - 6;
+      top = auDessus >= 8 ? auDessus : 8;
+    }
+    if (Math.abs(top - coords.top) < 1 && Math.abs(left - coords.left) < 1) return;
+    setCoords({ top, left });
+  }, [open, data, coords]);
 
   useEffect(() => () => clearTimeout(closeTimer.current), []);
 
   return (
     <>
       {/* Le déclencheur est un vrai <a href="/players/…">, pas un <span> :
-          c'est la seule chose qui rend les profils joueurs découvrables par un
-          moteur de recherche. La carte étant rendue dans un portail au survol
-          (côté client uniquement), aucun lien vers /players/[id] n'existait
-          jusqu'ici dans le HTML servi — ces pages étaient donc orphelines, y
-          compris depuis le classement public. Le survol ouvre toujours la
-          carte ; le clic navigue désormais vers le profil complet, ce que la
-          carte proposait déjà via son propre lien. */}
+          c'est ce qui rend les profils découvrables par un moteur. À la
+          souris, le survol ouvre la carte et le clic suit le lien. En
+          affichage mobile, le premier clic ouvre la carte (preventDefault) ;
+          le lien « Voir le profil complet » et un second clic mènent à la fiche. */}
       <Link
         href={`/players/${userId}`}
         ref={triggerRef}
         className="player-hover-trigger"
-        onMouseEnter={ouvrir}
-        onMouseLeave={fermerAvecDelai}
-        onFocus={ouvrir}
+        onClick={surClicNom}
+        onMouseEnter={() => {
+          if (estAffichageMobile()) return;
+          ouvrir();
+        }}
+        onMouseLeave={() => {
+          if (estAffichageMobile()) return;
+          fermerAvecDelai();
+        }}
+        onFocus={() => {
+          // Sur mobile le focus précède le clic et rouvrirait l'état avant
+          // que le clic ne décide : le clic est alors le seul déclencheur.
+          if (estAffichageMobile()) return;
+          ouvrir();
+        }}
         onBlur={(e) => {
+          // Sur mobile, le blur qui suit le tap fermerait la carte tout de
+          // suite. Le clic extérieur s'en charge.
+          if (estAffichageMobile()) return;
           if (focusResteDansCarte(e.relatedTarget)) {
             clearTimeout(closeTimer.current);
             return;
