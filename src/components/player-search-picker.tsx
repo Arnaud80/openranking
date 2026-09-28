@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { formatElo } from "@/lib/format";
+import { libelleDistance } from "@/lib/geo";
 import { Avatar } from "./avatar";
 
 /** Après un ajout, le bouton "Changer"/"×" peut apparaître exactement là où
@@ -20,6 +21,7 @@ export type SearchableJoueur = {
   classementFederal: string | null;
   sexe?: "F" | "M" | null;
   avatarUrl?: string | null;
+  distanceKm?: number | null;
 };
 
 /** Recherche + sélection de joueurs par prénom, nom ou pseudo, avec puces
@@ -91,7 +93,9 @@ export function PlayerSearchPicker({
       />
       {suggestions.length > 0 && (
         <div className="player-pick-list">
-          {suggestions.map((j) => (
+          {suggestions.map((j) => {
+            const distance = libelleDistance(j.distanceKm);
+            return (
             <div key={j.userId} className="player-pick-row" onClick={() => ajouter(j.userId)}>
               <Avatar url={j.avatarUrl} nom={j.nom} size={30} />
               <span className="player-pick-name">
@@ -103,9 +107,11 @@ export function PlayerSearchPicker({
                 title={j.classementFederal ? `Classement fédéral : ${j.classementFederal}` : undefined}
               >
                 ELO {formatElo(j.elo)}
+                {distance ? ` · ${distance}` : ""}
               </span>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
       {requete.length > 0 && suggestions.length === 0 && (

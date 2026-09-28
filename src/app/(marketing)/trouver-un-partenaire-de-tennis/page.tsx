@@ -50,6 +50,23 @@ export default function TrouverPartenairePage() {
       </section>
 
       <section>
+        <h2>Des joueurs à une distance raisonnable</h2>
+        <p>
+          Le niveau ne suffit pas si le trajet est trop long. Depuis « Mon profil », chaque joueur
+          peut indiquer son club de rattachement, ou simplement le code postal de son domicile
+          s&apos;il n&apos;a pas de club. Le{" "}
+          <Link href="/classement">classement</Link> affiche alors, pour un joueur connecté qui a
+          lui-même indiqué un lieu, une distance approximative à vol d&apos;oiseau, et propose des
+          rayons de 10, 25, 50 et 100 km.
+        </p>
+        <p>
+          Le nom du club et la commune sont publics. Le code postal du domicile et les coordonnées
+          ne le sont pas : la distance ne donne pas une adresse. Ce lieu reste facultatif. Un joueur
+          sans ancrage peut toujours défier et apparaître dans le classement ELO.
+        </p>
+      </section>
+
+      <section>
         <h2>Un vivier unique, sans catégories séparées</h2>
         <p>
           Tous les joueurs figurent dans <strong>le même classement</strong>. Ce choix a une

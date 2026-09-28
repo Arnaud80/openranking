@@ -35,6 +35,11 @@ const FAQ: { question: string; reponse: string }[] = [
       `${kFactorFor(0)} tant que vous avez joué moins de 20 matchs, ${kFactorFor(20)} ensuite.`,
   },
   {
+    question: "Comment trouver des joueurs près de chez moi ?",
+    reponse:
+      "Depuis « Mon profil », carte « Lieu de jeu », indiquez votre club de rattachement ou, si vous n'en avez pas, le code postal de votre domicile. Le nom du club et la commune sont visibles dans le classement. Le code postal et les coordonnées ne le sont pas. La distance, arrondie et à vol d'oiseau, n'apparaît que pour un joueur connecté qui a lui aussi indiqué un lieu. Sur la page Classement, les rayons 10, 25, 50 et 100 km listent les joueurs autour de vous. Ce lieu n'est pas obligatoire pour défier ou pour figurer dans le classement ELO.",
+  },
+  {
     question: "Femmes et hommes sont-ils classés ensemble ?",
     reponse:
       "Oui, tout le monde figure dans un classement unique, sans catégories séparées. Un vivier unique rend beaucoup plus facile la recherche d'un adversaire de son niveau. Chacun peut néanmoins indiquer dans son profil ne vouloir jouer que des rencontres non mixtes : les défis et inscriptions incompatibles sont alors bloqués.",
@@ -499,6 +504,14 @@ export default async function AidePage() {
             partenaires si une rencontre est mixte ou non — et choisir si vous souhaitez
             participer à des rencontres mixtes ou uniquement non-mixtes (voir « Défis » et
             « Tournois » ci-dessus).
+          </li>
+          <li>
+            Indiquer votre lieu de jeu, si vous le souhaitez : votre club de rattachement (recherche
+            dans le répertoire public des équipements sportifs, ou nom et code postal s&apos;il n&apos;y
+            figure pas) ou, sans club, le code postal de votre domicile. Le nom du club et la commune
+            sont publics. Le code postal et les coordonnées restent privés. La distance affichée aux
+            autres joueurs connectés est approximative, à vol d&apos;oiseau. Depuis le classement,
+            vous pouvez aussi lister les joueurs dans un rayon de 10, 25, 50 ou 100 km.
           </li>
           <li>
             Renseigner vos coordonnées de contact (téléphone, WhatsApp, Facebook) et choisir votre
