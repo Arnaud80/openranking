@@ -8,6 +8,7 @@ import { getPlayerProfile, type PlayerProfile } from "@/lib/player-profile";
 import { defierJoueur } from "@/lib/challenge-actions";
 import { MESSAGE_DEFI_MAX } from "@/lib/challenge-message";
 import { formatElo, lienContact, nomAffiche } from "@/lib/format";
+import { libelleDistance, libelleLieu } from "@/lib/geo";
 import {
   DELAI_SCROLL_APRES_POINTEUR_MS,
   clicDehorsDoitFermer,
@@ -63,6 +64,24 @@ function estAffichageMobile(): boolean {
  * échapper aux ancêtres avec overflow:auto (ranking-scroll) ou à un
  * containing block position:fixed involontaire.
  */
+function LieuCarte({
+  profile,
+  distanceKm,
+}: {
+  profile: PlayerProfile["profile"];
+  distanceKm: number | null;
+}) {
+  const lieu = libelleLieu({ ancre: profile.ancre_geo, club: profile.club, commune: profile.commune });
+  const distance = libelleDistance(distanceKm);
+  const texte = [lieu, distance].filter(Boolean).join(" · ");
+  if (!texte) return null;
+  return (
+    <div className="player-card-club" title={distance ? "Distance approximative, à vol d'oiseau" : undefined}>
+      {texte}
+    </div>
+  );
+}
+
 export function PlayerHoverCard({ userId, children }: { userId: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<PlayerProfile | null | undefined>(undefined);
@@ -441,7 +460,7 @@ export function PlayerHoverCard({ userId, children }: { userId: string; children
                   <Avatar url={data.profile.avatar_url} nom={nomAffiche(data.profile)} size={30} />
                   <div>
                     <div className="player-card-name">{nomAffiche(data.profile)}</div>
-                    {data.profile.club && <div className="player-card-club">{data.profile.club}</div>}
+                    <LieuCarte profile={data.profile} distanceKm={data.distanceKm} />
                   </div>
                 </div>
 

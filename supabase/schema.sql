@@ -20,7 +20,18 @@ create table public.users (
   facebook text,
   contact_prefere text
     check (contact_prefere is null or contact_prefere in ('email', 'telephone', 'whatsapp', 'facebook')),
-  club text,
+  club text, -- nom du club de rattachement (ancre_geo = 'club'), ou texte hérité sans coordonnées
+  -- Lieu de jeu (migration 033). Facultatif. ancre_geo null = pas de distance.
+  -- 'domicile' : code postal du domicile, club null, seule la commune est publique.
+  -- latitude/longitude : centroïde (installation Data ES ou commune), réservées
+  -- au service-role par trg_protege_user. Jamais renvoyées par une RPC publique.
+  ancre_geo text check (ancre_geo is null or ancre_geo in ('club', 'domicile')),
+  code_postal text,
+  commune text,
+  latitude double precision,
+  longitude double precision,
+  geo_source text check (geo_source is null or geo_source in ('data_es', 'code_postal')),
+  installation_id text,
   numero_licence text,
   classement_federal text, -- ex: "15/1", "NC" pour la FFT
   avatar_url text, -- URL externe (OAuth) ou du bucket Storage "avatars" (upload) — cf. AGENTS.md
@@ -35,7 +46,45 @@ create table public.users (
   -- Email « plus dans le classement » déjà envoyé. Null = pas encore notifié.
   -- Le retour au classement se fait tout seul dès qu'un match est validé.
   classement_sortie_notifiee_at timestamptz,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  constraint users_ancre_geo_coherente check (
+    (
+      ancre_geo is null
+      and code_postal is null
+      and commune is null
+      and latitude is null
+      and longitude is null
+      and geo_source is null
+      and installation_id is null
+    )
+    or (
+      ancre_geo = 'club'
+      and club is not null
+      and btrim(club) <> ''
+      and code_postal ~ '^[0-9]{5}$'
+      and commune is not null
+      and btrim(commune) <> ''
+      and latitude between -25 and 52
+      and longitude between -65 and 56
+      and not (latitude = 0 and longitude = 0)
+      and (
+        (geo_source = 'data_es' and installation_id is not null)
+        or (geo_source = 'code_postal' and installation_id is null)
+      )
+    )
+    or (
+      ancre_geo = 'domicile'
+      and club is null
+      and code_postal ~ '^[0-9]{5}$'
+      and commune is not null
+      and btrim(commune) <> ''
+      and latitude between -25 and 52
+      and longitude between -65 and 56
+      and not (latitude = 0 and longitude = 0)
+      and geo_source = 'code_postal'
+      and installation_id is null
+    )
+  )
 );
 
 -- ============================================================
@@ -924,7 +973,9 @@ returns table (
   whatsapp text,
   facebook text,
   contact_prefere text,
-  is_deleted boolean
+  is_deleted boolean,
+  commune text,
+  ancre_geo text
 )
 language sql
 security definer
@@ -939,11 +990,174 @@ as $$
     case when auth.uid() is not null then u.whatsapp else null end,
     case when auth.uid() is not null then u.facebook else null end,
     case when auth.uid() is not null then u.contact_prefere else null end,
-    u.is_deleted
+    u.is_deleted,
+    u.commune,
+    u.ancre_geo
   from public.users u
   -- Borne anti-scraping (faille H4) : au plus 200 profils par appel.
+  -- commune et ancre_geo sont publics. code_postal, latitude et longitude
+  -- ne figurent pas ici (migration 033).
   where u.id = any(p_user_ids[1:200]);
 $$;
+
+revoke all on function public.get_public_profiles(uuid[]) from public;
+grant execute on function public.get_public_profiles(uuid[]) to anon, authenticated, service_role;
+
+-- Distance à vol d'oiseau (km entiers). Même formule que src/lib/geo.ts.
+-- Pas exposée aux rôles applicatifs : seules les RPC ci-dessous l'appellent.
+create or replace function public.distance_km(
+  p_lat1 double precision,
+  p_lon1 double precision,
+  p_lat2 double precision,
+  p_lon2 double precision
+)
+returns integer
+language sql
+immutable
+strict
+set search_path = public
+as $$
+  select round((
+    6371.0 * 2.0 * asin(least(1.0, sqrt(
+      power(sin(radians(p_lat2 - p_lat1) / 2.0), 2)
+      + cos(radians(p_lat1)) * cos(radians(p_lat2)) * power(sin(radians(p_lon2 - p_lon1) / 2.0), 2)
+    )))
+  )::numeric)::integer;
+$$;
+
+revoke all on function public.distance_km(double precision, double precision, double precision, double precision) from public, anon, authenticated;
+grant execute on function public.distance_km(double precision, double precision, double precision, double precision) to service_role;
+
+-- Distance du visiteur connecté vers une liste de joueurs. Pas de coordonnées.
+create or replace function public.distances_joueurs(p_user_ids uuid[])
+returns table (
+  user_id uuid,
+  distance_km integer,
+  club text,
+  commune text,
+  ancre_geo text
+)
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select
+    c.id,
+    case
+      when moi.latitude is null or c.latitude is null or c.id = auth.uid() then null
+      else public.distance_km(moi.latitude, moi.longitude, c.latitude, c.longitude)
+    end,
+    c.club,
+    c.commune,
+    c.ancre_geo
+  from public.users c
+  left join public.users moi on moi.id = auth.uid()
+  where auth.uid() is not null
+    and c.is_deleted = false
+    and c.id = any(p_user_ids[1:200]);
+$$;
+
+revoke all on function public.distances_joueurs(uuid[]) from public, anon;
+grant execute on function public.distances_joueurs(uuid[]) to authenticated, service_role;
+
+-- Joueurs du classement dans un rayon (10/25/50/100 km), du plus proche au
+-- plus loin. Même filtre d'inactivité que get_classement_tennis. Le visiteur
+-- sans coordonnées reçoit une erreur, pas la liste entière.
+create or replace function public.joueurs_a_proximite(p_rayon_km integer)
+returns table (
+  profile_id uuid,
+  user_id uuid,
+  elo_rating numeric,
+  elo_k_factor integer,
+  nb_matchs_joues integer,
+  distance_km integer,
+  club text,
+  commune text,
+  ancre_geo text
+)
+language plpgsql
+security definer
+set search_path = public
+stable
+as $$
+declare
+  v_lat double precision;
+  v_lon double precision;
+begin
+  if auth.uid() is null then
+    raise exception 'Connexion requise';
+  end if;
+  if p_rayon_km is null or p_rayon_km not in (10, 25, 50, 100) then
+    raise exception 'Rayon invalide';
+  end if;
+  select u.latitude, u.longitude into v_lat, v_lon
+  from public.users u
+  where u.id = auth.uid();
+  if v_lat is null or v_lon is null then
+    raise exception 'Renseignez votre lieu de jeu pour voir les joueurs autour de vous.';
+  end if;
+
+  return query
+  with delai as (
+    select make_interval(months => coalesce(
+      (select (valeur #>> '{}')::integer from public.admin_settings where cle = 'delai_sans_match_mois'),
+      3
+    )) as duree
+  ),
+  proches as (
+    select
+      sp.id as profile_id,
+      sp.user_id,
+      sp.elo_rating,
+      sp.elo_k_factor::integer as elo_k_factor,
+      sp.nb_matchs_joues,
+      public.distance_km(v_lat, v_lon, u.latitude, u.longitude) as distance_km,
+      u.club,
+      u.commune,
+      u.ancre_geo
+    from public.sport_profiles sp
+    join public.users u on u.id = sp.user_id
+    cross join delai d
+    where sp.sport = 'tennis'
+      and u.is_deleted = false
+      and u.id <> auth.uid()
+      and u.latitude is not null
+      and u.longitude is not null
+      and (
+        sp.nb_matchs_joues > 0
+        or u.created_at > now() - d.duree
+        or exists (
+          select 1 from public.challenges c
+          where c.challenger_id = u.id
+            and c.created_at > now() - d.duree
+        )
+        or exists (
+          select 1 from public.challenges c
+          where c.opponent_id = u.id
+            and c.created_at > now() - d.duree
+        )
+      )
+  )
+  select
+    p.profile_id,
+    p.user_id,
+    p.elo_rating,
+    p.elo_k_factor,
+    p.nb_matchs_joues,
+    p.distance_km,
+    p.club,
+    p.commune,
+    p.ancre_geo
+  from proches p
+  where p.distance_km <= p_rayon_km
+  order by p.distance_km asc, p.elo_rating desc
+  limit 100;
+end;
+$$;
+
+revoke all on function public.joueurs_a_proximite(integer) from public, anon;
+grant execute on function public.joueurs_a_proximite(integer) to authenticated, service_role;
 
 -- ============================================================
 -- DATES DE LA FICHE JOUEUR (inscription, dernière connexion)
@@ -1835,6 +2049,10 @@ begin
   end if;
   if new.classement_sortie_notifiee_at is distinct from old.classement_sortie_notifiee_at then
     raise exception 'La notification de sortie du classement est gérée par le serveur';
+  end if;
+  if new.latitude is distinct from old.latitude
+     or new.longitude is distinct from old.longitude then
+    raise exception 'Les coordonnées sont calculées par le serveur';
   end if;
   return new;
 end;

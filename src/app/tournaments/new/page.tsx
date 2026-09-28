@@ -5,6 +5,7 @@ import { awardTrophies } from "@/lib/trophies";
 import { createTournament, inviteByEmail, inviteExistingPlayer } from "@/lib/tournaments";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { nomAffiche } from "@/lib/format";
+import { avecDistances } from "@/lib/distances";
 import { FORMAT_JEU_PAR_DEFAUT, type FormatJeu } from "@/lib/score";
 import { TournamentWizard } from "@/components/tournament-wizard";
 
@@ -93,7 +94,7 @@ export default async function NewTournamentPage() {
     .limit(50);
 
   const profils = await getPublicProfiles((joueursData ?? []).map((j) => j.user_id));
-  const joueurs = (joueursData ?? [])
+  const joueurs = await avecDistances((joueursData ?? [])
     .filter((j) => !profils.get(j.user_id)?.is_deleted)
     .map((j: any) => ({
       userId: j.user_id,
@@ -103,7 +104,7 @@ export default async function NewTournamentPage() {
       classementFederal: profils.get(j.user_id)?.classement_federal ?? null,
       sexe: profils.get(j.user_id)?.sexe ?? null,
       avatarUrl: profils.get(j.user_id)?.avatar_url ?? null,
-    }));
+    })));
 
   return (
     <div className="page page--narrow">

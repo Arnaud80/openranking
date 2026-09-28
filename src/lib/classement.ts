@@ -1,7 +1,9 @@
 import { createClient } from "@/lib/supabase/server";
 import { deltaDepuisHistorique } from "@/lib/elo";
 import { nomAffiche } from "@/lib/format";
+import { distancesParUtilisateur } from "@/lib/distances";
 import { getPublicProfiles } from "@/lib/public-profiles";
+import { type AncreGeo, type RayonKm } from "@/lib/geo";
 
 export type LigneClassement = {
   profileId: string;
@@ -9,6 +11,10 @@ export type LigneClassement = {
   rang: number;
   nom: string;
   club: string | null;
+  commune: string | null;
+  ancreGeo: AncreGeo | null;
+  /** Null sans visiteur connecté, sans ancre, ou sur sa propre ligne. */
+  distanceKm: number | null;
   classementFederal: string | null;
   avatarUrl: string | null;
   sexe: "F" | "M" | null;
@@ -105,6 +111,7 @@ export async function getClassement(afficher: number): Promise<Classement> {
   // jointure imbriquée classique sur public.users renvoie null pour
   // quiconque n'est pas soi-même (RLS self-only), cf. supabase/schema.sql.
   const profils = await getPublicProfiles(shown.map((r) => r.user_id));
+  const distances = await distancesParUtilisateur(shown.map((r) => r.user_id));
 
   const histo = await lireHistoriqueElo(
     supabase,
@@ -128,6 +135,9 @@ export async function getClassement(afficher: number): Promise<Classement> {
       rang: i + 1,
       nom: nomAffiche(profil),
       club: profil?.club ?? null,
+      commune: profil?.commune ?? null,
+      ancreGeo: profil?.ancre_geo ?? null,
+      distanceKm: distances.get(r.user_id) ?? null,
       classementFederal: profil?.classement_federal ?? null,
       avatarUrl: profil?.avatar_url ?? null,
       sexe: profil?.sexe ?? null,
@@ -149,4 +159,55 @@ export async function getClassement(afficher: number): Promise<Classement> {
     })),
     hasHistory: histo.length > 0,
   };
+}
+
+type LigneProximite = {
+  profile_id: string;
+  user_id: string;
+  elo_rating: number;
+  elo_k_factor: number;
+  nb_matchs_joues: number;
+  distance_km: number;
+  club: string | null;
+  commune: string | null;
+  ancre_geo: AncreGeo | null;
+};
+
+/**
+ * Joueurs du classement dans un rayon, du plus proche au plus loin.
+ * Distinct du top ELO : un joueur proche peut être hors du top 50.
+ */
+export async function getProximite(rayon: RayonKm): Promise<
+  { ok: true; lignes: LigneClassement[] } | { ok: false; ancreManquante: boolean }
+> {
+  const supabase = createClient();
+  const { data, error } = await supabase.rpc("joueurs_a_proximite", { p_rayon_km: rayon });
+  if (error) {
+    const message = typeof error.message === "string" ? error.message : "";
+    return { ok: false, ancreManquante: message.toLowerCase().includes("lieu de jeu") };
+  }
+
+  const rows = (data ?? []) as LigneProximite[];
+  const profils = await getPublicProfiles(rows.map((r) => r.user_id));
+  const lignes: LigneClassement[] = rows.map((r, i) => {
+    const profil = profils.get(r.user_id);
+    return {
+      profileId: r.profile_id,
+      userId: r.user_id,
+      rang: i + 1,
+      nom: nomAffiche(profil),
+      club: r.club ?? profil?.club ?? null,
+      commune: r.commune,
+      ancreGeo: r.ancre_geo,
+      distanceKm: r.distance_km,
+      classementFederal: profil?.classement_federal ?? null,
+      avatarUrl: profil?.avatar_url ?? null,
+      sexe: profil?.sexe ?? null,
+      elo: Number(r.elo_rating),
+      k: Number(r.elo_k_factor),
+      matchs: r.nb_matchs_joues,
+      delta: null,
+    };
+  });
+  return { ok: true, lignes };
 }

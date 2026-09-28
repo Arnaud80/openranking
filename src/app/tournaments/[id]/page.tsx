@@ -25,6 +25,7 @@ import type { BracketResult, Pool } from "@/lib/tournament-seeding";
 import { ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
 import { facebookLiens, formatDate, formatElo, formatPeriode, libelleContact, nomAffiche } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
+import { avecDistances } from "@/lib/distances";
 import { Avatar } from "@/components/avatar";
 import { libelleFormatJeu, scoreDuPointDeVue } from "@/lib/score";
 import { TournamentPools } from "@/components/tournament-pools";
@@ -454,7 +455,7 @@ export default async function TournamentDetailPage({
   // Un joueur dont le sexe ne correspond pas à la mixité du tournoi
   // (masculin/féminin) n'est pas proposé à l'invitation — même logique
   // proactive que le sélecteur d'adversaire des défis, cf. AGENTS.md.
-  const eligibleJoueurs = eligibleData_
+  const eligibleJoueurs = await avecDistances(eligibleData_
     .filter((j: any) => !profils.get(j.user_id)?.is_deleted)
     .filter(
       (j: any) => tournoi.mixite === "mixte" || profils.get(j.user_id)?.sexe === (tournoi.mixite === "masculin" ? "M" : "F")
@@ -466,7 +467,7 @@ export default async function TournamentDetailPage({
       elo: Number(j.elo_rating),
       classementFederal: profils.get(j.user_id)?.classement_federal ?? null,
       avatarUrl: profils.get(j.user_id)?.avatar_url ?? null,
-    }));
+    })));
 
   const moi = user ? participants.find((p: any) => p.user_id === user.id) : undefined;
   const estInvite = moi?.statut === "invite";
