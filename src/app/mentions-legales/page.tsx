@@ -65,8 +65,8 @@ export default function MentionsLegalesPage() {
         </li>
         <li>
           <strong>Apple, Google et Mozilla</strong> — relais des notifications affichées sur votre
-          téléphone, si vous les activez. Le message est chiffré : ces services acheminent
-          l&apos;abonnement technique et le texte chiffré, le téléphone seul affiche le contenu.
+          téléphone ou votre ordinateur, si vous les activez. Le message est chiffré : ces services acheminent
+          l&apos;abonnement technique et le texte chiffré, l&apos;appareil seul affiche le contenu.
           L&apos;abonnement est conservé dans Supabase et retiré quand vous désactivez les
           notifications ou supprimez votre compte.
         </li>
