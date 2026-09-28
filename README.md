@@ -142,11 +142,13 @@ séparée. Sans cette variable, ces emails sont simplement loggés au lieu d'êt
 dev local, mais à bien renseigner sur Vercel (Preview **et** Production, cf. note sur le scope des
 variables d'env plus bas) pour qu'ils partent réellement en préprod/prod.
 
-Les mêmes alertes, pour un compte déjà inscrit, partent aussi en notification sur le
-téléphone si le joueur l'a activée depuis son profil (`VAPID_PUBLIC_KEY` et
-`VAPID_PRIVATE_KEY`, voir `.env.example`). Le site peut être ajouté à l'écran d'accueil
-(Android : bouton « Installer » ; iPhone : Partager, puis « Sur l'écran d'accueil »). Sur
-iPhone, la notification ne fonctionne qu'une fois l'icône ouverte depuis l'écran d'accueil.
+Les mêmes alertes, pour un compte déjà inscrit, partent aussi en notification du
+navigateur — ordinateur ou téléphone — si le joueur l'a activée (`VAPID_PUBLIC_KEY` et
+`VAPID_PRIVATE_KEY`, voir `.env.example`). Sur ordinateur, le bandeau et la carte
+« Notifications » du profil proposent l'activation sans installer le site. Le téléphone
+peut en plus ajouter Openranking à l'écran d'accueil (Android : bouton « Installer » ;
+iPhone : Partager, puis « Sur l'écran d'accueil »). Sur iPhone, la notification ne
+fonctionne qu'une fois l'icône ouverte depuis l'écran d'accueil.
 
 ## Batchs planifiés (Vercel Cron)
 
@@ -247,7 +249,7 @@ environnements Preview et Production :
   scope Production uniquement : préprod et previews sont en `noindex` (cf. section
   "Référencement (SEO)" ci-dessous).
 - `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` — paire qui signe les notifications du
-  téléphone (`src/lib/push.ts`). Générée une fois (`npx web-push generate-vapid-keys`),
+  navigateur, ordinateur ou téléphone (`src/lib/push.ts`). Générée une fois (`npx web-push generate-vapid-keys`),
   jamais commitée. Sans elle, l'ajout à l'écran d'accueil fonctionne et le bouton
   « Activer les notifications » reste masqué. À définir en local et sur Vercel
   (Preview et Production).

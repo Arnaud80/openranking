@@ -442,10 +442,10 @@ Fait :
     connectés (champs techniques pré-remplis, captures d'écran jointes), demande de partenariat et
     messages libres publics protégés contre le spam (honeypot, délai minimal, quota IP) — envoi par
     email à contact@openranking.fr avec Reply-To sur l'adresse de l'expéditeur.
-23. ✅ Notifications sur le téléphone et icône d'écran d'accueil : les alertes déjà envoyées
-    par email à un compte inscrit partent aussi en notification (défi, score, tournoi). Android
-    propose d'installer le site ; iPhone indique le geste Partager → Sur l'écran d'accueil, et
-    n'autorise la notification qu'une fois l'icône ouverte depuis cet écran.
+23. ✅ Notifications du navigateur (téléphone et ordinateur) et icône d'écran d'accueil : les alertes déjà envoyées
+    par email à un compte inscrit partent aussi en notification (défi, score, tournoi). L'ordinateur
+    et Android activent les notifications dans l'onglet, sans installer le site. iPhone indique le geste
+    Partager → Sur l'écran d'accueil, et n'autorise la notification qu'une fois l'icône ouverte depuis cet écran.
 
 Connu, pas encore corrigé :
 - Au moins un match antérieur au 2026-07-29 (avant l'introduction de l'ordre de stockage stable
