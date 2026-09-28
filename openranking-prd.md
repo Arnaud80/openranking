@@ -53,6 +53,7 @@
   "uniquement non-mixtes"). Un défi ou une inscription à un tournoi qui violerait la préférence de
   l'un des deux joueurs est bloqué (cf. sections 4.3/4.4).
 - Moyen de contact préféré : un choix unique parmi email / téléphone / WhatsApp / Facebook, visible par les autres joueurs connectés (pas par un visiteur anonyme). Remplace une précédente intention de confidentialité granulaire par champ (privé / amis / public), jamais implémentée et abandonnée au profit de ce modèle plus simple.
+- **Lieu de jeu** (facultatif, saisi uniquement depuis « Mon profil ») : club de rattachement (suggestion issue du répertoire public Data ES du ministère des Sports, sinon nom + code postal saisis à la main) ou, à défaut de club, code postal du domicile. Pas d'adresse de rue, pas de GPS du téléphone. Le serveur recalcule le point (coordonnées de l'installation, ou centre de la commune via geo.api.gouv.fr) ; le navigateur n'envoie jamais de latitude. Publics : nom du club et commune. Privés : code postal et coordonnées. La distance arrondie, à vol d'oiseau, n'est montrée qu'à un visiteur connecté qui a lui-même un lieu. La page Classement propose les rayons 10, 25, 50 et 100 km (défaut 25), sur l'ensemble des joueurs visibles du classement, pas seulement le top 50. L'absence de lieu n'empêche ni de défier ni de figurer au classement ELO.
 - Page de profil public par joueur (`/players/[id]`) et carte d'identification au survol du nom d'un
   joueur partout où il apparaît (classement, tournois, défis) : identité, club, ELO (avec classement
   fédéral en infobulle), bilan victoires/défaites, et **toutes** les coordonnées de contact
@@ -84,7 +85,7 @@
 
 ### 4.3 Défis (matchmaking direct)
 - Un joueur peut défier un autre joueur visible dans le classement public.
-- Recherche par : classement ELO proche, proximité géographique.
+- Recherche par : classement ELO proche, et proximité géographique (distance à vol d'oiseau sous le nom dans le classement, la fiche et la recherche d'adversaire ; liste « autour de moi » sur `/classement`, cf. lieu de jeu en 4.1). La proximité ne filtre pas le top ELO.
 - Deux plafonds indépendants, tous deux fixés à 3 par défaut (configurable en back-office) :
   maximum de défis **envoyés en attente de réponse**, et maximum de **matchs de défi en attente de
   résultat** (score pas encore validé). Accepter un défi n'annule plus les autres défis en attente du
@@ -235,7 +236,7 @@
 
 ## 5. Modèle de données (entités principales)
 
-- **User** : id, nom, prénom, pseudo, email, téléphone, whatsapp, facebook, contact_prefere, provider(s) OAuth, club, licence, is_deleted, deleted_at.
+- **User** : id, nom, prénom, pseudo, email, téléphone, whatsapp, facebook, contact_prefere, provider(s) OAuth, club, ancre géographique (club ou domicile), code postal, commune, latitude, longitude, source du point, identifiant d'installation sportive, licence, is_deleted, deleted_at. Le code postal et les coordonnées ne sortent pas des RPC publiques.
 - **SportProfile** : user_id, sport, elo_rating, elo_history, club, licence, classement_federal.
 - **Challenge** : challenger_id, opponent_id, sport, statut (pending/accepted/refused/expired/cancelled), date_creation, date_limite_reponse, score, distance_km, match_id.
 - **Tournament** : id, nom, organisateur_id, type (privé/ouvert), format (poule/élimination), date_debut, date_fin, date_limite_inscription (optionnelle), max_participants, lien_invitation.
@@ -446,6 +447,10 @@ Fait :
     par email à un compte inscrit partent aussi en notification (défi, score, tournoi). L'ordinateur
     et Android activent les notifications dans l'onglet, sans installer le site. iPhone indique le geste
     Partager → Sur l'écran d'accueil, et n'autorise la notification qu'une fois l'icône ouverte depuis cet écran.
+24. ✅ Lieu de jeu (section 4.1) : club de rattachement ou code postal du domicile, distance à vol
+    d'oiseau dans le classement et recherche des joueurs dans un rayon. Pas d'API clubs FFT : suggestions
+    Data ES et géocodage geo.api.gouv.fr. Code postal et coordonnées privés. Mentions légales, aide et
+    page « trouver un partenaire » décrivent cette donnée.
 
 Connu, pas encore corrigé :
 - Au moins un match antérieur au 2026-07-29 (avant l'introduction de l'ordre de stockage stable
