@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { enregistrerAbonnementPush, retirerAbonnementPush } from "@/lib/push-actions";
+import { affichageNotifications, type PermissionNotification } from "@/lib/notifications-affichage";
 
 type Props = {
   variante: "bandeau" | "profil";
@@ -28,10 +29,38 @@ function estInstalle(): boolean {
   return window.matchMedia("(display-mode: standalone)").matches || nav.standalone === true;
 }
 
+function permissionNavigateur(): PermissionNotification {
+  if (!("Notification" in window)) return "unsupported";
+  return Notification.permission;
+}
+
 function cleVersOctets(cle: string): Uint8Array {
   const padded = cle + "=".repeat((4 - (cle.length % 4)) % 4);
   const brut = atob(padded.replace(/-/g, "+").replace(/_/g, "/"));
   return Uint8Array.from(brut, (c) => c.charCodeAt(0));
+}
+
+function texteInstallation(variante: "bandeau" | "profil", ios: boolean, peutInstaller: boolean, exiger: boolean): string {
+  if (ios) {
+    return "Sur iPhone ou iPad : touchez Partager, puis « Sur l’écran d’accueil ».";
+  }
+  if (variante === "profil" && !exiger) {
+    return peutInstaller
+      ? "Vous pouvez aussi ajouter Openranking à l’écran d’accueil : l’icône ouvre le site comme une application."
+      : "Vous pouvez aussi l’installer depuis le menu du navigateur (« Installer l’application » ou « Ajouter à l’écran d’accueil »).";
+  }
+  return peutInstaller
+    ? "Ajoutez Openranking à l’écran d’accueil : l’icône ouvre le site comme une application."
+    : "Dans le menu du navigateur, choisissez « Installer l’application » ou « Ajouter à l’écran d’accueil ».";
+}
+
+function texteNotifications(permission: PermissionNotification, exiger: boolean, abonne: boolean): string {
+  if (permission === "denied") return "Les notifications sont bloquées dans les réglages du navigateur.";
+  if (exiger) {
+    return "Ajoutez d’abord l’icône à l’écran d’accueil, ouvrez Openranking depuis cette icône, puis activez les notifications.";
+  }
+  if (abonne) return "Les notifications sont activées sur ce navigateur.";
+  return "Activez les notifications de ce navigateur pour être prévenu d’un défi ou d’un score à valider.";
 }
 
 export function InstallerApplication({ variante, clePublique, connecte }: Props) {
@@ -41,7 +70,7 @@ export function InstallerApplication({ variante, clePublique, connecte }: Props)
   const [ios, setIos] = useState(false);
   const [installe, setInstalle] = useState(false);
   const [peutInstaller, setPeutInstaller] = useState(false);
-  const [permission, setPermission] = useState<NotificationPermission | "unsupported">("default");
+  const [permission, setPermission] = useState<PermissionNotification>("default");
   const [abonne, setAbonne] = useState(false);
   const [installMasque, setInstallMasque] = useState(false);
   const [pushMasque, setPushMasque] = useState(false);
@@ -53,7 +82,7 @@ export function InstallerApplication({ variante, clePublique, connecte }: Props)
     setInstalle(estInstalle());
     setInstallMasque(localStorage.getItem(CLE_INSTALL) === "1");
     setPushMasque(localStorage.getItem(CLE_PUSH) === "1");
-    setPermission("Notification" in window ? Notification.permission : "unsupported");
+    setPermission(permissionNavigateur());
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").then(async (reg) => {
         const sub = await reg.pushManager.getSubscription();
@@ -144,23 +173,25 @@ export function InstallerApplication({ variante, clePublique, connecte }: Props)
     }
   }
 
-  const notificationsPossibles = clePublique !== "" && permission !== "unsupported" && !(ios && !installe);
-  const montrerPush = connecte && notificationsPossibles && permission !== "denied" && !abonne;
-
   if (!pret) {
     if (variante === "bandeau") return null;
     return <p className="text-note">Préparation…</p>;
   }
 
+  const affichage = affichageNotifications({
+    ios,
+    installe,
+    connecte,
+    permission,
+    abonne,
+    clePresente: clePublique !== "",
+    installMasque,
+    pushMasque,
+  });
+
   const blocInstall = (
     <>
-      <p>
-        {ios
-          ? "Sur iPhone ou iPad : touchez Partager, puis « Sur l’écran d’accueil »."
-          : peutInstaller
-            ? "Ajoutez Openranking à l’écran d’accueil : l’icône ouvre le site comme une application."
-            : "Dans le menu du navigateur, choisissez « Installer l’application » ou « Ajouter à l’écran d’accueil »."}
-      </p>
+      <p>{texteInstallation(variante, ios, peutInstaller, affichage.exigerEcranAccueil)}</p>
       <div className="install-actions">
         {peutInstaller && (
           <button type="button" className="pill pill--primary pill--sm" onClick={installer}>
@@ -178,17 +209,9 @@ export function InstallerApplication({ variante, clePublique, connecte }: Props)
 
   const blocPush = (
     <>
-      <p>
-        {permission === "denied"
-          ? "Les notifications sont bloquées dans les réglages du navigateur."
-          : ios && !installe
-            ? "Ajoutez d’abord l’icône à l’écran d’accueil, ouvrez Openranking depuis cette icône, puis activez les notifications."
-            : abonne
-              ? "Les notifications sont activées sur cet appareil."
-              : "Activez les notifications pour être prévenu d’un défi ou d’un score à valider."}
-      </p>
+      <p>{texteNotifications(permission, affichage.exigerEcranAccueil, abonne)}</p>
       <div className="install-actions">
-        {montrerPush && (
+        {affichage.montrerBoutonActivation && (
           <button type="button" className="pill pill--primary pill--sm" onClick={activer} disabled={enCours}>
             Activer les notifications
           </button>
@@ -198,12 +221,12 @@ export function InstallerApplication({ variante, clePublique, connecte }: Props)
             Désactiver
           </button>
         )}
-        {!connecte && notificationsPossibles && (
+        {!connecte && affichage.notificationsPossibles && (
           <Link href={`/login?next=${encodeURIComponent(chemin)}`} className="pill pill--primary pill--sm">
             Se connecter
           </Link>
         )}
-        {variante === "bandeau" && montrerPush && (
+        {variante === "bandeau" && affichage.montrerBoutonActivation && (
           <button type="button" className="pill pill--outline pill--sm" onClick={() => plusTard(CLE_PUSH, setPushMasque)}>
             Plus tard
           </button>
@@ -214,30 +237,35 @@ export function InstallerApplication({ variante, clePublique, connecte }: Props)
   );
 
   if (variante === "bandeau") {
-    if (installe && connecte && montrerPush && !pushMasque) {
-      return (
-        <div className="install-banner" role="region" aria-label="Notifications">
-          {blocPush}
-        </div>
-      );
-    }
-    if (!installe && !installMasque) {
-      return (
-        <div className="install-banner" role="region" aria-label="Ajouter à l'écran d'accueil">
-          {blocInstall}
-        </div>
-      );
-    }
-    return null;
+    if (!affichage.montrerBandeauNotifications && !affichage.montrerBandeauInstallation) return null;
+    return (
+      <>
+        {affichage.montrerBandeauNotifications && (
+          <div className="install-banner install-banner--notifications" role="region" aria-label="Notifications">
+            {blocPush}
+          </div>
+        )}
+        {affichage.montrerBandeauInstallation && (
+          <div className="install-banner" role="region" aria-label="Ajouter à l'écran d'accueil">
+            {blocInstall}
+          </div>
+        )}
+      </>
+    );
   }
 
   return (
     <div className="phone-app">
-      {!installe && blocInstall}
-      {installe && <p>Openranking est sur l’écran d’accueil de cet appareil.</p>}
-      {clePublique !== "" && (
+      {affichage.exigerEcranAccueil ? (
         <>
-          {blocPush}
+          {blocInstall}
+          {clePublique !== "" && blocPush}
+        </>
+      ) : (
+        <>
+          {clePublique !== "" && blocPush}
+          {!installe && blocInstall}
+          {installe && <p>Openranking est sur l’écran d’accueil de cet appareil.</p>}
         </>
       )}
     </div>

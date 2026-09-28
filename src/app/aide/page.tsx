@@ -40,9 +40,9 @@ const FAQ: { question: string; reponse: string }[] = [
       "Oui, tout le monde figure dans un classement unique, sans catégories séparées. Un vivier unique rend beaucoup plus facile la recherche d'un adversaire de son niveau. Chacun peut néanmoins indiquer dans son profil ne vouloir jouer que des rencontres non mixtes : les défis et inscriptions incompatibles sont alors bloqués.",
   },
   {
-    question: "Puis-je être prévenu sur mon téléphone ?",
+    question: "Puis-je être prévenu sur mon téléphone ou mon ordinateur ?",
     reponse:
-      "Oui. Depuis votre profil, section « Sur votre téléphone », ajoutez Openranking à l'écran d'accueil puis activez les notifications. Vous recevez alors la même alerte que par email : défi, score, tournoi. Sur iPhone, les notifications ne partent qu'une fois l'icône ajoutée à l'écran d'accueil et l'application ouverte depuis cette icône.",
+      "Oui. Depuis votre profil, section « Notifications », ou depuis le bandeau en haut du site, activez les notifications de ce navigateur. Vous recevez alors la même alerte que par email : défi, score, tournoi. Sur iPhone, les notifications ne partent qu'une fois l'icône ajoutée à l'écran d'accueil et l'application ouverte depuis cette icône.",
   },
   {
     question: "Que se passe-t-il si mon adversaire ne valide pas le score ?",
@@ -528,12 +528,13 @@ export default async function AidePage() {
           effectuer.
         </p>
         <p>
-          Le même message peut arriver sur votre téléphone, si vous activez les notifications
-          depuis votre profil. Sur Android, le site propose « Installer » pour créer une icône
-          sur l&apos;écran d&apos;accueil. Sur iPhone, touchez Partager puis « Sur l&apos;écran
-          d&apos;accueil », ouvrez Openranking depuis cette icône, puis activez les notifications
-          (à partir d&apos;iOS 16.4). L&apos;appui sur la notification ouvre la même page que le
-          bouton de l&apos;email.
+          Le même message peut arriver dans ce navigateur, sur votre ordinateur ou votre
+          téléphone, si vous activez les notifications depuis le bandeau ou votre profil.
+          L&apos;installation n&apos;est pas nécessaire, sauf sur iPhone : touchez Partager puis
+          « Sur l&apos;écran d&apos;accueil », ouvrez Openranking depuis cette icône, puis activez
+          les notifications (à partir d&apos;iOS 16.4). Sur Android, le site peut aussi proposer
+          « Installer » pour créer une icône. L&apos;appui sur la notification ouvre la même page
+          que le bouton de l&apos;email.
         </p>
       </section>
 
