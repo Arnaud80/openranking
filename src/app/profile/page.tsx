@@ -1,18 +1,22 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { ChangePasswordForm } from "@/components/change-password-form";
 import { DeleteAccountButton } from "@/components/delete-account-button";
 import { IdentityCard } from "@/components/identity-card";
 import { CoordonneesAutosave } from "@/components/coordonnees-autosave";
 import { LicenseCard } from "@/components/license-card";
 import { GenrePreferencesCard } from "@/components/genre-preferences-card";
+import { LieuJeuCard, type LieuAffiche } from "@/components/lieu-jeu-card";
 import { AvatarUploadCard } from "@/components/avatar-upload-card";
 import { InstallerApplication } from "@/components/installer-application";
 import { Avatar } from "@/components/avatar";
 import { PlayerHoverCard } from "@/components/player-hover-card";
 import type { SaveResult } from "@/components/profile-status";
 import { deleteAccount } from "@/lib/account";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { rechercherClubs, resoudreLieu, type SaisieLieu } from "@/lib/geocodage";
 import { ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
 import { getBaremeClassementFederal } from "@/lib/federal-ranking";
 import { getPlayerRecentMatches } from "@/lib/player-profile";
@@ -279,6 +283,77 @@ async function modifierPreferenceMixite(preferenceMixite: "peu_importe" | "non_m
   return { ok: true };
 }
 
+function invaliderPagesLieu() {
+  revalidatePath("/");
+  revalidatePath("/classement");
+  revalidatePath("/profile");
+  revalidatePath("/players/[id]", "page");
+}
+
+async function enregistrerLieu(saisie: SaisieLieu): Promise<
+  { ok: true; lieu: LieuAffiche | null } | { ok: false; erreur: string; communes?: { code: string; nom: string }[] }
+> {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, erreur: "Vous n'êtes plus connecté(e)." };
+
+  const admin = createAdminClient();
+  if (saisie.ancre === null) {
+    const { error } = await admin
+      .from("users")
+      .update({
+        ancre_geo: null,
+        club: null,
+        code_postal: null,
+        commune: null,
+        latitude: null,
+        longitude: null,
+        geo_source: null,
+        installation_id: null,
+      })
+      .eq("id", user.id);
+    if (error) return { ok: false, erreur: "Impossible d'effacer le lieu de jeu." };
+    invaliderPagesLieu();
+    return { ok: true, lieu: null };
+  }
+
+  const resolu = await resoudreLieu(saisie);
+  if (!resolu.ok) return resolu;
+  const lieu = resolu.lieu;
+  const { error } = await admin
+    .from("users")
+    .update({
+      ancre_geo: lieu.ancre,
+      club: lieu.club,
+      code_postal: lieu.codePostal,
+      commune: lieu.commune,
+      latitude: lieu.latitude,
+      longitude: lieu.longitude,
+      geo_source: lieu.geoSource,
+      installation_id: lieu.installationId,
+    })
+    .eq("id", user.id);
+  if (error) return { ok: false, erreur: "Impossible d'enregistrer le lieu de jeu." };
+  invaliderPagesLieu();
+  return {
+    ok: true,
+    lieu: { ancre: lieu.ancre, club: lieu.club, codePostal: lieu.codePostal, commune: lieu.commune },
+  };
+}
+
+async function rechercherClubsProfil(texte: string, codePostal: string) {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false as const, erreur: "Vous n'êtes plus connecté(e)." };
+  return rechercherClubs(texte, codePostal);
+}
+
 async function supprimerMonCompte() {
   "use server";
   const supabase = createClient();
@@ -380,6 +455,25 @@ export default async function ProfilePage({
               savePseudo={modifierPseudo}
               savePrenom={modifierPrenom}
               saveNom={modifierNom}
+            />
+          </div>
+
+          <div className="card">
+            <LieuJeuCard
+              initial={
+                (profil?.ancre_geo === "club" || profil?.ancre_geo === "domicile") &&
+                profil.code_postal &&
+                profil.commune
+                  ? {
+                      ancre: profil.ancre_geo,
+                      club: profil.club ?? null,
+                      codePostal: profil.code_postal,
+                      commune: profil.commune,
+                    }
+                  : null
+              }
+              enregistrer={enregistrerLieu}
+              rechercher={rechercherClubsProfil}
             />
           </div>
 

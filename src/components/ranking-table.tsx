@@ -1,4 +1,5 @@
 import { formatDelta, formatElo } from "@/lib/format";
+import { libelleDistance, libelleLieu } from "@/lib/geo";
 import type { LigneClassement } from "@/lib/classement";
 import { PlayerHoverCard } from "@/components/player-hover-card";
 import { Avatar } from "@/components/avatar";
@@ -15,6 +16,18 @@ import { Avatar } from "@/components/avatar";
  * les colonnes se décaleraient. Toute colonne ajoutée ici doit décider si
  * elle est essentielle (rang, joueur, ELO) ou secondaire.
  */
+function LieuJoueur({ ligne, masquerDistance }: { ligne: LigneClassement; masquerDistance: boolean }) {
+  const lieu = libelleLieu({ ancre: ligne.ancreGeo, club: ligne.club, commune: ligne.commune });
+  const distance = masquerDistance ? null : libelleDistance(ligne.distanceKm);
+  const texte = [lieu, distance].filter(Boolean).join(" · ");
+  if (!texte) return null;
+  return (
+    <span className="player-club" title={distance ? "Distance approximative, à vol d'oiseau" : undefined}>
+      {texte}
+    </span>
+  );
+}
+
 export function RankingTable({
   lignes,
   meUserId,
@@ -54,7 +67,7 @@ export function RankingTable({
                 <PlayerHoverCard userId={l.userId}>
                   <span className="player-name">{l.nom}</span>
                 </PlayerHoverCard>
-                {l.club && <span className="player-club">{l.club}</span>}
+                <LieuJoueur ligne={l} masquerDistance={isMe} />
               </span>
             </span>
             <span
