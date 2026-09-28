@@ -2451,21 +2451,27 @@ details.counter form {
   font-weight: 700;
 }
 
-/* Bandeau « ajouter à l'écran d'accueil », téléphone uniquement. */
+/* Installation : téléphone uniquement. Notifications : aussi le bureau. */
 .install-banner {
   display: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  background: var(--primary-soft);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.install-banner--notifications {
+  display: flex;
+}
+.install-banner + .install-banner {
+  border-top: 1px solid var(--card-border);
 }
 @media (max-width: 900px) {
   .install-banner {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-    padding: 12px 16px;
-    background: var(--primary-soft);
-    color: var(--text);
-    font-size: 14px;
-    line-height: 1.4;
   }
 }
 .install-banner p {
