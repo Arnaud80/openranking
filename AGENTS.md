@@ -279,14 +279,19 @@ fail-soft: it never throws, so a Resend outage or a missing key never breaks the
 business action (challenge/match write already committed by the time the email is attempted) — with
 no key configured (e.g. local dev without `RESEND_API_KEY` in `.env.local`), it just
 `console.warn`s the subject/recipient instead of sending, which is expected and not a bug.
-The same player-facing moments also send a phone notification (`notifierJoueur` in
+The same player-facing moments also send a browser notification (`notifierJoueur` in
 `email.ts`, delivery in `src/lib/push.ts`, migration `032_push_subscriptions.sql`). The
 title is the email subject, the body is the short sentence (the personal message stays in
 the email and on the page), and a tap opens the same path as the email button. It is
 fail-soft, and `dryRun` logs `[push:dry-run]` instead of sending. There is no push for an
 address without an account (challenge, match or tournament invite), the contact form, or
-the cron report. iOS delivers only after the site is added to the home screen and opened
-from that icon (iOS 16.4+). Keys: `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`, server only.
+the cron report. Desktop browsers (Chrome, Edge, Firefox, Safari on macOS) and Android
+subscribe from a normal tab: the header banner offers it at every width, and `/profile`
+has a "Notifications" card. Installing the site is optional there. iOS delivers only after
+the site is added to the home screen and opened from that icon (iOS 16.4+); the install
+banner itself stays phone-width only (`max-width: 900px`). Which surface is shown is
+`affichageNotifications` in `src/lib/notifications-affichage.ts`. Keys:
+`VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`, server only.
 `deleteAccount` removes the rows, because anonymisation does not delete `public.users`.
 `getUserEmail(userId)` reads `public.users.email` via `createAdminClient()` (service-role, same
 bypass-RLS pattern as `inviteByEmail` below) since that table isn't publicly readable — never fetch

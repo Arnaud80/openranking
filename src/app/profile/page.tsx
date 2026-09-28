@@ -523,7 +523,7 @@ export default async function ProfilePage({
 
           <div className="card">
             <h2 className="section-title section-title--sm" style={{ marginBottom: 8 }}>
-              Sur votre téléphone
+              Notifications
             </h2>
             <InstallerApplication
               variante="profil"
