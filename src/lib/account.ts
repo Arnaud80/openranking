@@ -85,7 +85,8 @@ export async function deleteAccount(userId: string): Promise<void> {
     if (error) throw error;
   }
 
-  // d. Anonymisation de la ligne public.users.
+  // d. Anonymisation de la ligne public.users. La fiche du catalogue clubs
+  // n'est pas supprimée : d'autres joueurs peuvent encore y être rattachés.
   const suffix = userId.slice(0, 8);
   const { error: updateError } = await admin
     .from("users")
@@ -99,13 +100,12 @@ export async function deleteAccount(userId: string): Promise<void> {
       facebook: null,
       contact_prefere: null,
       club: null,
+      club_id: null,
       ancre_geo: null,
       code_postal: null,
       commune: null,
       latitude: null,
       longitude: null,
-      geo_source: null,
-      installation_id: null,
       numero_licence: null,
       avatar_url: null,
       avatar_source: null,

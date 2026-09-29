@@ -7,6 +7,42 @@
 create extension if not exists "uuid-ossp";
 
 -- ============================================================
+-- CLUBS — catalogue interne, rempli par les joueurs (migration 034).
+-- Pas de répertoire externe. Une fiche survit à la suppression du compte
+-- qui l'a créée (users.club_id on delete set null). Coordonnées = centroïde
+-- de commune, service-role seulement. Aucune policy : la recherche passe
+-- par une Server Action.
+-- ============================================================
+create table public.clubs (
+  id uuid primary key default uuid_generate_v4(),
+  nom text not null,
+  nom_normalise text not null,
+  code_postal text not null,
+  commune text not null,
+  code_commune text,
+  latitude double precision not null,
+  longitude double precision not null,
+  created_at timestamptz not null default now(),
+  constraint clubs_nom_non_vide check (char_length(btrim(nom)) between 1 and 80),
+  constraint clubs_nom_normalise_non_vide check (
+    char_length(nom_normalise) between 1 and 80
+    and nom_normalise = lower(nom_normalise)
+    and nom_normalise = btrim(nom_normalise)
+  ),
+  constraint clubs_code_postal check (code_postal ~ '^[0-9]{5}$'),
+  constraint clubs_commune_non_vide check (char_length(btrim(commune)) between 1 and 120),
+  constraint clubs_code_commune check (
+    code_commune is null or code_commune ~ '^[0-9][0-9ABab][0-9]{3}$'
+  ),
+  constraint clubs_coordonnees check (
+    latitude between -25 and 52
+    and longitude between -65 and 56
+    and not (latitude = 0 and longitude = 0)
+  ),
+  constraint clubs_identite unique (nom_normalise, code_postal, commune)
+);
+
+-- ============================================================
 -- USERS (profil applicatif, lié à auth.users de Supabase Auth)
 -- ============================================================
 create table public.users (
@@ -20,18 +56,18 @@ create table public.users (
   facebook text,
   contact_prefere text
     check (contact_prefere is null or contact_prefere in ('email', 'telephone', 'whatsapp', 'facebook')),
-  club text, -- nom du club de rattachement (ancre_geo = 'club'), ou texte hérité sans coordonnées
-  -- Lieu de jeu (migration 033). Facultatif. ancre_geo null = pas de distance.
-  -- 'domicile' : code postal du domicile, club null, seule la commune est publique.
-  -- latitude/longitude : centroïde (installation Data ES ou commune), réservées
+  club text, -- nom public du club (copie du catalogue, ou texte hérité sans ancre)
+  -- Lieu de jeu (migrations 033 et 034). Facultatif. ancre_geo null = pas de distance.
+  -- club_id : fiche du catalogue ; null pour un domicile ou un texte hérité.
+  -- 'domicile' : code postal du domicile, club et club_id null, seule la commune est publique.
+  -- latitude/longitude : centroïde de la commune (geo.api.gouv.fr), réservées
   -- au service-role par trg_protege_user. Jamais renvoyées par une RPC publique.
+  club_id uuid references public.clubs(id) on delete set null,
   ancre_geo text check (ancre_geo is null or ancre_geo in ('club', 'domicile')),
   code_postal text,
   commune text,
   latitude double precision,
   longitude double precision,
-  geo_source text check (geo_source is null or geo_source in ('data_es', 'code_postal')),
-  installation_id text,
   numero_licence text,
   classement_federal text, -- ex: "15/1", "NC" pour la FFT
   avatar_url text, -- URL externe (OAuth) ou du bucket Storage "avatars" (upload) — cf. AGENTS.md
@@ -54,38 +90,35 @@ create table public.users (
       and commune is null
       and latitude is null
       and longitude is null
-      and geo_source is null
-      and installation_id is null
+      and club_id is null
     )
     or (
       ancre_geo = 'club'
       and club is not null
       and btrim(club) <> ''
+      and club_id is not null
       and code_postal ~ '^[0-9]{5}$'
       and commune is not null
       and btrim(commune) <> ''
       and latitude between -25 and 52
       and longitude between -65 and 56
       and not (latitude = 0 and longitude = 0)
-      and (
-        (geo_source = 'data_es' and installation_id is not null)
-        or (geo_source = 'code_postal' and installation_id is null)
-      )
     )
     or (
       ancre_geo = 'domicile'
       and club is null
+      and club_id is null
       and code_postal ~ '^[0-9]{5}$'
       and commune is not null
       and btrim(commune) <> ''
       and latitude between -25 and 52
       and longitude between -65 and 56
       and not (latitude = 0 and longitude = 0)
-      and geo_source = 'code_postal'
-      and installation_id is null
     )
   )
 );
+
+create index users_club_id_idx on public.users (club_id);
 
 -- ============================================================
 -- SPORT PROFILES — un par sport pratiqué (MVP = tennis uniquement)
@@ -472,6 +505,10 @@ revoke all on table public.push_subscriptions from anon, public;
 grant select, insert, update, delete on table public.push_subscriptions to authenticated;
 grant all on table public.push_subscriptions to service_role;
 grant usage, select on sequence public.push_subscriptions_id_seq to authenticated, service_role;
+alter table public.clubs enable row level security;
+alter table public.clubs force row level security;
+revoke all on table public.clubs from anon, authenticated, public;
+grant all on table public.clubs to service_role;
 alter table public.matches enable row level security;
 alter table public.user_trophies enable row level security;
 
@@ -492,7 +529,7 @@ create policy "Un utilisateur peut modifier son propre profil"
   using (auth.uid() = id)
   with check (auth.uid() = id);
   -- Colonnes sensibles (id, is_deleted/deleted_at, is_blocked/blocked_message,
-  -- classement_sortie_notifiee_at) protégées en plus par le trigger
+  -- classement_sortie_notifiee_at, lieu de jeu) protégées en plus par le trigger
   -- trg_protege_user (cf. plus bas).
 
 create policy "Sport profiles lisibles publiquement (classement public)"
@@ -2053,6 +2090,13 @@ begin
   if new.latitude is distinct from old.latitude
      or new.longitude is distinct from old.longitude then
     raise exception 'Les coordonnées sont calculées par le serveur';
+  end if;
+  if new.ancre_geo is distinct from old.ancre_geo
+     or new.code_postal is distinct from old.code_postal
+     or new.commune is distinct from old.commune
+     or new.club is distinct from old.club
+     or new.club_id is distinct from old.club_id then
+    raise exception 'Le lieu de jeu est enregistré par le serveur';
   end if;
   return new;
 end;

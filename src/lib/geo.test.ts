@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  cleNomClub,
   codeCommuneValide,
   coordonneesEnFrance,
   distanceKm,
-  installationIdValide,
   libelleDistance,
   libelleLieu,
+  motifRechercheClub,
   normaliserCodePostal,
   normaliserNomClub,
   normaliserRechercheClub,
@@ -31,17 +32,22 @@ describe("code postal et nom de club", () => {
     expect(normaliserNomClub("a".repeat(81))).toBeNull();
   });
 
-  it("nettoie une recherche de club avant de l'envoyer à Data ES", () => {
+  it("nettoie une recherche avant le filtre du catalogue", () => {
     expect(normaliserRechercheClub(`  tennis "club"  `)).toBe("tennis club");
     expect(normaliserRechercheClub("a")).toBeNull();
     expect(normaliserRechercheClub("")).toBeNull();
+    expect(normaliserRechercheClub("100%_")).toBe("100");
+  });
+
+  it("dédoublonne sans accents et construit le motif de recherche", () => {
+    expect(cleNomClub(normaliserNomClub("  Tennis   Élan  ")!)).toBe("tennis elan");
+    expect(motifRechercheClub("Élan")).toBe("%elan%");
+    expect(motifRechercheClub("%")).toBeNull();
   });
 });
 
 describe("identifiants", () => {
-  it("valide un numéro d'installation et un code commune", () => {
-    expect(installationIdValide("I611160008")).toBe(true);
-    expect(installationIdValide("a'; drop")).toBe(false);
+  it("valide un code commune, y compris la Corse", () => {
     expect(codeCommuneValide("07010")).toBe(true);
     expect(codeCommuneValide("2A004")).toBe(true);
     expect(codeCommuneValide("2a004")).toBe(true);

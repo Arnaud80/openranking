@@ -1,7 +1,7 @@
 /**
  * Ancre géographique d'un joueur : club de rattachement, ou code postal du
  * domicile s'il n'a pas de club. Fonctions pures — le géocodage réseau vit
- * dans geocodage.ts, la distance affichée est l'entier renvoyé par la RPC
+ * dans geocodage.ts, le catalogue dans clubs.ts, la distance affichée est l'entier renvoyé par la RPC
  * `distance_km` (même formule, cf. migration 033).
  */
 
@@ -33,20 +33,37 @@ export function normaliserNomClub(valeur: string): string | null {
   return v;
 }
 
-/** Texte envoyé à Data ES. Retire les guillemets et opérateurs qui
- * casseraient la clause ODSQL, sans jamais y mettre l'identité du joueur. */
+/** Texte d'une recherche dans le catalogue interne. Retire les jokers LIKE
+ * et les séparateurs qui casseraient le filtre, sans jamais y mettre
+ * l'identité du joueur. */
 export function normaliserRechercheClub(valeur: string): string | null {
   const v = valeur
     .trim()
-    .replace(/["'%_\\;]/g, "")
+    .replace(/["'%_\\;,]/g, "")
     .replace(/\s+/g, " ");
   if (v.length < 2 || v.length > 60) return null;
   return v;
 }
 
-export function installationIdValide(id: string): boolean {
-  return /^[A-Za-z0-9]{4,24}$/.test(id);
+/** Clé de dédoublonnage : minuscules, sans accents. La première graphie
+ * affichée (colonne nom) reste celle du premier joueur qui a créé le club. */
+export function cleNomClub(nom: string): string {
+  return nom.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
+
+/** Motif ILIKE sur clubs.nom_normalise. */
+export function motifRechercheClub(valeur: string): string | null {
+  const q = normaliserRechercheClub(valeur);
+  if (!q) return null;
+  return `%${cleNomClub(q)}%`;
+}
+
+export type ClubConnu = {
+  id: string;
+  nom: string;
+  commune: string;
+  codePostal: string;
+};
 
 /** Code INSEE commune, y compris la Corse (2A, 2B). */
 export function codeCommuneValide(code: string): boolean {
