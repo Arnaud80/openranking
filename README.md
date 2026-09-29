@@ -324,11 +324,11 @@ Côté performance (les Core Web Vitals sont un critère de classement) :
 - Genre (Féminin/Masculin, obligatoire) et préférence de mixité ("peu importe" ou "uniquement
   non-mixte") déclarés depuis `/signup` ou `/profile` ; un défi ou une inscription à un tournoi qui
   violerait la préférence de l'un des deux joueurs est bloqué
-- Lieu de jeu facultatif, depuis `/profile` seulement : club de rattachement (répertoire public
-  Data ES, ou nom et code postal saisis) ou code postal du domicile sans club. Le nom du club et la
-  commune sont publics ; le code postal et les coordonnées ne le sont pas. Distance à vol d'oiseau
-  dans le classement pour un visiteur connecté qui a lui-même un lieu, et liste par rayon
-  (10/25/50/100 km) sur `/classement`
+- Lieu de jeu facultatif, depuis `/profile` seulement : club de rattachement (choisi parmi les
+  clubs déjà enregistrés par les joueurs, ou ajouté par son nom et son code postal) ou code postal
+  du domicile sans club. Le nom du club et la commune sont publics ; le code postal et les
+  coordonnées ne le sont pas. Distance à vol d'oiseau dans le classement pour un visiteur connecté
+  qui a lui-même un lieu, et liste par rayon (10/25/50/100 km) sur `/classement`
 - Page de profil public par joueur (`/players/[id]`) et carte d'identification au survol de son nom
   (classement, tournois, défis) avec lien de contact cliquable et copie en un clic des coordonnées
 - Classement ELO public avec K-factor transparent (page d'accueil). Un inscrit sans match validé

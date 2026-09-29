@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { SectionStatusBadge, SectionStatusError, useSectionStatus, type SaveResult } from "./profile-status";
-import type { AncreGeo } from "@/lib/geo";
-import type { ClubTrouve, CommuneTrouvee, SaisieLieu } from "@/lib/geocodage";
+import type { AncreGeo, ClubConnu } from "@/lib/geo";
+import type { CommuneTrouvee, SaisieLieu } from "@/lib/geocodage";
 
 export type LieuAffiche = {
   ancre: AncreGeo;
@@ -16,12 +16,12 @@ type ResultatEnregistrement =
   | { ok: true; lieu: LieuAffiche | null }
   | { ok: false; erreur: string; communes?: CommuneTrouvee[] };
 
-type ResultatRecherche = { ok: true; clubs: ClubTrouve[] } | { ok: false; erreur: string };
+type ResultatRecherche = { ok: true; clubs: ClubConnu[] } | { ok: false; erreur: string };
 
 /**
- * Carte « Lieu de jeu » de /profile. Le bloc part en une fois : un club choisi
- * dans le répertoire, ou un nom + code postal, ou seulement le code postal
- * du domicile. Le serveur recalcule les coordonnées.
+ * Carte « Lieu de jeu » de /profile. Le bloc part en une fois : un club déjà
+ * enregistré par un joueur, un nom + code postal qui rejoint ce catalogue,
+ * ou seulement le code postal du domicile. Le serveur recalcule les coordonnées.
  */
 export function LieuJeuCard({
   initial,
@@ -38,7 +38,7 @@ export function LieuJeuCard({
   const [saisieLibre, setSaisieLibre] = useState(false);
   const [requete, setRequete] = useState("");
   const [filtreCp, setFiltreCp] = useState("");
-  const [resultats, setResultats] = useState<ClubTrouve[]>([]);
+  const [resultats, setResultats] = useState<ClubConnu[]>([]);
   const [rechercheErreur, setRechercheErreur] = useState<string | null>(null);
   const [nom, setNom] = useState(initial?.ancre === "club" ? (initial.club ?? "") : "");
   const [cp, setCp] = useState(initial?.codePostal ?? "");
@@ -148,16 +148,19 @@ export function LieuJeuCard({
               />
             </label>
           </div>
+          <p className="text-note" style={{ marginTop: 0 }}>
+            La liste reprend les clubs déjà indiqués par les joueurs.
+          </p>
           {rechercheErreur && <p className="text-note">{rechercheErreur}</p>}
           {resultats.length > 0 && (
             <div className="player-pick-list">
               {resultats.map((club) => (
                 <button
-                  key={club.installationId}
+                  key={club.id}
                   type="button"
                   className="player-pick-row"
                   style={{ textAlign: "left", background: "transparent", border: 0, width: "100%" }}
-                  onClick={() => sauver({ ancre: "club", installationId: club.installationId })}
+                  onClick={() => sauver({ ancre: "club", clubId: club.id })}
                 >
                   <span className="player-pick-name">
                     {club.nom}
@@ -171,7 +174,7 @@ export function LieuJeuCard({
             </div>
           )}
           {requete.trim().length >= 2 && resultats.length === 0 && !rechercheErreur && status !== "saving" && (
-            <p className="text-note">Aucun club trouvé sous ce nom.</p>
+            <p className="text-note">Aucun club enregistré sous ce nom.</p>
           )}
           <button type="button" className="btn-link" onClick={() => setSaisieLibre(true)}>
             Mon club n&apos;est pas dans la liste
