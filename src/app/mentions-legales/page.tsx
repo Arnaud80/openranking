@@ -52,8 +52,9 @@ export default function MentionsLegalesPage() {
         facultativement, indiquer un lieu de jeu depuis « Mon profil » : le nom et le code postal
         de votre club de rattachement, ou, si vous n&apos;avez pas de club, le code postal de votre
         domicile (jamais une adresse de rue, jamais la position de votre téléphone). Ce code postal
-        sert à retrouver la commune et un point approximatif (centre de la commune, ou coordonnées
-        de l&apos;équipement sportif lorsqu&apos;il figure au répertoire public). La distance affichée
+        sert à retrouver la commune et un point approximatif, le centre de la commune. Les clubs
+        proposés dans le profil sont ceux déjà enregistrés par les joueurs, pas un annuaire
+        externe. La distance affichée
         entre deux joueurs est calculée à vol d&apos;oiseau à partir de ces points. Lorsqu&apos;un joueur invite
         quelqu&apos;un qui n&apos;a pas encore de compte (défi ou tournoi), l&apos;adresse email
         saisie est conservée le temps de l&apos;invitation, pour envoyer le lien d&apos;inscription
@@ -75,12 +76,6 @@ export default function MentionsLegalesPage() {
           l&apos;abonnement technique et le texte chiffré, l&apos;appareil seul affiche le contenu.
           L&apos;abonnement est conservé dans Supabase et retiré quand vous désactivez les
           notifications ou supprimez votre compte.
-        </li>
-        <li>
-          <strong>Ministère des Sports</strong> — répertoire public des équipements sportifs
-          (Data ES, equipements.sports.gouv.fr). Lorsque vous cherchez votre club, le nom saisi
-          et, si vous le renseignez, le code postal sont envoyés à ce service pour proposer des
-          installations. Aucun identifiant de compte n&apos;est transmis.
         </li>
         <li>
           <strong>Direction interministérielle du numérique</strong> — géocodage public
