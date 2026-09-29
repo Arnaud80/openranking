@@ -16,7 +16,8 @@ import { PlayerHoverCard } from "@/components/player-hover-card";
 import type { SaveResult } from "@/components/profile-status";
 import { deleteAccount } from "@/lib/account";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { rechercherClubs, resoudreLieu, type SaisieLieu } from "@/lib/geocodage";
+import { assurerClub, chargerClub, rechercherClubs } from "@/lib/clubs";
+import { resoudreLieu, type SaisieLieu } from "@/lib/geocodage";
 import { ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
 import { getBaremeClassementFederal } from "@/lib/federal-ranking";
 import { getPlayerRecentMatches } from "@/lib/player-profile";
@@ -307,12 +308,11 @@ async function enregistrerLieu(saisie: SaisieLieu): Promise<
       .update({
         ancre_geo: null,
         club: null,
+        club_id: null,
         code_postal: null,
         commune: null,
         latitude: null,
         longitude: null,
-        geo_source: null,
-        installation_id: null,
       })
       .eq("id", user.id);
     if (error) return { ok: false, erreur: "Impossible d'effacer le lieu de jeu." };
@@ -320,27 +320,72 @@ async function enregistrerLieu(saisie: SaisieLieu): Promise<
     return { ok: true, lieu: null };
   }
 
+  if (saisie.ancre === "club" && "clubId" in saisie) {
+    const club = await chargerClub(saisie.clubId);
+    if (!club) return { ok: false, erreur: "Ce club n'est plus dans la liste." };
+    const { error } = await admin
+      .from("users")
+      .update({
+        ancre_geo: "club",
+        club: club.nom,
+        club_id: club.id,
+        code_postal: club.codePostal,
+        commune: club.commune,
+        latitude: club.latitude,
+        longitude: club.longitude,
+      })
+      .eq("id", user.id);
+    if (error) return { ok: false, erreur: "Impossible d'enregistrer le lieu de jeu." };
+    invaliderPagesLieu();
+    return {
+      ok: true,
+      lieu: { ancre: "club", club: club.nom, codePostal: club.codePostal, commune: club.commune },
+    };
+  }
+
   const resolu = await resoudreLieu(saisie);
   if (!resolu.ok) return resolu;
   const lieu = resolu.lieu;
+  let clubId: string | null = null;
+  let nomClub = lieu.club;
+  let codePostal = lieu.codePostal;
+  let commune = lieu.commune;
+  let latitude = lieu.latitude;
+  let longitude = lieu.longitude;
+  if (lieu.ancre === "club" && lieu.club) {
+    const assure = await assurerClub({
+      nom: lieu.club,
+      codePostal: lieu.codePostal,
+      commune: lieu.commune,
+      codeCommune: lieu.codeCommune,
+      latitude: lieu.latitude,
+      longitude: lieu.longitude,
+    });
+    if (!assure.ok) return assure;
+    clubId = assure.club.id;
+    nomClub = assure.club.nom;
+    codePostal = assure.club.codePostal;
+    commune = assure.club.commune;
+    latitude = assure.club.latitude;
+    longitude = assure.club.longitude;
+  }
   const { error } = await admin
     .from("users")
     .update({
       ancre_geo: lieu.ancre,
-      club: lieu.club,
-      code_postal: lieu.codePostal,
-      commune: lieu.commune,
-      latitude: lieu.latitude,
-      longitude: lieu.longitude,
-      geo_source: lieu.geoSource,
-      installation_id: lieu.installationId,
+      club: nomClub,
+      club_id: clubId,
+      code_postal: codePostal,
+      commune,
+      latitude,
+      longitude,
     })
     .eq("id", user.id);
   if (error) return { ok: false, erreur: "Impossible d'enregistrer le lieu de jeu." };
   invaliderPagesLieu();
   return {
     ok: true,
-    lieu: { ancre: lieu.ancre, club: lieu.club, codePostal: lieu.codePostal, commune: lieu.commune },
+    lieu: { ancre: lieu.ancre, club: nomClub, codePostal, commune },
   };
 }
 
