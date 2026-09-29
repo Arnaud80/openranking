@@ -34,6 +34,7 @@ export function LieuJeuCard({
 }) {
   const { status, message, run } = useSectionStatus();
   const [enregistre, setEnregistre] = useState(initial);
+  const [edition, setEdition] = useState(initial == null);
   const [mode, setMode] = useState<AncreGeo>(initial?.ancre ?? "club");
   const [saisieLibre, setSaisieLibre] = useState(false);
   const [requete, setRequete] = useState("");
@@ -73,20 +74,18 @@ export function LieuJeuCard({
     const result = (await run(() => enregistrer(saisie) as Promise<SaveResult>)) as ResultatEnregistrement;
     if (result.ok) {
       setEnregistre(result.lieu);
+      setEdition(result.lieu == null);
       setCommunes([]);
       setCodeCommune("");
       setResultats([]);
       setRequete("");
+      setSaisieLibre(false);
       return;
     }
     setCommunes(result.communes ?? []);
   }
 
-  const resume = enregistre
-    ? enregistre.ancre === "club"
-      ? `${enregistre.club} · ${enregistre.commune} (${enregistre.codePostal})`
-      : `Sans club · ${enregistre.commune} (${enregistre.codePostal})`
-    : null;
+  const resumeVisible = Boolean(enregistre) && !edition;
 
   return (
     <>
@@ -97,8 +96,27 @@ export function LieuJeuCard({
       <p className="text-note" style={{ margin: "8px 0 16px" }}>
         Sert à afficher une distance approximative, à vol d&apos;oiseau, et à chercher des joueurs
         autour de vous. Ce n&apos;est pas obligatoire pour défier, et ce n&apos;est pas un itinéraire.
-        {resume ? ` Enregistré : ${resume}.` : ""}
       </p>
+      {resumeVisible && enregistre && (
+        <div className="lieu-resume">
+          <p className="text-note" style={{ marginTop: 0 }}>
+            {enregistre.ancre === "club" ? "Club de rattachement" : "Ville de rattachement"}
+          </p>
+          <p className="lieu-resume-nom">
+            {enregistre.ancre === "club" ? enregistre.club : enregistre.commune}
+          </p>
+          <p className="text-note">
+            {enregistre.ancre === "club"
+              ? `${enregistre.commune} (${enregistre.codePostal})`
+              : `Code postal ${enregistre.codePostal} · visible seulement par vous`}
+          </p>
+          <button type="button" className="pill pill--outline pill--sm" onClick={() => setEdition(true)}>
+            Modifier
+          </button>
+        </div>
+      )}
+      {!resumeVisible && (
+      <div className="stack-col">
       <div className="pill-toggle" style={{ marginBottom: 16 }}>
         <button
           type="button"
@@ -286,17 +304,19 @@ export function LieuJeuCard({
         </form>
       )}
 
-      <SectionStatusError status={status} message={message} />
       {enregistre && (
-        <button
-          type="button"
-          className="btn-link"
-          style={{ marginTop: 12 }}
-          onClick={() => sauver({ ancre: null })}
-        >
-          Effacer mon lieu de jeu
-        </button>
+        <div style={{ display: "flex", gap: 16, alignItems: "center", marginTop: 4 }}>
+          <button type="button" className="btn-link" onClick={() => setEdition(false)}>
+            Annuler
+          </button>
+          <button type="button" className="btn-link" onClick={() => sauver({ ancre: null })}>
+            Retirer ce lieu
+          </button>
+        </div>
       )}
+      </div>
+      )}
+      <SectionStatusError status={status} message={message} />
     </>
   );
 }

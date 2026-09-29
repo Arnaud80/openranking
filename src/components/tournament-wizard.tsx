@@ -1,8 +1,18 @@
 "use client";
 
 import { useState } from "react";
+import { LieuTournoiChamps } from "@/components/lieu-tournoi-champs";
 import { PlayerSearchPicker, type SearchableJoueur } from "@/components/player-search-picker";
+import {
+  clubIdDuLieu,
+  codeCommuneDuLieu,
+  libelleLieuTournoi,
+  nomClubDuLieu,
+  PHRASE_LIEU_MATCHS_TOURNOI,
+  type LieuTournoiChoisi,
+} from "@/lib/lieu-tournoi";
 import { FORMAT_JEU_PAR_DEFAUT, libelleFormatJeu, type FormatJeu } from "@/lib/score";
+import type { ClubConnu } from "@/lib/geo";
 
 type StepKey = "infos" | "format" | "invitations" | "recap";
 
@@ -20,9 +30,30 @@ function isEmailValide(email: string): boolean {
 export function TournamentWizard({
   action,
   joueurs,
+  rechercherClubs,
+  verifierLieu,
 }: {
   action: (formData: FormData) => void;
   joueurs: SearchableJoueur[];
+  rechercherClubs: (texte: string, codePostal: string) => Promise<{ ok: true; clubs: ClubConnu[] } | { ok: false; erreur: string }>;
+  verifierLieu: (saisie: {
+    ancre: "club" | "commune";
+    nom: string;
+    codePostal: string;
+    codeCommune: string;
+  }) => Promise<
+    | {
+        ok: true;
+        lieu: {
+          ancre: "club" | "commune";
+          nom: string | null;
+          commune: string;
+          codePostal: string;
+          codeCommune: string;
+        };
+      }
+    | { ok: false; erreur: string; communes?: { code: string; nom: string }[] }
+  >;
 }) {
   const [stepIndex, setStepIndex] = useState(0);
   const [nom, setNom] = useState("");
@@ -40,6 +71,7 @@ export function TournamentWizard({
   const [emailInput, setEmailInput] = useState("");
   const [emailError, setEmailError] = useState<string | null>(null);
   const [lienToken, setLienToken] = useState<string | null>(null);
+  const [lieu, setLieu] = useState<LieuTournoiChoisi | null>(null);
 
   const joueursCompatibles =
     mixite === "mixte" ? joueurs : joueurs.filter((j) => j.sexe === (mixite === "masculin" ? "M" : "F"));
@@ -51,7 +83,7 @@ export function TournamentWizard({
   const invitationLink = lienToken ? `${origin}/tournaments/join/${lienToken}` : null;
 
   function goNext() {
-    if (currentStep === "infos" && nom.trim() === "") return;
+    if (currentStep === "infos" && (nom.trim() === "" || !lieu)) return;
     if (currentStep === "format" && isPrivate && lienToken === null) {
       setLienToken(crypto.randomUUID());
     }
@@ -189,6 +221,16 @@ export function TournamentWizard({
                 placeholder="Illimité si vide"
               />
             </label>
+
+            <LieuTournoiChamps
+              value={lieu}
+              onChange={setLieu}
+              rechercher={rechercherClubs}
+              verifier={verifierLieu}
+            />
+            {!lieu && (
+              <p className="text-note">Choisissez un club ou une ville pour continuer.</p>
+            )}
 
             <label className="field">
               <span>Date limite d&apos;inscription</span>
@@ -384,6 +426,19 @@ export function TournamentWizard({
               <span>Format de jeu</span>
               <strong>{libelleFormatJeu(formatJeu)}</strong>
             </div>
+            <div className="recap-row">
+              <span>{lieu?.ancre === "commune" ? "Ville" : "Club"}</span>
+              <strong>
+                {lieu
+                  ? `${libelleLieuTournoi({
+                      ancre: lieu.ancre,
+                      club: lieu.ancre === "club" ? lieu.nom : null,
+                      commune: lieu.commune,
+                    })} (${lieu.codePostal})`
+                  : "—"}
+              </strong>
+            </div>
+            <p className="text-note">{PHRASE_LIEU_MATCHS_TOURNOI}</p>
             {isPrivate && (
               <>
                 <div className="recap-row">
@@ -411,6 +466,11 @@ export function TournamentWizard({
       <input type="hidden" name="format" value={format} />
       <input type="hidden" name="pool_size" value={poolSize} />
       <input type="hidden" name="format_jeu" value={formatJeu} />
+      <input type="hidden" name="lieu_ancre" value={lieu?.ancre ?? ""} />
+      <input type="hidden" name="lieu_club_id" value={clubIdDuLieu(lieu)} />
+      <input type="hidden" name="lieu_nom" value={nomClubDuLieu(lieu)} />
+      <input type="hidden" name="lieu_code_postal" value={lieu?.codePostal ?? ""} />
+      <input type="hidden" name="lieu_code_commune" value={codeCommuneDuLieu(lieu)} />
       {isPrivate && lienToken && <input type="hidden" name="lien_invitation" value={lienToken} />}
       {isPrivate && selectedPlayers.map((id) => <input key={id} type="hidden" name="invite_user_id" value={id} />)}
       {isPrivate && emails.map((email) => <input key={email} type="hidden" name="invite_email" value={email} />)}
@@ -427,7 +487,7 @@ export function TournamentWizard({
             type="button"
             className="pill pill--primary"
             onClick={goNext}
-            disabled={currentStep === "infos" && nom.trim() === ""}
+            disabled={currentStep === "infos" && (nom.trim() === "" || !lieu)}
           >
             Suivant
           </button>

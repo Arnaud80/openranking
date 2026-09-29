@@ -233,8 +233,44 @@ create table public.tournaments (
   format_jeu text not null default 'deux_sets_gagnants' check (format_jeu in ('deux_sets_gagnants', 'deux_sets_gagnants_super_tie_break')), -- format de score des matchs du tournoi (2 sets gagnants classiques, ou avec super tie-break en 10 points au 3e set) ; fixé à la création, non modifiable ensuite — même posture que mixite, cf. AGENTS.md et src/lib/score.ts
   lien_invitation text unique default uuid_generate_v4()::text, -- token du lien d'inscription partageable (/tournaments/join/[token])
   inscriptions_ouvertes boolean not null default true,
-  created_at timestamptz not null default now()
+  -- Lieu de rattachement (migration 035). Public : club ou ville, pas un domicile.
+  -- Pas de latitude : la table est lisible par tous, on ne publie pas de point.
+  -- Écrit uniquement par le service-role (trg_protege_lieu_tournoi).
+  lieu_ancre text check (lieu_ancre is null or lieu_ancre in ('club', 'commune')),
+  club_id uuid references public.clubs(id),
+  lieu_club text,
+  commune text,
+  code_postal text,
+  created_at timestamptz not null default now(),
+  constraint tournaments_lieu_coherent check (
+    (
+      lieu_ancre is null
+      and club_id is null
+      and lieu_club is null
+      and commune is null
+      and code_postal is null
+    )
+    or (
+      lieu_ancre = 'club'
+      and club_id is not null
+      and lieu_club is not null
+      and btrim(lieu_club) <> ''
+      and commune is not null
+      and btrim(commune) <> ''
+      and code_postal ~ '^[0-9]{5}$'
+    )
+    or (
+      lieu_ancre = 'commune'
+      and club_id is null
+      and lieu_club is null
+      and commune is not null
+      and btrim(commune) <> ''
+      and code_postal ~ '^[0-9]{5}$'
+    )
+  )
 );
+
+create index tournaments_club_id_idx on public.tournaments (club_id) where club_id is not null;
 
 -- Poules d'un tournoi au format 'poule' — une ligne par poule, référencée par
 -- tournament_participants.pool_id et matches.pool_id.
@@ -2107,6 +2143,45 @@ create trigger trg_protege_user
   before update on public.users
   for each row execute function public.protege_colonnes_sensibles_user();
 
+-- Lieu de tournoi : club ou ville calculés par le serveur. Un organisateur
+-- qui insère ou modifie son tournoi ne peut pas poser ces colonnes lui-même
+-- (la table est publique en lecture : pas de coordonnées, et pas de commune
+-- inventée hors géocodage).
+create or replace function public.protege_lieu_tournoi()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if public.est_appel_service_role() then
+    return new;
+  end if;
+  if tg_op = 'INSERT' then
+    if new.lieu_ancre is not null
+       or new.club_id is not null
+       or new.lieu_club is not null
+       or new.commune is not null
+       or new.code_postal is not null then
+      raise exception 'Le lieu du tournoi est enregistré par le serveur';
+    end if;
+    return new;
+  end if;
+  if new.lieu_ancre is distinct from old.lieu_ancre
+     or new.club_id is distinct from old.club_id
+     or new.lieu_club is distinct from old.lieu_club
+     or new.commune is distinct from old.commune
+     or new.code_postal is distinct from old.code_postal then
+    raise exception 'Le lieu du tournoi est enregistré par le serveur';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_protege_lieu_tournoi on public.tournaments;
+create trigger trg_protege_lieu_tournoi
+  before insert or update on public.tournaments
+  for each row execute function public.protege_lieu_tournoi();
+
 -- H7 — tournament_participants : le tirage (poule/position/tête de série) n'est
 -- modifiable que par generate_tournament_matches (qui pose le drapeau), et le
 -- classement final de poule que par cloturer_poule_si_terminee (idem, drapeau
@@ -2635,6 +2710,7 @@ grant execute on function public.refuser_invitation_match(text) to anon, authent
 revoke execute on function public.handle_new_user() from anon, authenticated, public;
 revoke execute on function public.protege_challenge_opponent() from anon, authenticated, public;
 revoke execute on function public.protege_colonnes_sensibles_user() from anon, authenticated, public;
+revoke execute on function public.protege_lieu_tournoi() from anon, authenticated, public;
 revoke execute on function public.lister_joueurs_sortie_classement() from anon, authenticated, public;
 revoke execute on function public.lister_tournois_vides_expires() from anon, authenticated, public;
 
