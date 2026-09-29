@@ -16,6 +16,10 @@ export type PublicProfile = {
   facebook: string | null;
   contact_prefere: "email" | "telephone" | "whatsapp" | "facebook" | null;
   is_deleted: boolean;
+  /** Commune du lieu de jeu. Publique, y compris pour une ancre domicile. */
+  commune: string | null;
+  /** 'club' | 'domicile', ou null si le joueur n'a pas d'ancre (un club texte hérité reste possible). */
+  ancre_geo: "club" | "domicile" | null;
 };
 
 /**

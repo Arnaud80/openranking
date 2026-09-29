@@ -48,7 +48,18 @@ export default function MentionsLegalesPage() {
         éventuellement de votre classement fédéral déclaré, afin de calculer votre classement ELO
         et de vous permettre de défier d&apos;autres joueurs. Vous pouvez également renseigner, de
         façon facultative, un numéro de téléphone, un contact WhatsApp et un profil Facebook,
-        afin que vos partenaires de jeu puissent vous contacter. Lorsqu&apos;un joueur invite
+        afin que vos partenaires de jeu puissent vous contacter. Vous pouvez aussi, toujours
+        facultativement, indiquer un lieu de jeu depuis « Mon profil » : le nom et le code postal
+        de votre club de rattachement, ou, si vous n&apos;avez pas de club, le code postal de votre
+        domicile (jamais une adresse de rue, jamais la position de votre téléphone). Ce code postal
+        sert à retrouver la commune et un point approximatif, le centre de la commune. Les clubs
+        proposés dans le profil sont ceux déjà enregistrés par les joueurs, pas un annuaire
+        externe. La distance affichée
+        entre deux joueurs est calculée à vol d&apos;oiseau à partir de ces points. Lorsque vous
+        créez un tournoi, vous indiquez un club ou une ville de rattachement. Ce lieu (nom du club
+        ou commune, et code postal) est public : ce n&apos;est pas une adresse de domicile, aucune
+        coordonnée n&apos;est enregistrée pour le tournoi, et les matchs n&apos;ont pas à s&apos;y
+        dérouler. Lorsqu&apos;un joueur invite
         quelqu&apos;un qui n&apos;a pas encore de compte (défi ou tournoi), l&apos;adresse email
         saisie est conservée le temps de l&apos;invitation, pour envoyer le lien d&apos;inscription
         et rattacher le compte une fois créé ; elle est ensuite liée au compte, ou n&apos;est plus
@@ -71,6 +82,12 @@ export default function MentionsLegalesPage() {
           notifications ou supprimez votre compte.
         </li>
         <li>
+          <strong>Direction interministérielle du numérique</strong> — géocodage public
+          (geo.api.gouv.fr). Le code postal est envoyé pour obtenir la ou les communes
+          correspondantes et le centre de la commune retenue. Aucun identifiant de compte
+          n&apos;est transmis.
+        </li>
+        <li>
           <strong>Vercel Inc.</strong> — hébergement et déploiement du site
         </li>
         <li>
@@ -80,7 +97,8 @@ export default function MentionsLegalesPage() {
       <h2>Visibilité publique de votre profil</h2>
       <p>
         Openranking est un classement public : votre profil de joueur (nom ou pseudo affiché, photo
-        si vous en avez ajouté une, club, genre, classement ELO, date d&apos;inscription, date de
+        si vous en avez ajouté une, nom du club s&apos;il est renseigné, commune du lieu de jeu,
+        genre, classement ELO, date d&apos;inscription, date de
         dernière connexion et historique des matchs terminés)
         est consultable par toute personne visitant le site, sans compte, et{" "}
         <strong>peut être indexé par les moteurs de recherche</strong> — votre fiche joueur est donc
@@ -100,8 +118,12 @@ export default function MentionsLegalesPage() {
       <p>
         Vos coordonnées de contact (email, téléphone, WhatsApp, profil Facebook) ne sont en revanche{" "}
         <strong>jamais visibles sans être connecté</strong> et ne sont donc pas accessibles aux
-        moteurs de recherche. Votre numéro de licence n&apos;est jamais affiché publiquement, quel
-        que soit le visiteur.
+        moteurs de recherche. Votre numéro de licence, le code postal de votre domicile, le code
+        postal de votre club et les coordonnées géographiques ne sont jamais affichés, quel que
+        soit le visiteur. Le code postal d&apos;un tournoi est public, lui : il désigne le club ou
+        la ville de rattachement du tournoi, pas votre domicile. La distance arrondie (« à 12 km », « à moins d&apos;1 km ») n&apos;apparaît
+        que pour un joueur connecté qui a lui-même indiqué un lieu de jeu : elle n&apos;est pas une
+        adresse, et elle n&apos;est pas indexée.
       </p>
       <p>
         Si vous ne souhaitez pas apparaître publiquement, écrivez à{" "}

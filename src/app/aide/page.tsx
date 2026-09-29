@@ -35,6 +35,16 @@ const FAQ: { question: string; reponse: string }[] = [
       `${kFactorFor(0)} tant que vous avez joué moins de 20 matchs, ${kFactorFor(20)} ensuite.`,
   },
   {
+    question: "Comment trouver des joueurs près de chez moi ?",
+    reponse:
+      "Depuis « Mon profil », carte « Lieu de jeu », indiquez votre club de rattachement — un club déjà enregistré par un joueur, ou le vôtre s'il n'est pas encore dans la liste — ou, si vous n'en avez pas, le code postal de votre domicile. Une fois enregistré, le club ou la ville s'affiche seul : les champs restent cachés jusqu'à « Modifier ». Le nom du club et la commune sont visibles dans le classement. Le code postal et les coordonnées ne le sont pas. La distance, arrondie et à vol d'oiseau, n'apparaît que pour un joueur connecté qui a lui aussi indiqué un lieu. Sur l'accueil, la page Classement, et « Lancer un défi », les rayons 10, 25, 50 et 100 km listent les joueurs autour de vous. Ce lieu n'est pas obligatoire pour défier ou pour figurer dans le classement ELO.",
+  },
+  {
+    question: "Où se déroulent les matchs ?",
+    reponse:
+      "Le lieu du match se décide entre les deux joueurs. Pour un tournoi, le club ou la ville indiqué à la création sert de rattachement : les matchs n'ont pas à se jouer dans ce club.",
+  },
+  {
     question: "Femmes et hommes sont-ils classés ensemble ?",
     reponse:
       "Oui, tout le monde figure dans un classement unique, sans catégories séparées. Un vivier unique rend beaucoup plus facile la recherche d'un adversaire de son niveau. Chacun peut néanmoins indiquer dans son profil ne vouloir jouer que des rencontres non mixtes : les défis et inscriptions incompatibles sont alors bloqués.",
@@ -293,6 +303,11 @@ export default async function AidePage() {
             actif en cours, dans un sens comme dans l&apos;autre.
           </li>
           <li>
+            Sur « Lancer un défi », les rayons 10, 25, 50 et 100 km listent les joueurs les plus
+            proches, si vous avez indiqué un lieu de jeu. La recherche par nom reste disponible.
+            La distance est approximative, à vol d&apos;oiseau.
+          </li>
+          <li>
             Si vous (ou l&apos;adversaire) avez choisi de ne participer qu&apos;à des rencontres
             non-mixtes depuis « Mon profil », le défi n&apos;est possible qu&apos;entre personnes
             du même genre.
@@ -441,6 +456,12 @@ export default async function AidePage() {
           définitif une fois le tournoi créé.
         </p>
         <p>
+          L&apos;organisateur indique aussi un <strong>club ou une ville de rattachement</strong>.
+          Ce lieu est public (nom du club ou commune, et code postal). Il ne fixe pas l&apos;endroit
+          des matchs : ceux-ci se décident entre les joueurs, et n&apos;ont pas à se jouer dans ce
+          club.
+        </p>
+        <p>
           L&apos;organisateur peut inviter des joueurs déjà inscrits sur Openranking, inviter par
           email un joueur qui n&apos;a pas encore de compte (lien d&apos;inscription Openranking,
           le destinataire crée son compte normalement), ou partager un lien d&apos;inscription
@@ -499,6 +520,16 @@ export default async function AidePage() {
             partenaires si une rencontre est mixte ou non — et choisir si vous souhaitez
             participer à des rencontres mixtes ou uniquement non-mixtes (voir « Défis » et
             « Tournois » ci-dessus).
+          </li>
+          <li>
+            Indiquer votre lieu de jeu, si vous le souhaitez : votre club de rattachement (un club
+            déjà enregistré par un joueur, ou le nom et le code postal du vôtre s&apos;il n&apos;y
+            figure pas encore) ou, sans club, le code postal de votre domicile. Le nom du club et la
+            commune sont publics. Le code postal et les coordonnées restent privés. Une fois le lieu
+            enregistré, il s&apos;affiche clairement et les champs de saisie restent cachés jusqu&apos;à
+            « Modifier ». La distance affichée aux autres joueurs connectés est approximative, à vol
+            d&apos;oiseau. Depuis l&apos;accueil, le classement, et « Lancer un défi », vous pouvez lister les
+            joueurs dans un rayon de 10, 25, 50 ou 100 km.
           </li>
           <li>
             Renseigner vos coordonnées de contact (téléphone, WhatsApp, Facebook) et choisir votre

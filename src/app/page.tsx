@@ -2,9 +2,11 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { getClassement, lireHistoriqueElo } from "@/lib/classement";
+import { getClassement, getProximite, lireHistoriqueElo } from "@/lib/classement";
 import { deltaDepuisHistorique } from "@/lib/elo";
 import { RankingTable } from "@/components/ranking-table";
+import { FiltresRayon } from "@/components/filtres-rayon";
+import { rayonKm } from "@/lib/geo";
 import { PlayerHoverCard } from "@/components/player-hover-card";
 import { acceptChallenge, refuseChallenge } from "@/lib/challenges";
 import { annulerDefiAccepte } from "@/lib/matches";
@@ -92,7 +94,7 @@ async function annulerDefiAccepteDepuisAccueil(formData: FormData) {
 export default async function HomePage({
   searchParams,
 }: {
-  searchParams: { erreur?: string };
+  searchParams: { erreur?: string; rayon?: string };
 }) {
   const supabase = createClient();
   let user = null;
@@ -106,7 +108,10 @@ export default async function HomePage({
     // on dégrade en "non connecté" plutôt que de planter toute la page.
   }
 
+  const rayon = rayonKm(searchParams.rayon);
+  const autour = rayon != null;
   const { lignes, tous, hasHistory } = await getClassement(10);
+  const proximite = rayon && user ? await getProximite(rayon) : null;
 
   // Données personnelles (rangée héros) — uniquement si connecté
   let prenom: string | null = null;
@@ -466,13 +471,41 @@ export default async function HomePage({
             </div>
           )}
 
-          {/* Classement public */}
+          {/* Classement public, ou joueurs du rayon choisi. Le rayon remplace
+              le top 10, il ne le filtre pas. */}
           <section className="card ranking-card">
             <div className="ranking-head">
-              <h2 className="section-title">Classement public</h2>
-              <Link href="/classement">Classement complet →</Link>
+              <h2 className="section-title">
+                {autour ? `Joueurs dans un rayon de ${rayon} km` : "Classement public"}
+              </h2>
+              <Link href={autour ? `/classement?rayon=${rayon}` : "/classement"}>Classement complet →</Link>
             </div>
-            <RankingTable lignes={lignes} meUserId={user?.id} hasHistory={hasHistory} />
+            <FiltresRayon base="/" rayon={rayon} connecte={!!user} className="ranking-filters" />
+            {autour && !user && (
+              <p className="text-note ranking-note">
+                <Link href={`/login?next=${encodeURIComponent(`/?rayon=${rayon}`)}`}>Connectez-vous</Link> pour
+                voir les joueurs autour de vous.
+              </p>
+            )}
+            {autour && user && proximite && !proximite.ok && proximite.ancreManquante && (
+              <p className="text-note ranking-note">
+                Indiquez votre club ou votre code postal dans <Link href="/profile">votre profil</Link> pour
+                voir les joueurs autour de vous.
+              </p>
+            )}
+            {autour && user && proximite && !proximite.ok && !proximite.ancreManquante && (
+              <p className="text-note ranking-note">Impossible de charger les joueurs autour de vous pour le moment.</p>
+            )}
+            {autour && user && proximite?.ok && proximite.lignes.length === 0 && (
+              <p className="text-note ranking-note">
+                Aucun joueur avec un lieu de jeu dans ce rayon. Élargissez la distance, ou attendez que d&apos;autres
+                joueurs renseignent le leur.
+              </p>
+            )}
+            {autour && user && proximite?.ok && proximite.lignes.length > 0 && (
+              <RankingTable lignes={proximite.lignes} meUserId={user.id} hasHistory={proximite.hasHistory} />
+            )}
+            {!autour && <RankingTable lignes={lignes} meUserId={user?.id} hasHistory={hasHistory} />}
           </section>
         </div>
 

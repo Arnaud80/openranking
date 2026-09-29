@@ -2,6 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { getPublicProfiles, type PublicProfile } from "@/lib/public-profiles";
+import { distancesParUtilisateur } from "@/lib/distances";
 import { getDefiPossibilite, type DefiPossibilite } from "@/lib/challenges";
 import { FORMAT_JEU_PAR_DEFAUT, scoreDuPointDeVue, vainqueurAbandon, vainqueurScore, type FormatJeu } from "@/lib/score";
 
@@ -41,6 +42,9 @@ export type PlayerProfile = {
   /** id de l'utilisateur connecté (null sinon) — permet à PlayerHoverCard de
    * ne pas proposer « Défier » sur son propre profil. */
   viewerId: string | null;
+  /** Null si le visiteur n'est pas connecté, regarde sa propre fiche, ou si
+   * l'un des deux n'a pas de lieu de jeu. */
+  distanceKm: number | null;
   /** null pour un visiteur non connecté ou sur son propre profil (aucun
    * bouton à afficher). Sinon, dit si « Défier » doit être actif et, à
    * défaut, pourquoi — le bouton est alors désactivé plutôt que de laisser
@@ -102,11 +106,13 @@ export async function getPlayerProfile(userId: string): Promise<PlayerProfile | 
   const viewerAuthenticated = auth.user != null;
   const viewerId = auth.user?.id ?? null;
   const defi = viewerId && viewerId !== userId ? await getDefiPossibilite(viewerId, userId) : null;
+  const distanceKm =
+    viewerId && viewerId !== userId ? ((await distancesParUtilisateur([userId])).get(userId) ?? null) : null;
 
   // Compte anonymisé : ni ELO ni historique à afficher, cf. src/lib/account.ts.
   // Pas de dates non plus : l'inscription et la dernière connexion sont des
   // données personnelles qu'on ne laisse pas sur « Joueur supprimé ».
-  if (profile.is_deleted) return { profile, stats: null, activite: null, viewerAuthenticated, viewerId, defi };
+  if (profile.is_deleted) return { profile, stats: null, activite: null, viewerAuthenticated, viewerId, defi, distanceKm };
 
   const [{ data: sp }, { data: activiteRows }] = await Promise.all([
     supabase
@@ -119,7 +125,7 @@ export async function getPlayerProfile(userId: string): Promise<PlayerProfile | 
   ]);
   const activite = lireActivite(activiteRows);
 
-  if (!sp) return { profile, stats: null, activite, viewerAuthenticated, viewerId, defi };
+  if (!sp) return { profile, stats: null, activite, viewerAuthenticated, viewerId, defi, distanceKm };
 
   const [{ count: victoires }, { count: defaites }] = await Promise.all([
     supabase
@@ -142,6 +148,7 @@ export async function getPlayerProfile(userId: string): Promise<PlayerProfile | 
     viewerAuthenticated,
     viewerId,
     defi,
+    distanceKm,
     activite,
     stats: {
       elo: Number(sp.elo_rating),

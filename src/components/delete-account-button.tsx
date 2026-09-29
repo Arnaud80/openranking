@@ -29,7 +29,8 @@ export function DeleteAccountButton({ action }: { action: () => void }) {
               <p className="modal-title">Supprimer définitivement votre compte ?</p>
               <p>
                 Vous ne pourrez plus vous connecter avec ce compte. Vos informations personnelles
-                (nom, prénom, email, téléphone, WhatsApp, Facebook, club, numéro de licence) seront
+                (nom, prénom, email, téléphone, WhatsApp, Facebook, club, lieu de jeu, code postal,
+                commune, numéro de licence) seront
                 effacées, vos défis en attente annulés/refusés et vos matchs en cours annulés.
                 Votre historique de matchs déjà validés et votre classement resteront visibles pour
                 les autres joueurs (affichés sous « Joueur supprimé »), car ils font partie de leur
