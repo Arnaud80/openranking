@@ -55,7 +55,11 @@ export default function MentionsLegalesPage() {
         sert à retrouver la commune et un point approximatif, le centre de la commune. Les clubs
         proposés dans le profil sont ceux déjà enregistrés par les joueurs, pas un annuaire
         externe. La distance affichée
-        entre deux joueurs est calculée à vol d&apos;oiseau à partir de ces points. Lorsqu&apos;un joueur invite
+        entre deux joueurs est calculée à vol d&apos;oiseau à partir de ces points. Lorsque vous
+        créez un tournoi, vous indiquez un club ou une ville de rattachement. Ce lieu (nom du club
+        ou commune, et code postal) est public : ce n&apos;est pas une adresse de domicile, aucune
+        coordonnée n&apos;est enregistrée pour le tournoi, et les matchs n&apos;ont pas à s&apos;y
+        dérouler. Lorsqu&apos;un joueur invite
         quelqu&apos;un qui n&apos;a pas encore de compte (défi ou tournoi), l&apos;adresse email
         saisie est conservée le temps de l&apos;invitation, pour envoyer le lien d&apos;inscription
         et rattacher le compte une fois créé ; elle est ensuite liée au compte, ou n&apos;est plus
@@ -116,7 +120,8 @@ export default function MentionsLegalesPage() {
         <strong>jamais visibles sans être connecté</strong> et ne sont donc pas accessibles aux
         moteurs de recherche. Votre numéro de licence, le code postal de votre domicile, le code
         postal de votre club et les coordonnées géographiques ne sont jamais affichés, quel que
-        soit le visiteur. La distance arrondie (« à 12 km », « à moins d&apos;1 km ») n&apos;apparaît
+        soit le visiteur. Le code postal d&apos;un tournoi est public, lui : il désigne le club ou
+        la ville de rattachement du tournoi, pas votre domicile. La distance arrondie (« à 12 km », « à moins d&apos;1 km ») n&apos;apparaît
         que pour un joueur connecté qui a lui-même indiqué un lieu de jeu : elle n&apos;est pas une
         adresse, et elle n&apos;est pas indexée.
       </p>

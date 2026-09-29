@@ -1491,12 +1491,33 @@ exclu) sont `security definer`, `revoke` de `public` et `anon`, `grant` à `auth
 Affichage : `libelleLieu` + `libelleDistance` sous le nom (`RankingTable`, fiche, carte de
 survol) ; 0 km → « à moins d'1 km » ; domicile → « Sans club · {commune} ». Pour une ancre club,
 la ligne publique est le nom du club seul. « Autour de moi » est une liste à part sur
-`/classement` (`?rayon=`), pas un filtre du top 50. La recherche d'adversaire
-(`PlayerSearchPicker`) montre la distance quand elle existe, sans retri. JSON-LD `memberOf` =
-nom du club seul. Pas de carte : publier un point. `scripts/preprod-ancres-aleatoires.mjs` pose
+`/classement` (`?rayon=`) et sur l'accueil (`/?rayon=`), pas un filtre du top 50 ni du
+top 10. Mêmes pastilles 10/25/50/100. Sans session, une pastille « Autour de moi » mène
+à la connexion. Sans ancre, le bloc renvoie vers `/profile`. La recherche d'adversaire
+(`PlayerSearchPicker`) montre la distance quand elle existe, sans retri. Sur « Lancer un défi »
+(`/challenges/new`), les rayons 10/25/50/100 km listent `joueurs_a_proximite(100)` filtré
+côté page (déjà engagés et mixité exclus), du plus proche au plus loin, dans le même
+`RankingTable` que l'accueil (avatar, carte de survol sur le nom, club, distance, ELO, Δ, K,
+matchs). Un clic sur la ligne choisit l'adversaire ; le lien du nom garde la fiche et la carte.
+Sans ancre, le bloc renvoie vers `/profile`. JSON-LD `memberOf` =
+nom du club seul. Pas de carte : publier un point. Sur `/profile`, un lieu déjà enregistré
+s'affiche seul (club ou ville) avec « Modifier » ; les champs restent cachés. « Retirer ce lieu »
+n'apparaît que dans ce panneau. `scripts/preprod-ancres-aleatoires.mjs` pose
 des ancres de test sur la préprod seulement (refus si l'URL n'est pas `dldrcvloqomuyovbwcem`) ;
 ne pas l'exécuter contre la production. Idées hors livraison : filtre ELO dans le rayon, badge
-même club, lieu de tournoi, itinéraire routier.
+même club, itinéraire routier.
+
+**Lieu d'un tournoi** (2026-09-29, migration `035_lieu_tournoi.sql`) : à la création, club du
+catalogue ou ville (code postal, commune si le code est ambigu). Colonnes `lieu_ancre`
+(`club` | `commune`), `club_id`, `lieu_club`, `commune`, `code_postal`. Pas de latitude : 
+`tournaments` est lisible publiquement. `trg_protege_lieu_tournoi` refuse l'écriture de ces
+colonnes hors `est_appel_service_role()` (insert et update). L'assistant confirme le lieu avant
+l'insert (`resoudreSaisieLieuTournoi`), puis `ecrireLieuTournoi` pose le bloc via
+`createAdminClient()`. Un nouveau club passe par `assurerClub` seulement à ce moment-là. Si
+l'écriture échoue, `delete_tournament` retire la ligne. Les tournois déjà créés restent sans
+lieu. Le code postal du tournoi est public (ce n'est pas un domicile). La phrase
+« les matchs n'ont pas à se jouer dans ce club » est dans l'assistant, sur la fiche, et dans
+la FAQ `/aide`.
 
 **Photo de profil, genre et préférence de mixité** (added 2026-08-24, migration
 `018_profil_photo_genre_mixite.sql`): `public.users` gained `avatar_url`/`avatar_source`

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { formatDate, formatPeriode, nomAffiche, resultatBadge } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { libelleFormatJeu, scoreDuPointDeVue } from "@/lib/score";
+import { libelleLieuTournoi } from "@/lib/lieu-tournoi";
 import { joinOpenTournament } from "@/lib/tournaments";
 import { Avatar } from "@/components/avatar";
 import { canonique } from "@/lib/seo";
@@ -129,6 +130,7 @@ export default async function TournamentsPage({
             ouvert ? "Ouvert" : "Privé",
             t.mixite === "mixte" ? null : t.mixite === "masculin" ? "Masculin" : "Féminin",
             libelleFormatJeu(t.format_jeu),
+            libelleLieuTournoi({ ancre: t.lieu_ancre, club: t.lieu_club, commune: t.commune }),
             formatPeriode(t.date_debut, t.date_fin),
             `organisé par ${nomAffiche(profils.get(t.organisateur_id))}`,
             `créé le ${formatDate(t.created_at)}`,
