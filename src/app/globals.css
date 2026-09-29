@@ -989,6 +989,16 @@ main > div:not(.page) {
   text-decoration: none;
   white-space: nowrap;
 }
+.filtres-rayon {
+  margin-bottom: 16px;
+}
+.ranking-filters {
+  padding: 0 24px 12px;
+}
+.ranking-note {
+  margin: 0;
+  padding: 0 24px 16px;
+}
 
 .ranking-scroll {
   overflow-x: auto;
@@ -1021,6 +1031,18 @@ main > div:not(.page) {
 }
 .ranking-row--me {
   background: var(--primary-soft);
+}
+.ranking-row--choisir {
+  cursor: pointer;
+}
+.ranking-row--selected {
+  background: var(--primary-soft);
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+.distance-classement {
+  margin: 4px -24px 0;
+  border-top: 1px solid var(--row-border);
+  border-bottom: 1px solid var(--row-border);
 }
 
 .ta-r {
@@ -1991,6 +2013,13 @@ details.counter form {
   flex: 1;
   font-weight: 600;
   font-size: 13.5px;
+}
+
+.lieu-resume-nom {
+  margin: 0 0 4px;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 
 .email-chip-list {

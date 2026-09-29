@@ -28,6 +28,7 @@ import { getPublicProfiles } from "@/lib/public-profiles";
 import { avecDistances } from "@/lib/distances";
 import { Avatar } from "@/components/avatar";
 import { libelleFormatJeu, scoreDuPointDeVue } from "@/lib/score";
+import { libelleLieuTournoi, PHRASE_LIEU_MATCHS_TOURNOI, titreLieuTournoi } from "@/lib/lieu-tournoi";
 import { TournamentPools } from "@/components/tournament-pools";
 import { PlayerHoverCard } from "@/components/player-hover-card";
 import { TournamentBracket } from "@/components/tournament-bracket";
@@ -594,6 +595,13 @@ export default async function TournamentDetailPage({
       scorePropose: m.vainqueur_id ? scoreDuPointDeVue(m.score_propose, m.joueur1_id === m.vainqueur_id) : m.score_propose,
     }));
 
+  const lieuLibelle = libelleLieuTournoi({
+    ancre: tournoi.lieu_ancre,
+    club: tournoi.lieu_club,
+    commune: tournoi.commune,
+  });
+  const lieuTitre = titreLieuTournoi(tournoi.lieu_ancre);
+
   return (
     <div className="page page--narrow">
       {/* Un tournoi privé n'est pas exposé aux moteurs (cf. generateMetadata) :
@@ -610,6 +618,20 @@ export default async function TournamentDetailPage({
             organizer: { "@type": "Person", name: nomAffiche(profils.get(tournoi.organisateur_id)) },
             ...(tournoi.date_debut ? { startDate: tournoi.date_debut } : {}),
             ...(tournoi.date_fin ? { endDate: tournoi.date_fin } : {}),
+            ...(tournoi.commune
+              ? {
+                  location: {
+                    "@type": "Place",
+                    name: tournoi.lieu_ancre === "club" && tournoi.lieu_club ? tournoi.lieu_club : tournoi.commune,
+                    address: {
+                      "@type": "PostalAddress",
+                      addressLocality: tournoi.commune,
+                      ...(tournoi.code_postal ? { postalCode: tournoi.code_postal } : {}),
+                      addressCountry: "FR",
+                    },
+                  },
+                }
+              : {}),
           }}
         />
       )}
@@ -641,6 +663,13 @@ export default async function TournamentDetailPage({
           )}
         </div>
       </div>
+
+      {lieuLibelle && lieuTitre && (
+        <p className="text-note" style={{ margin: "-8px 0 18px" }}>
+          {lieuTitre} : {lieuLibelle}
+          {tournoi.code_postal ? ` (${tournoi.code_postal})` : ""}. {PHRASE_LIEU_MATCHS_TOURNOI}
+        </p>
+      )}
 
       {searchParams.created === "1" && (
         <div className="card card--soft" style={{ marginBottom: 20 }}>

@@ -4,7 +4,8 @@ import { getClassement, getProximite } from "@/lib/classement";
 import { RankingTable } from "@/components/ranking-table";
 import { absoluteUrl, canonique } from "@/lib/seo";
 import { JsonLd } from "@/components/json-ld";
-import { RAYONS_KM, RAYON_KM_DEFAUT, rayonKm } from "@/lib/geo";
+import { rayonKm } from "@/lib/geo";
+import { FiltresRayon } from "@/components/filtres-rayon";
 
 export const metadata = {
   ...canonique("/classement"),
@@ -60,29 +61,7 @@ export default async function ClassementPage({ searchParams }: { searchParams: {
         <Link href="/aide#classement-elo">Comment le classement est calculé →</Link>
       </p>
 
-      <div className="pill-toggle" style={{ marginBottom: 16 }}>
-        <Link href="/classement" className={`pill pill--sm ${autour ? "pill--outline" : "pill--primary"}`}>
-          Classement ELO
-        </Link>
-        {user ? (
-          RAYONS_KM.map((r) => (
-            <Link
-              key={r}
-              href={`/classement?rayon=${r}`}
-              className={`pill pill--sm ${rayon === r ? "pill--primary" : "pill--outline"}`}
-            >
-              {r} km
-            </Link>
-          ))
-        ) : (
-          <Link
-            href={`/login?next=${encodeURIComponent(`/classement?rayon=${RAYON_KM_DEFAUT}`)}`}
-            className="pill pill--sm pill--outline"
-          >
-            Autour de moi
-          </Link>
-        )}
-      </div>
+      <FiltresRayon base="/classement" rayon={rayon} connecte={!!user} className="filtres-rayon" />
 
       <section className="card ranking-card">
         <div className="ranking-head">
@@ -110,7 +89,7 @@ export default async function ClassementPage({ searchParams }: { searchParams: {
           </p>
         )}
         {autour && user && proximite?.ok && proximite.lignes.length > 0 && (
-          <RankingTable lignes={proximite.lignes} meUserId={user.id} hasHistory={false} />
+          <RankingTable lignes={proximite.lignes} meUserId={user.id} hasHistory={proximite.hasHistory} />
         )}
         {!autour && <RankingTable lignes={lignes} meUserId={user?.id} hasHistory={hasHistory} />}
       </section>
