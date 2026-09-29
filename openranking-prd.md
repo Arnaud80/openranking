@@ -53,7 +53,7 @@
   "uniquement non-mixtes"). Un défi ou une inscription à un tournoi qui violerait la préférence de
   l'un des deux joueurs est bloqué (cf. sections 4.3/4.4).
 - Moyen de contact préféré : un choix unique parmi email / téléphone / WhatsApp / Facebook, visible par les autres joueurs connectés (pas par un visiteur anonyme). Remplace une précédente intention de confidentialité granulaire par champ (privé / amis / public), jamais implémentée et abandonnée au profit de ce modèle plus simple.
-- **Lieu de jeu** (facultatif, saisi uniquement depuis « Mon profil ») : club de rattachement choisi dans le catalogue interne (clubs déjà enregistrés par les joueurs ; un club absent est ajouté par son nom et son code postal, et y reste même si le compte qui l'a créé est ensuite supprimé) ou, à défaut de club, code postal du domicile. Pas d'adresse de rue, pas de GPS du téléphone, pas d'annuaire externe. Le serveur recalcule le point (centre de la commune via geo.api.gouv.fr) ; le navigateur n'envoie jamais de latitude. Publics : nom du club et commune. Privés : code postal et coordonnées. La distance arrondie, à vol d'oiseau, n'est montrée qu'à un visiteur connecté qui a lui-même un lieu. La page Classement propose les rayons 10, 25, 50 et 100 km (défaut 25), sur l'ensemble des joueurs visibles du classement, pas seulement le top 50. L'absence de lieu n'empêche ni de défier ni de figurer au classement ELO.
+- **Lieu de jeu** (facultatif, saisi uniquement depuis « Mon profil ») : club de rattachement choisi dans le catalogue interne (clubs déjà enregistrés par les joueurs ; un club absent est ajouté par son nom et son code postal, et y reste même si le compte qui l'a créé est ensuite supprimé) ou, à défaut de club, code postal du domicile. Pas d'adresse de rue, pas de GPS du téléphone, pas d'annuaire externe. Le serveur recalcule le point (centre de la commune via geo.api.gouv.fr) ; le navigateur n'envoie jamais de latitude. Publics : nom du club et commune. Privés : code postal et coordonnées. Une fois le lieu enregistré, la carte affiche le club ou la ville et un bouton « Modifier » ; les champs de saisie restent cachés. La distance arrondie, à vol d'oiseau, n'est montrée qu'à un visiteur connecté qui a lui-même un lieu. L'accueil et la page Classement proposent les rayons 10, 25, 50 et 100 km (défaut 25 au clic « Autour de moi »), sur l'ensemble des joueurs visibles, pas seulement le top affiché. « Lancer un défi » propose les mêmes rayons pour choisir un adversaire. L'absence de lieu n'empêche ni de défier ni de figurer au classement ELO.
 - Page de profil public par joueur (`/players/[id]`) et carte d'identification au survol du nom d'un
   joueur partout où il apparaît (classement, tournois, défis) : identité, club, ELO (avec classement
   fédéral en infobulle), bilan victoires/défaites, et **toutes** les coordonnées de contact
@@ -85,7 +85,7 @@
 
 ### 4.3 Défis (matchmaking direct)
 - Un joueur peut défier un autre joueur visible dans le classement public.
-- Recherche par : classement ELO proche, et proximité géographique (distance à vol d'oiseau sous le nom dans le classement, la fiche et la recherche d'adversaire ; liste « autour de moi » sur `/classement`, cf. lieu de jeu en 4.1). La proximité ne filtre pas le top ELO.
+- Recherche par : classement ELO proche, et proximité géographique (distance à vol d'oiseau sous le nom dans le classement, la fiche et la recherche d'adversaire ; liste « autour de moi » sur l'accueil et `/classement` ; rayons 10/25/50/100 km sur « Lancer un défi », du plus proche au plus loin, cf. lieu de jeu en 4.1). La proximité ne filtre pas le top ELO.
 - Deux plafonds indépendants, tous deux fixés à 3 par défaut (configurable en back-office) :
   maximum de défis **envoyés en attente de réponse**, et maximum de **matchs de défi en attente de
   résultat** (score pas encore validé). Accepter un défi n'annule plus les autres défis en attente du
@@ -150,7 +150,9 @@
 
 ### 4.4 Tournois
 - Création : nom, type (privé/ouvert), mixité (mixte/masculin/féminin — mixte par défaut, choix
-  définitif une fois le tournoi créé), invitation par liste de contacts, par email (jeton +
+  définitif une fois le tournoi créé), club ou ville de rattachement (public : nom et code postal ;
+  les matchs n'ont pas à se jouer dans ce club ; pas de coordonnées stockées, la table est publique),
+  invitation par liste de contacts, par email (jeton +
   inscription normale, sans création de compte Auth à l'avance) ou lien partageable réutilisable, dates
   début/fin, nombre max d'inscrits, date limite d'inscription optionnelle. Un tournoi masculin ou
   féminin ne peut recevoir d'inscription ou d'invitation que de joueurs du genre correspondant — pas

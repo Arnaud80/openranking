@@ -68,6 +68,11 @@ export default async function TournoisAmateurPage() {
           </li>
         </ul>
         <p>
+          À la création, le tournoi est rattaché à un club ou à une ville. Ce lieu est indiqué
+          publiquement. Les matchs n&apos;ont pas à s&apos;y dérouler : les joueurs conviennent
+          de l&apos;endroit entre eux.
+        </p>
+        <p>
           Un tournoi peut être <strong>ouvert</strong> — visible de tous, inscription libre — ou{" "}
           <strong>privé</strong>, réservé aux personnes que vous invitez. Vous pouvez fixer une date
           limite d&apos;inscription : le tirage est alors généré automatiquement une fois cette date

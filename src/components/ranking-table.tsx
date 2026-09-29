@@ -32,10 +32,16 @@ export function RankingTable({
   lignes,
   meUserId,
   hasHistory,
+  selectedUserId,
+  onSelect,
 }: {
   lignes: LigneClassement[];
   meUserId?: string | null;
   hasHistory: boolean;
+  /** Ligne choisie, par exemple l'adversaire d'un défi. */
+  selectedUserId?: string | null;
+  /** Clic sur la ligne, hors le lien du nom (celui-ci garde la carte de survol). */
+  onSelect?: (userId: string) => void;
 }) {
   const nodelta = hasHistory ? "" : " ranking-cols--nodelta";
   const nodeltaRow = hasHistory ? "" : " ranking-row--nodelta";
@@ -55,8 +61,21 @@ export function RankingTable({
           l.delta === null ? null : l.delta > 0 ? "▲" : l.delta < 0 ? "▼" : "＝";
         const dir = l.delta === null ? "flat" : l.delta > 0 ? "up" : l.delta < 0 ? "down" : "flat";
         const isMe = meUserId != null && l.userId === meUserId;
+        const choisi = selectedUserId != null && l.userId === selectedUserId;
         return (
-          <div key={l.profileId} className={`ranking-row${nodeltaRow}${isMe ? " ranking-row--me" : ""}`}>
+          <div
+            key={l.profileId}
+            className={`ranking-row${nodeltaRow}${isMe ? " ranking-row--me" : ""}${onSelect ? " ranking-row--choisir" : ""}${choisi ? " ranking-row--selected" : ""}`}
+            onClick={
+              onSelect
+                ? (event) => {
+                    const cible = event.target;
+                    if (cible instanceof Element && cible.closest("a, button")) return;
+                    onSelect(l.userId);
+                  }
+                : undefined
+            }
+          >
             <span className="rank-cell">
               {l.rang}
               {hasHistory && move && <span className={`rank-move rank-move--${dir}`}>{move}</span>}

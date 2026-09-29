@@ -178,7 +178,8 @@ type LigneProximite = {
  * Distinct du top ELO : un joueur proche peut être hors du top 50.
  */
 export async function getProximite(rayon: RayonKm): Promise<
-  { ok: true; lignes: LigneClassement[] } | { ok: false; ancreManquante: boolean }
+  | { ok: true; lignes: LigneClassement[]; hasHistory: boolean }
+  | { ok: false; ancreManquante: boolean }
 > {
   const supabase = createClient();
   const { data, error } = await supabase.rpc("joueurs_a_proximite", { p_rayon_km: rayon });
@@ -189,6 +190,16 @@ export async function getProximite(rayon: RayonKm): Promise<
 
   const rows = (data ?? []) as LigneProximite[];
   const profils = await getPublicProfiles(rows.map((r) => r.user_id));
+  const histo = await lireHistoriqueElo(
+    supabase,
+    rows.map((r) => r.profile_id)
+  );
+  const parProfil = new Map<string, { elo: number; eloAvant: number | null }[]>();
+  for (const h of histo) {
+    const liste = parProfil.get(h.sportProfileId) ?? [];
+    liste.push({ elo: h.elo, eloAvant: h.eloAvant });
+    parProfil.set(h.sportProfileId, liste);
+  }
   const lignes: LigneClassement[] = rows.map((r, i) => {
     const profil = profils.get(r.user_id);
     return {
@@ -206,8 +217,8 @@ export async function getProximite(rayon: RayonKm): Promise<
       elo: Number(r.elo_rating),
       k: Number(r.elo_k_factor),
       matchs: r.nb_matchs_joues,
-      delta: null,
+      delta: deltaDepuisHistorique(parProfil.get(r.profile_id) ?? []),
     };
   });
-  return { ok: true, lignes };
+  return { ok: true, lignes, hasHistory: histo.length > 0 };
 }

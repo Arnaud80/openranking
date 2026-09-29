@@ -1,33 +1,102 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { PlayerSearchPicker, type SearchableJoueur } from "@/components/player-search-picker";
+import { RankingTable } from "@/components/ranking-table";
 import { MESSAGE_DEFI_MAX } from "@/lib/challenge-message";
 import { EMAIL_INVITE_MAX } from "@/lib/invite-email";
+import type { LigneClassement } from "@/lib/classement";
+import { RAYONS_KM, type RayonKm } from "@/lib/geo";
 
 export function ChallengeOpponentForm({
   joueurs,
+  proches,
+  lignesProximite,
+  ancreManquante,
+  distanceIndisponible,
   envoyerDefi,
 }: {
   joueurs: SearchableJoueur[];
+  proches: SearchableJoueur[];
+  lignesProximite: LigneClassement[];
+  ancreManquante: boolean;
+  distanceIndisponible: boolean;
   envoyerDefi: (formData: FormData) => void;
 }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
-  const adversaire = joueurs.find((j) => j.userId === selected[0]);
+  const [rayon, setRayon] = useState<RayonKm | null>(null);
+  const parId = new Map<string, SearchableJoueur>();
+  for (const joueur of joueurs) parId.set(joueur.userId, joueur);
+  for (const joueur of proches) {
+    const deja = parId.get(joueur.userId);
+    parId.set(joueur.userId, deja ? { ...deja, ...joueur, pseudo: joueur.pseudo || deja.pseudo } : joueur);
+  }
+  const tous = [...parId.values()];
+  const adversaire = parId.get(selected[0] ?? "");
   const emailSaisi = email.trim().length > 0;
   const peutEnvoyer = selected.length > 0 || emailSaisi;
+  const dansLeRayon =
+    rayon == null
+      ? []
+      : lignesProximite
+          .filter((l) => l.distanceKm != null && l.distanceKm <= rayon)
+          .map((l, i) => ({ ...l, rang: i + 1 }));
+  const avecHistorique = dansLeRayon.some((l) => l.delta !== null);
 
   return (
     <form action={envoyerDefi} className="stack-col">
       <input type="hidden" name="opponent_id" value={selected[0] ?? ""} />
+      <div className="field">
+        <span>Joueurs à proximité</span>
+        {ancreManquante ? (
+          <p className="text-note">
+            Indiquez votre club ou votre ville dans <Link href="/profile">Mon profil</Link> pour chercher un
+            adversaire par distance.
+          </p>
+        ) : distanceIndisponible ? (
+          <p className="text-note">La recherche par distance est indisponible pour le moment.</p>
+        ) : (
+          <>
+            <div className="pill-toggle">
+              {RAYONS_KM.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  className={`pill pill--sm ${rayon === r ? "pill--primary" : "pill--outline"}`}
+                  onClick={() => setRayon(rayon === r ? null : r)}
+                >
+                  {r} km
+                </button>
+              ))}
+            </div>
+            <p className="text-note">
+              Distance approximative, à vol d&apos;oiseau. Du plus proche au plus loin.
+            </p>
+            {rayon != null && dansLeRayon.length === 0 && (
+              <p className="text-note">Aucun joueur avec un lieu de jeu dans ce rayon.</p>
+            )}
+            {dansLeRayon.length > 0 && (
+              <div className="distance-classement">
+                <RankingTable
+                  lignes={dansLeRayon}
+                  hasHistory={avecHistorique}
+                  selectedUserId={selected[0] ?? null}
+                  onSelect={(userId) => setSelected([userId])}
+                />
+              </div>
+            )}
+          </>
+        )}
+      </div>
       <label className="field">
-        <span>Choisir un adversaire inscrit</span>
-        {joueurs.length === 0 ? (
+        <span>Ou chercher par nom</span>
+        {tous.length === 0 ? (
           <p className="text-note">Aucun joueur Openranking disponible pour un défi pour le moment.</p>
         ) : (
-          <PlayerSearchPicker joueurs={joueurs} selected={selected} onChange={setSelected} single />
+          <PlayerSearchPicker joueurs={tous} selected={selected} onChange={setSelected} single />
         )}
       </label>
 
