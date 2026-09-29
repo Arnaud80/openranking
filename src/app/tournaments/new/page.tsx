@@ -5,8 +5,13 @@ import { awardTrophies } from "@/lib/trophies";
 import { createTournament, inviteByEmail, inviteExistingPlayer } from "@/lib/tournaments";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { nomAffiche } from "@/lib/format";
+import { avecDistances } from "@/lib/distances";
 import { FORMAT_JEU_PAR_DEFAUT, type FormatJeu } from "@/lib/score";
 import { TournamentWizard } from "@/components/tournament-wizard";
+import { rechercherClubs } from "@/lib/clubs";
+import { ecrireLieuTournoi, resoudreSaisieLieuTournoi } from "@/lib/lieu-tournoi-resolution";
+import { lireSaisieLieuTournoi } from "@/lib/lieu-tournoi";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 async function creerTournoi(formData: FormData) {
   "use server";
@@ -27,6 +32,16 @@ async function creerTournoi(formData: FormData) {
   const mixite = String(formData.get("mixite") || "mixte") as "mixte" | "masculin" | "feminin";
   const formatJeu = (String(formData.get("format_jeu") || FORMAT_JEU_PAR_DEFAUT) as FormatJeu);
   const lienInvitation = String(formData.get("lien_invitation") || "") || undefined;
+  const lu = lireSaisieLieuTournoi({
+    ancre: String(formData.get("lieu_ancre") ?? ""),
+    clubId: String(formData.get("lieu_club_id") ?? ""),
+    nom: String(formData.get("lieu_nom") ?? ""),
+    codePostal: String(formData.get("lieu_code_postal") ?? ""),
+    codeCommune: String(formData.get("lieu_code_commune") ?? ""),
+  });
+  if (!lu.ok) redirect(`/tournaments/new?erreur=${encodeURIComponent(lu.erreur)}`);
+  const resolu = await resoudreSaisieLieuTournoi(lu.saisie);
+  if (!resolu.ok) redirect(`/tournaments/new?erreur=${encodeURIComponent(resolu.erreur)}`);
 
   const tournoi = await createTournament({
     organisateurId: user.id,
@@ -42,6 +57,13 @@ async function creerTournoi(formData: FormData) {
     maxParticipants,
     lienInvitation,
   });
+
+  const lieuPose = await ecrireLieuTournoi(tournoi.id, user.id, resolu.pret);
+  if (!lieuPose.ok) {
+    const admin = createAdminClient();
+    await admin.rpc("delete_tournament", { p_tournament_id: tournoi.id });
+    redirect(`/tournaments/new?erreur=${encodeURIComponent(lieuPose.erreur)}`);
+  }
 
   // Le tournoi est déjà créé à ce stade — une invitation individuelle qui
   // échoue (email invalide/déjà utilisé, joueur déjà invité...) ne doit pas
@@ -75,9 +97,57 @@ async function creerTournoi(formData: FormData) {
   redirect(`/tournaments/${tournoi.id}?${params.toString()}`);
 }
 
+async function rechercherClubsTournoi(texte: string, codePostal: string) {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false as const, erreur: "Vous n'êtes plus connecté(e)." };
+  return rechercherClubs(texte, codePostal);
+}
+
+async function verifierLieuTournoi(saisie: {
+  ancre: "club" | "commune";
+  nom: string;
+  codePostal: string;
+  codeCommune: string;
+}) {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false as const, erreur: "Vous n'êtes plus connecté(e)." };
+  const lu = lireSaisieLieuTournoi({
+    ancre: saisie.ancre,
+    clubId: "",
+    nom: saisie.nom,
+    codePostal: saisie.codePostal,
+    codeCommune: saisie.codeCommune,
+  });
+  if (!lu.ok) return lu;
+  const resolu = await resoudreSaisieLieuTournoi(lu.saisie);
+  if (!resolu.ok) return resolu;
+  return {
+    ok: true as const,
+    lieu: {
+      ancre: resolu.pret.ancre,
+      nom: resolu.pret.club,
+      commune: resolu.pret.commune,
+      codePostal: resolu.pret.codePostal,
+      codeCommune: resolu.pret.codeCommune ?? "",
+    },
+  };
+}
+
 export const metadata = { robots: { index: false, follow: false } };
 
-export default async function NewTournamentPage() {
+export default async function NewTournamentPage({
+  searchParams,
+}: {
+  searchParams: { erreur?: string };
+}) {
   const supabase = createClient();
   const {
     data: { user },
@@ -93,7 +163,7 @@ export default async function NewTournamentPage() {
     .limit(50);
 
   const profils = await getPublicProfiles((joueursData ?? []).map((j) => j.user_id));
-  const joueurs = (joueursData ?? [])
+  const joueurs = await avecDistances((joueursData ?? [])
     .filter((j) => !profils.get(j.user_id)?.is_deleted)
     .map((j: any) => ({
       userId: j.user_id,
@@ -103,7 +173,7 @@ export default async function NewTournamentPage() {
       classementFederal: profils.get(j.user_id)?.classement_federal ?? null,
       sexe: profils.get(j.user_id)?.sexe ?? null,
       avatarUrl: profils.get(j.user_id)?.avatar_url ?? null,
-    }));
+    })));
 
   return (
     <div className="page page--narrow">
@@ -113,7 +183,17 @@ export default async function NewTournamentPage() {
           ← Accueil
         </Link>
       </div>
-      <TournamentWizard action={creerTournoi} joueurs={joueurs} />
+      {searchParams.erreur && (
+        <div className="card" style={{ marginBottom: 18 }}>
+          <p className="text-note">{searchParams.erreur}</p>
+        </div>
+      )}
+      <TournamentWizard
+        action={creerTournoi}
+        joueurs={joueurs}
+        rechercherClubs={rechercherClubsTournoi}
+        verifierLieu={verifierLieuTournoi}
+      />
     </div>
   );
 }

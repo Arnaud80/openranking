@@ -1454,6 +1454,71 @@ idempotent (`ON CONFLICT DO NOTHING`), so re-running it is safe. The seeded play
 real OAuth identity behind them, so they can't actually be used to log in — they're for populating
 the ranking/UI, not for auth testing.
 
+**Lieu de jeu** (2026-09-28, migration `033_ancre_geographique.sql`, catalogue interne en
+`034_clubs_internes.sql`) : ancre facultative sur `public.users` — `ancre_geo` (`club` |
+`domicile`), `club_id`, `code_postal`, `commune`, `latitude`, `longitude`. Plus de `geo_source`
+ni d'`installation_id` : le répertoire externe a été retiré, la qualité des fiches ne convenait
+pas. Saisie uniquement sur `/profile` (`LieuJeuCard` + action `enregistrerLieu`) : le formulaire
+d'inscription passe par `signUp()` et `handle_new_user()`, qui ne peuvent pas géocoder, et une
+latitude envoyée par le navigateur ne serait pas fiable. Le client envoie l'uuid d'un club déjà
+dans `public.clubs`, ou un nom de club + code postal, ou un code postal de domicile, plus
+éventuellement le code INSEE si plusieurs communes partagent le code postal. `resoudreLieu`
+(`src/lib/geocodage.ts`) n'appelle que `geo.api.gouv.fr/communes?codePostal=` et stocke le
+centroïde. `rechercherClubs` / `assurerClub` / `chargerClub` (`src/lib/clubs.ts`) lisent et
+écrivent le catalogue via `createAdminClient()` — le module ne doit pas être importé par un
+composant client. La recherche est un `ilike` sur `nom_normalise` (`cleNomClub` : minuscules,
+sans accents ; `normaliserRechercheClub` retire `%`, `_` et la virgule). Un nom saisi à la main
+fait un insert `on conflict (nom_normalise, code_postal, commune) do nothing` : la première
+graphie et le premier point restent. L'écriture du bloc joueur passe par `createAdminClient()`
+et uniquement pour `auth.uid()`. `trg_protege_user` interdit à un joueur d'écrire latitude,
+longitude, `ancre_geo`, `code_postal`, `commune`, `club` et `club_id` ; le service-role passe.
+`users.club` reste le texte public. Contrainte `users_ancre_geo_coherente` : ancre nulle ⇒ pas
+de code postal, commune, coordonnées ni `club_id` (le texte `club` peut rester) ; ancre `club`
+⇒ nom, `club_id`, code postal, commune, coordonnées en France et pas (0, 0) ; ancre `domicile`
+⇒ `club` et `club_id` null. `public.clubs` a la RLS forcée, aucun policy, `revoke` de `anon`,
+`authenticated` et `public`, `grant` uniquement à `service_role`. `deleteAccount` efface le bloc
+sur l'utilisateur, y compris `club` et `club_id`, et **laisse la ligne `clubs`**.
+
+Distance : Haversine dans `distance_km` (SQL, `revoke` de `public`, `anon` et `authenticated`,
+`grant` uniquement à `service_role` — les RPC `security definer` l'appellent en tant que
+propriétaire) et le même calcul dans `src/lib/geo.ts` (`distanceKm`,
+rayon 6371, `Math.round`). `distances_joueurs(uuid[])` (plafond 200) et `joueurs_a_proximite(int)`
+(rayons 10/25/50/100, plafond 100, même filtre d'inactivité que `get_classement_tennis`, soi
+exclu) sont `security definer`, `revoke` de `public` et `anon`, `grant` à `authenticated` et
+`service_role`. `get_public_profiles` expose `commune` et `ancre_geo` et **reste** appelable par
+`anon` — pas le code postal, pas les coordonnées. `distancesParUtilisateur` (`src/lib/distances.ts`)
+échoue en douceur (log, map partielle) pour qu'un classement sans migration ne se vide pas.
+Affichage : `libelleLieu` + `libelleDistance` sous le nom (`RankingTable`, fiche, carte de
+survol) ; 0 km → « à moins d'1 km » ; domicile → « Sans club · {commune} ». Pour une ancre club,
+la ligne publique est le nom du club seul. « Autour de moi » est une liste à part sur
+`/classement` (`?rayon=`) et sur l'accueil (`/?rayon=`), pas un filtre du top 50 ni du
+top 10. Mêmes pastilles 10/25/50/100. Sans session, une pastille « Autour de moi » mène
+à la connexion. Sans ancre, le bloc renvoie vers `/profile`. La recherche d'adversaire
+(`PlayerSearchPicker`) montre la distance quand elle existe, sans retri. Sur « Lancer un défi »
+(`/challenges/new`), les rayons 10/25/50/100 km listent `joueurs_a_proximite(100)` filtré
+côté page (déjà engagés et mixité exclus), du plus proche au plus loin, dans le même
+`RankingTable` que l'accueil (avatar, carte de survol sur le nom, club, distance, ELO, Δ, K,
+matchs). Un clic sur la ligne choisit l'adversaire ; le lien du nom garde la fiche et la carte.
+Sans ancre, le bloc renvoie vers `/profile`. JSON-LD `memberOf` =
+nom du club seul. Pas de carte : publier un point. Sur `/profile`, un lieu déjà enregistré
+s'affiche seul (club ou ville) avec « Modifier » ; les champs restent cachés. « Retirer ce lieu »
+n'apparaît que dans ce panneau. `scripts/preprod-ancres-aleatoires.mjs` pose
+des ancres de test sur la préprod seulement (refus si l'URL n'est pas `dldrcvloqomuyovbwcem`) ;
+ne pas l'exécuter contre la production. Idées hors livraison : filtre ELO dans le rayon, badge
+même club, itinéraire routier.
+
+**Lieu d'un tournoi** (2026-09-29, migration `035_lieu_tournoi.sql`) : à la création, club du
+catalogue ou ville (code postal, commune si le code est ambigu). Colonnes `lieu_ancre`
+(`club` | `commune`), `club_id`, `lieu_club`, `commune`, `code_postal`. Pas de latitude : 
+`tournaments` est lisible publiquement. `trg_protege_lieu_tournoi` refuse l'écriture de ces
+colonnes hors `est_appel_service_role()` (insert et update). L'assistant confirme le lieu avant
+l'insert (`resoudreSaisieLieuTournoi`), puis `ecrireLieuTournoi` pose le bloc via
+`createAdminClient()`. Un nouveau club passe par `assurerClub` seulement à ce moment-là. Si
+l'écriture échoue, `delete_tournament` retire la ligne. Les tournois déjà créés restent sans
+lieu. Le code postal du tournoi est public (ce n'est pas un domicile). La phrase
+« les matchs n'ont pas à se jouer dans ce club » est dans l'assistant, sur la fiche, et dans
+la FAQ `/aide`.
+
 **Photo de profil, genre et préférence de mixité** (added 2026-08-24, migration
 `018_profil_photo_genre_mixite.sql`): `public.users` gained `avatar_url`/`avatar_source`
 (`'google'|'facebook'|'twitter'|'upload'`), `sexe` (`'F'|'M'`, nullable), and `preference_mixite`

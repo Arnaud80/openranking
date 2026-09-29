@@ -1,4 +1,5 @@
 import { formatDelta, formatElo } from "@/lib/format";
+import { libelleDistance, libelleLieu } from "@/lib/geo";
 import type { LigneClassement } from "@/lib/classement";
 import { PlayerHoverCard } from "@/components/player-hover-card";
 import { Avatar } from "@/components/avatar";
@@ -15,14 +16,32 @@ import { Avatar } from "@/components/avatar";
  * les colonnes se décaleraient. Toute colonne ajoutée ici doit décider si
  * elle est essentielle (rang, joueur, ELO) ou secondaire.
  */
+function LieuJoueur({ ligne, masquerDistance }: { ligne: LigneClassement; masquerDistance: boolean }) {
+  const lieu = libelleLieu({ ancre: ligne.ancreGeo, club: ligne.club, commune: ligne.commune });
+  const distance = masquerDistance ? null : libelleDistance(ligne.distanceKm);
+  const texte = [lieu, distance].filter(Boolean).join(" · ");
+  if (!texte) return null;
+  return (
+    <span className="player-club" title={distance ? "Distance approximative, à vol d'oiseau" : undefined}>
+      {texte}
+    </span>
+  );
+}
+
 export function RankingTable({
   lignes,
   meUserId,
   hasHistory,
+  selectedUserId,
+  onSelect,
 }: {
   lignes: LigneClassement[];
   meUserId?: string | null;
   hasHistory: boolean;
+  /** Ligne choisie, par exemple l'adversaire d'un défi. */
+  selectedUserId?: string | null;
+  /** Clic sur la ligne, hors le lien du nom (celui-ci garde la carte de survol). */
+  onSelect?: (userId: string) => void;
 }) {
   const nodelta = hasHistory ? "" : " ranking-cols--nodelta";
   const nodeltaRow = hasHistory ? "" : " ranking-row--nodelta";
@@ -42,8 +61,21 @@ export function RankingTable({
           l.delta === null ? null : l.delta > 0 ? "▲" : l.delta < 0 ? "▼" : "＝";
         const dir = l.delta === null ? "flat" : l.delta > 0 ? "up" : l.delta < 0 ? "down" : "flat";
         const isMe = meUserId != null && l.userId === meUserId;
+        const choisi = selectedUserId != null && l.userId === selectedUserId;
         return (
-          <div key={l.profileId} className={`ranking-row${nodeltaRow}${isMe ? " ranking-row--me" : ""}`}>
+          <div
+            key={l.profileId}
+            className={`ranking-row${nodeltaRow}${isMe ? " ranking-row--me" : ""}${onSelect ? " ranking-row--choisir" : ""}${choisi ? " ranking-row--selected" : ""}`}
+            onClick={
+              onSelect
+                ? (event) => {
+                    const cible = event.target;
+                    if (cible instanceof Element && cible.closest("a, button")) return;
+                    onSelect(l.userId);
+                  }
+                : undefined
+            }
+          >
             <span className="rank-cell">
               {l.rang}
               {hasHistory && move && <span className={`rank-move rank-move--${dir}`}>{move}</span>}
@@ -54,7 +86,7 @@ export function RankingTable({
                 <PlayerHoverCard userId={l.userId}>
                   <span className="player-name">{l.nom}</span>
                 </PlayerHoverCard>
-                {l.club && <span className="player-club">{l.club}</span>}
+                <LieuJoueur ligne={l} masquerDistance={isMe} />
               </span>
             </span>
             <span

@@ -7,6 +7,42 @@
 create extension if not exists "uuid-ossp";
 
 -- ============================================================
+-- CLUBS — catalogue interne, rempli par les joueurs (migration 034).
+-- Pas de répertoire externe. Une fiche survit à la suppression du compte
+-- qui l'a créée (users.club_id on delete set null). Coordonnées = centroïde
+-- de commune, service-role seulement. Aucune policy : la recherche passe
+-- par une Server Action.
+-- ============================================================
+create table public.clubs (
+  id uuid primary key default uuid_generate_v4(),
+  nom text not null,
+  nom_normalise text not null,
+  code_postal text not null,
+  commune text not null,
+  code_commune text,
+  latitude double precision not null,
+  longitude double precision not null,
+  created_at timestamptz not null default now(),
+  constraint clubs_nom_non_vide check (char_length(btrim(nom)) between 1 and 80),
+  constraint clubs_nom_normalise_non_vide check (
+    char_length(nom_normalise) between 1 and 80
+    and nom_normalise = lower(nom_normalise)
+    and nom_normalise = btrim(nom_normalise)
+  ),
+  constraint clubs_code_postal check (code_postal ~ '^[0-9]{5}$'),
+  constraint clubs_commune_non_vide check (char_length(btrim(commune)) between 1 and 120),
+  constraint clubs_code_commune check (
+    code_commune is null or code_commune ~ '^[0-9][0-9ABab][0-9]{3}$'
+  ),
+  constraint clubs_coordonnees check (
+    latitude between -25 and 52
+    and longitude between -65 and 56
+    and not (latitude = 0 and longitude = 0)
+  ),
+  constraint clubs_identite unique (nom_normalise, code_postal, commune)
+);
+
+-- ============================================================
 -- USERS (profil applicatif, lié à auth.users de Supabase Auth)
 -- ============================================================
 create table public.users (
@@ -20,7 +56,18 @@ create table public.users (
   facebook text,
   contact_prefere text
     check (contact_prefere is null or contact_prefere in ('email', 'telephone', 'whatsapp', 'facebook')),
-  club text,
+  club text, -- nom public du club (copie du catalogue, ou texte hérité sans ancre)
+  -- Lieu de jeu (migrations 033 et 034). Facultatif. ancre_geo null = pas de distance.
+  -- club_id : fiche du catalogue ; null pour un domicile ou un texte hérité.
+  -- 'domicile' : code postal du domicile, club et club_id null, seule la commune est publique.
+  -- latitude/longitude : centroïde de la commune (geo.api.gouv.fr), réservées
+  -- au service-role par trg_protege_user. Jamais renvoyées par une RPC publique.
+  club_id uuid references public.clubs(id) on delete set null,
+  ancre_geo text check (ancre_geo is null or ancre_geo in ('club', 'domicile')),
+  code_postal text,
+  commune text,
+  latitude double precision,
+  longitude double precision,
   numero_licence text,
   classement_federal text, -- ex: "15/1", "NC" pour la FFT
   avatar_url text, -- URL externe (OAuth) ou du bucket Storage "avatars" (upload) — cf. AGENTS.md
@@ -35,8 +82,43 @@ create table public.users (
   -- Email « plus dans le classement » déjà envoyé. Null = pas encore notifié.
   -- Le retour au classement se fait tout seul dès qu'un match est validé.
   classement_sortie_notifiee_at timestamptz,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  constraint users_ancre_geo_coherente check (
+    (
+      ancre_geo is null
+      and code_postal is null
+      and commune is null
+      and latitude is null
+      and longitude is null
+      and club_id is null
+    )
+    or (
+      ancre_geo = 'club'
+      and club is not null
+      and btrim(club) <> ''
+      and club_id is not null
+      and code_postal ~ '^[0-9]{5}$'
+      and commune is not null
+      and btrim(commune) <> ''
+      and latitude between -25 and 52
+      and longitude between -65 and 56
+      and not (latitude = 0 and longitude = 0)
+    )
+    or (
+      ancre_geo = 'domicile'
+      and club is null
+      and club_id is null
+      and code_postal ~ '^[0-9]{5}$'
+      and commune is not null
+      and btrim(commune) <> ''
+      and latitude between -25 and 52
+      and longitude between -65 and 56
+      and not (latitude = 0 and longitude = 0)
+    )
+  )
 );
+
+create index users_club_id_idx on public.users (club_id);
 
 -- ============================================================
 -- SPORT PROFILES — un par sport pratiqué (MVP = tennis uniquement)
@@ -151,8 +233,44 @@ create table public.tournaments (
   format_jeu text not null default 'deux_sets_gagnants' check (format_jeu in ('deux_sets_gagnants', 'deux_sets_gagnants_super_tie_break')), -- format de score des matchs du tournoi (2 sets gagnants classiques, ou avec super tie-break en 10 points au 3e set) ; fixé à la création, non modifiable ensuite — même posture que mixite, cf. AGENTS.md et src/lib/score.ts
   lien_invitation text unique default uuid_generate_v4()::text, -- token du lien d'inscription partageable (/tournaments/join/[token])
   inscriptions_ouvertes boolean not null default true,
-  created_at timestamptz not null default now()
+  -- Lieu de rattachement (migration 035). Public : club ou ville, pas un domicile.
+  -- Pas de latitude : la table est lisible par tous, on ne publie pas de point.
+  -- Écrit uniquement par le service-role (trg_protege_lieu_tournoi).
+  lieu_ancre text check (lieu_ancre is null or lieu_ancre in ('club', 'commune')),
+  club_id uuid references public.clubs(id),
+  lieu_club text,
+  commune text,
+  code_postal text,
+  created_at timestamptz not null default now(),
+  constraint tournaments_lieu_coherent check (
+    (
+      lieu_ancre is null
+      and club_id is null
+      and lieu_club is null
+      and commune is null
+      and code_postal is null
+    )
+    or (
+      lieu_ancre = 'club'
+      and club_id is not null
+      and lieu_club is not null
+      and btrim(lieu_club) <> ''
+      and commune is not null
+      and btrim(commune) <> ''
+      and code_postal ~ '^[0-9]{5}$'
+    )
+    or (
+      lieu_ancre = 'commune'
+      and club_id is null
+      and lieu_club is null
+      and commune is not null
+      and btrim(commune) <> ''
+      and code_postal ~ '^[0-9]{5}$'
+    )
+  )
 );
+
+create index tournaments_club_id_idx on public.tournaments (club_id) where club_id is not null;
 
 -- Poules d'un tournoi au format 'poule' — une ligne par poule, référencée par
 -- tournament_participants.pool_id et matches.pool_id.
@@ -423,6 +541,10 @@ revoke all on table public.push_subscriptions from anon, public;
 grant select, insert, update, delete on table public.push_subscriptions to authenticated;
 grant all on table public.push_subscriptions to service_role;
 grant usage, select on sequence public.push_subscriptions_id_seq to authenticated, service_role;
+alter table public.clubs enable row level security;
+alter table public.clubs force row level security;
+revoke all on table public.clubs from anon, authenticated, public;
+grant all on table public.clubs to service_role;
 alter table public.matches enable row level security;
 alter table public.user_trophies enable row level security;
 
@@ -443,7 +565,7 @@ create policy "Un utilisateur peut modifier son propre profil"
   using (auth.uid() = id)
   with check (auth.uid() = id);
   -- Colonnes sensibles (id, is_deleted/deleted_at, is_blocked/blocked_message,
-  -- classement_sortie_notifiee_at) protégées en plus par le trigger
+  -- classement_sortie_notifiee_at, lieu de jeu) protégées en plus par le trigger
   -- trg_protege_user (cf. plus bas).
 
 create policy "Sport profiles lisibles publiquement (classement public)"
@@ -924,7 +1046,9 @@ returns table (
   whatsapp text,
   facebook text,
   contact_prefere text,
-  is_deleted boolean
+  is_deleted boolean,
+  commune text,
+  ancre_geo text
 )
 language sql
 security definer
@@ -939,11 +1063,174 @@ as $$
     case when auth.uid() is not null then u.whatsapp else null end,
     case when auth.uid() is not null then u.facebook else null end,
     case when auth.uid() is not null then u.contact_prefere else null end,
-    u.is_deleted
+    u.is_deleted,
+    u.commune,
+    u.ancre_geo
   from public.users u
   -- Borne anti-scraping (faille H4) : au plus 200 profils par appel.
+  -- commune et ancre_geo sont publics. code_postal, latitude et longitude
+  -- ne figurent pas ici (migration 033).
   where u.id = any(p_user_ids[1:200]);
 $$;
+
+revoke all on function public.get_public_profiles(uuid[]) from public;
+grant execute on function public.get_public_profiles(uuid[]) to anon, authenticated, service_role;
+
+-- Distance à vol d'oiseau (km entiers). Même formule que src/lib/geo.ts.
+-- Pas exposée aux rôles applicatifs : seules les RPC ci-dessous l'appellent.
+create or replace function public.distance_km(
+  p_lat1 double precision,
+  p_lon1 double precision,
+  p_lat2 double precision,
+  p_lon2 double precision
+)
+returns integer
+language sql
+immutable
+strict
+set search_path = public
+as $$
+  select round((
+    6371.0 * 2.0 * asin(least(1.0, sqrt(
+      power(sin(radians(p_lat2 - p_lat1) / 2.0), 2)
+      + cos(radians(p_lat1)) * cos(radians(p_lat2)) * power(sin(radians(p_lon2 - p_lon1) / 2.0), 2)
+    )))
+  )::numeric)::integer;
+$$;
+
+revoke all on function public.distance_km(double precision, double precision, double precision, double precision) from public, anon, authenticated;
+grant execute on function public.distance_km(double precision, double precision, double precision, double precision) to service_role;
+
+-- Distance du visiteur connecté vers une liste de joueurs. Pas de coordonnées.
+create or replace function public.distances_joueurs(p_user_ids uuid[])
+returns table (
+  user_id uuid,
+  distance_km integer,
+  club text,
+  commune text,
+  ancre_geo text
+)
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select
+    c.id,
+    case
+      when moi.latitude is null or c.latitude is null or c.id = auth.uid() then null
+      else public.distance_km(moi.latitude, moi.longitude, c.latitude, c.longitude)
+    end,
+    c.club,
+    c.commune,
+    c.ancre_geo
+  from public.users c
+  left join public.users moi on moi.id = auth.uid()
+  where auth.uid() is not null
+    and c.is_deleted = false
+    and c.id = any(p_user_ids[1:200]);
+$$;
+
+revoke all on function public.distances_joueurs(uuid[]) from public, anon;
+grant execute on function public.distances_joueurs(uuid[]) to authenticated, service_role;
+
+-- Joueurs du classement dans un rayon (10/25/50/100 km), du plus proche au
+-- plus loin. Même filtre d'inactivité que get_classement_tennis. Le visiteur
+-- sans coordonnées reçoit une erreur, pas la liste entière.
+create or replace function public.joueurs_a_proximite(p_rayon_km integer)
+returns table (
+  profile_id uuid,
+  user_id uuid,
+  elo_rating numeric,
+  elo_k_factor integer,
+  nb_matchs_joues integer,
+  distance_km integer,
+  club text,
+  commune text,
+  ancre_geo text
+)
+language plpgsql
+security definer
+set search_path = public
+stable
+as $$
+declare
+  v_lat double precision;
+  v_lon double precision;
+begin
+  if auth.uid() is null then
+    raise exception 'Connexion requise';
+  end if;
+  if p_rayon_km is null or p_rayon_km not in (10, 25, 50, 100) then
+    raise exception 'Rayon invalide';
+  end if;
+  select u.latitude, u.longitude into v_lat, v_lon
+  from public.users u
+  where u.id = auth.uid();
+  if v_lat is null or v_lon is null then
+    raise exception 'Renseignez votre lieu de jeu pour voir les joueurs autour de vous.';
+  end if;
+
+  return query
+  with delai as (
+    select make_interval(months => coalesce(
+      (select (valeur #>> '{}')::integer from public.admin_settings where cle = 'delai_sans_match_mois'),
+      3
+    )) as duree
+  ),
+  proches as (
+    select
+      sp.id as profile_id,
+      sp.user_id,
+      sp.elo_rating,
+      sp.elo_k_factor::integer as elo_k_factor,
+      sp.nb_matchs_joues,
+      public.distance_km(v_lat, v_lon, u.latitude, u.longitude) as distance_km,
+      u.club,
+      u.commune,
+      u.ancre_geo
+    from public.sport_profiles sp
+    join public.users u on u.id = sp.user_id
+    cross join delai d
+    where sp.sport = 'tennis'
+      and u.is_deleted = false
+      and u.id <> auth.uid()
+      and u.latitude is not null
+      and u.longitude is not null
+      and (
+        sp.nb_matchs_joues > 0
+        or u.created_at > now() - d.duree
+        or exists (
+          select 1 from public.challenges c
+          where c.challenger_id = u.id
+            and c.created_at > now() - d.duree
+        )
+        or exists (
+          select 1 from public.challenges c
+          where c.opponent_id = u.id
+            and c.created_at > now() - d.duree
+        )
+      )
+  )
+  select
+    p.profile_id,
+    p.user_id,
+    p.elo_rating,
+    p.elo_k_factor,
+    p.nb_matchs_joues,
+    p.distance_km,
+    p.club,
+    p.commune,
+    p.ancre_geo
+  from proches p
+  where p.distance_km <= p_rayon_km
+  order by p.distance_km asc, p.elo_rating desc
+  limit 100;
+end;
+$$;
+
+revoke all on function public.joueurs_a_proximite(integer) from public, anon;
+grant execute on function public.joueurs_a_proximite(integer) to authenticated, service_role;
 
 -- ============================================================
 -- DATES DE LA FICHE JOUEUR (inscription, dernière connexion)
@@ -1836,6 +2123,17 @@ begin
   if new.classement_sortie_notifiee_at is distinct from old.classement_sortie_notifiee_at then
     raise exception 'La notification de sortie du classement est gérée par le serveur';
   end if;
+  if new.latitude is distinct from old.latitude
+     or new.longitude is distinct from old.longitude then
+    raise exception 'Les coordonnées sont calculées par le serveur';
+  end if;
+  if new.ancre_geo is distinct from old.ancre_geo
+     or new.code_postal is distinct from old.code_postal
+     or new.commune is distinct from old.commune
+     or new.club is distinct from old.club
+     or new.club_id is distinct from old.club_id then
+    raise exception 'Le lieu de jeu est enregistré par le serveur';
+  end if;
   return new;
 end;
 $$;
@@ -1844,6 +2142,45 @@ drop trigger if exists trg_protege_user on public.users;
 create trigger trg_protege_user
   before update on public.users
   for each row execute function public.protege_colonnes_sensibles_user();
+
+-- Lieu de tournoi : club ou ville calculés par le serveur. Un organisateur
+-- qui insère ou modifie son tournoi ne peut pas poser ces colonnes lui-même
+-- (la table est publique en lecture : pas de coordonnées, et pas de commune
+-- inventée hors géocodage).
+create or replace function public.protege_lieu_tournoi()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if public.est_appel_service_role() then
+    return new;
+  end if;
+  if tg_op = 'INSERT' then
+    if new.lieu_ancre is not null
+       or new.club_id is not null
+       or new.lieu_club is not null
+       or new.commune is not null
+       or new.code_postal is not null then
+      raise exception 'Le lieu du tournoi est enregistré par le serveur';
+    end if;
+    return new;
+  end if;
+  if new.lieu_ancre is distinct from old.lieu_ancre
+     or new.club_id is distinct from old.club_id
+     or new.lieu_club is distinct from old.lieu_club
+     or new.commune is distinct from old.commune
+     or new.code_postal is distinct from old.code_postal then
+    raise exception 'Le lieu du tournoi est enregistré par le serveur';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_protege_lieu_tournoi on public.tournaments;
+create trigger trg_protege_lieu_tournoi
+  before insert or update on public.tournaments
+  for each row execute function public.protege_lieu_tournoi();
 
 -- H7 — tournament_participants : le tirage (poule/position/tête de série) n'est
 -- modifiable que par generate_tournament_matches (qui pose le drapeau), et le
@@ -2373,6 +2710,7 @@ grant execute on function public.refuser_invitation_match(text) to anon, authent
 revoke execute on function public.handle_new_user() from anon, authenticated, public;
 revoke execute on function public.protege_challenge_opponent() from anon, authenticated, public;
 revoke execute on function public.protege_colonnes_sensibles_user() from anon, authenticated, public;
+revoke execute on function public.protege_lieu_tournoi() from anon, authenticated, public;
 revoke execute on function public.lister_joueurs_sortie_classement() from anon, authenticated, public;
 revoke execute on function public.lister_tournois_vides_expires() from anon, authenticated, public;
 

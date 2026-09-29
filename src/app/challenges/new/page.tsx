@@ -5,7 +5,10 @@ import { createChallenge, getChallengeSlotsInfo } from "@/lib/challenges";
 import { nomAffiche } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { verifierCompatibiliteDefi } from "@/lib/matching-preferences";
+import { avecDistances } from "@/lib/distances";
+import { getProximite, type LigneClassement } from "@/lib/classement";
 import { ChallengeOpponentForm } from "@/components/challenge-opponent-form";
+import type { SearchableJoueur } from "@/components/player-search-picker";
 
 async function envoyerDefi(formData: FormData) {
   "use server";
@@ -61,15 +64,22 @@ export default async function NewChallengePage({
   // Suggestions : joueurs de niveau ELO proche (classement public déjà accessible sur la home).
   // Pas besoin d'interroger la liste si la limite est déjà atteinte, le
   // formulaire ne sera de toute façon pas affiché.
-  const { data: joueursData } = limiteAtteinte
-    ? ({ data: [] } as { data: { user_id: string; elo_rating: number }[] })
-    : await supabase
-        .from("sport_profiles")
-        .select("user_id, elo_rating")
-        .eq("sport", "tennis")
-        .neq("user_id", user.id)
-        .order("elo_rating", { ascending: false })
-        .limit(30);
+  const [joueursQuery, proximite] = limiteAtteinte
+    ? ([
+        { data: [] as { user_id: string; elo_rating: number }[] },
+        { ok: true as const, lignes: [] as LigneClassement[], hasHistory: false },
+      ] as const)
+    : await Promise.all([
+        supabase
+          .from("sport_profiles")
+          .select("user_id, elo_rating")
+          .eq("sport", "tennis")
+          .neq("user_id", user.id)
+          .order("elo_rating", { ascending: false })
+          .limit(30),
+        getProximite(100),
+      ]);
+  const joueursData = joueursQuery.data;
 
   // Pas plus d'un défi/match actif à la fois avec la même personne (cf.
   // createChallenge, qui bloque quand même l'envoi côté serveur) : on
@@ -101,27 +111,44 @@ export default async function NewChallengePage({
   // imbriquée classique sur public.users renvoie null pour quiconque n'est
   // pas soi-même (RLS self-only), cf. supabase/schema.sql. On y inclut aussi
   // son propre profil pour évaluer la compatibilité de mixité ci-dessous.
-  const profils = await getPublicProfiles([...(joueursData ?? []).map((j) => j.user_id), user.id]);
+  const lignesProches = proximite.ok ? proximite.lignes : [];
+  const profils = await getPublicProfiles([
+    ...(joueursData ?? []).map((j) => j.user_id),
+    ...lignesProches.map((l) => l.userId),
+    user.id,
+  ]);
   const moiCompat = { sexe: profils.get(user.id)?.sexe ?? null, preferenceMixite: profils.get(user.id)?.preference_mixite ?? "peu_importe" };
-  const joueurs = (joueursData ?? [])
-    .filter(
-      (j) =>
-        !adversairesDejaEngages.has(j.user_id) &&
-        !profils.get(j.user_id)?.is_deleted &&
-        verifierCompatibiliteDefi(moiCompat, {
-          sexe: profils.get(j.user_id)?.sexe ?? null,
-          preferenceMixite: profils.get(j.user_id)?.preference_mixite ?? "peu_importe",
-        }) === null
-    )
-    .map((j: any) => ({
-      userId: j.user_id,
-      nom: nomAffiche(profils.get(j.user_id)),
-      pseudo: profils.get(j.user_id)?.pseudo ?? "",
-      elo: Number(j.elo_rating),
-      classementFederal: profils.get(j.user_id)?.classement_federal ?? null,
-      sexe: profils.get(j.user_id)?.sexe ?? null,
-      avatarUrl: profils.get(j.user_id)?.avatar_url ?? null,
-    }));
+  function joueurAdmissible(userId: string) {
+    const profil = profils.get(userId);
+    if (!profil || profil.is_deleted || adversairesDejaEngages.has(userId)) return false;
+    return (
+      verifierCompatibiliteDefi(moiCompat, {
+        sexe: profil.sexe,
+        preferenceMixite: profil.preference_mixite,
+      }) === null
+    );
+  }
+  const versJoueur = (
+    userId: string,
+    elo: number,
+    distanceKm: number | null
+  ): SearchableJoueur => ({
+    userId,
+    nom: nomAffiche(profils.get(userId)),
+    pseudo: profils.get(userId)?.pseudo ?? "",
+    elo,
+    classementFederal: profils.get(userId)?.classement_federal ?? null,
+    sexe: profils.get(userId)?.sexe ?? null,
+    avatarUrl: profils.get(userId)?.avatar_url ?? null,
+    distanceKm,
+  });
+  const joueurs = await avecDistances(
+    (joueursData ?? []).filter((j) => joueurAdmissible(j.user_id)).map((j) => versJoueur(j.user_id, Number(j.elo_rating), null))
+  );
+  const lignesProximite = lignesProches
+    .filter((l) => joueurAdmissible(l.userId))
+    .map((l, i) => ({ ...l, rang: i + 1 }));
+  const proches = lignesProximite.map((l) => versJoueur(l.userId, l.elo, l.distanceKm));
 
   return (
     <div className="page page--narrow">
@@ -143,7 +170,14 @@ export default async function NewChallengePage({
             depuis la page Défis) avant d&apos;en envoyer un nouveau.
           </p>
         ) : (
-          <ChallengeOpponentForm joueurs={joueurs} envoyerDefi={envoyerDefi} />
+          <ChallengeOpponentForm
+            joueurs={joueurs}
+            proches={proches}
+            lignesProximite={lignesProximite}
+            ancreManquante={!proximite.ok && proximite.ancreManquante}
+            distanceIndisponible={!proximite.ok && !proximite.ancreManquante}
+            envoyerDefi={envoyerDefi}
+          />
         )}
       </div>
     </div>

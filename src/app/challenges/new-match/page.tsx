@@ -6,6 +6,7 @@ import { declarerMatchInvite, declarerMatchNonPlanifie, proposerScore } from "@/
 import { nomAffiche } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { verifierCompatibiliteDefi } from "@/lib/matching-preferences";
+import { avecDistances } from "@/lib/distances";
 import { LogMatchForm } from "@/components/log-match-form";
 import { FORMAT_JEU_PAR_DEFAUT, type FormatJeu } from "@/lib/score";
 import { estFormatJeu } from "@/lib/match-invite";
@@ -148,7 +149,7 @@ export default async function NewMatchPage({
 
   const profils = await getPublicProfiles([...(joueursData ?? []).map((j) => j.user_id), user.id]);
   const moiCompat = { sexe: profils.get(user.id)?.sexe ?? null, preferenceMixite: profils.get(user.id)?.preference_mixite ?? "peu_importe" };
-  const joueurs = (joueursData ?? [])
+  const joueurs = await avecDistances((joueursData ?? [])
     .filter(
       (j) =>
         !adversairesDejaEngages.has(j.user_id) &&
@@ -166,7 +167,7 @@ export default async function NewMatchPage({
       classementFederal: profils.get(j.user_id)?.classement_federal ?? null,
       sexe: profils.get(j.user_id)?.sexe ?? null,
       avatarUrl: profils.get(j.user_id)?.avatar_url ?? null,
-    }));
+    })));
 
   return (
     <div className="page page--narrow">

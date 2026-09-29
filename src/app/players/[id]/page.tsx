@@ -6,6 +6,7 @@ import { getPublicProfiles } from "@/lib/public-profiles";
 import { createChallenge } from "@/lib/challenges";
 import { MESSAGE_DEFI_MAX } from "@/lib/challenge-message";
 import { formatDate, formatElo, lienContact, nomAffiche, resultatBadge } from "@/lib/format";
+import { libelleDistance, libelleLieu } from "@/lib/geo";
 import { libelleFormatJeu } from "@/lib/score";
 import { CopyButton } from "@/components/copy-button";
 import { PlayerHoverCard } from "@/components/player-hover-card";
@@ -97,8 +98,10 @@ export default async function PlayerProfilePage({
     );
   }
 
-  const { profile, stats, activite, viewerAuthenticated, viewerId } = data;
+  const { profile, stats, activite, viewerAuthenticated, viewerId, distanceKm } = data;
   const nom = nomAffiche(profile);
+  const lieu = libelleLieu({ ancre: profile.ancre_geo, club: profile.club, commune: profile.commune });
+  const distance = libelleDistance(distanceKm);
 
   if (profile.is_deleted) {
     return (
@@ -154,9 +157,9 @@ export default async function PlayerProfilePage({
             {/* Le genre et le club sortent du <h1> : ils ne font pas partie du
                 titre de la page tel qu'un moteur doit le lire. */}
             <h1 className="player-profile-name">{nom}</h1>
-            {(profile.sexe || profile.club) && (
+            {(profile.sexe || lieu || distance) && (
               <div className="player-profile-club">
-                {[profile.sexe ? (profile.sexe === "F" ? "Féminin" : "Masculin") : null, profile.club]
+                {[profile.sexe ? (profile.sexe === "F" ? "Féminin" : "Masculin") : null, lieu, distance]
                   .filter(Boolean)
                   .join(" · ")}
               </div>
