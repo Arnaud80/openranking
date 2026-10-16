@@ -617,21 +617,21 @@ export async function autoRefuseExpiredChallenges(
     const ids = [challenge.challenger_id, challenge.opponent_id].filter(Boolean) as string[];
     const profils = await getPublicProfiles(ids);
     const challengerNom = nomAffiche(profils.get(challenge.challenger_id));
-    const opponentNom = challenge.opponent_id
-      ? nomAffiche(profils.get(challenge.opponent_id))
-      : challenge.invited_email
-        ? "l'invité"
-        : "personne";
+    const opponentNom = challenge.opponent_id ? nomAffiche(profils.get(challenge.opponent_id)) : "";
     await notifierJoueur(
       challenge.challenger_id,
       {
         sujet: challenge.opponent_id
           ? `Votre défi envoyé à ${opponentNom} a expiré`
-          : "Votre invitation de défi a expiré",
+          : challenge.invited_email
+            ? `Votre invitation de défi à ${challenge.invited_email} a expiré`
+            : "Votre invitation de défi a expiré",
         titre: "Défi expiré",
         messageHtml: challenge.opponent_id
           ? `<strong>${echapperHtml(opponentNom)}</strong> n'a pas répondu à votre défi dans le délai imparti. Il est automatiquement refusé, vous pouvez en lancer un autre.`
-          : `Personne n'a rejoint votre défi dans le délai imparti. L'invitation est close, vous pouvez en lancer un autre.`,
+          : challenge.invited_email
+            ? `Personne ne s'est inscrit avec l'adresse <strong>${echapperHtml(challenge.invited_email)}</strong> pour répondre à votre défi dans le délai imparti. L'invitation est close, vous pouvez en lancer un autre.`
+            : `Personne n'a rejoint votre défi dans le délai imparti. L'invitation est close, vous pouvez en lancer un autre.`,
         url: `${siteOrigin()}/challenges/new`,
         cta: "Lancer un défi",
       },
