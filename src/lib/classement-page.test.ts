@@ -1,0 +1,103 @@
+import { describe, expect, it } from "vitest";
+import {
+  hrefClassement,
+  lirePage,
+  nbPages,
+  offsetCentre,
+  pagePrecedente,
+  pageSuivante,
+  pagesAffichees,
+  tranche,
+} from "./classement-page";
+
+describe("lirePage", () => {
+  it("laisse la page absente pour pouvoir centrer le joueur", () => {
+    expect(lirePage(undefined)).toBeNull();
+    expect(lirePage("")).toBeNull();
+  });
+
+  it("revient à la page 1 quand le paramètre est illisible", () => {
+    expect(lirePage("0")).toBe(1);
+    expect(lirePage("-3")).toBe(1);
+    expect(lirePage("2.5")).toBe(1);
+    expect(lirePage("abc")).toBe(1);
+    expect(lirePage("0002")).toBe(1);
+  });
+
+  it("accepte un entier positif borné", () => {
+    expect(lirePage("1")).toBe(1);
+    expect(lirePage("12")).toBe(12);
+    expect(lirePage("99999")).toBe(99999);
+    expect(lirePage("100000")).toBe(1);
+  });
+});
+
+describe("nbPages", () => {
+  it("compte les pages et garde une page vide quand il n'y a personne", () => {
+    expect(nbPages(0, 25)).toBe(1);
+    expect(nbPages(25, 25)).toBe(1);
+    expect(nbPages(26, 25)).toBe(2);
+    expect(nbPages(10, 0)).toBe(1);
+  });
+});
+
+describe("tranche", () => {
+  it("découpe sans renuméroter", () => {
+    expect(tranche([1, 2, 3, 4, 5], 2, 2)).toEqual([3, 4]);
+    expect(tranche([1, 2], 3, 2)).toEqual([]);
+  });
+});
+
+describe("pagesAffichees", () => {
+  it("liste toutes les pages quand il y en a peu", () => {
+    expect(pagesAffichees(2, 4)).toEqual([1, 2, 3, 4]);
+  });
+
+  it("ellipse les pages éloignées", () => {
+    expect(pagesAffichees(5, 10)).toEqual([1, "…", 4, 5, 6, "…", 10]);
+    expect(pagesAffichees(1, 10)).toEqual([1, 2, "…", 10]);
+    expect(pagesAffichees(10, 10)).toEqual([1, "…", 9, 10]);
+  });
+});
+
+describe("offsetCentre", () => {
+  it("place le joueur au milieu, et le cale au bord près des extrémités", () => {
+    expect(offsetCentre(15, 10, 28)).toBe(10);
+    expect(offsetCentre(14, 10, 28)).toBe(9);
+    expect(offsetCentre(1, 10, 28)).toBe(0);
+    expect(offsetCentre(28, 10, 28)).toBe(18);
+    expect(offsetCentre(20, 25, 28)).toBe(3);
+  });
+
+  it("ne borne pas tant que l'effectif est inconnu", () => {
+    expect(offsetCentre(28, 10)).toBe(23);
+  });
+});
+
+describe("pages voisines", () => {
+  it("recule d'une page numérotée et avance après la fenêtre", () => {
+    expect(pagePrecedente(0, 10)).toBeNull();
+    expect(pagePrecedente(9, 10)).toBe(1);
+    expect(pagePrecedente(10, 10)).toBe(1);
+    expect(pageSuivante(0, 10, 28)).toBe(2);
+    expect(pageSuivante(9, 10, 28)).toBe(3);
+    expect(pageSuivante(18, 10, 28)).toBeNull();
+  });
+});
+
+describe("hrefClassement", () => {
+  it("omet la query sur la première page du classement ELO", () => {
+    expect(hrefClassement("/", 1, null)).toBe("/");
+    expect(hrefClassement("/classement", 1, null)).toBe("/classement");
+  });
+
+  it("conserve le rayon et la page", () => {
+    expect(hrefClassement("/classement", 2, 25)).toBe("/classement?rayon=25&page=2");
+    expect(hrefClassement("/", 1, 10)).toBe("/?rayon=10");
+  });
+
+  it("écrit ?page=1 quand l'URL nue centre le joueur", () => {
+    expect(hrefClassement("/", 1, null, { pageUneExplicite: true })).toBe("/?page=1");
+    expect(hrefClassement("/classement", 1, null, { pageUneExplicite: true })).toBe("/classement?page=1");
+  });
+});
