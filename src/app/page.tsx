@@ -2,7 +2,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { getClassement, getProximite, lireHistoriqueElo } from "@/lib/classement";
+import { fenetreClassement, getProximite, lireHistoriqueElo, lireRangClassement } from "@/lib/classement";
+import { hrefClassement, lirePage, nbPages, offsetCentre, TAILLE_PAGE_ACCUEIL, tranche } from "@/lib/classement-page";
+import { PaginationClassement } from "@/components/pagination-classement";
 import { deltaDepuisHistorique } from "@/lib/elo";
 import { RankingTable } from "@/components/ranking-table";
 import { FiltresRayon } from "@/components/filtres-rayon";
@@ -94,7 +96,7 @@ async function annulerDefiAccepteDepuisAccueil(formData: FormData) {
 export default async function HomePage({
   searchParams,
 }: {
-  searchParams: { erreur?: string; rayon?: string };
+  searchParams: { erreur?: string; rayon?: string; page?: string };
 }) {
   const supabase = createClient();
   let user = null;
@@ -110,13 +112,30 @@ export default async function HomePage({
 
   const rayon = rayonKm(searchParams.rayon);
   const autour = rayon != null;
-  const { lignes, tous, hasHistory } = await getClassement(10);
+  const page = lirePage(searchParams.page);
+  const pageRayon = page ?? 1;
+  // Rang avant la liste : sans ?page=, la fenêtre se cale pour le placer au centre.
+  let monRang: number | null = user && !autour ? await lireRangClassement(user.id) : null;
+  const classement = autour
+    ? null
+    : await fenetreClassement({ rang: monRang, page, taille: TAILLE_PAGE_ACCUEIL });
+  if (classement && page != null && page > nbPages(classement.total, TAILLE_PAGE_ACCUEIL)) {
+    redirect(hrefClassement("/", nbPages(classement.total, TAILLE_PAGE_ACCUEIL), null, { pageUneExplicite: monRang != null }));
+  }
+  const lignes = classement?.lignes ?? [];
+  const hasHistory = classement?.hasHistory ?? false;
   const proximite = rayon && user ? await getProximite(rayon) : null;
+  const lignesProximite = proximite?.ok ? proximite.lignes : [];
+  if (autour && proximite?.ok && pageRayon > nbPages(lignesProximite.length, TAILLE_PAGE_ACCUEIL)) {
+    redirect(hrefClassement("/", nbPages(lignesProximite.length, TAILLE_PAGE_ACCUEIL), rayon));
+  }
+  const lignesRayon = tranche(lignesProximite, pageRayon, TAILLE_PAGE_ACCUEIL);
+  const offsetCentreJoueur =
+    monRang != null && classement ? offsetCentre(monRang, TAILLE_PAGE_ACCUEIL, classement.total) : null;
 
   // Données personnelles (rangée héros) — uniquement si connecté
   let prenom: string | null = null;
   let monProfil: { profileId: string; elo: number; k: number; matchs: number } | null = null;
-  let monRang: number | null = null;
   let monHisto: number[] = [];
   let monPoints: { elo: number; eloAvant: number | null }[] = [];
   let defisEnvoyes: any[] = [];
@@ -136,25 +155,21 @@ export default async function HomePage({
     prenom = moi?.prenom ?? moi?.pseudo ?? "joueur";
     monClassementFederal = moi?.classement_federal ?? null;
 
-    const idx = tous.findIndex((r) => r.userId === user.id);
-    if (idx >= 0) {
-      monRang = idx + 1;
-      monProfil = tous[idx];
-    } else {
-      const { data: p } = await supabase
-        .from("sport_profiles")
-        .select("id, elo_rating, elo_k_factor, nb_matchs_joues")
-        .eq("user_id", user.id)
-        .eq("sport", "tennis")
-        .maybeSingle();
-      if (p) {
-        monProfil = {
-          profileId: p.id,
-          elo: Number(p.elo_rating),
-          k: Number(p.elo_k_factor),
-          matchs: p.nb_matchs_joues,
-        };
-      }
+    if (autour) monRang = await lireRangClassement(user.id);
+
+    const { data: p } = await supabase
+      .from("sport_profiles")
+      .select("id, elo_rating, elo_k_factor, nb_matchs_joues")
+      .eq("user_id", user.id)
+      .eq("sport", "tennis")
+      .maybeSingle();
+    if (p) {
+      monProfil = {
+        profileId: p.id,
+        elo: Number(p.elo_rating),
+        k: Number(p.elo_k_factor),
+        matchs: p.nb_matchs_joues,
+      };
     }
 
     if (monProfil) {
@@ -472,7 +487,7 @@ export default async function HomePage({
           )}
 
           {/* Classement public, ou joueurs du rayon choisi. Le rayon remplace
-              le top 10, il ne le filtre pas. */}
+              le classement ELO, il ne le filtre pas. */}
           <section className="card ranking-card">
             <div className="ranking-head">
               <h2 className="section-title">
@@ -502,10 +517,32 @@ export default async function HomePage({
                 joueurs renseignent le leur.
               </p>
             )}
-            {autour && user && proximite?.ok && proximite.lignes.length > 0 && (
-              <RankingTable lignes={proximite.lignes} meUserId={user.id} hasHistory={proximite.hasHistory} />
+            {autour && user && proximite?.ok && lignesRayon.length > 0 && (
+              <RankingTable lignes={lignesRayon} meUserId={user.id} hasHistory={proximite.hasHistory} />
+            )}
+            {autour && user && proximite?.ok && (
+              <PaginationClassement
+                offset={(pageRayon - 1) * TAILLE_PAGE_ACCUEIL}
+                total={lignesProximite.length}
+                taille={TAILLE_PAGE_ACCUEIL}
+                base="/"
+                rayon={rayon}
+              />
             )}
             {!autour && <RankingTable lignes={lignes} meUserId={user?.id} hasHistory={hasHistory} />}
+            {!autour && classement && (
+              <PaginationClassement
+                offset={classement.offset}
+                total={classement.total}
+                taille={TAILLE_PAGE_ACCUEIL}
+                base="/"
+                rayon={null}
+                pageUneExplicite={monRang != null}
+                retourPosition={
+                  offsetCentreJoueur != null && classement.offset !== offsetCentreJoueur ? "/" : null
+                }
+              />
+            )}
           </section>
         </div>
 

@@ -32,11 +32,23 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // le rôle anon, et exclut déjà les comptes supprimés (is_deleted) ainsi que
   // les inscrits sans match ni demande de défi récente (delai_sans_match_mois) — cf.
   // src/lib/classement.ts. Un select direct sur sport_profiles ne permettrait
-  // pas ce filtrage (public.users n'est pas lisible publiquement).
-  const { data: joueurs, error: erreurJoueurs } = await supabase.rpc("get_classement_tennis", {
-    p_limit: MAX_JOUEURS,
-  });
-  if (erreurJoueurs) console.error("[sitemap] joueurs", erreurJoueurs);
+  // pas ce filtrage (public.users n'est pas lisible publiquement). Chaque appel
+  // est plafonné à 500 : on avance par pages jusqu'à avoir tout le classement.
+  const TAILLE_PAGE_SITEMAP = 500;
+  const joueurs: { user_id: string }[] = [];
+  for (let decalage = 0; decalage < MAX_JOUEURS; decalage += TAILLE_PAGE_SITEMAP) {
+    const { data, error: erreurJoueurs } = await supabase.rpc("get_classement_tennis", {
+      p_limit: TAILLE_PAGE_SITEMAP,
+      p_offset: decalage,
+    });
+    if (erreurJoueurs) {
+      console.error("[sitemap] joueurs", erreurJoueurs);
+      break;
+    }
+    const page = (data ?? []) as { user_id: string }[];
+    joueurs.push(...page);
+    if (page.length < TAILLE_PAGE_SITEMAP) break;
+  }
 
   // Seuls les tournois ouverts sont publics : un tournoi privé ne doit pas
   // être exposé aux moteurs, même si la RLS le laisse lire.
@@ -53,7 +65,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: p.changeFrequency,
       priority: p.priority,
     })),
-    ...((joueurs ?? []) as { user_id: string }[]).map((j) => ({
+    ...joueurs.map((j) => ({
       url: absoluteUrl(`/players/${j.user_id}`),
       lastModified: maintenant,
       changeFrequency: "weekly" as const,
