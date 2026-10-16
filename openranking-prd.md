@@ -68,7 +68,11 @@
   seul ELO — expliqué aux joueurs sur `/aide`. Un vivier unique de joueurs facilite aussi la
   recherche d'un adversaire de niveau proche.
 - Le classement ELO est **public**, ainsi que la formule et le **K-factor**, affichés sur la page
-  d'aide centralisée (`/aide#classement-elo`).
+  d'aide centralisée (`/aide#classement-elo`). Il est paginé : 10 joueurs par page sur l'accueil,
+  25 sur `/classement`. Sans numéro de page, un joueur connecté est placé au centre de la liste ;
+  le bouton « Ma position » y ramène après navigation. La liste « autour de moi » de ces deux pages
+  est paginée de la même façon, sans ce centrage. Le rang national affiché sur l'accueil compte
+  aussi les joueurs au-delà de la première page.
 - Formule ELO standard (K-factor à définir, ex. K=32 pour nouveaux joueurs, K=16 au-delà de N matchs).
 - **ELO initial calculé à partir du classement fédéral déclaré** par le joueur, choisi dans une liste
   déroulante (à l'inscription, ou depuis "Mon profil" tant qu'aucun match n'a encore été joué), via

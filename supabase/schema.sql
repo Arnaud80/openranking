@@ -1282,8 +1282,8 @@ grant execute on function public.get_joueur_activite(uuid) to anon, authenticate
 -- adversaires qu'il a affrontés). Ce filtrage nécessite donc de rejoindre
 -- public.users, illisible publiquement — même contrainte que
 -- get_public_profiles ci-dessus, résolue de la même façon plutôt que par un
--- over-fetch + filtrage côté client, qui casserait la pagination du top 50
--- dès qu'un compte du top est supprimé.
+-- over-fetch + filtrage côté client, qui décalerait les pages dès qu'un
+-- compte du classement est supprimé.
 --
 -- Un inscrit sans match validé n'y figure que pendant delai_sans_match_mois
 -- (défaut 3, même valeur que DELAI_SANS_MATCH_MOIS_DEFAUT) après la plus
@@ -1293,13 +1293,17 @@ grant execute on function public.get_joueur_activite(uuid) to anon, authenticate
 -- compter tous les comptes non supprimés : sortir du classement n'efface
 -- pas le joueur. Le délai est inliné (pas de helper) pour que l'appel anon
 -- de cette fonction ne dépende pas des droits d'une autre fonction.
-create or replace function public.get_classement_tennis(p_limit integer)
+-- Pagination : p_offset (défaut 0) et colonne total. Tri stable
+-- (elo desc, user_id) pour qu'une égalité ne fasse pas sauter une ligne
+-- d'une page à l'autre. p_limit reste plafonné à 500 (faille L1).
+create or replace function public.get_classement_tennis(p_limit integer, p_offset integer default 0)
 returns table (
   profile_id uuid,
   user_id uuid,
   elo_rating numeric,
   elo_k_factor integer,
-  nb_matchs_joues integer
+  nb_matchs_joues integer,
+  total bigint
 )
 language sql
 security definer
@@ -1312,7 +1316,13 @@ as $$
       3
     )) as duree
   )
-  select sp.id, sp.user_id, sp.elo_rating, sp.elo_k_factor, sp.nb_matchs_joues
+  select
+    sp.id,
+    sp.user_id,
+    sp.elo_rating,
+    sp.elo_k_factor,
+    sp.nb_matchs_joues,
+    count(*) over () as total
   from public.sport_profiles sp
   join public.users u on u.id = sp.user_id
   cross join delai d
@@ -1332,10 +1342,64 @@ as $$
           and c.created_at > now() - d.duree
       )
     )
-  order by sp.elo_rating desc
-  -- Borne serveur (faille L1) : empêche un dump massif via un p_limit énorme.
-  limit least(coalesce(p_limit, 50), 500);
+  order by sp.elo_rating desc, sp.user_id asc
+  limit least(greatest(coalesce(p_limit, 50), 1), 500)
+  offset greatest(coalesce(p_offset, 0), 0);
 $$;
+
+grant execute on function public.get_classement_tennis(integer, integer) to anon, authenticated, service_role;
+
+-- Rang national, même filtre et même départage que get_classement_tennis.
+-- Null si le joueur n'est pas dans le classement.
+create or replace function public.rang_classement_tennis(p_user_id uuid)
+returns integer
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  with delai as (
+    select make_interval(months => coalesce(
+      (select (valeur #>> '{}')::integer from public.admin_settings where cle = 'delai_sans_match_mois'),
+      3
+    )) as duree
+  ),
+  classe as (
+    select sp.user_id, sp.elo_rating
+    from public.sport_profiles sp
+    join public.users u on u.id = sp.user_id
+    cross join delai d
+    where sp.sport = 'tennis'
+      and u.is_deleted = false
+      and (
+        sp.nb_matchs_joues > 0
+        or u.created_at > now() - d.duree
+        or exists (
+          select 1 from public.challenges c
+          where c.challenger_id = u.id
+            and c.created_at > now() - d.duree
+        )
+        or exists (
+          select 1 from public.challenges c
+          where c.opponent_id = u.id
+            and c.created_at > now() - d.duree
+        )
+      )
+  )
+  select (
+    select count(*)::integer + 1
+    from classe autres
+    where autres.user_id <> moi.user_id
+      and (
+        autres.elo_rating > moi.elo_rating
+        or (autres.elo_rating = moi.elo_rating and autres.user_id < moi.user_id)
+      )
+  )
+  from classe moi
+  where moi.user_id = p_user_id;
+$$;
+
+grant execute on function public.rang_classement_tennis(uuid) to anon, authenticated, service_role;
 
 -- Comptes à prévenir qu'ils ont quitté le classement : 0 match, inscription
 -- et dernière demande de défi plus vieilles que le délai, email pas encore
@@ -2677,7 +2741,8 @@ $$;
 -- (alter default privileges), donc `revoke from public` seul ne suffit pas — il
 -- faut aussi `from anon`, sinon le trou C1 reste ouvert. Les fonctions de
 -- lecture publique (get_public_profiles, get_classement_tennis,
--- count_active_players, pseudo_disponible) restent volontairement ouvertes à anon.
+-- rang_classement_tennis, count_active_players, pseudo_disponible) restent
+-- volontairement ouvertes à anon.
 revoke execute on function public.apply_elo_update(uuid, uuid, numeric, integer) from anon, public;
 revoke execute on function public.close_match_with_result(uuid, uuid, text) from anon, public;
 revoke execute on function public.invite_existing_player(uuid, uuid) from anon, public;

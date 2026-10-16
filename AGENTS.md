@@ -1069,12 +1069,23 @@ left intact by `deleteAccount` (it still feeds other players' ELO history, cf. a
 `is_deleted` column of its own, excluding a deleted account from `/classement` requires joining
 `sport_profiles` to `public.users`, which isn't publicly readable — same constraint as
 `get_public_profiles`, solved the same way: two new security-definer RPCs in `schema.sql`,
-`get_classement_tennis(p_limit)` (used by `getClassement()`, `src/lib/classement.ts`, replacing the
+`get_classement_tennis(p_limit, p_offset default 0)` (used by `getClassement()`, `src/lib/classement.ts`, replacing the
 old direct `sport_profiles` select) and `count_active_players(p_sport)` (used by the "Joueurs
 openranking" stat card, `src/app/page.tsx`), both filtering `u.is_deleted = false` server-side
-before ordering/limiting. Filtering client-side after fetching the top 50 was deliberately rejected
-— it would silently shrink or misorder the top 50 whenever a deleted account used to rank inside it,
-since there'd be no way to backfill the players who'd have been pushed into the top 50 otherwise.
+before ordering/limiting. Filtering client-side after fetching a page was deliberately rejected
+— it would silently shrink or misorder that page whenever a deleted account used to rank inside it,
+since there'd be no way to backfill the players who'd have been pushed into the page otherwise.
+**Pagination** (migration `036_pagination_classement.sql`): each call stays capped at 500 rows
+and returns `total` (`count(*) over ()`). Order is `elo_rating desc, user_id` so a tie can't
+jump pages. The homepage ranking card pages by 10 (`/?page=`), `/classement` by 25
+(`/classement?page=`). With no `page` param, a logged-in ranked player is centered in that
+window (`offsetCentre` in `src/lib/classement-page.ts`); `?page=1` is then the top of the
+ranking, and the pager shows « Ma position » to return to the centered view.
+« Autour de moi » on those two pages slices the already-loaded proximity
+list with the same pager (`src/components/pagination-classement.tsx`) and is not centered.
+`rang_classement_tennis(uuid)` is the logged-in player's national rank for the homepage badge
+and for that default window, including past the first page.
+The sitemap walks the RPC in chunks of 500.
 This only removes the deleted player themselves from ranking/count — their already-validated match
 history stays visible to their opponents under "Joueur supprimé" (`nomAffiche()`, unchanged).
 
@@ -1491,9 +1502,9 @@ exclu) sont `security definer`, `revoke` de `public` et `anon`, `grant` à `auth
 Affichage : `libelleLieu` + `libelleDistance` sous le nom (`RankingTable`, fiche, carte de
 survol) ; 0 km → « à moins d'1 km » ; domicile → « Sans club · {commune} ». Pour une ancre club,
 la ligne publique est le nom du club seul. « Autour de moi » est une liste à part sur
-`/classement` (`?rayon=`) et sur l'accueil (`/?rayon=`), pas un filtre du top 50 ni du
-top 10. Mêmes pastilles 10/25/50/100. Sans session, une pastille « Autour de moi » mène
-à la connexion. Sans ancre, le bloc renvoie vers `/profile`. La recherche d'adversaire
+`/classement` (`?rayon=`) et sur l'accueil (`/?rayon=`), pas un filtre du classement
+ELO paginé. Mêmes pastilles 10/25/50/100. Les deux listes (ELO et rayon) se paginent.
+Sans session, une pastille « Autour de moi » mène à la connexion. Sans ancre, le bloc renvoie vers `/profile`. La recherche d'adversaire
 (`PlayerSearchPicker`) montre la distance quand elle existe, sans retri. Sur « Lancer un défi »
 (`/challenges/new`), les rayons 10/25/50/100 km listent `joueurs_a_proximite(100)` filtré
 côté page (déjà engagés et mixité exclus), du plus proche au plus loin, dans le même
@@ -1609,7 +1620,7 @@ rapide qu'on n'a rien cassé. Pour la même raison, `src/app/sitemap.ts` passe p
 client Supabase, `createPublicClient()` (`src/lib/supabase/public.ts`) — `supabase-js` sans cookies,
 à côté de `server.ts` (cookies) et `client.ts` (navigateur) ; à réserver aux lectures publiques hors
 session, puisqu'il est anonyme au regard de toute RLS `auth.uid()`. Le sitemap liste les joueurs via
-la RPC existante **`get_classement_tennis(p_limit)`** avec une limite large : elle est `security
+la RPC existante **`get_classement_tennis`** par pages de 500 : elle est `security
 definer`, appelable par le rôle `anon`, et exclut déjà `is_deleted` côté serveur — un select direct
 sur `sport_profiles` ne le pourrait pas (`public.users` n'est pas lisible publiquement), même
 contrainte que `get_public_profiles`. Seuls les tournois `type = 'ouvert'` y figurent.

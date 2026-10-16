@@ -999,6 +999,34 @@ main > div:not(.page) {
   margin: 0;
   padding: 0 24px 16px;
 }
+.ranking-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 24px 18px;
+  border-top: 1px solid var(--row-border);
+}
+.ranking-pagination-meta {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-3);
+}
+.ranking-pagination-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.ranking-page-gap {
+  color: var(--text-3);
+  padding: 0 2px;
+}
+.ranking-page--off {
+  opacity: 0.45;
+  pointer-events: none;
+}
 
 .ranking-scroll {
   overflow-x: auto;
@@ -1634,6 +1662,10 @@ details.counter form {
   .ranking-cols--nodelta,
   .ranking-row--nodelta {
     grid-template-columns: 40px 1fr 74px;
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .ranking-pagination {
     padding-left: 16px;
     padding-right: 16px;
   }
