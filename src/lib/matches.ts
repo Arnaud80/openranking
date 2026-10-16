@@ -107,6 +107,19 @@ async function notifierAdversaire(
   );
 }
 
+/** Nom du joueur d'en face, pour un mail envoyé aux deux participants :
+ * le sujet reste en texte brut, le corps en HTML. */
+function identitePartenaire(
+  profils: Map<string, PublicProfile>,
+  joueurId: string,
+  joueur1Id: string,
+  joueur2Id: string
+): { nom: string; nomHtml: string } {
+  const autreId = joueurId === joueur1Id ? joueur2Id : joueur1Id;
+  const nom = nomAffiche(profils.get(autreId));
+  return { nom, nomHtml: echapperHtml(nom) };
+}
+
 /**
  * Enregistre un match "non planifié" : deux joueurs qui ont joué sans passer
  * par un défi (ni par un tournoi) — ex. une rencontre décidée de vive voix au
@@ -305,10 +318,10 @@ export async function proposerScore(
     adversaireId,
     proposePar,
     (nom) => `${nom} a saisi un score`,
-    () =>
+    (nom) =>
       abandonParId
-        ? `Score saisi : <strong>${score}</strong> — victoire de <strong>${vainqueurNom}</strong> par abandon de <strong>${perdantNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`
-        : `Score saisi : <strong>${score}</strong> — victoire de <strong>${vainqueurNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`,
+        ? `<strong>${nom}</strong> a saisi le score <strong>${echapperHtml(score)}</strong> — victoire de <strong>${vainqueurNom}</strong> par abandon de <strong>${perdantNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`
+        : `<strong>${nom}</strong> a saisi le score <strong>${echapperHtml(score)}</strong> — victoire de <strong>${vainqueurNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`,
     { href: `${siteOrigin()}/challenges`, label: "Voir le match" },
     false,
     blocMessagePersonnel(messagePropre, nomAffiche(profils.get(proposePar)))
@@ -407,29 +420,31 @@ export async function relancerOuValiderAuto(
     if (!vainqueurId) throw new Error("Score invalide : impossible de déterminer le vainqueur.");
     await applyEloAndClose(matchId, match.joueur1_id, match.joueur2_id, vainqueurId, "valide_auto", supabase, dryRun);
 
+    const profils = await getPublicProfiles([match.joueur1_id, match.joueur2_id]);
     await Promise.all(
-      [match.joueur1_id, match.joueur2_id].map((joueurId) =>
-        notifierJoueur(
+      [match.joueur1_id, match.joueur2_id].map((joueurId) => {
+        const { nom, nomHtml } = identitePartenaire(profils, joueurId, match.joueur1_id, match.joueur2_id);
+        return notifierJoueur(
           joueurId,
           {
-            sujet: "Score validé automatiquement",
+            sujet: `Score validé automatiquement — match contre ${nom}`,
             titre: "Score validé automatiquement",
-            messageHtml: `Personne n'a réagi à la proposition de score <strong>${scoreAffiche}</strong> dans le délai imparti (${delaiHeures}h) : elle a été validée automatiquement et le classement ELO mis à jour.`,
+            messageHtml: `Personne n'a réagi au score <strong>${echapperHtml(scoreAffiche)}</strong> de votre match contre <strong>${nomHtml}</strong> dans le délai imparti (${delaiHeures}h) : il a été validé automatiquement et le classement ELO mis à jour.`,
             url: `${siteOrigin()}/classement`,
             cta: "Voir mon classement",
           },
           dryRun
-        )
-      )
+        );
+      })
     );
   } else {
     const destinataireId = match.joueur1_id === match.propose_par_id ? match.joueur2_id : match.joueur1_id;
     await notifierAdversaire(
       destinataireId,
       match.propose_par_id,
-      () => "Rappel : un score attend votre réaction",
+      (nom) => `Rappel : ${nom} attend votre validation`,
       (nom) =>
-        `<strong>${nom}</strong> attend toujours votre réaction au score <strong>${scoreAffiche}</strong>. Validez, contre-proposez ou signalez un litige — sans réaction sous ${delaiHeures}h depuis la proposition, il sera validé automatiquement.`,
+        `<strong>${nom}</strong> attend toujours votre validation au score <strong>${echapperHtml(scoreAffiche)}</strong>. Validez, contre-proposez ou signalez un litige — sans validation sous ${delaiHeures}h depuis la proposition, il sera validé automatiquement.`,
       { href: `${siteOrigin()}/challenges`, label: "Voir le match" },
       dryRun
     );
@@ -554,6 +569,8 @@ async function relancerOuAnnulerMatchNonJoue(
 
   if (seuilsFranchis <= match.nb_rappels_envoyes) return;
 
+  const profils = await getPublicProfiles([match.joueur1_id, match.joueur2_id]);
+
   if (seuilsFranchis >= JOURS_RAPPEL_MATCH_NON_JOUE.length) {
     if (dryRun) {
       console.log(`[batch:dry-run] annulerait le match ${match.id} (aucun score saisi sous ${delaiFinalHeures}h)`);
@@ -567,20 +584,20 @@ async function relancerOuAnnulerMatchNonJoue(
     }
 
     await Promise.all(
-      [match.joueur1_id, match.joueur2_id].map((joueurId) =>
-        notifierJoueur(
+      [match.joueur1_id, match.joueur2_id].map((joueurId) => {
+        const { nom, nomHtml } = identitePartenaire(profils, joueurId, match.joueur1_id, match.joueur2_id);
+        return notifierJoueur(
           joueurId,
           {
-            sujet: "Match annulé — aucun score saisi",
+            sujet: `Match annulé contre ${nom} — aucun score saisi`,
             titre: "Match annulé",
-            messageHtml:
-              "Aucun score n'a été saisi dans les 30 jours suivant la création de ce match : il est annulé et retiré de vos rencontres en cours. Vous pouvez lancer un nouveau défi (ou déclarer un match déjà joué) à tout moment.",
+            messageHtml: `Aucun score n'a été saisi dans les 30 jours suivant votre match contre <strong>${nomHtml}</strong> : il est annulé et retiré de vos rencontres en cours. Vous pouvez lancer un nouveau défi (ou déclarer un match déjà joué) à tout moment.`,
             url: `${siteOrigin()}/challenges`,
             cta: "Voir mes défis",
           },
           dryRun
-        )
-      )
+        );
+      })
     );
     return;
   }
@@ -588,19 +605,20 @@ async function relancerOuAnnulerMatchNonJoue(
   const seuilJours = JOURS_RAPPEL_MATCH_NON_JOUE[match.nb_rappels_envoyes];
   const joursRestants = 30 - seuilJours;
   await Promise.all(
-    [match.joueur1_id, match.joueur2_id].map((joueurId) =>
-      notifierJoueur(
+    [match.joueur1_id, match.joueur2_id].map((joueurId) => {
+      const { nom, nomHtml } = identitePartenaire(profils, joueurId, match.joueur1_id, match.joueur2_id);
+      return notifierJoueur(
         joueurId,
         {
-          sujet: "Rappel : un match à jouer attend son score",
+          sujet: `Rappel : votre match contre ${nom} attend son score`,
           titre: "Match à jouer",
-          messageHtml: `Un match créé il y a ${seuilJours} jours n'a toujours pas de score saisi. Sans saisie sous ${joursRestants} jour${joursRestants > 1 ? "s" : ""}, le match sera automatiquement annulé.`,
+          messageHtml: `Votre match contre <strong>${nomHtml}</strong>, créé il y a ${seuilJours} jours, n'a toujours pas de score saisi. Sans saisie sous ${joursRestants} jour${joursRestants > 1 ? "s" : ""}, le match sera automatiquement annulé.`,
           url: `${siteOrigin()}/challenges`,
           cta: "Saisir le score",
         },
         dryRun
-      )
-    )
+      );
+    })
   );
 
   if (dryRun) {
@@ -750,10 +768,10 @@ export async function contreProposer(
     matchAvant.propose_par_id,
     proposePar,
     (nom) => `${nom} a fait une contre-proposition`,
-    () =>
+    (nom) =>
       abandonParId
-        ? `Nouvelle contre-proposition : <strong>${score}</strong> — victoire de <strong>${vainqueurNom}</strong> par abandon de <strong>${perdantNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`
-        : `Nouvelle contre-proposition : <strong>${score}</strong> — victoire de <strong>${vainqueurNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`,
+        ? `<strong>${nom}</strong> a fait une contre-proposition : <strong>${echapperHtml(score)}</strong> — victoire de <strong>${vainqueurNom}</strong> par abandon de <strong>${perdantNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`
+        : `<strong>${nom}</strong> a fait une contre-proposition : <strong>${echapperHtml(score)}</strong> — victoire de <strong>${vainqueurNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`,
     { href: `${siteOrigin()}/challenges`, label: "Voir le match" },
     false,
     blocMessagePersonnel(messagePropre, nomAffiche(profils.get(proposePar)))
@@ -858,22 +876,22 @@ export async function saisirScoreOrganisateur(
   const perdantNom = echapperHtml(nomAffiche(profils.get(perdantId)));
   const organisateurNom = nomAffiche(profils.get(userId));
   const tournamentNomEsc = echapperHtml(tournamentNom);
-  const sujet = `Résultat enregistré${tournamentNom ? ` — ${tournamentNom}` : ""}`;
-  const message = `L'organisateur${tournamentNom ? ` du tournoi <strong>${tournamentNomEsc}</strong>` : ""} a déclaré : Victoire de <strong>${vainqueurNom}</strong>${
-    abandonParId ? ` par abandon de <strong>${perdantNom}</strong>` : ` sur le score de <strong>${echapperHtml(score)}</strong>`
-  }.`;
+  const issue = abandonParId
+    ? `par abandon de <strong>${perdantNom}</strong>`
+    : `sur le score de <strong>${echapperHtml(score)}</strong>`;
 
   await Promise.all(
-    [match.joueur1_id, match.joueur2_id].map((joueurId) =>
-      notifierJoueur(joueurId, {
-        sujet,
+    [match.joueur1_id, match.joueur2_id].map((joueurId) => {
+      const { nom, nomHtml } = identitePartenaire(profils, joueurId, match.joueur1_id, match.joueur2_id);
+      return notifierJoueur(joueurId, {
+        sujet: `Résultat enregistré contre ${nom}${tournamentNom ? ` — ${tournamentNom}` : ""}`,
         titre: "Résultat de match enregistré",
-        messageHtml: message,
+        messageHtml: `L'organisateur${tournamentNom ? ` du tournoi <strong>${tournamentNomEsc}</strong>` : ""} a déclaré le résultat de votre match contre <strong>${nomHtml}</strong> : victoire de <strong>${vainqueurNom}</strong> ${issue}.`,
         url: `${siteOrigin()}/classement`,
         cta: "Voir mon classement",
         apresCtaHtml: blocMessagePersonnel(messagePropre, organisateurNom),
-      })
-    )
+      });
+    })
   );
 }
 
@@ -1267,11 +1285,20 @@ export async function annulerPropositionMatch(proposalId: string, auteurId: stri
   );
 }
 
-export async function notifierAuteurInvitationMatchRefusee(auteurId: string) {
+export async function notifierAuteurInvitationMatchRefusee(auteurId: string, proposalId: string) {
+  const admin = createAdminClient();
+  const { data: proposal } = await admin
+    .from("match_proposals")
+    .select("invited_email, auteur_id")
+    .eq("id", proposalId)
+    .maybeSingle();
+  const email = proposal?.auteur_id === auteurId ? proposal.invited_email : null;
   await notifierJoueur(auteurId, {
-    sujet: "L'invité a refusé d'enregistrer le match",
+    sujet: email ? `${email} a refusé d'enregistrer le match` : "L'invité a refusé d'enregistrer le match",
     titre: "Invitation refusée",
-    messageHtml: `La personne invitée a refusé de s'inscrire pour enregistrer le match. Aucun résultat n'a été comptabilisé. Vous pouvez en déclarer un autre.`,
+    messageHtml: email
+      ? `<strong>${echapperHtml(email)}</strong> a refusé de s'inscrire pour enregistrer le match. Aucun résultat n'a été comptabilisé. Vous pouvez en déclarer un autre.`
+      : `La personne invitée a refusé de s'inscrire pour enregistrer le match. Aucun résultat n'a été comptabilisé. Vous pouvez en déclarer un autre.`,
     url: `${siteOrigin()}/challenges/new-match`,
     cta: "Déclarer un match",
   });
@@ -1283,7 +1310,7 @@ export async function expireStaleMatchProposals(
 ): Promise<{ traites: number; echecs: number }> {
   const { data: expires, error } = await supabase
     .from("match_proposals")
-    .select("id, auteur_id")
+    .select("id, auteur_id, invited_email")
     .eq("statut", "en_attente")
     .lt("expires_at", new Date().toISOString());
   if (error) throw error;
@@ -1313,9 +1340,9 @@ export async function expireStaleMatchProposals(
       await notifierJoueur(
         proposal.auteur_id,
         {
-          sujet: "Votre invitation de match a expiré",
+          sujet: `Votre invitation de match à ${proposal.invited_email} a expiré`,
           titre: "Invitation expirée",
-          messageHtml: `Personne ne s'est inscrit pour valider le score dans le délai imparti. L'invitation est close, aucun résultat n'a été comptabilisé.`,
+          messageHtml: `Personne ne s'est inscrit avec l'adresse <strong>${echapperHtml(proposal.invited_email)}</strong> pour valider le score dans le délai imparti. L'invitation est close, aucun résultat n'a été comptabilisé.`,
           url: `${siteOrigin()}/challenges/new-match`,
           cta: "Déclarer un match",
         },
