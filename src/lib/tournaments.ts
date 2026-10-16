@@ -7,7 +7,7 @@ import { seedBracket, seedPools, type BracketResult, type Pool, type SeedablePla
 import { siteOrigin } from "@/lib/site";
 import { echapperHtml, emailTemplate, findUserByEmail, notifierJoueur, sendEmail } from "@/lib/email";
 import { ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
-import { getPublicProfiles } from "@/lib/public-profiles";
+import { getPublicProfiles, type PublicProfile } from "@/lib/public-profiles";
 import { verifierCompatibiliteTournoi } from "@/lib/matching-preferences";
 import { cloturerPouleSiTerminee } from "@/lib/pools";
 import { FORMAT_JEU_PAR_DEFAUT, type FormatJeu } from "@/lib/score";
@@ -91,11 +91,17 @@ export async function inviteExistingPlayer(tournamentId: string, userId: string)
   });
   if (error) throw error;
 
-  const { data: tournoi } = await supabase.from("tournaments").select("nom").eq("id", tournamentId).single();
+  const { data: tournoi } = await supabase
+    .from("tournaments")
+    .select("nom, organisateur_id")
+    .eq("id", tournamentId)
+    .single();
+  const profils = await getPublicProfiles([tournoi?.organisateur_id]);
+  const organisateurNom = nomAffiche(tournoi ? profils.get(tournoi.organisateur_id) : undefined);
   await notifierJoueur(userId, {
-    sujet: `Invitation au tournoi ${tournoi?.nom ?? ""}`.trim(),
+    sujet: `${organisateurNom} vous invite au tournoi ${tournoi?.nom ?? ""}`.trim(),
     titre: "Invitation à un tournoi",
-    messageHtml: `Vous avez été invité(e) à participer au tournoi <strong>${echapperHtml(tournoi?.nom)}</strong> sur Openranking.`,
+    messageHtml: `<strong>${echapperHtml(organisateurNom)}</strong> vous invite à participer au tournoi <strong>${echapperHtml(tournoi?.nom)}</strong> sur Openranking.`,
     url: `${siteOrigin()}/tournaments/${tournamentId}`,
     cta: "Voir le tournoi",
   });
@@ -811,22 +817,35 @@ export async function sendTournamentMatchReminders(
   const { data: tournoisData } = await supabase.from("tournaments").select("id, nom").in("id", tournamentIds);
   const nomParTournoi = new Map((tournoisData ?? []).map((t) => [t.id, t.nom]));
 
+  const joueurIds = [...new Set(matches.flatMap((m) => [m.joueur1_id, m.joueur2_id]))];
+  const profils = new Map<string, PublicProfile>();
+  for (let i = 0; i < joueurIds.length; i += 200) {
+    const part = await getPublicProfiles(joueurIds.slice(i, i + 200));
+    for (const [id, profil] of part) profils.set(id, profil);
+  }
+
   for (const match of matches) {
     const tournamentNom = nomParTournoi.get(match.tournament_id as string) ?? "";
+    const tournamentNomEsc = echapperHtml(tournamentNom);
     await Promise.all(
-      [match.joueur1_id, match.joueur2_id].map((joueurId) =>
-        notifierJoueur(
+      [match.joueur1_id, match.joueur2_id].map((joueurId) => {
+        const autreId = joueurId === match.joueur1_id ? match.joueur2_id : match.joueur1_id;
+        const autreNom = nomAffiche(profils.get(autreId));
+        const lieu = tournamentNom ? ` dans le tournoi <strong>${tournamentNomEsc}</strong>` : "";
+        return notifierJoueur(
           joueurId,
           {
-            sujet: `Rappel — un match vous attend (${tournamentNom})`,
+            sujet: tournamentNom
+              ? `Rappel — match contre ${autreNom} (${tournamentNom})`
+              : `Rappel — match contre ${autreNom}`,
             titre: "Un match de tournoi vous attend",
-            messageHtml: `Vous avez un match à jouer dans le tournoi <strong>${echapperHtml(tournamentNom)}</strong>. Une fois joué, saisissez le score sur Openranking.`,
+            messageHtml: `Vous avez un match à jouer contre <strong>${echapperHtml(autreNom)}</strong>${lieu}. Une fois joué, saisissez le score sur Openranking.`,
             url: `${siteOrigin()}/tournaments/${match.tournament_id}`,
             cta: "Voir le tournoi",
           },
           dryRun
-        )
-      )
+        );
+      })
     );
   }
 
