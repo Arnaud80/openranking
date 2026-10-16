@@ -99,8 +99,8 @@ async function refuserMatch(formData: FormData) {
     const libelle = error instanceof Error ? error.message : "Impossible de refuser cette invitation.";
     redirect(`/i/${token}?erreur=${encodeURIComponent(libelle)}`);
   }
-  if (preview?.created_by_id) {
-    await notifierAuteurInvitationMatchRefusee(preview.created_by_id);
+  if (preview?.kind === "match" && preview.created_by_id && preview.resource_id) {
+    await notifierAuteurInvitationMatchRefusee(preview.created_by_id, preview.resource_id);
   }
   redirect(`/i/${token}`);
 }
