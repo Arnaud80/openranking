@@ -588,9 +588,9 @@ validation delay) rather than hardcoding them:
   old one only did by accident (tournament matches also have `challenge_id` null). Without this,
   `declarerMatchNonPlanifie` would have been a way to create unlimited concurrent unresolved
   matches outside the existing "3 active" cap. `runMatchNonJoueBatch`'s reminder/auto-cancel emails
-  were reworded from "défi accepté"-specific phrasing to origin-neutral phrasing (e.g. "un match
-  créé il y a N jours") for the same reason — that batch now also processes matches that were never
-  a défi to begin with.
+  were reworded from "défi accepté"-specific phrasing to origin-neutral phrasing (e.g. "votre match
+  contre {nom}, créé il y a N jours") for the same reason — that batch now also processes matches
+  that were never a défi to begin with.
 - `tournaments.ts` — covers both formats (`format` column: `poule` | `elimination_directe`).
   Invitations go through three paths: `inviteExistingPlayer` (RPC, organizer writes on behalf of an
   already-registered player), `inviteByEmail` (jeton applicatif dans `invitations` + mail Resend
