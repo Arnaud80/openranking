@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, utilisateurCourant } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import {
@@ -349,15 +349,7 @@ export default async function TournamentDetailPage({
   searchParams: { edit?: string; invite_echecs?: string; created?: string; join?: string; erreur?: string };
 }) {
   const supabase = createClient();
-  let user = null;
-  try {
-    const {
-      data: { user: fetchedUser },
-    } = await supabase.auth.getUser();
-    user = fetchedUser;
-  } catch {
-    // Session invalide/expirée non rafraîchissable ici — dégrade en "non connecté".
-  }
+  const user = await utilisateurCourant();
 
   const { data: tournoi } = await supabase
     .from("tournaments")
@@ -373,12 +365,39 @@ export default async function TournamentDetailPage({
   // src/lib/tournaments.ts pour le détail de ces conditions.
   await autoGenerateIfDeadlinePassed(tournoi.id);
 
-  const { data: participantsData } = await supabase
-    .from("tournament_participants")
-    .select("user_id, statut, pool_id, bracket_position, tete_de_serie, classement_poule")
-    .eq("tournament_id", params.id);
+  const isOrganisateur = user != null && tournoi.organisateur_id === user.id;
+  const isEditMode = isOrganisateur && searchParams.edit === "1";
+  // Lien d'inscription : public pour un tournoi ouvert, réservé à
+  // l'organisateur pour un tournoi privé.
+  const peutVoirLienInvitation = tournoi.type === "ouvert" || (tournoi.type === "prive" && isOrganisateur);
+
+  const [
+    { data: participantsData },
+    { data: invitesEnAttente },
+    { data: poolsData },
+    { data: matchsData },
+    lienInvitation,
+  ] = await Promise.all([
+    supabase
+      .from("tournament_participants")
+      .select("user_id, statut, pool_id, bracket_position, tete_de_serie, classement_poule")
+      .eq("tournament_id", params.id),
+    supabase
+      .from("tournament_invites")
+      .select("id, channel, invited_email, invited_user_id")
+      .eq("tournament_id", params.id)
+      .eq("statut", "en_attente"),
+    supabase.from("tournament_pools").select("id, nom, ordre").eq("tournament_id", params.id).order("ordre", { ascending: true }),
+    supabase
+      .from("matches")
+      .select("id, pool_id, round, bracket_position, statut, score_propose, vainqueur_id, joueur1_id, joueur2_id, date_jouee")
+      .eq("tournament_id", params.id),
+    peutVoirLienInvitation ? getInvitationLink(tournoi.id) : Promise.resolve(null),
+  ]);
   const participants = participantsData ?? [];
   const participantsActifs = participants.filter((p: any) => p.statut !== "retire");
+  const matchs = matchsData ?? [];
+  const hasMatches = matchs.length > 0;
 
   const userIds = participantsActifs.map((p: any) => p.user_id);
   const { data: profilsData } =
@@ -386,34 +405,6 @@ export default async function TournamentDetailPage({
       ? await supabase.from("sport_profiles").select("user_id, elo_rating").eq("sport", "tennis").in("user_id", userIds)
       : { data: [] as { user_id: string; elo_rating: number }[] };
   const eloParUserId = new Map((profilsData ?? []).map((p: any) => [p.user_id, Number(p.elo_rating)]));
-
-  const { data: invitesEnAttente } = await supabase
-    .from("tournament_invites")
-    .select("id, channel, invited_email, invited_user_id")
-    .eq("tournament_id", params.id)
-    .eq("statut", "en_attente");
-
-  const { data: poolsData } = await supabase
-    .from("tournament_pools")
-    .select("id, nom, ordre")
-    .eq("tournament_id", params.id)
-    .order("ordre", { ascending: true });
-
-  const { data: matchsData } = await supabase
-    .from("matches")
-    .select("id, pool_id, round, bracket_position, statut, score_propose, vainqueur_id, joueur1_id, joueur2_id, date_jouee")
-    .eq("tournament_id", params.id);
-  const matchs = matchsData ?? [];
-
-  const isOrganisateur = user != null && tournoi.organisateur_id === user.id;
-  const isEditMode = isOrganisateur && searchParams.edit === "1";
-  const hasMatches = matchs.length > 0;
-
-  // Lien d'inscription partageable : visible par n'importe qui pour un
-  // tournoi ouvert (l'inscription libre existe déjà de toute façon), mais
-  // réservé à l'organisateur pour un tournoi privé.
-  const peutVoirLienInvitation = tournoi.type === "ouvert" || (tournoi.type === "prive" && isOrganisateur);
-  const lienInvitation = peutVoirLienInvitation ? await getInvitationLink(tournoi.id) : null;
 
   // Joueurs OpenRanking pouvant encore être invités (ni déjà participant, ni
   // organisateur) — uniquement chargé quand le panneau d'invitation est

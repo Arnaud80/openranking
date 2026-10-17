@@ -82,7 +82,11 @@ export default async function PlayerProfilePage({
   params: { id: string };
   searchParams: { erreur?: string };
 }) {
-  const data = UUID_RE.test(params.id) ? await getPlayerProfile(params.id) : null;
+  const idValide = UUID_RE.test(params.id);
+  const [data, derniersMatchsTous] = await Promise.all([
+    idValide ? getPlayerProfile(params.id) : Promise.resolve(null),
+    idValide ? getPlayerRecentMatches(params.id, 10) : Promise.resolve([]),
+  ]);
 
   if (!data) {
     return (
@@ -131,7 +135,7 @@ export default async function PlayerProfilePage({
     .filter((type) => profile[type])
     .map((type) => ({ type, valeur: profile[type] as string, ...LIBELLES[type] }));
 
-  const derniersMatchs = stats ? await getPlayerRecentMatches(params.id, 10) : [];
+  const derniersMatchs = stats ? derniersMatchsTous : [];
   const adversaires = await getPublicProfiles(derniersMatchs.map((m) => m.adversaireId));
 
   return (
