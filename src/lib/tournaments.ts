@@ -9,6 +9,7 @@ import { echapperHtml, emailTemplate, findUserByEmail, notifierJoueur, sendEmail
 import { ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
 import { getPublicProfiles, type PublicProfile } from "@/lib/public-profiles";
 import { verifierCompatibiliteTournoi } from "@/lib/matching-preferences";
+import { MESSAGE_PROFIL_INCOMPLET_TIERS, raisonProfilIncomplet } from "@/lib/profil-complet";
 import { cloturerPouleSiTerminee } from "@/lib/pools";
 import { FORMAT_JEU_PAR_DEFAUT, type FormatJeu } from "@/lib/score";
 import { formatDate, nomAffiche } from "@/lib/format";
@@ -24,11 +25,18 @@ type AnySupabaseClient = ReturnType<typeof createClient> | ReturnType<typeof cre
  * registerOrganizer et inviteExistingPlayer. Lève directement l'erreur
  * plutôt que de renvoyer un booléen : chaque appelant se contente de la
  * laisser remonter, même pattern que les autres gardes-fous de ce fichier. */
-export async function verifierCompatibiliteInscription(supabase: AnySupabaseClient, tournamentId: string, userId: string) {
+export async function verifierCompatibiliteInscription(
+  supabase: AnySupabaseClient,
+  tournamentId: string,
+  userId: string,
+  soi = true
+) {
   const { data: tournoi } = await supabase.from("tournaments").select("mixite").eq("id", tournamentId).single();
   if (!tournoi) return; // tournoi introuvable : l'appelant lèvera sa propre erreur juste après
 
   const profils = await getPublicProfiles([userId]);
+  const incomplet = raisonProfilIncomplet(profils.get(userId));
+  if (incomplet) throw new Error(soi ? incomplet : MESSAGE_PROFIL_INCOMPLET_TIERS);
   const erreur = verifierCompatibiliteTournoi(tournoi.mixite, profils.get(userId)?.sexe ?? null);
   if (erreur) throw new Error(erreur);
 }
@@ -83,7 +91,7 @@ export async function createTournament(params: {
  * désormais aussi le joueur invité par email. */
 export async function inviteExistingPlayer(tournamentId: string, userId: string) {
   const supabase = createClient();
-  await verifierCompatibiliteInscription(supabase, tournamentId, userId);
+  await verifierCompatibiliteInscription(supabase, tournamentId, userId, false);
 
   const { error } = await supabase.rpc("invite_existing_player", {
     p_tournament_id: tournamentId,

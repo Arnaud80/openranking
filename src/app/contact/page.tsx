@@ -15,6 +15,7 @@ import {
   type DemandeContact,
 } from "@/lib/contact";
 import { construireEmailContact, verifierQuotaIp, type ExpediteurContact } from "@/lib/contact-email";
+import { nomAffiche } from "@/lib/format";
 import { ContactForm } from "@/components/contact-form";
 
 export const metadata: Metadata = {
@@ -64,12 +65,13 @@ async function envoyerMessageContact(demande: DemandeContact): Promise<ResultatE
     if (TYPES_CONTACT_CONNECTES.includes(demande.type)) {
       const { data: profil } = await supabase
         .from("users")
-        .select("pseudo, email")
+        .select("prenom, nom, email, is_deleted")
         .eq("id", user!.id)
         .single();
       const emailJoueur = profil?.email ?? user!.email;
       if (!emailJoueur) return { ok: false, erreurs: ["Impossible d'identifier votre compte."] };
-      expediteur = { pseudo: profil?.pseudo ?? undefined, email: emailJoueur, userId: user!.id };
+      const nom = profil?.prenom?.trim() && profil?.nom?.trim() ? nomAffiche(profil) : undefined;
+      expediteur = { nom, email: emailJoueur, userId: user!.id };
     } else {
       expediteur = { email: demande.email!.trim() };
     }

@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { facebookLiens, initiales, libelleContact, libelleDelaiRestant, nomAffiche, normaliserPseudoFacebook, resultatBadge } from "./format";
+import {
+  facebookLiens,
+  initiales,
+  libelleContact,
+  libelleDelaiRestant,
+  nomAffiche,
+  normaliserNomPersonne,
+  normaliserPseudoFacebook,
+  resultatBadge,
+} from "./format";
 
 describe("nomAffiche", () => {
   it("retourne « Joueur » pour un utilisateur inconnu", () => {
@@ -7,22 +16,33 @@ describe("nomAffiche", () => {
     expect(nomAffiche(undefined)).toBe("Joueur");
   });
 
-  it("retourne « Joueur supprimé » pour un compte anonymisé, même si prenom/nom/pseudo sont renseignés", () => {
-    expect(nomAffiche({ is_deleted: true, prenom: "Jean", nom: "Dupont", pseudo: "deleted_ab12cd34" })).toBe(
-      "Joueur supprimé"
-    );
+  it("retourne « Joueur supprimé » pour un compte anonymisé, même si prenom et nom sont renseignés", () => {
+    expect(nomAffiche({ is_deleted: true, prenom: "Jean", nom: "Dupont" })).toBe("Joueur supprimé");
   });
 
   it("retourne « Prénom Nom » quand les deux sont connus", () => {
     expect(nomAffiche({ prenom: "Jean", nom: "Dupont" })).toBe("Jean Dupont");
   });
 
-  it("retourne le prénom seul s'il n'y a pas de nom", () => {
-    expect(nomAffiche({ prenom: "Jean", nom: null })).toBe("Jean");
+  it("retourne « Joueur » tant que le prénom ou le nom manque", () => {
+    expect(nomAffiche({ prenom: "Jean", nom: null })).toBe("Joueur");
+    expect(nomAffiche({ prenom: null, nom: null })).toBe("Joueur");
+    expect(nomAffiche({ prenom: "  ", nom: "Dupont" })).toBe("Joueur");
+  });
+});
+
+describe("normaliserNomPersonne", () => {
+  it("accepte un prénom composé", () => {
+    expect(normaliserNomPersonne("  Jean-Luc  ", "prénom")).toEqual({ ok: true, valeur: "Jean-Luc" });
+    expect(normaliserNomPersonne("D'Artagnan", "nom")).toEqual({ ok: true, valeur: "D'Artagnan" });
+    expect(normaliserNomPersonne("De La Fontaine", "nom")).toEqual({ ok: true, valeur: "De La Fontaine" });
   });
 
-  it("retombe sur le pseudo si prénom/nom sont absents", () => {
-    expect(nomAffiche({ prenom: null, nom: null, pseudo: "jean_3f2a" })).toBe("jean_3f2a");
+  it("refuse le vide, un email et un caractère hors lettres", () => {
+    expect(normaliserNomPersonne("  ", "prénom")).toEqual({ ok: false, erreur: "Le prénom est obligatoire." });
+    expect(normaliserNomPersonne("A", "nom").ok).toBe(false);
+    expect(normaliserNomPersonne("jean@dupont.fr", "nom").ok).toBe(false);
+    expect(normaliserNomPersonne("jean_dupont", "nom").ok).toBe(false);
   });
 });
 

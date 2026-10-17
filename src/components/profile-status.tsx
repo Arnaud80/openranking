@@ -7,7 +7,7 @@ export type Status = "idle" | "saving" | "saved" | "error";
 export type RunSave = (save: () => Promise<SaveResult>) => Promise<SaveResult>;
 
 /** Statut de sauvegarde d'une carte de /profile : plusieurs champs d'une même
- * carte (ex. pseudo + prénom + nom dans "Identité") peuvent sauvegarder en
+ * carte (ex. prénom + nom dans "Identité") peuvent sauvegarder en
  * parallèle, d'où le compteur de sauvegardes en cours plutôt qu'un simple
  * booléen — la carte ne repasse à "Sauvegardé" que lorsque la dernière
  * sauvegarde en vol se termine, et une erreur reste affichée tant qu'une
@@ -58,7 +58,7 @@ export function SectionStatusBadge({ status }: { status: Status }) {
 
 /** Détail de l'erreur en cours, affiché sous les champs de la carte — le
  * badge seul ("Erreur d'enregistrement") ne dit pas *quel* champ a échoué ni
- * pourquoi (ex. "Ce pseudo est déjà pris."). */
+ * pourquoi (ex. "Le prénom est obligatoire."). */
 export function SectionStatusError({ status, message }: { status: Status; message: string | null }) {
   if (status !== "error" || !message) return null;
   return (

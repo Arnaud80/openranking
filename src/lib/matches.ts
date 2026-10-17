@@ -18,6 +18,7 @@ import {
 } from "@/lib/score";
 import { getActiveChallengeMatchesInfo } from "@/lib/challenges";
 import { verifierCompatibiliteDefi } from "@/lib/matching-preferences";
+import { raisonProfilIncomplet } from "@/lib/profil-complet";
 import { dateJoueeErreur } from "@/lib/match-date";
 import { normaliserMessageScore } from "@/lib/score-message";
 import { emailInviteErreur, normaliserEmailInvite } from "@/lib/invite-email";
@@ -159,6 +160,8 @@ export async function declarerMatchNonPlanifie(auteurId: string, adversaireId: s
   const supabase = createClient();
 
   const profils = await getPublicProfiles([auteurId, adversaireId]);
+  const incomplet = raisonProfilIncomplet(profils.get(auteurId));
+  if (incomplet) throw new Error(incomplet);
   if (profils.get(adversaireId)?.is_deleted) {
     throw new Error("Ce compte a été supprimé.");
   }
@@ -1140,6 +1143,9 @@ export async function declarerMatchInvite(params: {
 }) {
   const erreurEmail = emailInviteErreur(params.invitedEmail);
   if (erreurEmail) throw new Error(erreurEmail);
+  const profilAuteur = await getPublicProfiles([params.auteurId]);
+  const incomplet = raisonProfilIncomplet(profilAuteur.get(params.auteurId));
+  if (incomplet) throw new Error(incomplet);
   const invitedEmail = normaliserEmailInvite(params.invitedEmail);
   if (params.formatJeu && !estFormatJeu(params.formatJeu)) {
     throw new Error("Format de jeu invalide.");
