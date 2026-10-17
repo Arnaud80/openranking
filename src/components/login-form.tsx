@@ -73,6 +73,7 @@ export function LoginForm({ facebookArriveBientot }: { facebookArriveBientot: bo
 
   return (
     <div>
+      <div className="auth-page">
       <h1>Connexion</h1>
       <Suspense fallback={null}>
         <CallbackError />
@@ -84,7 +85,7 @@ export function LoginForm({ facebookArriveBientot }: { facebookArriveBientot: bo
 
       <form
         onSubmit={handlePasswordLogin}
-        style={{ display: "flex", flexDirection: "column", gap: "0.75rem", maxWidth: 320 }}
+        style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}
       >
         <label htmlFor="login-email">Email</label>
         <input
@@ -116,6 +117,7 @@ export function LoginForm({ facebookArriveBientot }: { facebookArriveBientot: bo
           <LienSignup />
         </Suspense>
       </p>
+      </div>
     </div>
   );
 }
