@@ -634,7 +634,9 @@ existed as callable functions but nothing actually invoked them on a timer (this
 cron/job runner). `runAllBatches()` in `src/lib/batch.ts` is now the single entry point, called
 daily by Vercel Cron (`vercel.json`, `0 3 * * *` — once a day, deliberately not more frequent since
 this is a Hobby-plan-compatible schedule and every underlying delay here is measured in hours/days,
-not minutes) hitting `GET /api/cron` (`src/app/api/cron/route.ts`). It creates **one**
+not minutes) hitting `GET /api/cron` (`src/app/api/cron/route.ts`). The same file pins functions to
+`dub1` (Dublin), the single Hobby region next to the Supabase project in `eu-west-1`. Without
+`regions` they default to `iad1` (Washington). The CDN stays global. It creates **one**
 `createAdminClient()` (service-role) and passes it into six batch functions, since none of these
 run with an active user session:
 - `autoRefuseExpiredChallenges` (`challenges.ts`, new) — `challenges` rows still `pending` past
