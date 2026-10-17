@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, utilisateurCourant } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import {
@@ -198,140 +198,119 @@ export default async function ChallengesPage({
   searchParams: { erreur?: string };
 }) {
   const supabase = createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await utilisateurCourant();
   if (!user) redirect("/login?next=%2Fchallenges");
 
-  const { data: recus } = await supabase
-    .from("challenges")
-    .select("id, expires_at, distance_km, challenger_id, message")
-    .eq("opponent_id", user.id)
-    .eq("statut", "pending")
-    .order("expires_at", { ascending: true });
-
-  // Pré-vérification de la limite de 3 matchs en attente de résultat, pour
-  // désactiver "Accepter" (avec message explicatif) avant même le clic
-  // plutôt que de ne le découvrir qu'après coup — même logique que le
-  // pré-check des invitations sur /challenges/new. Le contrôle bloquant
-  // reste dans acceptChallenge (cf. AGENTS.md), ceci n'est qu'un confort
-  // d'UI qui peut légèrement se désynchroniser entre deux requêtes.
-  const mesMatchsActifs = await getActiveChallengeMatchesInfo(user.id);
-  const challengeursActifs = new Map(
-    await Promise.all(
-      [...new Set((recus ?? []).map((c: any) => c.challenger_id))].map(
-        async (challengerId: string) => [challengerId, await getActiveChallengeMatchesInfo(challengerId)] as const
-      )
-    )
-  );
-
-  const { data: envoyes } = await supabase
-    .from("challenges")
-    .select("id, statut, expires_at, opponent_id, match_id, message, invited_email")
-    .eq("challenger_id", user.id)
-    .in("statut", ["pending", "accepted"])
-    .order("created_at", { ascending: false });
-
-  // challenges.match_id n'est pas une vraie foreign key (colonne texte libre,
-  // remplie une fois le match créé) : pas d'embed PostgREST possible, requête
-  // séparée + Map comme pour les autres lookups de cette page.
-  const matchIds = (envoyes ?? []).map((c: any) => c.match_id).filter(Boolean);
-  const { data: matchesData } =
-    matchIds.length > 0
-      ? await supabase.from("matches").select("id, statut, score_propose, vainqueur_id").in("id", matchIds)
-      : { data: [] as { id: string; statut: string; score_propose: string | null; vainqueur_id: string | null }[] };
-  const matchParId = new Map((matchesData ?? []).map((m: any) => [m.id, m]));
-
-  const { data: aValider } = await supabase
-    .from("matches")
-    .select(
-      "id, score_propose, nb_rappels_envoyes, propose_par_id, joueur1_id, joueur2_id, abandon_par_id, challenge_id, tournament_id, date_jouee, message_score, format_jeu, tournament:tournament_id(format_jeu)"
-    )
-    .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
-    .in("statut", ["en_attente", "contre_proposition"])
-    .not("score_propose", "is", null)
-    .neq("propose_par_id", user.id);
-
-  const { data: aJouer } = await supabase
-    .from("matches")
-    .select("id, joueur1_id, joueur2_id, challenge_id, tournament:tournament_id(nom, format_jeu)")
-    .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
-    .eq("statut", "en_attente")
-    .is("score_propose", null);
-
-  // Victoires/défaites + 5 derniers matchs, tous statuts confondus (défi
-  // envoyé, défi reçu, ou tournoi) — contrairement à "Défis envoyés"
-  // ci-dessus qui ne couvre que les défis lancés par l'utilisateur, ceci
-  // couvre aussi les matchs où il était l'adversaire : sans ça, un score de
-  // défaite validé en tant qu'adversaire ne s'affiche plus nulle part une
-  // fois le match terminé (challenges.statut reste "accepted" à vie, mais
-  // "Défis reçus" ne liste que les défis encore "pending"). Les compteurs
-  // victoires/défaites restent scopés aux seuls matchs *terminés*
-  // (`valide`/`valide_auto`) — seul un score validé compte au classement
-  // ELO — mais "5 derniers matchs" inclut aussi les scores proposés pas
-  // encore validés (`en_attente`/`contre_proposition` avec un score),
-  // affichés avec un badge "en attente" : sans ça, le score qu'on vient
-  // soi-même de proposer n'apparaît nulle part tant que l'adversaire n'a
-  // pas réagi, ce qui se lit comme un bug plutôt qu'un résultat provisoire.
-  const [{ count: victoiresCount }, { count: defaitesCount }, { data: derniersMatchs }] = await Promise.all([
+  const [
+    { data: recus },
+    { data: envoyes },
+    { data: aValider },
+    { data: aJouer },
+    [{ count: victoiresCount }, { count: defaitesCount }, { data: derniersMatchs }],
+    mesMatchsActifs,
+    invitationsParDefi,
+    { data: propositionsMatch },
+  ] = await Promise.all([
     supabase
-      .from("matches")
-      .select("id", { count: "exact", head: true })
-      .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
-      .in("statut", ["valide", "valide_auto"])
-      .eq("vainqueur_id", user.id),
+      .from("challenges")
+      .select("id, expires_at, distance_km, challenger_id, message")
+      .eq("opponent_id", user.id)
+      .eq("statut", "pending")
+      .order("expires_at", { ascending: true }),
     supabase
-      .from("matches")
-      .select("id", { count: "exact", head: true })
-      .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
-      .in("statut", ["valide", "valide_auto"])
-      .not("vainqueur_id", "is", null)
-      .neq("vainqueur_id", user.id),
+      .from("challenges")
+      .select("id, statut, expires_at, opponent_id, match_id, message, invited_email")
+      .eq("challenger_id", user.id)
+      .in("statut", ["pending", "accepted"])
+      .order("created_at", { ascending: false }),
     supabase
       .from("matches")
       .select(
-        "id, joueur1_id, joueur2_id, statut, score_propose, vainqueur_id, abandon_par_id, updated_at, date_jouee, format_jeu, tournament:tournament_id(format_jeu)"
+        "id, score_propose, nb_rappels_envoyes, propose_par_id, joueur1_id, joueur2_id, abandon_par_id, challenge_id, tournament_id, date_jouee, message_score, format_jeu, tournament:tournament_id(format_jeu)"
       )
       .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
-      .in("statut", ["valide", "valide_auto", "en_attente", "contre_proposition"])
+      .in("statut", ["en_attente", "contre_proposition"])
       .not("score_propose", "is", null)
-      .order("updated_at", { ascending: false })
-      .limit(5),
+      .neq("propose_par_id", user.id),
+    supabase
+      .from("matches")
+      .select("id, joueur1_id, joueur2_id, challenge_id, tournament:tournament_id(nom, format_jeu)")
+      .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
+      .eq("statut", "en_attente")
+      .is("score_propose", null),
+    Promise.all([
+      supabase
+        .from("matches")
+        .select("id", { count: "exact", head: true })
+        .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
+        .in("statut", ["valide", "valide_auto"])
+        .eq("vainqueur_id", user.id),
+      supabase
+        .from("matches")
+        .select("id", { count: "exact", head: true })
+        .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
+        .in("statut", ["valide", "valide_auto"])
+        .not("vainqueur_id", "is", null)
+        .neq("vainqueur_id", user.id),
+      supabase
+        .from("matches")
+        .select(
+          "id, joueur1_id, joueur2_id, statut, score_propose, vainqueur_id, abandon_par_id, updated_at, date_jouee, format_jeu, tournament:tournament_id(format_jeu)"
+        )
+        .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
+        .in("statut", ["valide", "valide_auto", "en_attente", "contre_proposition"])
+        .not("score_propose", "is", null)
+        .order("updated_at", { ascending: false })
+        .limit(5),
+    ]),
+    // Plafond de 3 matchs actifs : désactive « Accepter » avant le clic.
+    // Le contrôle bloquant reste dans acceptChallenge.
+    getActiveChallengeMatchesInfo(user.id),
+    getInvitationsEnAttente(user.id, "challenge"),
+    supabase
+      .from("match_proposals")
+      .select(
+        "id, invited_email, score_propose, vainqueur_est_auteur, abandon_par, date_jouee, format_jeu, message_score, expires_at"
+      )
+      .eq("auteur_id", user.id)
+      .eq("statut", "en_attente")
+      .order("expires_at", { ascending: true }),
   ]);
-  const totalMatchsTermines = (victoiresCount ?? 0) + (defaitesCount ?? 0);
-  const pctVictoire = totalMatchsTermines > 0 ? Math.round(((victoiresCount ?? 0) / totalMatchsTermines) * 100) : 0;
 
-  // Lecture publique du pseudo/nom/club (challengers, adversaires, joueurs
-  // ayant proposé un score) via get_public_profiles : une jointure imbriquée
-  // classique sur public.users renvoie null pour quiconque n'est pas
-  // soi-même (RLS self-only), cf. supabase/schema.sql.
-  const profilIds = [
-    user.id,
-    ...(recus ?? []).map((c: any) => c.challenger_id),
-    ...(envoyes ?? []).map((c: any) => c.opponent_id),
-    ...(aValider ?? []).flatMap((m: any) => [m.propose_par_id, m.joueur1_id, m.joueur2_id]),
-    ...(aJouer ?? []).flatMap((m: any) => [m.joueur1_id, m.joueur2_id]),
-    ...(derniersMatchs ?? []).flatMap((m: any) => [m.joueur1_id, m.joueur2_id]),
-  ];
-  const profils = await getPublicProfiles(profilIds);
-
+  // challenges.match_id n'est pas une vraie foreign key : pas d'embed
+  // PostgREST, requête séparée + Map.
+  const matchIds = (envoyes ?? []).map((c: any) => c.match_id).filter(Boolean);
   const eloIds = [...(recus ?? []).map((c: any) => c.challenger_id), ...(envoyes ?? []).map((c: any) => c.opponent_id)];
-  const { data: eloData } =
+  const [{ data: matchesData }, challengeursList, profils, { data: eloData }] = await Promise.all([
+    matchIds.length > 0
+      ? supabase.from("matches").select("id, statut, score_propose, vainqueur_id").in("id", matchIds)
+      : Promise.resolve({
+          data: [] as { id: string; statut: string; score_propose: string | null; vainqueur_id: string | null }[],
+        }),
+    Promise.all(
+      [...new Set((recus ?? []).map((c: any) => c.challenger_id as string))].map(
+        async (challengerId) => [challengerId, await getActiveChallengeMatchesInfo(challengerId)] as const
+      )
+    ),
+    getPublicProfiles([
+      user.id,
+      ...(recus ?? []).map((c: any) => c.challenger_id),
+      ...(envoyes ?? []).map((c: any) => c.opponent_id),
+      ...(aValider ?? []).flatMap((m: any) => [m.propose_par_id, m.joueur1_id, m.joueur2_id]),
+      ...(aJouer ?? []).flatMap((m: any) => [m.joueur1_id, m.joueur2_id]),
+      ...(derniersMatchs ?? []).flatMap((m: any) => [m.joueur1_id, m.joueur2_id]),
+    ]),
     eloIds.length > 0
-      ? await supabase.from("sport_profiles").select("user_id, elo_rating").eq("sport", "tennis").in("user_id", eloIds)
-      : { data: [] as { user_id: string; elo_rating: number }[] };
+      ? supabase.from("sport_profiles").select("user_id, elo_rating").eq("sport", "tennis").in("user_id", eloIds)
+      : Promise.resolve({ data: [] as { user_id: string; elo_rating: number }[] }),
+  ]);
+  const matchParId = new Map((matchesData ?? []).map((m: any) => [m.id, m]));
+  const challengeursActifs = new Map(challengeursList);
   const eloParUserId = new Map((eloData ?? []).map((p: any) => [p.user_id, Number(p.elo_rating)]));
 
+  const totalMatchsTermines = (victoiresCount ?? 0) + (defaitesCount ?? 0);
+  const pctVictoire = totalMatchsTermines > 0 ? Math.round(((victoiresCount ?? 0) / totalMatchsTermines) * 100) : 0;
   const envoyesEnAttente = (envoyes ?? []).filter((c: any) => c.statut === "pending").length;
-  const invitationsParDefi = await getInvitationsEnAttente(user.id, "challenge");
-  const { data: propositionsMatch } = await supabase
-    .from("match_proposals")
-    .select(
-      "id, invited_email, score_propose, vainqueur_est_auteur, abandon_par, date_jouee, format_jeu, message_score, expires_at"
-    )
-    .eq("auteur_id", user.id)
-    .eq("statut", "en_attente")
-    .order("expires_at", { ascending: true });
 
   // Un match déjà terminé (score validé, ou défi accepté ensuite annulé) ne
   // reste pas ici. Le résultat vit dans "Mes derniers matchs" ; une

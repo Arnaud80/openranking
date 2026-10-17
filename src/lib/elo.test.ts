@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeNewRatings, deltaDepuisHistorique, expectedScore, kFactorFor } from "./elo";
+import { computeNewRatings, deltaDepuisHistorique, derniersPointsParProfil, expectedScore, kFactorFor } from "./elo";
 
 describe("expectedScore", () => {
   it("retourne 0.5 pour deux joueurs de même niveau", () => {
@@ -78,5 +78,22 @@ describe("deltaDepuisHistorique", () => {
 
   it("retombe sur les deux derniers points si la cote d'avant manque", () => {
     expect(deltaDepuisHistorique([{ elo: 1100 }, { elo: 1116 }])).toBe(16);
+  });
+});
+
+describe("derniersPointsParProfil", () => {
+  it("garde les derniers points de chaque profil, dans l'ordre", () => {
+    const points = [
+      { sportProfileId: "a", elo: 1 },
+      { sportProfileId: "a", elo: 2 },
+      { sportProfileId: "a", elo: 3 },
+      { sportProfileId: "b", elo: 10 },
+    ];
+    expect(derniersPointsParProfil(points, 2)).toEqual([
+      { sportProfileId: "a", elo: 2 },
+      { sportProfileId: "a", elo: 3 },
+      { sportProfileId: "b", elo: 10 },
+    ]);
+    expect(deltaDepuisHistorique(derniersPointsParProfil(points, 2).filter((p) => p.sportProfileId === "a"))).toBe(1);
   });
 });

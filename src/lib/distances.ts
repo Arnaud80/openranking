@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient, utilisateurCourant } from "@/lib/supabase/server";
 
 type LigneDistance = {
   user_id: string;
@@ -16,9 +16,7 @@ export async function distancesParUtilisateur(userIds: string[]): Promise<Map<st
   if (ids.length === 0) return new Map();
 
   const supabase = createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await utilisateurCourant();
   if (!user) return new Map();
 
   const distances = new Map<string, number | null>();
