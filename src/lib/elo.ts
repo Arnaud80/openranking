@@ -89,3 +89,24 @@ export function deltaDepuisHistorique(points: PointHistoriqueElo[]): number | nu
   if (!precedent) return null;
   return dernier.elo - precedent.elo;
 }
+
+/**
+ * Garde les derniers points de chaque profil. L'entrée doit être
+ * chronologique (plus ancien d'abord) : le delta et la courbe lisent
+ * la fin de la série.
+ */
+export function derniersPointsParProfil<T extends { sportProfileId: string }>(points: T[], limite: number): T[] {
+  const borne = Math.min(24, Math.max(1, Math.floor(limite)));
+  const parProfil = new Map<string, T[]>();
+  for (const point of points) {
+    const liste = parProfil.get(point.sportProfileId);
+    if (liste) liste.push(point);
+    else parProfil.set(point.sportProfileId, [point]);
+  }
+  const resultat: T[] = [];
+  for (const liste of parProfil.values()) {
+    const debut = Math.max(0, liste.length - borne);
+    for (let i = debut; i < liste.length; i++) resultat.push(liste[i]);
+  }
+  return resultat;
+}

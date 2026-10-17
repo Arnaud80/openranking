@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
-import { createClient } from "@/lib/supabase/server";
+import { utilisateurCourant } from "@/lib/supabase/server";
 import { fenetreClassement, getProximite, lireRangClassement } from "@/lib/classement";
 import { hrefClassement, lirePage, nbPages, offsetCentre, TAILLE_PAGE_CLASSEMENT, tranche } from "@/lib/classement-page";
 import { RankingTable } from "@/components/ranking-table";
@@ -34,10 +34,7 @@ export default async function ClassementPage({
 }: {
   searchParams: { rayon?: string; page?: string };
 }) {
-  const supabase = createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await utilisateurCourant();
 
   const rayon = rayonKm(searchParams.rayon);
   const autour = rayon != null;
