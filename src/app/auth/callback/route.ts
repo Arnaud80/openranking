@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { lieuDepuisMetadonnees } from "@/lib/lieu-inscription";
+import { ecrireLieuDuJoueur } from "@/lib/lieu-joueur";
 import { raisonProfilIncomplet } from "@/lib/profil-complet";
 import { cheminInterneSur } from "@/lib/safe-redirect";
 
@@ -20,9 +22,21 @@ export async function GET(request: Request) {
           data: { user },
         } = await supabase.auth.getUser();
         if (user) {
+          const lieuInscription = lieuDepuisMetadonnees(user.user_metadata);
+          if (lieuInscription) {
+            const { data: deja } = await supabase
+              .from("users")
+              .select("ancre_geo")
+              .eq("id", user.id)
+              .maybeSingle();
+            if (deja && deja.ancre_geo !== "club" && deja.ancre_geo !== "domicile") {
+              const ecrit = await ecrireLieuDuJoueur(user.id, lieuInscription);
+              if (!ecrit.ok) console.error("[inscription] lieu non appliqué", ecrit.erreur);
+            }
+          }
           const { data: profil } = await supabase
             .from("users")
-            .select("prenom, nom, ancre_geo")
+            .select("prenom, nom, sexe, ancre_geo")
             .eq("id", user.id)
             .maybeSingle();
           if (raisonProfilIncomplet(profil)) {
