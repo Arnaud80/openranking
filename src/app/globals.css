@@ -202,6 +202,16 @@ button {
   background: rgba(255, 255, 255, 0.24);
   color: #fff;
 }
+.header-action--accent {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--primary);
+}
+.header-action--accent:hover {
+  background: var(--accent);
+  filter: brightness(1.05);
+  color: var(--primary);
+}
 
 .header-action-inline {
   display: contents;
@@ -353,6 +363,63 @@ main > div:not(.page) {
   margin: 0 0 28px;
   color: var(--text-2);
   font-size: 14px;
+}
+
+.page-cta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: -8px 0 28px;
+}
+.page-cta-login {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.auth-lead {
+  max-width: 420px;
+  color: var(--text-2);
+}
+.auth-oauth {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-width: 320px;
+}
+.btn-oauth {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  background: #fff;
+  color: var(--text);
+  border: 1.5px solid var(--btn-border);
+  border-radius: 999px;
+  padding: 10px 20px;
+  font-weight: 700;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.btn-oauth:hover {
+  border-color: var(--text-3);
+}
+.auth-sep {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 420px;
+  margin: 1.25rem 0;
+  color: var(--text-3);
+  font-size: 13px;
+}
+.auth-sep::before,
+.auth-sep::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--card-border);
 }
 
 .section-title {
@@ -1607,8 +1674,9 @@ details.counter form {
 /* Repli progressif du header dans le picto ☰ : plutôt qu'un seuil unique,
    on replie d'abord le poste le moins prioritaire, puis le suivant, au fil
    des paliers. Le panneau du menu contient toujours nav + action de compte
-   (cf. layout.tsx). « Déconnexion » quitte le bandeau sous 620 px ; « Se
-   connecter » y reste, même libellé qu'au-dessus de ce palier.
+   (cf. layout.tsx). « Déconnexion » quitte le bandeau sous 620 px. Pour un
+   visiteur, « Se connecter » quitte le bandeau sous 700 px (le menu
+   s'ouvre à ce palier) ; « Rejoindre » y reste.
 
    Les seuils sont calés sur la largeur réellement occupée par le header
    dans son cas le plus large (badge PRÉPROD de préprod + utilisateur
@@ -1627,10 +1695,18 @@ details.counter form {
   .env-badge {
     display: none;
   }
+  /* Deux pastilles (Rejoindre + Se connecter) débordent le bandeau. Se
+     connecter rejoint le ☰ ; Rejoindre reste visible. Le menu doit donc
+     apparaître dès ce palier, pas seulement à 620 px. */
+  .header-action--login {
+    display: none;
+  }
+  .header-menu {
+    display: block;
+  }
 }
 
-/* « Déconnexion » rejoint le picto ☰. « Se connecter » reste dans le
-   bandeau, à gauche du ☰, avec le même libellé que sur un écran large. */
+/* « Déconnexion » rejoint le picto ☰. « Rejoindre » reste dans le bandeau. */
 @media (max-width: 620px) {
   .site-header {
     padding: 0 12px;
@@ -1683,7 +1759,7 @@ details.counter form {
 }
 
 /* En dessous de ~470px, la nav elle-même rejoint le menu replié : il ne
-   reste inline que le logo, l'avatar (si connecté), « Se connecter »
+   reste inline que le logo, l'avatar (si connecté), « Rejoindre »
    (visiteur non connecté) et le picto ☰. */
 @media (max-width: 470px) {
   .nav-inline {

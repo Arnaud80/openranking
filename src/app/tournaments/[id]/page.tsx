@@ -712,7 +712,7 @@ export default async function TournamentDetailPage({
           className="cta cta--primary"
           style={{ marginBottom: 20 }}
         >
-          Se connecter pour rejoindre
+          Rejoindre le tournoi
         </Link>
       )}
       {user && peutRejoindreViaLien && (

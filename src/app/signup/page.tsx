@@ -1,6 +1,6 @@
 import { SignupForm } from "@/components/signup-form";
 import { getBaremeClassementFederal } from "@/lib/federal-ranking";
-import { canonique } from "@/lib/seo";
+import { canonique, IS_INDEXABLE } from "@/lib/seo";
 import { cheminInterneSur } from "@/lib/safe-redirect";
 
 export const metadata = {
@@ -13,5 +13,5 @@ export const metadata = {
 export default async function SignupPage({ searchParams }: { searchParams: { next?: string } }) {
   const bareme = await getBaremeClassementFederal();
   const next = cheminInterneSur(searchParams.next);
-  return <SignupForm bareme={bareme} next={next} />;
+  return <SignupForm bareme={bareme} next={next} facebookArriveBientot={IS_INDEXABLE} />;
 }
