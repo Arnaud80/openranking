@@ -203,8 +203,9 @@ classement fédéral (starting ELO, and the rating used when claiming a match in
 WhatsApp, pseudo Facebook, moyen de contact préféré and numéro de licence are filled later on
 `/profile`, where they already autosave. The lieu (club or ville) stays on `/profile` too, because
 `handle_new_user()` cannot geocode. The page title is « Créer un compte ». A lead sentence sits
-above the buttons (« S'inscrire avec Google crée votre compte. Vous indiquerez ensuite votre club
-ou votre ville. ») and the buttons say « S'inscrire avec Google » / « S'inscrire avec Facebook ».
+above the buttons (« Un clic sur l'un de ces boutons crée votre compte. Vous indiquerez ensuite
+votre club ou votre ville. ») — it does not name a provider, so Facebook and later X stay covered.
+The buttons themselves say « S'inscrire avec Google » / « S'inscrire avec Facebook ».
 `signInWithOAuth` creates the account if none exists. The email path still passes
 `prenom`, `nom`, `sexe`, `preference_mixite` and `classement_federal` through `signUp()`'s
 `options.data`, picked up by `handle_new_user()` (`schema.sql`, migration

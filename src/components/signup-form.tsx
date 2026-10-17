@@ -120,8 +120,8 @@ export function SignupForm({
     <div>
       <h1>Créer un compte</h1>
       <p className="auth-lead">
-        S&apos;inscrire avec Google crée votre compte. Vous indiquerez ensuite votre club ou votre
-        ville.
+        Un clic sur l&apos;un de ces boutons crée votre compte. Vous indiquerez ensuite votre club
+        ou votre ville.
       </p>
       <AuthOAuth
         facebookArriveBientot={facebookArriveBientot}
