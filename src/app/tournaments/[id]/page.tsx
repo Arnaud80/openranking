@@ -706,13 +706,13 @@ export default async function TournamentDetailPage({
 
       {!user && (tournoi.type === "ouvert" || viaLienValide) && (
         <Link
-          href={`/login?next=${encodeURIComponent(
+          href={`/signup?next=${encodeURIComponent(
             `/tournaments/${tournoi.id}${viaLienValide ? `?join=${searchParams.join}` : ""}`
           )}`}
           className="cta cta--primary"
           style={{ marginBottom: 20 }}
         >
-          Se connecter pour rejoindre
+          Rejoindre le tournoi
         </Link>
       )}
       {user && peutRejoindreViaLien && (

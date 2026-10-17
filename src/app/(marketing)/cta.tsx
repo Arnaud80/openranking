@@ -13,7 +13,7 @@ export function CtaInscription({ texte }: { texte: string }) {
       </h2>
       <p>{texte}</p>
       <Link href="/signup" className="pill pill--accent" style={{ marginTop: 8, display: "inline-flex" }}>
-        Créer un compte gratuit
+        Rejoindre gratuitement
       </Link>
     </section>
   );

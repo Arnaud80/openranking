@@ -4,22 +4,10 @@ import Link from "next/link";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { validatePassword } from "@/lib/password";
-import { normaliserNomPersonne, normaliserPseudoFacebook, optionsClassementFederal } from "@/lib/format";
+import { normaliserNomPersonne, optionsClassementFederal } from "@/lib/format";
 import { cheminApresConfirmationEmail } from "@/lib/safe-redirect";
+import { AuthOAuth } from "@/components/auth-oauth";
 import type { BaremeClassementFederal } from "@/lib/federal-ranking";
-
-const OPTIONS_CONTACT_PREFERE: { valeur: string; libelle: string }[] = [
-  { valeur: "email", libelle: "Email" },
-  { valeur: "telephone", libelle: "Téléphone" },
-  { valeur: "whatsapp", libelle: "WhatsApp" },
-  { valeur: "facebook", libelle: "Facebook" },
-];
-
-const LIBELLES_CONTACT_PREFERE: Record<string, string> = {
-  telephone: "Téléphone",
-  whatsapp: "WhatsApp (cochez « Ce numéro est aussi disponible sur WhatsApp »)",
-  facebook: "Facebook",
-};
 
 function traduireErreurSupabase(message: string): string {
   if (message.includes("already registered") || message.includes("already been registered")) {
@@ -34,10 +22,12 @@ function traduireErreurSupabase(message: string): string {
 export function SignupForm({
   bareme,
   next = "/",
+  facebookArriveBientot,
 }: {
   bareme: BaremeClassementFederal[];
   /** Chemin interne post-confirmation (invitation, etc.), déjà validé côté serveur. */
   next?: string;
+  facebookArriveBientot: boolean;
 }) {
   const supabase = createClient();
   const options = optionsClassementFederal(bareme);
@@ -48,12 +38,7 @@ export function SignupForm({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [telephone, setTelephone] = useState("");
-  const [whatsappMemeNumero, setWhatsappMemeNumero] = useState(false);
-  const [facebook, setFacebook] = useState("");
-  const [contactPrefere, setContactPrefere] = useState("");
   const [classementFederal, setClassementFederal] = useState("");
-  const [numeroLicence, setNumeroLicence] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
@@ -77,25 +62,6 @@ export function SignupForm({
       formErrors.push("Les deux mots de passe ne correspondent pas.");
     }
 
-    // Même garde-fou de cohérence que modifierCoordonnees côté /profile : le
-    // moyen de contact préféré doit pointer vers un champ effectivement
-    // renseigné, sinon on refuse plutôt que de le faire disparaître
-    // silencieusement.
-    const telephoneTrim = telephone.trim();
-    const facebookNormalise = normaliserPseudoFacebook(facebook);
-    const whatsapp = whatsappMemeNumero ? telephoneTrim : "";
-    const valeursContact: Record<string, string> = {
-      email,
-      telephone: telephoneTrim,
-      whatsapp,
-      facebook: facebookNormalise ?? "",
-    };
-    if (contactPrefere && !valeursContact[contactPrefere]) {
-      formErrors.push(
-        `Moyen de contact préféré non valide : le champ « ${LIBELLES_CONTACT_PREFERE[contactPrefere] ?? contactPrefere} » est vide.`
-      );
-    }
-
     if (formErrors.length > 0) {
       setErrors(formErrors);
       return;
@@ -114,12 +80,7 @@ export function SignupForm({
             nom: nomNet.valeur,
             sexe,
             preference_mixite: preferenceMixite,
-            telephone: telephoneTrim,
-            whatsapp_meme_numero: whatsappMemeNumero,
-            facebook: facebookNormalise ?? "",
-            contact_prefere: contactPrefere,
             classement_federal: classementFederal,
-            numero_licence: numeroLicence.trim(),
           },
           emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(cheminApresConfirmationEmail(next))}`,
         },
@@ -158,10 +119,16 @@ export function SignupForm({
   return (
     <div>
       <h1>Créer un compte</h1>
-      <p>
-        Inscrivez-vous avec votre prénom, votre nom, votre email et un mot de passe. Votre nom
-        apparaît dans le classement. Le club ou la ville se renseignent ensuite dans Mon profil.
+      <p className="auth-lead">
+        Un clic sur l&apos;un de ces boutons crée votre compte. Vous indiquerez ensuite votre club
+        ou votre ville.
       </p>
+      <AuthOAuth
+        facebookArriveBientot={facebookArriveBientot}
+        invitation={next.startsWith("/i/")}
+        intention="inscription"
+      />
+      <p className="auth-sep">ou avec un email</p>
       <form
         onSubmit={handleSubmit}
         style={{ display: "flex", flexDirection: "column", gap: "0.75rem", maxWidth: 420 }}
@@ -255,56 +222,6 @@ export function SignupForm({
           chiffre et un caractère spécial.
         </p>
 
-        <h2 className="section-title section-title--sm" style={{ marginTop: "0.5rem" }}>
-          Coordonnées de contact
-        </h2>
-        <p style={{ color: "var(--text-3)", fontSize: "0.85rem", marginTop: "-0.4rem" }}>
-          Facultatif — permettent à vos partenaires de jeu de vous contacter. Tout est modifiable
-          plus tard depuis « Mon profil ».
-        </p>
-
-        <label className="field">
-          <span>Téléphone</span>
-          <input type="tel" value={telephone} onChange={(e) => setTelephone(e.target.value)} />
-        </label>
-        <label className="field-checkbox">
-          <input
-            type="checkbox"
-            checked={whatsappMemeNumero}
-            onChange={(e) => setWhatsappMemeNumero(e.target.checked)}
-          />
-          Ce numéro est aussi disponible sur WhatsApp
-        </label>
-        <label className="field">
-          <span>Pseudo Facebook</span>
-          <input
-            type="text"
-            placeholder="ex: arnaud.duhamel"
-            value={facebook}
-            onChange={(e) => setFacebook(e.target.value)}
-          />
-        </label>
-
-        <div className="field">
-          <span>Moyen de contact préféré (facultatif)</span>
-          <div className="pill-toggle">
-            {OPTIONS_CONTACT_PREFERE.map(({ valeur, libelle }) => (
-              <button
-                key={valeur}
-                type="button"
-                className={`pill pill--sm ${contactPrefere === valeur ? "pill--primary" : "pill--outline"}`}
-                onClick={() => setContactPrefere(contactPrefere === valeur ? "" : valeur)}
-              >
-                {libelle}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <h2 className="section-title section-title--sm" style={{ marginTop: "0.5rem" }}>
-          Licence fédérale (tennis)
-        </h2>
-
         <label htmlFor="classementFederal">Classement fédéral (facultatif)</label>
         <select
           id="classementFederal"
@@ -321,19 +238,6 @@ export function SignupForm({
           {next.startsWith("/i/")
             ? "Sert de cote de départ pour le match que vous allez valider (sinon 1100). Modifiable plus tard depuis « Mon profil » tant que vous n'avez pas encore joué de match."
             : "Sert uniquement à calculer votre ELO de départ — modifiable plus tard depuis « Mon profil » tant que vous n'avez pas encore joué de match."}
-        </p>
-
-        <label className="field">
-          <span>Numéro de licence (facultatif)</span>
-          <input
-            type="text"
-            placeholder="Numéro de licence FFT"
-            value={numeroLicence}
-            onChange={(e) => setNumeroLicence(e.target.value)}
-          />
-        </label>
-        <p style={{ color: "var(--text-3)", fontSize: "0.85rem", marginTop: "-0.4rem" }}>
-          Jamais visible par les autres joueurs.
         </p>
 
         {errors.length > 0 && (
