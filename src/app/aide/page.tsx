@@ -37,7 +37,7 @@ const FAQ: { question: string; reponse: string }[] = [
   {
     question: "Comment trouver des joueurs près de chez moi ?",
     reponse:
-      "Depuis « Mon profil », carte « Lieu de jeu », indiquez votre club de rattachement — un club déjà enregistré par un joueur, ou le vôtre s'il n'est pas encore dans la liste — ou, si vous n'en avez pas, le code postal de votre domicile. Une fois enregistré, le club ou la ville s'affiche seul : les champs restent cachés jusqu'à « Modifier ». Le nom du club et la commune sont visibles dans le classement. Le code postal et les coordonnées ne le sont pas. La distance, arrondie et à vol d'oiseau, n'apparaît que pour un joueur connecté qui a lui aussi indiqué un lieu. Sur l'accueil, la page Classement, et « Lancer un défi », les rayons 10, 25, 50 et 100 km listent les joueurs autour de vous. Ce lieu est obligatoire pour défier, déclarer un match ou rejoindre un tournoi. Il n'est pas exigé pour apparaître dans le classement ELO.",
+      "Le club ou la ville est demandé à l'inscription par email, et juste après une inscription Google, Facebook ou X. Vous pouvez le modifier ensuite depuis « Mon profil », carte « Lieu de jeu » : un club déjà enregistré par un joueur, ou le vôtre s'il n'est pas encore dans la liste, ou, si vous n'en avez pas, le code postal de votre domicile. Une fois enregistré, le club ou la ville s'affiche seul : les champs restent cachés jusqu'à « Modifier ». Le nom du club et la commune sont visibles dans le classement. Le code postal et les coordonnées ne le sont pas. La distance, arrondie et à vol d'oiseau, n'apparaît que pour un joueur connecté qui a lui aussi indiqué un lieu. Sur l'accueil, la page Classement, et « Lancer un défi », les rayons 10, 25, 50 et 100 km listent les joueurs autour de vous. Ce lieu est obligatoire, comme le prénom, le nom et le genre. Il n'est pas exigé pour apparaître dans le classement ELO.",
   },
   {
     question: "Où se déroulent les matchs ?",
@@ -517,16 +517,17 @@ export default async function AidePage() {
             choix, ou reprendre la photo d&apos;un autre compte Google/Facebook lié.
           </li>
           <li>
-            Indiquer votre genre (Féminin/Masculin) — utilisé uniquement pour signaler à vos
-            partenaires si une rencontre est mixte ou non — et choisir si vous souhaitez
-            participer à des rencontres mixtes ou uniquement non-mixtes (voir « Défis » et
+            Indiquer votre genre (Féminin/Masculin) — demandé à l&apos;inscription par email et juste
+            après une inscription Google, Facebook ou X, obligatoire, utilisé uniquement pour
+            signaler à vos partenaires si une rencontre est mixte ou non — et choisir si vous
+            souhaitez participer à des rencontres mixtes ou uniquement non-mixtes (voir « Défis » et
             « Tournois » ci-dessus).
           </li>
           <li>
-            Indiquer votre lieu de jeu : votre club de rattachement (un club déjà enregistré par un
-            joueur, ou le nom et le code postal du vôtre s&apos;il n&apos;y figure pas encore) ou, sans
-            club, le code postal de votre domicile. C&apos;est obligatoire pour défier, déclarer un
-            match ou rejoindre un tournoi. Le nom du club et la commune sont publics. Le code postal
+            Indiquer votre lieu de jeu, demandé en même temps que le genre : votre club de
+            rattachement (un club déjà enregistré par un joueur, ou le nom et le code postal du vôtre
+            s&apos;il n&apos;y figure pas encore) ou, sans club, le code postal de votre domicile. Le nom du
+            club et la commune sont publics. Le code postal
             et les coordonnées restent privés. Une fois le lieu enregistré, il s&apos;affiche clairement
             et les champs de saisie restent cachés jusqu&apos;à « Modifier ». On peut le remplacer, pas
             le retirer. La distance affichée aux autres joueurs connectés est approximative, à vol

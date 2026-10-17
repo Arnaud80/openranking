@@ -1,5 +1,7 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { doitForcerCompletionProfil, raisonProfilIncomplet } from "@/lib/profil-complet";
+import { cheminInterneSur } from "@/lib/safe-redirect";
 
 /**
  * Rafraîchit la session Supabase avant que les Server Components ne s'exécutent.
@@ -10,6 +12,7 @@ import { NextResponse, type NextRequest } from "next/server";
  */
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });
+  const cookiesPosees: { name: string; value: string; options: CookieOptions }[] = [];
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -20,11 +23,13 @@ export async function middleware(request: NextRequest) {
           return request.cookies.get(name)?.value;
         },
         set(name: string, value: string, options: CookieOptions) {
+          cookiesPosees.push({ name, value, options });
           request.cookies.set({ name, value, ...options });
           response = NextResponse.next({ request });
           response.cookies.set({ name, value, ...options });
         },
         remove(name: string, options: CookieOptions) {
+          cookiesPosees.push({ name, value: "", options });
           request.cookies.set({ name, value: "", ...options });
           response = NextResponse.next({ request });
           response.cookies.set({ name, value: "", ...options });
@@ -34,7 +39,30 @@ export async function middleware(request: NextRequest) {
   );
 
   try {
-    await supabase.auth.getUser();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (user && doitForcerCompletionProfil(request.nextUrl.pathname)) {
+      // Échec ouvert : une erreur de lecture ne doit pas enfermer tout le
+      // monde hors du site. Le contrôle métier reste dans les actions.
+      const { data: profil, error } = await supabase
+        .from("users")
+        .select("prenom, nom, sexe, ancre_geo, is_deleted")
+        .eq("id", user.id)
+        .maybeSingle();
+      if (!error && !profil?.is_deleted && raisonProfilIncomplet(profil)) {
+        const url = request.nextUrl.clone();
+        const dest = cheminInterneSur(`${request.nextUrl.pathname}${request.nextUrl.search}`);
+        url.pathname = "/profile";
+        url.search = "";
+        if (dest !== "/" && dest !== "/profile") url.searchParams.set("next", dest);
+        const redirection = NextResponse.redirect(url);
+        for (const cookie of cookiesPosees) {
+          redirection.cookies.set({ name: cookie.name, value: cookie.value, ...cookie.options });
+        }
+        return redirection;
+      }
+    }
   } catch {
     // Cookie de session illisible par @supabase/ssr (ex. "Invalid UTF-8
     // sequence" levé au décodage lors de _recoverAndRefresh/_initialize) —

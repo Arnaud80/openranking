@@ -184,8 +184,9 @@ below) and email/password, both via Supabase Auth. `src/app/login/page.tsx` hand
 buttons + a `signInWithPassword` form);
 `src/app/signup/page.tsx` handles email/password account creation (prénom, nom, email, mot de
 passe), gated by mandatory email confirmation before the account can sign in. `src/app/auth/callback/route.ts`
-exchanges the auth code (OAuth redirect or email confirmation link) for a session and redirects
-to `/profile` when the prénom, the nom or the lieu de jeu is still missing (keeping `next`). A
+exchanges the auth code (OAuth redirect or email confirmation link) for a session, applies
+the lieu stored in signup metadata, and redirects to `/profile` when the prénom, the nom, the
+genre or the lieu de jeu is still missing (keeping `next`). A
 Postgres trigger (`handle_new_user` in `supabase/schema.sql`) auto-creates the `public.users` row on
 first sign-in, for any auth method — without it, nothing else in the app works since
 challenges/tournaments/matches all reference `public.users`. `users.pseudo` is a technical unique
@@ -193,28 +194,34 @@ value (`j_` + the user id), never chosen and never shown — including the `dele
 account anonymisation. The public name is `nomAffiche()` : « Prénom Nom », or « Joueur » until both
 are set. Email signup sends `prenom` and `nom`. Google fills them from `given_name` /
 `family_name` (or a split of `name` / `full_name`). A challenge, a declared match or a tournament
-registration is refused until the prénom, the nom and an ancre (`club` or `domicile`) are set
-(`raisonProfilIncomplet`). Password policy
+registration is refused until the prénom, the nom, the genre (`F`|`M`) and an ancre (`club` or
+`domicile`) are set (`raisonProfilIncomplet`). An incomplete logged-in player is sent back to
+`/profile` by the middleware (except `/profile`, `/auth`, `/api` and `/compte-supprime`; a read
+error fails open). Password policy
 (12+ chars, upper/lower/digit/special) lives in `src/lib/password.ts`, unit-tested.
 
-**`/signup` collects identity, not the whole profile** (`src/components/signup-form.tsx`) —
-prénom, nom, genre and mixité preference are required, plus email, password and an optional
-classement fédéral (starting ELO, and the rating used when claiming a match invitation). Téléphone,
-WhatsApp, pseudo Facebook, moyen de contact préféré and numéro de licence are filled later on
-`/profile`, where they already autosave. The lieu (club or ville) stays on `/profile` too, because
-`handle_new_user()` cannot geocode. The page title is « Créer un compte ». A lead sentence sits
-above the buttons (« Un clic sur l'un de ces boutons crée votre compte. Vous indiquerez ensuite
-votre club ou votre ville. ») — it does not name a provider, so Facebook and later X stay covered.
-The buttons themselves say « S'inscrire avec Google » / « S'inscrire avec Facebook ».
-`signInWithOAuth` creates the account if none exists. The email path still passes
+**`/signup` collects the same required identity as the post-OAuth screen** (`src/components/signup-form.tsx`) —
+prénom, nom, genre, mixité preference and lieu (club or ville) are required, plus email, password
+and an optional classement fédéral. Téléphone, WhatsApp, pseudo Facebook, moyen de contact préféré
+and numéro de licence stay on `/profile`, where they autosave. The page title is « Créer un compte ».
+A lead sentence sits above the buttons (« Un clic sur l'un de ces boutons crée votre compte. Vous
+indiquerez ensuite votre club ou votre ville. ») — it does not name a provider, so Facebook and later
+X stay covered. The buttons themselves say « S'inscrire avec Google » / « S'inscrire avec Facebook ».
+`signInWithOAuth` creates the account if none exists. The email path passes
 `prenom`, `nom`, `sexe`, `preference_mixite` and `classement_federal` through `signUp()`'s
 `options.data`, picked up by `handle_new_user()` (`schema.sql`, migration
-`016_signup_profile_fields.sql`, names extended by `038_identite_prenom_nom.sql`) — **not** written
-after the fact via a `/profile`-style Server Action, since at signup there is no session yet. The
-trigger still accepts the old contact keys if they are present; the form no longer sends them.
-Google supplies `given_name` / `family_name` (not the signup keys); other OAuth providers still get
-null names until `/profile`. `whatsapp` is derived server-side in the trigger from `telephone` +
-`whatsapp_meme_numero` when those keys are sent (profile save, not signup).
+`016_signup_profile_fields.sql`, names extended by `038_identite_prenom_nom.sql`). The lieu cannot
+be geocoded in that trigger: the form stores flat strings (`lieu_ancre`, `lieu_club_id`, `lieu_nom`,
+`lieu_code_postal`, `lieu_code_commune`, `src/lib/lieu-inscription.ts`) and `/auth/callback` applies
+them with `ecrireLieuDuJoueur` once a session exists. `preparerLieu` calls `resoudreLieu` before
+`signUp()` so an ambiguous postal code is chosen first; if the callback still cannot write the lieu,
+the player lands on the completion screen. The trigger still accepts the old contact keys if they
+are present; the form no longer sends them. Google supplies `given_name` / `family_name` (not the
+signup keys) and no genre or lieu; other OAuth providers still get null names. Until prénom, nom,
+genre and lieu are all set, `/profile` renders « Terminer l'inscription » (centered, same fields as
+the email form, one submit) instead of the wide dashboard. `whatsapp` is derived server-side in the
+trigger from `telephone` + `whatsapp_meme_numero` when those keys are sent (profile save, not signup).
+Login, signup and that completion screen share `.auth-page` (440px, centered).
 
 **Login page shows a subset of the OAuth providers `handleLogin()` supports**: the `providers`
 array in `src/components/auth-oauth.tsx` — not the `handleLogin(provider: "google" | "facebook" |
@@ -1499,14 +1506,15 @@ the ranking/UI, not for auth testing.
 `034_clubs_internes.sql`, obligatoire depuis `038_identite_prenom_nom.sql`) : ancre sur `public.users` — `ancre_geo` (`club` |
 `domicile`), `club_id`, `code_postal`, `commune`, `latitude`, `longitude`. Plus de `geo_source`
 ni d'`installation_id` : le répertoire externe a été retiré, la qualité des fiches ne convenait
-pas. Saisie uniquement sur `/profile` (`LieuJeuCard` + action `enregistrerLieu`) : le formulaire
-d'inscription passe par `signUp()` et `handle_new_user()`, qui ne peuvent pas géocoder, et une
-latitude envoyée par le navigateur ne serait pas fiable. Le client envoie l'uuid d'un club déjà
+pas. Saisie sur `/signup` (métadonnées, appliquées au callback), sur « Terminer l'inscription »
+après Google, Facebook ou X, et ensuite sur `/profile` (`LieuJeuCard` + `ecrireLieuDuJoueur`).
+`handle_new_user()` ne géocode pas, et une latitude envoyée par le navigateur ne serait pas fiable.
+Le client envoie l'uuid d'un club déjà
 dans `public.clubs`, ou un nom de club + code postal, ou un code postal de domicile, plus
 éventuellement le code INSEE si plusieurs communes partagent le code postal. `resoudreLieu`
 (`src/lib/geocodage.ts`) n'appelle que `geo.api.gouv.fr/communes?codePostal=` et stocke le
 centroïde. Un défi, un match déclaré ou une inscription à un tournoi est refusé tant que
-l'ancre, le prénom et le nom manquent (`raisonProfilIncomplet`). « Retirer ce lieu » n'existe
+l'ancre, le prénom, le nom et le genre manquent (`raisonProfilIncomplet`). « Retirer ce lieu » n'existe
 plus : on remplace le club ou la ville, on ne l'efface pas (`enregistrerLieu` refuse `ancre: null`).
 `rechercherClubs` / `assurerClub` / `chargerClub` (`src/lib/clubs.ts`) lisent et
 écrivent le catalogue via `createAdminClient()` — le module ne doit pas être importé par un
@@ -1574,11 +1582,9 @@ insert time for that path; "mandatory" is enforced app-side instead, at the exac
 it (`verifierCompatibiliteDefi`/`verifierCompatibiliteTournoi`, `src/lib/matching-preferences.ts`,
 pure and unit-tested like `score.ts`) rather than via a `NOT NULL` constraint that would break every
 OAuth signup. `/signup` (`signup-form.tsx`) makes `sexe` a required field (no empty option) so the
-email/password path is always populated; OAuth accounts can navigate the site normally with
-`sexe = null` until they visit `/profile` — only the matching-relevant actions (create/accept a
-challenge, register for a tournament) block with a redirect to `/profile`, deliberately not a global
-onboarding gate/middleware for what will only affect new OAuth accounts once the backfill below has
-run.
+email/password path is always populated. OAuth accounts are created without it: the middleware
+keeps them on « Terminer l'inscription » until `sexe` is `F` or `M` (same gate as the lieu and the
+name). The column stays nullable so `handle_new_user()` can insert the row before that screen.
 
 **Photo capture**: OAuth (`handle_new_user()`) reads
 `coalesce(raw_user_meta_data->>'avatar_url', raw_user_meta_data->>'picture')` plus the provider name

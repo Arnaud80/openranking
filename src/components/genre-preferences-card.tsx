@@ -28,12 +28,12 @@ export function GenrePreferencesCard({
   return (
     <>
       <div className="card-head-row">
-        <h2 className="section-title">Catégorie de rencontre</h2>
+        <h2 className="section-title">Genre</h2>
         <SectionStatusBadge status={status} />
       </div>
 
       <div className="field" style={{ marginTop: 8 }}>
-        <span>Votre catégorie</span>
+        <span>Genre</span>
         <div className="pill-toggle">
           <button
             type="button"
