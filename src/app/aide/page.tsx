@@ -37,7 +37,7 @@ const FAQ: { question: string; reponse: string }[] = [
   {
     question: "Comment trouver des joueurs près de chez moi ?",
     reponse:
-      "Depuis « Mon profil », carte « Lieu de jeu », indiquez votre club de rattachement — un club déjà enregistré par un joueur, ou le vôtre s'il n'est pas encore dans la liste — ou, si vous n'en avez pas, le code postal de votre domicile. Une fois enregistré, le club ou la ville s'affiche seul : les champs restent cachés jusqu'à « Modifier ». Le nom du club et la commune sont visibles dans le classement. Le code postal et les coordonnées ne le sont pas. La distance, arrondie et à vol d'oiseau, n'apparaît que pour un joueur connecté qui a lui aussi indiqué un lieu. Sur l'accueil, la page Classement, et « Lancer un défi », les rayons 10, 25, 50 et 100 km listent les joueurs autour de vous. Ce lieu n'est pas obligatoire pour défier ou pour figurer dans le classement ELO.",
+      "Depuis « Mon profil », carte « Lieu de jeu », indiquez votre club de rattachement — un club déjà enregistré par un joueur, ou le vôtre s'il n'est pas encore dans la liste — ou, si vous n'en avez pas, le code postal de votre domicile. Une fois enregistré, le club ou la ville s'affiche seul : les champs restent cachés jusqu'à « Modifier ». Le nom du club et la commune sont visibles dans le classement. Le code postal et les coordonnées ne le sont pas. La distance, arrondie et à vol d'oiseau, n'apparaît que pour un joueur connecté qui a lui aussi indiqué un lieu. Sur l'accueil, la page Classement, et « Lancer un défi », les rayons 10, 25, 50 et 100 km listent les joueurs autour de vous. Ce lieu est obligatoire pour défier, déclarer un match ou rejoindre un tournoi. Il n'est pas exigé pour apparaître dans le classement ELO.",
   },
   {
     question: "Où se déroulent les matchs ?",
@@ -506,8 +506,9 @@ export default async function AidePage() {
         <p>Depuis « Mon profil », vous pouvez :</p>
         <ul>
           <li>
-            Modifier votre pseudo, prénom, nom et classement fédéral déclaré — chaque champ
-            s&apos;enregistre automatiquement, sans bouton « Enregistrer ».
+            Modifier votre prénom, votre nom et votre classement fédéral déclaré — chaque champ
+            s&apos;enregistre automatiquement, sans bouton « Enregistrer ». Le prénom et le nom sont
+            obligatoires et visibles dans le classement.
           </li>
           <li>
             Ajouter une photo de profil (recadrable, affichée en cercle) : si vous vous êtes
@@ -522,12 +523,13 @@ export default async function AidePage() {
             « Tournois » ci-dessus).
           </li>
           <li>
-            Indiquer votre lieu de jeu, si vous le souhaitez : votre club de rattachement (un club
-            déjà enregistré par un joueur, ou le nom et le code postal du vôtre s&apos;il n&apos;y
-            figure pas encore) ou, sans club, le code postal de votre domicile. Le nom du club et la
-            commune sont publics. Le code postal et les coordonnées restent privés. Une fois le lieu
-            enregistré, il s&apos;affiche clairement et les champs de saisie restent cachés jusqu&apos;à
-            « Modifier ». La distance affichée aux autres joueurs connectés est approximative, à vol
+            Indiquer votre lieu de jeu : votre club de rattachement (un club déjà enregistré par un
+            joueur, ou le nom et le code postal du vôtre s&apos;il n&apos;y figure pas encore) ou, sans
+            club, le code postal de votre domicile. C&apos;est obligatoire pour défier, déclarer un
+            match ou rejoindre un tournoi. Le nom du club et la commune sont publics. Le code postal
+            et les coordonnées restent privés. Une fois le lieu enregistré, il s&apos;affiche clairement
+            et les champs de saisie restent cachés jusqu&apos;à « Modifier ». On peut le remplacer, pas
+            le retirer. La distance affichée aux autres joueurs connectés est approximative, à vol
             d&apos;oiseau. Depuis l&apos;accueil, le classement, et « Lancer un défi », vous pouvez lister les
             joueurs dans un rayon de 10, 25, 50 ou 100 km.
           </li>

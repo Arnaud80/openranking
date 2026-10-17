@@ -4,17 +4,13 @@ import { AutosaveTextField } from "./autosave-text-field";
 import { SectionStatusBadge, SectionStatusError, useSectionStatus, type SaveResult } from "./profile-status";
 
 export function IdentityCard({
-  pseudoInitial,
   prenomInitial,
   nomInitial,
-  savePseudo,
   savePrenom,
   saveNom,
 }: {
-  pseudoInitial: string;
   prenomInitial: string;
   nomInitial: string;
-  savePseudo: (value: string) => Promise<SaveResult>;
   savePrenom: (value: string) => Promise<SaveResult>;
   saveNom: (value: string) => Promise<SaveResult>;
 }) {
@@ -26,11 +22,10 @@ export function IdentityCard({
         <h2 className="section-title">Identité</h2>
         <SectionStatusBadge status={status} />
       </div>
-      <div className="stack-col" style={{ maxWidth: 420, marginTop: 16 }}>
-        <label className="field">
-          <span>Pseudo</span>
-          <AutosaveTextField ariaLabel="Pseudo" defaultValue={pseudoInitial} save={savePseudo} run={run} />
-        </label>
+      <p className="text-note" style={{ margin: "8px 0 16px" }}>
+        Votre prénom et votre nom sont visibles dans le classement.
+      </p>
+      <div className="stack-col" style={{ maxWidth: 420 }}>
         <div className="field-row">
           <label className="field">
             <span>Prénom</span>

@@ -88,9 +88,8 @@ async function cmdCreate() {
     password,
     email_confirm: true,
     user_metadata: {
-      user_name: pseudo,
-      prenom: pseudo,
-      nom: "Tmp",
+      prenom: pseudo.replace(/[^A-Za-zÀ-ÿ]/g, "") || "Joueur",
+      nom: "Temporaire",
       sexe,
       preference_mixite: "peu_importe",
       classement_federal: classement,

@@ -14,8 +14,8 @@ export const QUOTA_IP = 5;
 export const FENETRE_QUOTA_MS = 60 * 60 * 1000;
 
 export type ExpediteurContact = {
-  /** Pseudo du joueur connecté (bug/feedback) — absent pour les types publics. */
-  pseudo?: string;
+  /** Prénom et nom du joueur connecté (bug/feedback) — absent pour les types publics. */
+  nom?: string;
   email: string;
   /** Id du joueur connecté, pour le lien vers son profil dans l'email. */
   userId?: string;
@@ -53,14 +53,14 @@ export function construireEmailContact(
   expediteur: ExpediteurContact,
   origine: string
 ): { sujet: string; html: string; attachments: { filename: string; content: string }[] } {
-  const pseudo = nettoyerSujet(expediteur.pseudo) || nettoyerSujet(expediteur.email);
+  const nomJoueur = nettoyerSujet(expediteur.nom) || nettoyerSujet(expediteur.email);
   let sujet: string;
   switch (d.type) {
     case "bug":
-      sujet = `[Contact] Bug signalé par ${pseudo}`;
+      sujet = `[Contact] Bug signalé par ${nomJoueur}`;
       break;
     case "feedback":
-      sujet = `[Contact] Feedback de ${pseudo}`;
+      sujet = `[Contact] Feedback de ${nomJoueur}`;
       break;
     case "partenariat":
       sujet = `[Contact] Demande de partenariat — ${nettoyerSujet(d.prenom)} ${nettoyerSujet(d.nom)} (${nettoyerSujet(d.societe)})`;
@@ -71,7 +71,7 @@ export function construireEmailContact(
 
   const lignes: string[] = [ligne("Type", LIBELLES_TYPE_CONTACT[d.type])];
   if (d.type === "bug" || d.type === "feedback") {
-    lignes.push(ligne("Joueur", expediteur.pseudo ?? expediteur.email));
+    lignes.push(ligne("Joueur", expediteur.nom ?? expediteur.email));
     lignes.push(ligne("Email", expediteur.email));
     if (expediteur.userId) {
       lignes.push(ligne("Profil", `${origine}/players/${expediteur.userId}`));

@@ -20,13 +20,13 @@ function demandeBug(surcharges: Partial<DemandeContact> = {}): DemandeContact {
 
 describe("construireEmailContact", () => {
   it("construit le sujet de chaque type", () => {
-    const expediteur = { pseudo: "arno80", email: "a@b.fr", userId: "u1" };
+    const expediteur = { nom: "Arnaud Martin", email: "a@b.fr", userId: "u1" };
     expect(construireEmailContact(demandeBug(), expediteur, ORIGINE).sujet).toBe(
-      "[Contact] Bug signalé par arno80"
+      "[Contact] Bug signalé par Arnaud Martin"
     );
     expect(
       construireEmailContact(demandeBug({ type: "feedback" }), expediteur, ORIGINE).sujet
-    ).toBe("[Contact] Feedback de arno80");
+    ).toBe("[Contact] Feedback de Arnaud Martin");
     expect(
       construireEmailContact(
         demandeBug({ type: "partenariat", prenom: "Camille", nom: "Martin", societe: "TC Amiens", email: "c@m.fr" }),
@@ -43,7 +43,7 @@ describe("construireEmailContact", () => {
     ).toBe("[Contact] Message de Camille Martin");
   });
 
-  it("retombe sur l'email quand le pseudo est absent", () => {
+  it("retombe sur l'email quand le nom est absent", () => {
     expect(construireEmailContact(demandeBug(), { email: "a@b.fr", userId: "u1" }, ORIGINE).sujet).toBe(
       "[Contact] Bug signalé par a@b.fr"
     );
@@ -52,7 +52,7 @@ describe("construireEmailContact", () => {
   it("échappe le HTML des valeurs utilisateur et convertit les sauts de ligne", () => {
     const { html } = construireEmailContact(
       demandeBug({ message: "Ligne 1\nLigne 2 <script>alert(1)</script>", page: "/x?a=<b>" }),
-      { pseudo: "arno80", email: "a@b.fr", userId: "u1" },
+      { nom: "Arnaud Martin", email: "a@b.fr", userId: "u1" },
       ORIGINE
     );
     expect(html).not.toContain("<script>");
@@ -73,7 +73,7 @@ describe("construireEmailContact", () => {
   it("inclut le lien du profil du joueur connecté", () => {
     const { html } = construireEmailContact(
       demandeBug(),
-      { pseudo: "arno80", email: "a@b.fr", userId: "abc-123" },
+      { nom: "Arnaud Martin", email: "a@b.fr", userId: "abc-123" },
       ORIGINE
     );
     expect(html).toContain("https://openranking.fr/players/abc-123");
@@ -87,7 +87,7 @@ describe("construireEmailContact", () => {
           { nom: "b.png", dataUrl: "data:image/png;base64,BBBB" },
         ],
       }),
-      { pseudo: "arno80", email: "a@b.fr" },
+      { nom: "Arnaud Martin", email: "a@b.fr" },
       ORIGINE
     );
     expect(attachments).toEqual([

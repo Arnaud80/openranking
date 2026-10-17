@@ -95,7 +95,8 @@ export function LieuJeuCard({
       </div>
       <p className="text-note" style={{ margin: "8px 0 16px" }}>
         Sert à afficher une distance approximative, à vol d&apos;oiseau, et à chercher des joueurs
-        autour de vous. Ce n&apos;est pas obligatoire pour défier, et ce n&apos;est pas un itinéraire.
+        autour de vous. Le club ou la ville est nécessaire pour défier, déclarer un match ou
+        rejoindre un tournoi. Ce n&apos;est pas un itinéraire.
       </p>
       {resumeVisible && enregistre && (
         <div className="lieu-resume">
@@ -304,13 +305,10 @@ export function LieuJeuCard({
         </form>
       )}
 
-      {enregistre && (
+      {enregistre && edition && (
         <div style={{ display: "flex", gap: 16, alignItems: "center", marginTop: 4 }}>
           <button type="button" className="btn-link" onClick={() => setEdition(false)}>
             Annuler
-          </button>
-          <button type="button" className="btn-link" onClick={() => sauver({ ancre: null })}>
-            Retirer ce lieu
           </button>
         </div>
       )}
