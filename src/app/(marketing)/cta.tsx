@@ -12,8 +12,8 @@ export function CtaInscription({ texte }: { texte: string }) {
         Rejoindre Openranking
       </h2>
       <p>{texte}</p>
-      <Link href="/signup" className="pill pill--accent" style={{ marginTop: 8, display: "inline-flex" }}>
-        Créer un compte gratuit
+      <Link href="/login" className="pill pill--accent" style={{ marginTop: 8, display: "inline-flex" }}>
+        Rejoindre gratuitement
       </Link>
     </section>
   );

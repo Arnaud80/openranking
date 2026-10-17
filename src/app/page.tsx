@@ -327,6 +327,16 @@ export default async function HomePage({
           C&apos;est gratuit et sans publicité.
         </p>
       )}
+      {!user && (
+        <div className="page-cta">
+          <Link href="/login" className="pill pill--accent">
+            Rejoindre gratuitement
+          </Link>
+          <Link href="/login#email" className="page-cta-login">
+            J&apos;ai déjà un compte
+          </Link>
+        </div>
+      )}
 
       {searchParams.erreur && (
         <div className="card" style={{ marginBottom: 20, borderColor: "var(--down)" }}>
@@ -488,7 +498,7 @@ export default async function HomePage({
             <FiltresRayon base="/" rayon={rayon} connecte={!!user} className="ranking-filters" />
             {autour && !user && (
               <p className="text-note ranking-note">
-                <Link href={`/login?next=${encodeURIComponent(`/?rayon=${rayon}`)}`}>Connectez-vous</Link> pour
+                <Link href={`/login?next=${encodeURIComponent(`/?rayon=${rayon}`)}`}>Créez un compte</Link> pour
                 voir les joueurs autour de vous.
               </p>
             )}
