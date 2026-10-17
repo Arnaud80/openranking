@@ -3,7 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Archivo } from "next/font/google";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, utilisateurCourant } from "@/lib/supabase/server";
 import { HeaderNav } from "@/components/header-nav";
 import { HeaderMenu } from "@/components/header-menu";
 import { initiales, nomAffiche } from "@/lib/format";
@@ -90,16 +90,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const isProduction = IS_INDEXABLE;
 
   const supabase = createClient();
-  let user = null;
-  try {
-    const {
-      data: { user: fetchedUser },
-    } = await supabase.auth.getUser();
-    user = fetchedUser;
-  } catch {
-    // Session invalide/expirée non rafraîchissable ici (cf. middleware.ts) —
-    // on dégrade en "non connecté" plutôt que de planter toute la page.
-  }
+  const user = await utilisateurCourant();
 
   let nomJoueur: string | null = null;
   let avatarUrl: string | null = null;

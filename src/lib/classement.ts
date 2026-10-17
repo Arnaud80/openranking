@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { deltaDepuisHistorique } from "@/lib/elo";
+import { deltaDepuisHistorique, derniersPointsParProfil } from "@/lib/elo";
 import { nomAffiche } from "@/lib/format";
 import { distancesParUtilisateur } from "@/lib/distances";
 import { getPublicProfiles } from "@/lib/public-profiles";
@@ -57,11 +57,40 @@ export type PointHistoriqueLu = {
  * Si la colonne `elo_avant` n'est pas encore migrée, relit sans elle :
  * les deltas déjà calculables sur deux points restent affichés.
  */
+function pointsDepuisLignes(
+  rows: { sport_profile_id: string; elo_rating: number | string; elo_avant?: number | string | null }[]
+): PointHistoriqueLu[] {
+  return rows.map((h) => ({
+    sportProfileId: h.sport_profile_id,
+    elo: Number(h.elo_rating),
+    eloAvant: h.elo_avant == null ? null : Number(h.elo_avant),
+  }));
+}
+
+/**
+ * Historique borné. `limite` ne garde que les derniers points de chaque
+ * profil (2 suffisent au delta du classement, 12 à la courbe d'accueil) :
+ * la RPC `derniers_points_elo` évite de rapatrier toute la carrière.
+ * Sans la fonction (migration pas encore appliquée), on relit la table
+ * et on tronque ici.
+ */
 export async function lireHistoriqueElo(
   supabase: ReturnType<typeof createClient>,
-  profileIds: string[]
+  profileIds: string[],
+  limite?: number
 ): Promise<PointHistoriqueLu[]> {
   if (profileIds.length === 0) return [];
+
+  if (limite != null) {
+    const rpc = await supabase.rpc("derniers_points_elo", {
+      p_profile_ids: profileIds,
+      p_limite: Math.min(24, Math.max(1, Math.floor(limite))),
+    });
+    if (!rpc.error) return pointsDepuisLignes(rpc.data ?? []);
+    const message = String(rpc.error.message ?? "");
+    const inconnue = rpc.error.code === "PGRST202" || message.includes("derniers_points_elo");
+    if (!inconnue) console.error(rpc.error);
+  }
 
   const avecAvant = await supabase
     .from("elo_history")
@@ -80,19 +109,11 @@ export async function lireHistoriqueElo(
           .in("sport_profile_id", profileIds)
           .order("recorded_at", { ascending: true })
           .order("id", { ascending: true });
-        return (repli.data ?? []).map((h) => ({
-          sportProfileId: h.sport_profile_id as string,
-          elo: Number(h.elo_rating),
-          eloAvant: null as number | null,
-        }));
+        return pointsDepuisLignes(repli.data ?? []);
       })()
-    : (avecAvant.data ?? []).map((h) => ({
-        sportProfileId: h.sport_profile_id as string,
-        elo: Number(h.elo_rating),
-        eloAvant: h.elo_avant == null ? null : Number(h.elo_avant),
-      }));
+    : pointsDepuisLignes(avecAvant.data ?? []);
 
-  return lignes;
+  return limite == null ? lignes : derniersPointsParProfil(lignes, limite);
 }
 
 type LigneRpc = {
@@ -137,16 +158,15 @@ export async function getClassement(offsetDemande: number, taille: number): Prom
   }
   if (!Number.isFinite(total)) total = rows.length;
 
-  // Lecture publique du pseudo/nom/club via get_public_profiles : une
-  // jointure imbriquée classique sur public.users renvoie null pour
-  // quiconque n'est pas soi-même (RLS self-only), cf. supabase/schema.sql.
-  const profils = await getPublicProfiles(rows.map((r) => r.user_id));
-  const distances = await distancesParUtilisateur(rows.map((r) => r.user_id));
-
-  const histo = await lireHistoriqueElo(
-    supabase,
-    rows.map((r) => r.profile_id)
-  );
+  // Profils, distances et deltas sont indépendants une fois la page
+  // connue : les enchaîner ajoutait trois allers-retours à chaque classement.
+  const userIds = rows.map((r) => r.user_id);
+  const profileIds = rows.map((r) => r.profile_id);
+  const [profils, distances, histo] = await Promise.all([
+    getPublicProfiles(userIds),
+    distancesParUtilisateur(userIds),
+    lireHistoriqueElo(supabase, profileIds, 2),
+  ]);
 
   const parProfil = new Map<string, { elo: number; eloAvant: number | null }[]>();
   for (const h of histo) {
@@ -233,11 +253,14 @@ export async function getProximite(rayon: RayonKm): Promise<
   }
 
   const rows = (data ?? []) as LigneProximite[];
-  const profils = await getPublicProfiles(rows.map((r) => r.user_id));
-  const histo = await lireHistoriqueElo(
-    supabase,
-    rows.map((r) => r.profile_id)
-  );
+  const [profils, histo] = await Promise.all([
+    getPublicProfiles(rows.map((r) => r.user_id)),
+    lireHistoriqueElo(
+      supabase,
+      rows.map((r) => r.profile_id),
+      2
+    ),
+  ]);
   const parProfil = new Map<string, { elo: number; eloAvant: number | null }[]>();
   for (const h of histo) {
     const liste = parProfil.get(h.sportProfileId) ?? [];

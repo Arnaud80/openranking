@@ -1,6 +1,7 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
+import { cache } from "react";
+import { createClient, utilisateurCourant } from "@/lib/supabase/server";
 import { getPublicProfiles, type PublicProfile } from "@/lib/public-profiles";
 import { distancesParUtilisateur } from "@/lib/distances";
 import { getDefiPossibilite, type DefiPossibilite } from "@/lib/challenges";
@@ -90,58 +91,64 @@ function lireActivite(data: unknown): JoueurActivite | null {
   };
 }
 
-/**
- * Profil + stats ELO d'un joueur (carte de survol et /players/[id]).
- * "use server" : appelé directement depuis PlayerHoverCard (client
- * component) au survol, sans dupliquer cette logique côté navigateur —
- * même pattern que les autres fonctions de src/lib pour le profil public
- * (get_public_profiles, cf. src/lib/public-profiles.ts).
- */
-export async function getPlayerProfile(userId: string): Promise<PlayerProfile | null> {
+const lireProfilJoueur = cache(async (userId: string): Promise<PlayerProfile | null> => {
   if (!UUID_RE.test(userId)) return null;
   const supabase = createClient();
-  const [profils, { data: auth }] = await Promise.all([getPublicProfiles([userId]), supabase.auth.getUser()]);
+  const [profils, user] = await Promise.all([getPublicProfiles([userId]), utilisateurCourant()]);
   const profile = profils.get(userId);
   if (!profile) return null;
-  const viewerAuthenticated = auth.user != null;
-  const viewerId = auth.user?.id ?? null;
-  const defi = viewerId && viewerId !== userId ? await getDefiPossibilite(viewerId, userId) : null;
-  const distanceKm =
-    viewerId && viewerId !== userId ? ((await distancesParUtilisateur([userId])).get(userId) ?? null) : null;
+  const viewerAuthenticated = user != null;
+  const viewerId = user?.id ?? null;
+  const veutInteraction = viewerId != null && viewerId !== userId;
 
   // Compte anonymisé : ni ELO ni historique à afficher, cf. src/lib/account.ts.
   // Pas de dates non plus : l'inscription et la dernière connexion sont des
   // données personnelles qu'on ne laisse pas sur « Joueur supprimé ».
-  if (profile.is_deleted) return { profile, stats: null, activite: null, viewerAuthenticated, viewerId, defi, distanceKm };
+  if (profile.is_deleted) {
+    const [defi, distances] = await Promise.all([
+      veutInteraction && viewerId ? getDefiPossibilite(viewerId, userId) : null,
+      veutInteraction ? distancesParUtilisateur([userId]) : null,
+    ]);
+    return {
+      profile,
+      stats: null,
+      activite: null,
+      viewerAuthenticated,
+      viewerId,
+      defi,
+      distanceKm: distances?.get(userId) ?? null,
+    };
+  }
 
-  const [{ data: sp }, { data: activiteRows }] = await Promise.all([
-    supabase
-      .from("sport_profiles")
-      .select("elo_rating, elo_k_factor, nb_matchs_joues")
-      .eq("user_id", userId)
-      .eq("sport", "tennis")
-      .maybeSingle(),
-    supabase.rpc("get_joueur_activite", { p_user_id: userId }),
-  ]);
+  const [defi, distances, { data: sp }, { data: activiteRows }, { count: victoires }, { count: defaites }] =
+    await Promise.all([
+      veutInteraction && viewerId ? getDefiPossibilite(viewerId, userId) : null,
+      veutInteraction ? distancesParUtilisateur([userId]) : null,
+      supabase
+        .from("sport_profiles")
+        .select("elo_rating, elo_k_factor, nb_matchs_joues")
+        .eq("user_id", userId)
+        .eq("sport", "tennis")
+        .maybeSingle(),
+      supabase.rpc("get_joueur_activite", { p_user_id: userId }),
+      supabase
+        .from("matches")
+        .select("id", { count: "exact", head: true })
+        .or(`joueur1_id.eq.${userId},joueur2_id.eq.${userId}`)
+        .in("statut", ["valide", "valide_auto"])
+        .eq("vainqueur_id", userId),
+      supabase
+        .from("matches")
+        .select("id", { count: "exact", head: true })
+        .or(`joueur1_id.eq.${userId},joueur2_id.eq.${userId}`)
+        .in("statut", ["valide", "valide_auto"])
+        .not("vainqueur_id", "is", null)
+        .neq("vainqueur_id", userId),
+    ]);
   const activite = lireActivite(activiteRows);
+  const distanceKm = distances?.get(userId) ?? null;
 
   if (!sp) return { profile, stats: null, activite, viewerAuthenticated, viewerId, defi, distanceKm };
-
-  const [{ count: victoires }, { count: defaites }] = await Promise.all([
-    supabase
-      .from("matches")
-      .select("id", { count: "exact", head: true })
-      .or(`joueur1_id.eq.${userId},joueur2_id.eq.${userId}`)
-      .in("statut", ["valide", "valide_auto"])
-      .eq("vainqueur_id", userId),
-    supabase
-      .from("matches")
-      .select("id", { count: "exact", head: true })
-      .or(`joueur1_id.eq.${userId},joueur2_id.eq.${userId}`)
-      .in("statut", ["valide", "valide_auto"])
-      .not("vainqueur_id", "is", null)
-      .neq("vainqueur_id", userId),
-  ]);
 
   return {
     profile,
@@ -158,6 +165,16 @@ export async function getPlayerProfile(userId: string): Promise<PlayerProfile | 
       defaites: defaites ?? 0,
     },
   };
+});
+
+/**
+ * Profil + stats ELO d'un joueur (carte de survol et /players/[id]).
+ * "use server" : appelé directement depuis PlayerHoverCard (client
+ * component) au survol. `cache()` déduplique generateMetadata et la page
+ * dans la même requête ; le survol, lui, reste un appel distinct.
+ */
+export async function getPlayerProfile(userId: string): Promise<PlayerProfile | null> {
+  return lireProfilJoueur(userId);
 }
 
 /** Derniers matchs d'un joueur, toutes origines confondues (défi ou
