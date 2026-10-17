@@ -214,7 +214,7 @@ export default async function TournamentsPage({
                   )
                 ) : (
                   <Link
-                    href={`/login?next=${encodeURIComponent(`/tournaments/${t.id}`)}`}
+                    href={`/signup?next=${encodeURIComponent(`/tournaments/${t.id}`)}`}
                     className="cta cta--primary mt-auto"
                   >
                     Rejoindre le tournoi

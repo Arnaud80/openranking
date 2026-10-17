@@ -7,10 +7,21 @@ import { cheminInterneSur } from "@/lib/safe-redirect";
 
 // X reste retiré (demande produit). Facebook n'est rendu que lorsqu'il est
 // cliquable : en production le bouton grisé « bientôt disponible » disparaît.
-const providers = [
-  { id: "google", label: "Continuer avec Google" },
-  { id: "facebook", label: "Continuer avec Facebook" },
-] as const;
+const providers = ["google", "facebook"] as const;
+
+/** Libellés distincts : la consigne Google est « Sign in » sur la connexion
+ * et « Sign up » sur l'inscription quand les deux pages sont séparées.
+ * « Continuer avec » est réservé à un écran unique qui fait les deux. */
+const libelles = {
+  connexion: {
+    google: "Se connecter avec Google",
+    facebook: "Se connecter avec Facebook",
+  },
+  inscription: {
+    google: "S'inscrire avec Google",
+    facebook: "S'inscrire avec Facebook",
+  },
+} as const;
 
 function lireNext(): string {
   if (typeof window === "undefined") return "/";
@@ -60,12 +71,14 @@ function LogoFacebook() {
 export function AuthOAuth({
   facebookArriveBientot,
   invitation = false,
+  intention,
 }: {
   facebookArriveBientot: boolean;
   invitation?: boolean;
+  intention: keyof typeof libelles;
 }) {
   const supabase = createClient();
-  const visibles = providers.filter((p) => !(p.id === "facebook" && facebookArriveBientot));
+  const visibles = providers.filter((id) => !(id === "facebook" && facebookArriveBientot));
 
   async function handleLogin(provider: "google" | "facebook" | "twitter") {
     await supabase.auth.signInWithOAuth({
@@ -83,10 +96,10 @@ export function AuthOAuth({
           Pour une invitation, utilisez la même adresse que celle qui a reçu le lien.
         </p>
       )}
-      {visibles.map((p) => (
-        <button key={p.id} type="button" className="btn-oauth" onClick={() => handleLogin(p.id)}>
-          {p.id === "google" ? <LogoGoogle /> : <LogoFacebook />}
-          {p.label}
+      {visibles.map((id) => (
+        <button key={id} type="button" className="btn-oauth" onClick={() => handleLogin(id)}>
+          {id === "google" ? <LogoGoogle /> : <LogoFacebook />}
+          {libelles[intention][id]}
         </button>
       ))}
     </div>
@@ -96,13 +109,21 @@ export function AuthOAuth({
 function AuthOAuthDepuisUrl({ facebookArriveBientot }: { facebookArriveBientot: boolean }) {
   const searchParams = useSearchParams();
   const next = cheminInterneSur(searchParams.get("next"));
-  return <AuthOAuth facebookArriveBientot={facebookArriveBientot} invitation={next.startsWith("/i/")} />;
+  return (
+    <AuthOAuth
+      facebookArriveBientot={facebookArriveBientot}
+      invitation={next.startsWith("/i/")}
+      intention="connexion"
+    />
+  );
 }
 
 /** Variante `/login` : le `?next=` n'est connu que dans le navigateur. */
 export function AuthOAuthLogin({ facebookArriveBientot }: { facebookArriveBientot: boolean }) {
   return (
-    <Suspense fallback={<AuthOAuth facebookArriveBientot={facebookArriveBientot} />}>
+    <Suspense
+      fallback={<AuthOAuth facebookArriveBientot={facebookArriveBientot} intention="connexion" />}
+    >
       <AuthOAuthDepuisUrl facebookArriveBientot={facebookArriveBientot} />
     </Suspense>
   );
