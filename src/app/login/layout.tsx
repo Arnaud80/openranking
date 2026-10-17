@@ -5,7 +5,7 @@ import type { Metadata } from "next";
  * layout ne sert qu'à poser les métadonnées.
  */
 export const metadata: Metadata = {
-  title: "Rejoindre",
+  title: "Connexion",
   robots: { index: false, follow: false },
 };
 

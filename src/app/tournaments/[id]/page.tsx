@@ -706,7 +706,7 @@ export default async function TournamentDetailPage({
 
       {!user && (tournoi.type === "ouvert" || viaLienValide) && (
         <Link
-          href={`/login?next=${encodeURIComponent(
+          href={`/signup?next=${encodeURIComponent(
             `/tournaments/${tournoi.id}${viaLienValide ? `?join=${searchParams.join}` : ""}`
           )}`}
           className="cta cta--primary"
