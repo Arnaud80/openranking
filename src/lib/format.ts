@@ -6,18 +6,41 @@ import type { BaremeClassementFederal } from "@/lib/federal-ranking";
 type UserLike = {
   prenom?: string | null;
   nom?: string | null;
-  pseudo?: string | null;
   is_deleted?: boolean | null;
 } | null | undefined;
 
-/** Nom affiché : "Prénom Nom" si connu, sinon le pseudo — ou "Joueur
- * supprimé" pour un compte anonymisé (le pseudo technique restant en base
- * ne doit jamais être montré, cf. src/lib/account.ts). */
+/** Nom affiché : « Prénom Nom », ou « Joueur » tant que les deux manquent.
+ * « Joueur supprimé » pour un compte anonymisé — le pseudo technique restant
+ * en base ne doit jamais être montré (cf. src/lib/account.ts). */
 export function nomAffiche(u: UserLike): string {
   if (!u) return "Joueur";
   if (u.is_deleted) return "Joueur supprimé";
-  if (u.prenom && u.nom) return `${u.prenom} ${u.nom}`;
-  return u.prenom ?? u.pseudo ?? "Joueur";
+  const prenom = u.prenom?.trim();
+  const nom = u.nom?.trim();
+  if (prenom && nom) return `${prenom} ${nom}`;
+  return "Joueur";
+}
+
+const NOM_PERSONNE = /^[\p{L}]+(?:[ '\u2019-][\p{L}]+)*$/u;
+
+/** Prénom ou nom saisi par le joueur : obligatoire, 2 à 60 caractères,
+ * lettres (accents compris), espaces, traits d'union et apostrophes. */
+export function normaliserNomPersonne(
+  valeur: string,
+  champ: "prénom" | "nom"
+): { ok: true; valeur: string } | { ok: false; erreur: string } {
+  const net = valeur.trim().replace(/\s+/g, " ");
+  if (!net) return { ok: false, erreur: `Le ${champ} est obligatoire.` };
+  if (net.length < 2 || net.length > 60) {
+    return { ok: false, erreur: `Le ${champ} doit contenir entre 2 et 60 caractères.` };
+  }
+  if (!NOM_PERSONNE.test(net)) {
+    return {
+      ok: false,
+      erreur: `Le ${champ} ne peut contenir que des lettres, des espaces, des traits d'union et des apostrophes.`,
+    };
+  }
+  return { ok: true, valeur: net };
 }
 
 /** Initiales pour les avatars : "Arnaud Duhamel" → "AD", "arnaud_3f2a" → "AR". */
