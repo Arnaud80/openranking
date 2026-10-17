@@ -16,7 +16,6 @@ const DELAI_ANTI_CLIC_FANTOME_MS = 400;
 export type SearchableJoueur = {
   userId: string;
   nom: string;
-  pseudo: string;
   elo: number;
   classementFederal: string | null;
   sexe?: "F" | "M" | null;
@@ -24,7 +23,7 @@ export type SearchableJoueur = {
   distanceKm?: number | null;
 };
 
-/** Recherche + sélection de joueurs par prénom, nom ou pseudo, avec puces
+/** Recherche + sélection de joueurs par prénom ou nom, avec puces
  * pour la sélection en cours — remplace une liste à cases à cocher qui ne
  * passait pas à l'échelle avec beaucoup de joueurs. En mode `single`, une
  * seule sélection à la fois : choisir un joueur remplace la sélection
@@ -53,8 +52,7 @@ export function PlayerSearchPicker({
       ? joueurs
           .filter(
             (j) =>
-              !selectedSet.has(j.userId) &&
-              (j.nom.toLowerCase().includes(requete) || j.pseudo.toLowerCase().includes(requete))
+              !selectedSet.has(j.userId) && j.nom.toLowerCase().includes(requete)
           )
           .slice(0, 8)
       : [];
@@ -89,7 +87,7 @@ export function PlayerSearchPicker({
         type="text"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        placeholder="Rechercher un joueur (prénom, nom, pseudo)"
+        placeholder="Rechercher un joueur (prénom, nom)"
       />
       {suggestions.length > 0 && (
         <div className="player-pick-list">

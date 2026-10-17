@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { validatePassword } from "@/lib/password";
-import { normaliserPseudoFacebook, optionsClassementFederal } from "@/lib/format";
+import { normaliserNomPersonne, normaliserPseudoFacebook, optionsClassementFederal } from "@/lib/format";
 import { cheminApresConfirmationEmail } from "@/lib/safe-redirect";
 import type { BaremeClassementFederal } from "@/lib/federal-ranking";
 
@@ -41,7 +41,6 @@ export function SignupForm({
 }) {
   const supabase = createClient();
   const options = optionsClassementFederal(bareme);
-  const [pseudo, setPseudo] = useState("");
   const [prenom, setPrenom] = useState("");
   const [nom, setNom] = useState("");
   const [sexe, setSexe] = useState<"F" | "M" | "">("");
@@ -63,12 +62,12 @@ export function SignupForm({
     e.preventDefault();
     setErrors([]);
 
-    const pseudoTrimmed = pseudo.trim();
     const formErrors: string[] = [];
+    const prenomNet = normaliserNomPersonne(prenom, "prénom");
+    const nomNet = normaliserNomPersonne(nom, "nom");
+    if (!prenomNet.ok) formErrors.push(prenomNet.erreur);
+    if (!nomNet.ok) formErrors.push(nomNet.erreur);
 
-    if (!pseudoTrimmed) {
-      formErrors.push("Le pseudo est obligatoire.");
-    }
     if (!sexe) {
       formErrors.push("Le genre est obligatoire.");
     }
@@ -102,28 +101,17 @@ export function SignupForm({
       return;
     }
 
+    if (!prenomNet.ok || !nomNet.ok) return;
+
     setLoading(true);
     try {
-      const { data: disponible, error: rpcError } = await supabase.rpc("pseudo_disponible", {
-        p_pseudo: pseudoTrimmed,
-      });
-      if (rpcError) {
-        setErrors([traduireErreurSupabase(rpcError.message)]);
-        return;
-      }
-      if (!disponible) {
-        setErrors(["Ce pseudo est déjà utilisé."]);
-        return;
-      }
-
       const { error: signUpError } = await supabase.auth.signUp({
         email,
         password,
         options: {
           data: {
-            user_name: pseudoTrimmed,
-            prenom: prenom.trim(),
-            nom: nom.trim(),
+            prenom: prenomNet.valeur,
+            nom: nomNet.valeur,
             sexe,
             preference_mixite: preferenceMixite,
             telephone: telephoneTrim,
@@ -170,30 +158,24 @@ export function SignupForm({
   return (
     <div>
       <h1>Créer un compte</h1>
-      <p>Inscrivez-vous avec votre pseudo, votre email et un mot de passe.</p>
+      <p>
+        Inscrivez-vous avec votre prénom, votre nom, votre email et un mot de passe. Votre nom
+        apparaît dans le classement. Le club ou la ville se renseignent ensuite dans Mon profil.
+      </p>
       <form
         onSubmit={handleSubmit}
         style={{ display: "flex", flexDirection: "column", gap: "0.75rem", maxWidth: 420 }}
       >
         <h2 className="section-title section-title--sm">Identité</h2>
 
-        <label htmlFor="pseudo">Pseudo</label>
-        <input
-          id="pseudo"
-          type="text"
-          value={pseudo}
-          onChange={(e) => setPseudo(e.target.value)}
-          required
-        />
-
         <div className="field-row">
           <label className="field">
-            <span>Prénom (facultatif)</span>
-            <input type="text" value={prenom} onChange={(e) => setPrenom(e.target.value)} />
+            <span>Prénom</span>
+            <input type="text" value={prenom} onChange={(e) => setPrenom(e.target.value)} required />
           </label>
           <label className="field">
-            <span>Nom (facultatif)</span>
-            <input type="text" value={nom} onChange={(e) => setNom(e.target.value)} />
+            <span>Nom</span>
+            <input type="text" value={nom} onChange={(e) => setNom(e.target.value)} required />
           </label>
         </div>
 

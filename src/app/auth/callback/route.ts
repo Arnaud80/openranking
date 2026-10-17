@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { raisonProfilIncomplet } from "@/lib/profil-complet";
 import { cheminInterneSur } from "@/lib/safe-redirect";
 
 export async function GET(request: Request) {
@@ -15,6 +16,23 @@ export async function GET(request: Request) {
       const supabase = createClient();
       const { error } = await supabase.auth.exchangeCodeForSession(code);
       if (!error) {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (user) {
+          const { data: profil } = await supabase
+            .from("users")
+            .select("prenom, nom, ancre_geo")
+            .eq("id", user.id)
+            .maybeSingle();
+          if (raisonProfilIncomplet(profil)) {
+            const dest =
+              next === "/profile" || next.startsWith("/profile?")
+                ? "/profile"
+                : `/profile?next=${encodeURIComponent(next)}`;
+            return NextResponse.redirect(`${origin}${dest}`);
+          }
+        }
         return NextResponse.redirect(`${origin}${next}`);
       }
     } catch {

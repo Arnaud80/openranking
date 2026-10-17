@@ -857,10 +857,10 @@ create policy "Barème fédéral lisible publiquement"
 -- Sans ce trigger, aucune ligne n'est jamais créée dans public.users après
 -- l'authentification OAuth (Google/Facebook/X), ce qui bloque tout le reste
 -- de l'application (profil, défis, tournois dépendent tous de public.users).
--- Le suffixe (fragment de l'id) ne s'applique qu'au repli (aucun user_name
--- fourni, ex: OAuth sans nom d'utilisateur) — quand un pseudo est choisi
--- explicitement (email/mot de passe, vérifié par pseudo_disponible ; ou OAuth
--- avec user_name), il est stocké tel quel.
+-- Le pseudo est technique (`j_` + uuid sans tirets), unique, jamais choisi
+-- ni affiché. L'identité publique est le prénom et le nom : saisis à
+-- l'inscription email, ou repris de Google (`given_name` / `family_name`,
+-- sinon découpe de `name` / `full_name` au premier espace).
 --
 -- Crée aussi le sport_profiles (tennis) dès l'inscription, quel que soit le
 -- moyen utilisé — auparavant seul un passage par /profile (édition du
@@ -872,13 +872,11 @@ create policy "Barème fédéral lisible publiquement"
 -- 1100 (≈ "30/4") : la valeur par défaut quand le classement fédéral n'est
 -- pas communiqué, à tenir synchronisée avec ELO_INITIAL_PAR_DEFAUT côté app.
 --
--- Récupère aussi les autres champs de profil facultatifs saisis dès /signup
+-- Récupère aussi les autres champs de profil saisis dès /signup
 -- (prénom, nom, téléphone, WhatsApp, Facebook, moyen de contact préféré,
--- numéro de licence) — auparavant seuls user_name et classement_federal
--- étaient lus depuis raw_user_meta_data, laissant toutes ces informations à
--- ne saisir qu'après coup depuis /profile alors que la page /profile les
--- attend dès la création du compte. OAuth ne fournit jamais ces clés, elles
--- restent alors null comme avant cette extension.
+-- numéro de licence). Le prénom et le nom sont obligatoires sur le formulaire
+-- email. Google les fournit via given_name / family_name. Le lieu de jeu
+-- n'est pas géocodable ici : il se saisit ensuite depuis /profile.
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -891,6 +889,7 @@ declare
   v_elo_initial numeric;
   v_prenom text;
   v_nom text;
+  v_complet text;
   v_telephone text;
   v_whatsapp text;
   v_facebook text;
@@ -901,19 +900,35 @@ declare
   v_sexe text;
   v_preference_mixite text;
 begin
-  if new.raw_user_meta_data->>'user_name' is not null then
-    v_pseudo := new.raw_user_meta_data->>'user_name';
-  else
-    v_pseudo := split_part(new.email, '@', 1) || '_' || substr(new.id::text, 1, 6);
-  end if;
+  -- Identifiant technique unique. Jamais affiché : l'identité publique est
+  -- le prénom et le nom. On ignore user_name, qu'un client pourrait encore envoyer.
+  v_pseudo := 'j_' || replace(new.id::text, '-', '');
 
   v_classement_federal := nullif(new.raw_user_meta_data->>'classement_federal', '');
 
-  -- Champs de profil facultatifs saisis dès /signup (cf. src/components/signup-form.tsx) —
-  -- OAuth ne les fournit jamais, ils restent alors null comme avant cette
-  -- extension et se saisissent depuis /profile.
-  v_prenom := nullif(new.raw_user_meta_data->>'prenom', '');
-  v_nom := nullif(new.raw_user_meta_data->>'nom', '');
+  -- Prénom et nom : formulaire d'inscription, sinon métadonnées Google.
+  v_prenom := nullif(btrim(new.raw_user_meta_data->>'prenom'), '');
+  v_nom := nullif(btrim(new.raw_user_meta_data->>'nom'), '');
+  if v_prenom is null then
+    v_prenom := nullif(btrim(new.raw_user_meta_data->>'given_name'), '');
+  end if;
+  if v_nom is null then
+    v_nom := nullif(btrim(new.raw_user_meta_data->>'family_name'), '');
+  end if;
+  if v_prenom is null or v_nom is null then
+    v_complet := nullif(btrim(coalesce(
+      new.raw_user_meta_data->>'name',
+      new.raw_user_meta_data->>'full_name'
+    )), '');
+    if v_complet is not null and position(' ' in v_complet) > 1 then
+      if v_prenom is null then
+        v_prenom := split_part(v_complet, ' ', 1);
+      end if;
+      if v_nom is null then
+        v_nom := nullif(btrim(substr(v_complet, length(split_part(v_complet, ' ', 1)) + 2)), '');
+      end if;
+    end if;
+  end if;
   v_telephone := nullif(new.raw_user_meta_data->>'telephone', '');
   v_whatsapp := case
     when (new.raw_user_meta_data->>'whatsapp_meme_numero')::boolean is true then v_telephone
@@ -2261,6 +2276,9 @@ begin
      or new.club is distinct from old.club
      or new.club_id is distinct from old.club_id then
     raise exception 'Le lieu de jeu est enregistré par le serveur';
+  end if;
+  if new.pseudo is distinct from old.pseudo then
+    raise exception 'Le pseudo technique n''est pas modifiable';
   end if;
   return new;
 end;

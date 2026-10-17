@@ -14,6 +14,7 @@ import { acceptChallenge, refuseChallenge } from "@/lib/challenges";
 import { annulerDefiAccepte } from "@/lib/matches";
 import { AnnulerDefiAccepteButton } from "@/components/annuler-defi-accepte-button";
 import { getPublicProfiles } from "@/lib/public-profiles";
+import { MESSAGE_PROFIL_INCOMPLET, raisonProfilIncomplet } from "@/lib/profil-complet";
 import { canonique } from "@/lib/seo";
 import {
   formatDelta,
@@ -98,7 +99,7 @@ async function annulerDefiAccepteDepuisAccueil(formData: FormData) {
 async function chargerAccueilPersonnel(userId: string) {
   const supabase = createClient();
   const [moi, profil, envoyes, propsMatch, recus, matchs, enValidation] = await Promise.all([
-    supabase.from("users").select("pseudo, prenom, classement_federal").eq("id", userId).maybeSingle(),
+    supabase.from("users").select("prenom, nom, ancre_geo, classement_federal").eq("id", userId).maybeSingle(),
     supabase
       .from("sport_profiles")
       .select("id, elo_rating, elo_k_factor, nb_matchs_joues")
@@ -160,7 +161,8 @@ async function chargerAccueilPersonnel(userId: string) {
   ]);
 
   return {
-    prenom: moi.data?.prenom ?? moi.data?.pseudo ?? "joueur",
+    prenom: moi.data?.prenom?.trim() || null,
+    profilIncomplet: raisonProfilIncomplet(moi.data) !== null,
     monClassementFederal: moi.data?.classement_federal ?? null,
     monProfil: p
       ? {
@@ -272,6 +274,7 @@ export default async function HomePage({
     monRang != null && classement ? offsetCentre(monRang, TAILLE_PAGE_ACCUEIL, classement.total) : null;
 
   const prenom = perso?.prenom ?? null;
+  const profilIncomplet = perso?.profilIncomplet ?? false;
   const monProfil = perso?.monProfil ?? null;
   const monPoints = perso?.monPoints ?? [];
   const monHisto = monPoints.map((point) => point.elo);
@@ -311,7 +314,7 @@ export default async function HomePage({
             lui comme pour un moteur) : le H1 public était le mot "Bienvenue".
             Le joueur connecté garde son accueil personnalisé. */}
         <h1 className="page-title">
-          {user ? `Bonjour, ${prenom}` : "Classement ELO du tennis amateur"}
+          {user ? (prenom ? `Bonjour, ${prenom}` : "Bonjour") : "Classement ELO du tennis amateur"}
         </h1>
         <div className="page-head-meta">Saison {annee} · Tennis</div>
       </div>
@@ -328,6 +331,15 @@ export default async function HomePage({
       {searchParams.erreur && (
         <div className="card" style={{ marginBottom: 20, borderColor: "var(--down)" }}>
           <p className="text-note">{searchParams.erreur}</p>
+        </div>
+      )}
+
+      {user && profilIncomplet && (
+        <div className="card" style={{ marginBottom: 20 }}>
+          <p className="text-note">
+            {MESSAGE_PROFIL_INCOMPLET}{" "}
+            <Link href="/profile">Compléter mon profil</Link>
+          </p>
         </div>
       )}
 
@@ -553,12 +565,13 @@ export default async function HomePage({
                   <div className="eyebrow eyebrow--sub">À valider</div>
                   {defisRecus.map((defi: any) => {
                     const challenger = profils.get(defi.challenger_id);
-                    const prenomChallenger = challenger?.prenom ?? challenger?.pseudo ?? "Un joueur";
+                    const nomChallenger =
+                      challenger?.prenom?.trim() && challenger?.nom?.trim() ? nomAffiche(challenger) : "Un joueur";
                     return (
                       <div key={defi.id} className="challenge-inline">
                         <div>
                           <div className="name">
-                            <PlayerHoverCard userId={defi.challenger_id}>{prenomChallenger}</PlayerHoverCard> vous défie
+                            <PlayerHoverCard userId={defi.challenger_id}>{nomChallenger}</PlayerHoverCard> vous défie
                           </div>
                           <div className="expiry">Expire dans {libelleDelaiRestant(defi.expires_at)}</div>
                           {defi.message && <div className="challenge-message">{defi.message}</div>}
@@ -569,7 +582,7 @@ export default async function HomePage({
                             <button
                               type="submit"
                               className="icon-btn icon-btn--accept"
-                              aria-label={`Accepter le défi de ${prenomChallenger}`}
+                              aria-label={`Accepter le défi de ${nomChallenger}`}
                               title="Accepter"
                             >
                               <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -588,7 +601,7 @@ export default async function HomePage({
                             <button
                               type="submit"
                               className="icon-btn icon-btn--refuse"
-                              aria-label={`Refuser le défi de ${prenomChallenger}`}
+                              aria-label={`Refuser le défi de ${nomChallenger}`}
                               title="Refuser"
                             >
                               <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -633,7 +646,8 @@ export default async function HomePage({
                   {defisEnvoyes.map((defi: any) => {
                     const sansAdversaire = !defi.opponent_id;
                     const opponent = sansAdversaire ? undefined : profils.get(defi.opponent_id);
-                    const prenomOpponent = opponent?.prenom ?? opponent?.pseudo ?? "Un joueur";
+                    const prenomOpponent =
+                      opponent?.prenom?.trim() && opponent?.nom?.trim() ? nomAffiche(opponent) : "Un joueur";
                     return (
                       <div key={defi.id} className="challenge-inline challenge-inline--sent">
                         <div>
@@ -670,7 +684,8 @@ export default async function HomePage({
                   {matchsDefiAJouer.map((m: any) => {
                     const adversaireId = m.joueur1_id === user.id ? m.joueur2_id : m.joueur1_id;
                     const adversaire = profils.get(adversaireId);
-                    const prenomAdversaire = adversaire?.prenom ?? adversaire?.pseudo ?? "Un joueur";
+                    const prenomAdversaire =
+                      adversaire?.prenom?.trim() && adversaire?.nom?.trim() ? nomAffiche(adversaire) : "Un joueur";
                     return (
                       <div key={m.id} className="challenge-inline">
                         <div>
@@ -705,7 +720,8 @@ export default async function HomePage({
                   {matchsEnValidation.map((m: any) => {
                     const adversaireId = m.joueur1_id === user.id ? m.joueur2_id : m.joueur1_id;
                     const adversaire = profils.get(adversaireId);
-                    const prenomAdversaire = adversaire?.prenom ?? adversaire?.pseudo ?? "Un joueur";
+                    const prenomAdversaire =
+                      adversaire?.prenom?.trim() && adversaire?.nom?.trim() ? nomAffiche(adversaire) : "Un joueur";
                     const enLitige = m.statut === "litige";
                     const jeDoisReagir = !enLitige && m.propose_par_id !== user.id;
                     return (
