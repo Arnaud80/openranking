@@ -32,7 +32,7 @@ export function ChallengeOpponentForm({
   for (const joueur of joueurs) parId.set(joueur.userId, joueur);
   for (const joueur of proches) {
     const deja = parId.get(joueur.userId);
-    parId.set(joueur.userId, deja ? { ...deja, ...joueur, pseudo: joueur.pseudo || deja.pseudo } : joueur);
+    parId.set(joueur.userId, deja ? { ...deja, ...joueur } : joueur);
   }
   const tous = [...parId.values()];
   const adversaire = parId.get(selected[0] ?? "");

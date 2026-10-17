@@ -11,6 +11,7 @@ import {
 } from "@/lib/invitations";
 import { siteOrigin } from "@/lib/site";
 import { verifierCompatibiliteDefi } from "@/lib/matching-preferences";
+import { raisonProfilIncomplet } from "@/lib/profil-complet";
 import { normaliserMessageDefi } from "@/lib/challenge-message";
 
 function versJoueurCompatibilite(profil: PublicProfile | undefined) {
@@ -148,6 +149,8 @@ export async function getDefiPossibilite(
   if (profils.get(opponentId)?.is_deleted) {
     return { possible: false, raison: "Ce compte a été supprimé." };
   }
+  const incomplet = raisonProfilIncomplet(profils.get(challengerId));
+  if (incomplet) return { possible: false, raison: incomplet };
   if ((defiEnCours ?? 0) > 0 || (matchActif ?? 0) > 0) {
     return { possible: false, raison: "Vous avez déjà un défi ou un match en cours avec ce joueur." };
   }
@@ -215,6 +218,10 @@ export async function createChallenge(params: {
    * avec le défi des deux côtés. */
   message?: string | null;
 }): Promise<CreateChallengeResult> {
+  const profilDemandeur = await getPublicProfiles([params.challengerId]);
+  const incomplet = raisonProfilIncomplet(profilDemandeur.get(params.challengerId));
+  if (incomplet) throw new Error(incomplet);
+
   const message = normaliserMessageDefi(params.message);
 
   let opponentId = params.opponentId?.trim() || null;
@@ -435,6 +442,8 @@ export async function acceptChallenge(challengeId: string, opponentId: string) {
   // mixité de l'un des deux joueurs a pu changer entre-temps, même logique
   // que les plafonds de défis/matchs actifs ci-dessus.
   const profilsAvant = await getPublicProfiles([challenge.challenger_id, challenge.opponent_id]);
+  const incomplet = raisonProfilIncomplet(profilsAvant.get(opponentId));
+  if (incomplet) throw new Error(incomplet);
   const erreurCompatibilite = verifierCompatibiliteDefi(
     versJoueurCompatibilite(profilsAvant.get(challenge.challenger_id)),
     versJoueurCompatibilite(profilsAvant.get(challenge.opponent_id))

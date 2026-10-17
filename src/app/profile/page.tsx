@@ -24,6 +24,7 @@ import { getPlayerRecentMatches } from "@/lib/player-profile";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { libelleFormatJeu } from "@/lib/score";
 import {
+  normaliserNomPersonne,
   normaliserPseudoFacebook,
   nomAffiche,
   formatElo,
@@ -31,27 +32,8 @@ import {
   resultatBadge,
   optionsClassementFederal,
 } from "@/lib/format";
-
-async function modifierPseudo(pseudo: string): Promise<SaveResult> {
-  "use server";
-  const supabase = createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { ok: false, erreur: "Vous n'êtes plus connecté(e)." };
-
-  const p = pseudo.trim();
-  if (!p) return { ok: false, erreur: "Le pseudo ne peut pas être vide." };
-
-  const { error } = await supabase.from("users").update({ pseudo: p }).eq("id", user.id);
-  if (error) {
-    return {
-      ok: false,
-      erreur: error.code === "23505" ? "Ce pseudo est déjà pris." : "Impossible d'enregistrer le pseudo.",
-    };
-  }
-  return { ok: true };
-}
+import { MESSAGE_PROFIL_INCOMPLET, raisonProfilIncomplet } from "@/lib/profil-complet";
+import { cheminInterneSur } from "@/lib/safe-redirect";
 
 async function modifierPrenom(prenom: string): Promise<SaveResult> {
   "use server";
@@ -61,8 +43,14 @@ async function modifierPrenom(prenom: string): Promise<SaveResult> {
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, erreur: "Vous n'êtes plus connecté(e)." };
 
-  const { error } = await supabase.from("users").update({ prenom: prenom.trim() || null }).eq("id", user.id);
+  const net = normaliserNomPersonne(prenom, "prénom");
+  if (!net.ok) return { ok: false, erreur: net.erreur };
+
+  const { error } = await supabase.from("users").update({ prenom: net.valeur }).eq("id", user.id);
   if (error) return { ok: false, erreur: "Impossible d'enregistrer le prénom." };
+  revalidatePath("/profile");
+  revalidatePath("/");
+  revalidatePath("/classement");
   return { ok: true };
 }
 
@@ -74,8 +62,14 @@ async function modifierNom(nom: string): Promise<SaveResult> {
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, erreur: "Vous n'êtes plus connecté(e)." };
 
-  const { error } = await supabase.from("users").update({ nom: nom.trim() || null }).eq("id", user.id);
+  const net = normaliserNomPersonne(nom, "nom");
+  if (!net.ok) return { ok: false, erreur: net.erreur };
+
+  const { error } = await supabase.from("users").update({ nom: net.valeur }).eq("id", user.id);
   if (error) return { ok: false, erreur: "Impossible d'enregistrer le nom." };
+  revalidatePath("/profile");
+  revalidatePath("/");
+  revalidatePath("/classement");
   return { ok: true };
 }
 
@@ -301,24 +295,11 @@ async function enregistrerLieu(saisie: SaisieLieu): Promise<
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, erreur: "Vous n'êtes plus connecté(e)." };
 
-  const admin = createAdminClient();
   if (saisie.ancre === null) {
-    const { error } = await admin
-      .from("users")
-      .update({
-        ancre_geo: null,
-        club: null,
-        club_id: null,
-        code_postal: null,
-        commune: null,
-        latitude: null,
-        longitude: null,
-      })
-      .eq("id", user.id);
-    if (error) return { ok: false, erreur: "Impossible d'effacer le lieu de jeu." };
-    invaliderPagesLieu();
-    return { ok: true, lieu: null };
+    return { ok: false, erreur: "Le club ou la ville est obligatoire." };
   }
+
+  const admin = createAdminClient();
 
   if (saisie.ancre === "club" && "clubId" in saisie) {
     const club = await chargerClub(saisie.clubId);
@@ -426,7 +407,7 @@ export const metadata = { robots: { index: false, follow: false } };
 export default async function ProfilePage({
   searchParams,
 }: {
-  searchParams: { erreur?: string };
+  searchParams: { erreur?: string; next?: string };
 }) {
   const supabase = createClient();
   const {
@@ -454,6 +435,8 @@ export default async function ProfilePage({
   const baremeClassementFederal = await getBaremeClassementFederal();
 
   const nomComplet = nomAffiche(profil);
+  const incomplet = raisonProfilIncomplet(profil);
+  const suite = searchParams.next ? cheminInterneSur(searchParams.next) : null;
 
   // Tiers OAuth liés au compte qui exposent une photo différente de celle
   // actuellement utilisée — proposés comme source alternative dans
@@ -479,6 +462,20 @@ export default async function ProfilePage({
         </div>
       )}
 
+      {incomplet && (
+        <div className="card" style={{ marginBottom: 18 }}>
+          <p className="text-note">{MESSAGE_PROFIL_INCOMPLET}</p>
+        </div>
+      )}
+
+      {suite && suite !== "/profile" && !incomplet && (
+        <div className="card" style={{ marginBottom: 18 }}>
+          <Link href={suite} className="pill pill--primary pill--sm">
+            Continuer
+          </Link>
+        </div>
+      )}
+
       <div className="main-grid">
         <div className="stack-col" style={{ gap: 18 }}>
           <div className="card">
@@ -494,10 +491,8 @@ export default async function ProfilePage({
 
           <div className="card">
             <IdentityCard
-              pseudoInitial={profil?.pseudo ?? ""}
               prenomInitial={profil?.prenom ?? ""}
               nomInitial={profil?.nom ?? ""}
-              savePseudo={modifierPseudo}
               savePrenom={modifierPrenom}
               saveNom={modifierNom}
             />
@@ -571,7 +566,6 @@ export default async function ProfilePage({
               <Avatar url={profil?.avatar_url} nom={nomComplet} size={56} accent />
               <div>
                 <div style={{ fontWeight: 800, fontSize: 17 }}>{nomComplet}</div>
-                <div style={{ fontSize: 13, color: "rgba(255,255,255,0.7)" }}>@{profil?.pseudo}</div>
               </div>
             </div>
             <div

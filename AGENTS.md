@@ -38,7 +38,7 @@ version first.
   That script talks to Auth with the service-role key (`email_confirm: true`, so no Auth SMTP
   mail is sent). Emails are `tmp.<slug>@openranking.invalid` (RFC 2606, non-deliverable).
   Passwords live only in gitignored `.tmp-accounts.json` — never in chat, commits, or docs.
-  `user_metadata` always includes `user_name` (pseudo) and `sexe` (`F`|`M`) so `handle_new_user`
+  `user_metadata` always includes `prenom`, `nom` and `sexe` (`F`|`M`) so `handle_new_user`
   populates matching + sport profile. Play against other tmp accounts or seeded demo UUIDs, not
   against the user's personal account unless they ask. After the test, `node scripts/preprod-temp-account.mjs wipe`
   anonymizes+bans like `deleteAccount` (no hard `auth.admin.deleteUser()`, which would cascade
@@ -182,32 +182,36 @@ sport (tennis) in this iteration; theming is structured for a future multi-sport
 **Auth**: OAuth (Google, Facebook — X supported in code but its login button stays hidden, see
 below) and email/password, both via Supabase Auth. `src/app/login/page.tsx` handles both (OAuth
 buttons + a `signInWithPassword` form);
-`src/app/signup/page.tsx` handles email/password account creation (pseudo/email/password), gated by
-mandatory email confirmation before the account can sign in. `src/app/auth/callback/route.ts`
-exchanges the auth code (OAuth redirect or email confirmation link) for a session and redirects. A
+`src/app/signup/page.tsx` handles email/password account creation (prénom, nom, email, mot de
+passe), gated by mandatory email confirmation before the account can sign in. `src/app/auth/callback/route.ts`
+exchanges the auth code (OAuth redirect or email confirmation link) for a session and redirects
+to `/profile` when the prénom, the nom or the lieu de jeu is still missing (keeping `next`). A
 Postgres trigger (`handle_new_user` in `supabase/schema.sql`) auto-creates the `public.users` row on
 first sign-in, for any auth method — without it, nothing else in the app works since
-challenges/tournaments/matches all reference `public.users`. The stored `pseudo` is whatever
-`user_name` is passed in `raw_user_meta_data` (the signup form sets this to the user's chosen
-pseudo, pre-checked via the `pseudo_disponible` RPC since `public.users` isn't publicly readable);
-only the fallback path (no `user_name` supplied, e.g. some OAuth providers) gets an auto-generated
-`<email-local-part>_<id-fragment>` suffix — don't assume every pseudo is suffixed. Password policy
+challenges/tournaments/matches all reference `public.users`. `users.pseudo` is a technical unique
+value (`j_` + the user id), never chosen and never shown — including the `deleted_…` value set by
+account anonymisation. The public name is `nomAffiche()` : « Prénom Nom », or « Joueur » until both
+are set. Email signup sends `prenom` and `nom`. Google fills them from `given_name` /
+`family_name` (or a split of `name` / `full_name`). A challenge, a declared match or a tournament
+registration is refused until the prénom, the nom and an ancre (`club` or `domicile`) are set
+(`raisonProfilIncomplet`). Password policy
 (12+ chars, upper/lower/digit/special) lives in `src/lib/password.ts`, unit-tested.
 
-**`/signup` collects the same profile fields `/profile` edits, not just pseudo/email/password**
-(`src/components/signup-form.tsx`, extended 2026-08-06) — prénom, nom, téléphone, WhatsApp (same
+**`/signup` collects the same profile fields `/profile` edits, except the lieu de jeu**
+(`src/components/signup-form.tsx`) — prénom and nom are required, plus optional téléphone, WhatsApp (same
 "même numéro" checkbox as `CoordonneesAutosave`, not a separate field), pseudo Facebook, moyen de
-contact préféré, and numéro de licence, in addition to the pre-existing classement fédéral
-selector. All of these are optional except pseudo/email/password, same as on `/profile`. Everything
+contact préféré, and numéro de licence, in addition to the classement fédéral
+selector. Email and password are required too. The lieu (club or ville) is collected on `/profile`
+after the session exists, because `handle_new_user()` cannot geocode. Everything else
 is passed through `signUp()`'s `options.data` (snake_case keys: `prenom`, `nom`, `telephone`,
-`whatsapp_meme_numero`, `facebook`, `contact_prefere`, `numero_licence`, alongside the pre-existing
-`user_name`/`classement_federal`) and picked up by `handle_new_user()` (`schema.sql`, migration
-`016_signup_profile_fields.sql`) at account-creation time — **not** written after the fact via a
+`whatsapp_meme_numero`, `facebook`, `contact_prefere`, `numero_licence`, `classement_federal`)
+and picked up by `handle_new_user()` (`schema.sql`, migration
+`016_signup_profile_fields.sql`, names extended by `038_identite_prenom_nom.sql`) at account-creation time — **not** written after the fact via a
 `/profile`-style Server Action, since at signup there is no session yet to call one with. The
 client-side contact-preference guard in `SignupForm` (reject submission if `contact_prefere` points
 at an empty field) mirrors `modifierCoordonnees`'s guard on `/profile` — kept in sync if that guard
-changes. OAuth never supplies any of these keys, so OAuth accounts still get `null` for all of them,
-same as before this change; they remain editable from `/profile` either way. `whatsapp` is derived
+changes. Google supplies `given_name` / `family_name` (not the signup keys); other OAuth providers
+still get null names until `/profile`. `whatsapp` is derived
 server-side in the trigger from `telephone` + `whatsapp_meme_numero`, never sent as its own value —
 same rule as `modifierCoordonnees`.
 
@@ -993,7 +997,7 @@ per-design-handoff two-column layout with a **per-card** status — the version 
 every editable field writes through to the server on its own — debounced (~700ms) while typing plus
 an immediate flush on blur for text fields, immediately on click for the contact-preference pills
 and the WhatsApp checkbox — via `src/components/autosave-text-field.tsx` (single-field text inputs:
-pseudo, prénom, nom, classement fédéral, numéro de licence, each its own "use server" action in
+prénom, nom, classement fédéral, numéro de licence, each its own "use server" action in
 `page.tsx` returning `{ok:true} | {ok:false, erreur}` instead of the old FormData-based actions) and
 `src/components/coordonnees-autosave.tsx` (téléphone/WhatsApp checkbox/Facebook/`contact_prefere`
 saved as **one** group, not four independent fields — the `contact_prefere` guard needs to see all
@@ -1001,7 +1005,7 @@ four values together, cf. below). Status tracking is a plain hook, not a shared 
 `useSectionStatus()` (`src/components/profile-status.tsx`) is called once per **card** — inside
 `IdentityCard`, inside `CoordonneesAutosave`, inside `LicenseCard` — and its `run` wrapper is handed
 down to each `AutosaveTextField` in that card as a prop, so several fields in the same card (e.g.
-pseudo + prénom + nom) share one status via a saving-counter (not a boolean): the card only flips
+prénom + nom) share one status via a saving-counter (not a boolean): the card only flips
 back to "✓ Sauvegardé" once the *last* in-flight save settles, and an error stays shown until a new
 attempt succeeds. `SectionStatusBadge` renders next to that card's own `<h2>` (via `.card-head-row`,
 idle → nothing, saving → "Enregistrement…", saved → "✓ Sauvegardé", error → "Erreur
@@ -1479,7 +1483,7 @@ real OAuth identity behind them, so they can't actually be used to log in — th
 the ranking/UI, not for auth testing.
 
 **Lieu de jeu** (2026-09-28, migration `033_ancre_geographique.sql`, catalogue interne en
-`034_clubs_internes.sql`) : ancre facultative sur `public.users` — `ancre_geo` (`club` |
+`034_clubs_internes.sql`, obligatoire depuis `038_identite_prenom_nom.sql`) : ancre sur `public.users` — `ancre_geo` (`club` |
 `domicile`), `club_id`, `code_postal`, `commune`, `latitude`, `longitude`. Plus de `geo_source`
 ni d'`installation_id` : le répertoire externe a été retiré, la qualité des fiches ne convenait
 pas. Saisie uniquement sur `/profile` (`LieuJeuCard` + action `enregistrerLieu`) : le formulaire
@@ -1488,14 +1492,17 @@ latitude envoyée par le navigateur ne serait pas fiable. Le client envoie l'uui
 dans `public.clubs`, ou un nom de club + code postal, ou un code postal de domicile, plus
 éventuellement le code INSEE si plusieurs communes partagent le code postal. `resoudreLieu`
 (`src/lib/geocodage.ts`) n'appelle que `geo.api.gouv.fr/communes?codePostal=` et stocke le
-centroïde. `rechercherClubs` / `assurerClub` / `chargerClub` (`src/lib/clubs.ts`) lisent et
+centroïde. Un défi, un match déclaré ou une inscription à un tournoi est refusé tant que
+l'ancre, le prénom et le nom manquent (`raisonProfilIncomplet`). « Retirer ce lieu » n'existe
+plus : on remplace le club ou la ville, on ne l'efface pas (`enregistrerLieu` refuse `ancre: null`).
+`rechercherClubs` / `assurerClub` / `chargerClub` (`src/lib/clubs.ts`) lisent et
 écrivent le catalogue via `createAdminClient()` — le module ne doit pas être importé par un
 composant client. La recherche est un `ilike` sur `nom_normalise` (`cleNomClub` : minuscules,
 sans accents ; `normaliserRechercheClub` retire `%`, `_` et la virgule). Un nom saisi à la main
 fait un insert `on conflict (nom_normalise, code_postal, commune) do nothing` : la première
 graphie et le premier point restent. L'écriture du bloc joueur passe par `createAdminClient()`
 et uniquement pour `auth.uid()`. `trg_protege_user` interdit à un joueur d'écrire latitude,
-longitude, `ancre_geo`, `code_postal`, `commune`, `club` et `club_id` ; le service-role passe.
+longitude, `ancre_geo`, `code_postal`, `commune`, `club`, `club_id` et `pseudo` ; le service-role passe.
 `users.club` reste le texte public. Contrainte `users_ancre_geo_coherente` : ancre nulle ⇒ pas
 de code postal, commune, coordonnées ni `club_id` (le texte `club` peut rester) ; ancre `club`
 ⇒ nom, `club_id`, code postal, commune, coordonnées en France et pas (0, 0) ; ancre `domicile`
@@ -1525,8 +1532,8 @@ côté page (déjà engagés et mixité exclus), du plus proche au plus loin, da
 matchs). Un clic sur la ligne choisit l'adversaire ; le lien du nom garde la fiche et la carte.
 Sans ancre, le bloc renvoie vers `/profile`. JSON-LD `memberOf` =
 nom du club seul. Pas de carte : publier un point. Sur `/profile`, un lieu déjà enregistré
-s'affiche seul (club ou ville) avec « Modifier » ; les champs restent cachés. « Retirer ce lieu »
-n'apparaît que dans ce panneau. `scripts/preprod-ancres-aleatoires.mjs` pose
+s'affiche seul (club ou ville) avec « Modifier » ; les champs restent cachés. Le lieu ne se retire
+pas. `scripts/preprod-ancres-aleatoires.mjs` pose
 des ancres de test sur la préprod seulement (refus si l'URL n'est pas `dldrcvloqomuyovbwcem`) ;
 ne pas l'exécuter contre la production. Idées hors livraison : filtre ELO dans le rayon, badge
 même club, itinéraire routier.
@@ -1793,7 +1800,7 @@ redirect `?erreur=` perdrait la saisie et les captures). Les deux libs sont test
   (`validerDemandeContact` côté client ET dans l'action), et `verifierQuotaIp` (5/h par IP via
   `x-forwarded-for`) — **best-effort en serverless** : Map en mémoire par instance lambda, remise à
   zéro aux cold starts ; pas de Redis/KV tant que le besoin réel ne le justifie pas.
-- **Expéditeur** : pour bug/feedback, pseudo/email lus **en base côté serveur** depuis la session
+- **Expéditeur** : pour bug/feedback, prénom, nom et email lus **en base côté serveur** depuis la session
   (jamais un champ du formulaire) ; pour partenariat/autre, l'email saisi est validé (regex +
   longueur + rejet `\r\n`). `Reply-To` = email de l'expéditeur pour répondre directement.
 - **Captures d'écran du bug = pièces jointes Resend en base64**, pas de bucket Storage

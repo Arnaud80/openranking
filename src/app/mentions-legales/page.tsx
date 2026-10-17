@@ -44,14 +44,15 @@ export default function MentionsLegalesPage() {
 
       <h2>Données personnelles</h2>
       <p>
-        La création d&apos;un compte implique la collecte de votre pseudo, email, et
-        éventuellement de votre classement fédéral déclaré, afin de calculer votre classement ELO
-        et de vous permettre de défier d&apos;autres joueurs. Vous pouvez également renseigner, de
-        façon facultative, un numéro de téléphone, un contact WhatsApp et un profil Facebook,
-        afin que vos partenaires de jeu puissent vous contacter. Vous pouvez aussi, toujours
-        facultativement, indiquer un lieu de jeu depuis « Mon profil » : le nom et le code postal
-        de votre club de rattachement, ou, si vous n&apos;avez pas de club, le code postal de votre
-        domicile (jamais une adresse de rue, jamais la position de votre téléphone). Ce code postal
+        La création d&apos;un compte implique la collecte de votre prénom, de votre nom, de votre
+        email, et éventuellement de votre classement fédéral déclaré, afin de calculer votre
+        classement ELO et de vous permettre de défier d&apos;autres joueurs. Vous pouvez également
+        renseigner, de façon facultative, un numéro de téléphone, un contact WhatsApp et un profil
+        Facebook, afin que vos partenaires de jeu puissent vous contacter. Vous indiquez aussi un
+        lieu de jeu depuis « Mon profil » : le nom et le code postal de votre club de rattachement,
+        ou, si vous n&apos;avez pas de club, le code postal de votre domicile (jamais une adresse de
+        rue, jamais la position de votre téléphone). Ce lieu est nécessaire pour défier, déclarer
+        un match ou rejoindre un tournoi. Ce code postal
         sert à retrouver la commune et un point approximatif, le centre de la commune. Les clubs
         proposés dans le profil sont ceux déjà enregistrés par les joueurs, pas un annuaire
         externe. La distance affichée
@@ -96,7 +97,7 @@ export default function MentionsLegalesPage() {
       </ul>
       <h2>Visibilité publique de votre profil</h2>
       <p>
-        Openranking est un classement public : votre profil de joueur (nom ou pseudo affiché, photo
+        Openranking est un classement public : votre profil de joueur (prénom et nom, photo
         si vous en avez ajouté une, nom du club s&apos;il est renseigné, commune du lieu de jeu,
         genre, classement ELO, date d&apos;inscription, date de
         dernière connexion et historique des matchs terminés)
