@@ -5,15 +5,7 @@ import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { cheminInterneSur } from "@/lib/safe-redirect";
-
-// X reste retiré temporairement (demande produit) — le handler handleLogin()
-// gère toujours ce provider, il suffit de le remettre ici. Facebook a été
-// réactivé le 03/08/2026 une fois l'app Facebook configurée côté Meta for
-// Developers + Supabase Auth (cf. AGENTS.md/README pour la config).
-const providers = [
-  { id: "google", label: "Continuer avec Google" },
-  { id: "facebook", label: "Continuer avec Facebook" },
-] as const;
+import { AuthOAuthLogin } from "@/components/auth-oauth";
 
 function traduireErreurSupabase(message: string): string {
   if (message.includes("Invalid login credentials")) {
@@ -46,19 +38,13 @@ function CallbackError() {
 function lireNext(): string {
   if (typeof window === "undefined") return "/";
   // Validé : seul un chemin interne est accepté (cf. faille M1, open redirect).
-  // Un `?next=https://evil.com` non filtré déclencherait une navigation dure
-  // hors du site après une connexion réussie sur le vrai domaine.
   return cheminInterneSur(new URLSearchParams(window.location.search).get("next"));
 }
 
 /**
  * `facebookArriveBientot` (cf. `src/app/login/page.tsx`, `IS_INDEXABLE`) :
- * demande produit du 2026-09-13 — Facebook reste fonctionnel en préprod (pour
- * continuer les tests/la config Meta) mais s'affiche désactivé avec un
- * libellé "bientôt disponible" en production, sans supprimer le bouton ni le
- * retirer de `providers` (qui contrôle uniquement quels boutons existent,
- * cf. AGENTS.md — pas s'ils sont cliquables). Repasser ce booléen à `false`
- * (ou retirer la prop) le jour où la mise en production est validée.
+ * en production Facebook n'est pas rendu. En préprod le bouton reste
+ * cliquable. Le libellé dit « Se connecter » : la création de compte est sur /signup.
  */
 export function LoginForm({ facebookArriveBientot }: { facebookArriveBientot: boolean }) {
   const supabase = createClient();
@@ -67,15 +53,6 @@ export function LoginForm({ facebookArriveBientot }: { facebookArriveBientot: bo
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-
-  async function handleLogin(provider: "google" | "facebook" | "twitter") {
-    await supabase.auth.signInWithOAuth({
-      provider,
-      options: {
-        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(lireNext())}`,
-      },
-    });
-  }
 
   async function handlePasswordLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -101,13 +78,17 @@ export function LoginForm({ facebookArriveBientot }: { facebookArriveBientot: bo
         <CallbackError />
       </Suspense>
 
+      <AuthOAuthLogin facebookArriveBientot={facebookArriveBientot} />
+
+      <p className="auth-sep">ou</p>
+
       <form
         onSubmit={handlePasswordLogin}
         style={{ display: "flex", flexDirection: "column", gap: "0.75rem", maxWidth: 320 }}
       >
-        <label htmlFor="email">Email</label>
+        <label htmlFor="login-email">Email</label>
         <input
-          id="email"
+          id="login-email"
           type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
@@ -129,30 +110,12 @@ export function LoginForm({ facebookArriveBientot }: { facebookArriveBientot: bo
           {loading ? "Connexion en cours…" : "Se connecter"}
         </button>
       </form>
-      <p style={{ marginTop: "0.5rem" }}>
+      <p style={{ marginTop: "0.75rem" }}>
         Pas encore de compte ?{" "}
         <Suspense fallback={<Link href="/signup">Créer un compte</Link>}>
           <LienSignup />
         </Suspense>
       </p>
-
-      <p style={{ marginTop: "1.5rem" }}>Ou choisissez votre méthode de connexion :</p>
-      <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", maxWidth: 320 }}>
-        {providers.map((p) => {
-          const desactive = p.id === "facebook" && facebookArriveBientot;
-          return (
-            <button
-              key={p.id}
-              className="btn-primary"
-              onClick={() => handleLogin(p.id)}
-              disabled={desactive}
-              title={desactive ? "Arrive bientôt" : undefined}
-            >
-              {desactive ? `${p.label} (bientôt disponible)` : p.label}
-            </button>
-          );
-        })}
-      </div>
     </div>
   );
 }

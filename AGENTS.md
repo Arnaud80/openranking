@@ -197,32 +197,37 @@ registration is refused until the prénom, the nom and an ancre (`club` or `domi
 (`raisonProfilIncomplet`). Password policy
 (12+ chars, upper/lower/digit/special) lives in `src/lib/password.ts`, unit-tested.
 
-**`/signup` collects the same profile fields `/profile` edits, except the lieu de jeu**
-(`src/components/signup-form.tsx`) — prénom and nom are required, plus optional téléphone, WhatsApp (same
-"même numéro" checkbox as `CoordonneesAutosave`, not a separate field), pseudo Facebook, moyen de
-contact préféré, and numéro de licence, in addition to the classement fédéral
-selector. Email and password are required too. The lieu (club or ville) is collected on `/profile`
-after the session exists, because `handle_new_user()` cannot geocode. Everything else
-is passed through `signUp()`'s `options.data` (snake_case keys: `prenom`, `nom`, `telephone`,
-`whatsapp_meme_numero`, `facebook`, `contact_prefere`, `numero_licence`, `classement_federal`)
-and picked up by `handle_new_user()` (`schema.sql`, migration
-`016_signup_profile_fields.sql`, names extended by `038_identite_prenom_nom.sql`) at account-creation time — **not** written after the fact via a
-`/profile`-style Server Action, since at signup there is no session yet to call one with. The
-client-side contact-preference guard in `SignupForm` (reject submission if `contact_prefere` points
-at an empty field) mirrors `modifierCoordonnees`'s guard on `/profile` — kept in sync if that guard
-changes. Google supplies `given_name` / `family_name` (not the signup keys); other OAuth providers
-still get null names until `/profile`. `whatsapp` is derived
-server-side in the trigger from `telephone` + `whatsapp_meme_numero`, never sent as its own value —
-same rule as `modifierCoordonnees`.
+**`/signup` collects identity, not the whole profile** (`src/components/signup-form.tsx`) —
+prénom, nom, genre and mixité preference are required, plus email, password and an optional
+classement fédéral (starting ELO, and the rating used when claiming a match invitation). Téléphone,
+WhatsApp, pseudo Facebook, moyen de contact préféré and numéro de licence are filled later on
+`/profile`, where they already autosave. The lieu (club or ville) stays on `/profile` too, because
+`handle_new_user()` cannot geocode. The page title is « Créer un compte ». A lead sentence sits
+above the buttons (« Un clic sur l'un de ces boutons crée votre compte. Vous indiquerez ensuite
+votre club ou votre ville. ») — it does not name a provider, so Facebook and later X stay covered.
+The buttons themselves say « S'inscrire avec Google » / « S'inscrire avec Facebook ».
+`signInWithOAuth` creates the account if none exists. The email path still passes
+`prenom`, `nom`, `sexe`, `preference_mixite` and `classement_federal` through `signUp()`'s
+`options.data`, picked up by `handle_new_user()` (`schema.sql`, migration
+`016_signup_profile_fields.sql`, names extended by `038_identite_prenom_nom.sql`) — **not** written
+after the fact via a `/profile`-style Server Action, since at signup there is no session yet. The
+trigger still accepts the old contact keys if they are present; the form no longer sends them.
+Google supplies `given_name` / `family_name` (not the signup keys); other OAuth providers still get
+null names until `/profile`. `whatsapp` is derived server-side in the trigger from `telephone` +
+`whatsapp_meme_numero` when those keys are sent (profile save, not signup).
 
 **Login page shows a subset of the OAuth providers `handleLogin()` supports**: the `providers`
-array in `src/components/login-form.tsx` — not the `handleLogin(provider: "google" | "facebook" |
+array in `src/components/auth-oauth.tsx` — not the `handleLogin(provider: "google" | "facebook" |
 "twitter")` handler itself, which is provider-agnostic and already correct for all three — is
 what decides which buttons exist at all. Facebook and X were both hidden 2026-07-19 ("demande
 produit : ne conserver que Google + email/mot de passe pour le moment"); Facebook was re-added to
 the array 2026-08-03 once its Meta for Developers app was configured (X stays hidden, same reason,
 until a similar product decision reverses it). Re-enabling a hidden provider is a one-line change
-to that array — the handler and `/auth/callback` need no change.
+to that array — the handler and `/auth/callback` need no change. Both `/login` and `/signup` render
+this component, Google first. Labels follow Google's branding for two separate pages: « Se connecter
+avec Google » on `/login`, « S'inscrire avec Google » on `/signup`. « Continuer avec » is for a
+single combined screen and is not used. The sentence that the click creates the account lives only
+on `/signup`.
 
 **`/login` is a thin Server Component (`src/app/login/page.tsx`) rendering the client
 `LoginForm`** (`src/components/login-form.tsx`, split out 2026-09-13, same server/client pattern as
@@ -231,12 +236,20 @@ to that array — the handler and `/auth/callback` need no change.
 `facebookArriveBientot`: a Client Component can't read this reliably itself (`VERCEL_ENV` isn't
 prefixed `NEXT_PUBLIC_`, so it's stripped from the browser bundle). **Facebook stays in
 `providers` (the button still exists and is fully functional in préprod, for continued Meta/Supabase
-testing) but renders `disabled` with a "(bientôt disponible)" label in production** — product
-decision 2026-09-13, Facebook not ready for real users yet. Google is never affected. Don't confuse
-this with the `providers` array above: that one controls whether a button *exists at all* (a static,
-manually-flipped decision); `facebookArriveBientot` controls whether an *existing* button is
-clickable, computed automatically from the environment — re-enabling Facebook in production means
-removing the `facebookArriveBientot` gating in `LoginForm`, not touching `providers`.
+testing) but is not rendered in production** — product decision 2026-09-13, Facebook not ready for
+real users yet; a disabled « bientôt disponible » button next to Google made the OAuth path look
+unfinished. Google is never affected. Don't confuse this with the `providers` array above: that one
+controls whether a button *exists at all* (a static, manually-flipped decision); `facebookArriveBientot`
+controls whether an *existing* button is shown, computed automatically from the environment —
+re-enabling Facebook in production means removing the `facebookArriveBientot` gating in `AuthOAuth`,
+not touching `providers`. The page title is « Connexion ». Email sign-in sits under a plain « ou »
+divider, and « Pas encore de compte ? Créer un compte » keeps `next` when it points at `/signup`.
+The header accent pill « Rejoindre » goes to `/signup`; the ghost pill « Se connecter » goes to
+`/login` (same pair in the ☰ menu). Under 700px « Se connecter » leaves the bar and stays in the
+menu; « Rejoindre » stays visible. The homepage does not repeat those two actions. Anonymous
+create/join links (autour de moi, « Rejoindre le tournoi », marketing CTA) go to `/signup?next=`;
+protected-page redirects stay on `/login`. An invitation `?next=/i/…` adds a line asking to use the
+address that received the link, because claim matches `invited_email`.
 
 **Facebook OAuth app configuration is entirely dashboard-side, nothing in `.env`** — mirrors the
 SMTP setup below in spirit. One Facebook app (developers.facebook.com) covers **both** Supabase

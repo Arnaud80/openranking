@@ -327,7 +327,6 @@ export default async function HomePage({
           C&apos;est gratuit et sans publicité.
         </p>
       )}
-
       {searchParams.erreur && (
         <div className="card" style={{ marginBottom: 20, borderColor: "var(--down)" }}>
           <p className="text-note">{searchParams.erreur}</p>
@@ -488,7 +487,7 @@ export default async function HomePage({
             <FiltresRayon base="/" rayon={rayon} connecte={!!user} className="ranking-filters" />
             {autour && !user && (
               <p className="text-note ranking-note">
-                <Link href={`/login?next=${encodeURIComponent(`/?rayon=${rayon}`)}`}>Connectez-vous</Link> pour
+                <Link href={`/signup?next=${encodeURIComponent(`/?rayon=${rayon}`)}`}>Créez un compte</Link> pour
                 voir les joueurs autour de vous.
               </p>
             )}

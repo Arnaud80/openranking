@@ -162,9 +162,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 </form>
               </span>
             ) : (
-              <Link href="/login" className="header-action">
-                Se connecter
-              </Link>
+              <>
+                <Link href="/signup" className="header-action header-action--accent">
+                  Rejoindre
+                </Link>
+                <Link href="/login" className="header-action header-action--login">
+                  Se connecter
+                </Link>
+              </>
             )}
             <HeaderMenu>
               <summary className="header-menu-btn" aria-label="Menu">
@@ -177,7 +182,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                     <button type="submit">Déconnexion</button>
                   </form>
                 ) : (
-                  <Link href="/login">Se connecter</Link>
+                  <>
+                    <Link href="/signup">Rejoindre</Link>
+                    <Link href="/login">Se connecter</Link>
+                  </>
                 )}
               </div>
             </HeaderMenu>
