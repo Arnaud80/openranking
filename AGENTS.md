@@ -890,6 +890,17 @@ row (so the K-factor is the one actually used) and a single pair of pre-match ra
 reproduces both stored results. An ambiguous or incomplete row stays null and the column
 keeps "—".
 
+**Lecture bornée de l'historique** (migration `037_index_et_historique_elo.sql`) : le classement
+n'a besoin que des 2 derniers points (`elo_avant` du dernier, sinon l'écart avec le précédent) et
+la courbe d'accueil des 12 derniers. `derniers_points_elo(uuid[], int)` est `security invoker`
+(la table est déjà lisible publiquement), plafonnée à 500 profils et 24 points, et renvoie les
+points du plus ancien au plus récent dans cette fenêtre. `lireHistoriqueElo` l'appelle et, si la
+fonction n'est pas encore déployée, relit `elo_history` puis tronque. La même migration indexe
+le tri du classement tennis (`sport_profiles (elo_rating desc, user_id) where sport = 'tennis'`),
+l'historique (`elo_history (sport_profile_id, recorded_at desc, id desc)`), les deux joueurs d'un
+match, `matches.tournament_id` / `challenge_id` / `vainqueur_id`, `tournament_participants.user_id`,
+`tournaments.organisateur_id`, et les invitations en attente (`invitations (created_by_id, kind)`).
+
 **Security hardening — migration `019_security_hardening.sql` (2026-08-30)**: a full security audit
 found and closed a class of authorization bypasses. The headline was **C1** (anonymous RPC bypass,
 see the batch section above) but the migration also: made the `sport_profiles` UPDATE column-safe

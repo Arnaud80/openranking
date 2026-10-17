@@ -134,6 +134,11 @@ create table public.sport_profiles (
   unique (user_id, sport)
 );
 
+-- Tri du classement public (elo desc, user_id) pour le sport tennis.
+create index sport_profiles_tennis_classement_idx
+  on public.sport_profiles (elo_rating desc, user_id)
+  where sport = 'tennis';
+
 -- Historique ELO pour le graphique de progression
 create table public.elo_history (
   id uuid primary key default uuid_generate_v4(),
@@ -145,6 +150,10 @@ create table public.elo_history (
   match_id uuid, -- référence logique vers matches.id (pas de FK stricte pour permettre litige/annulation)
   recorded_at timestamptz not null default now()
 );
+
+-- Derniers points d'un profil (delta du classement, courbe d'accueil).
+create index elo_history_profile_recorded_idx
+  on public.elo_history (sport_profile_id, recorded_at desc, id desc);
 
 -- Table de correspondance classement fédéral (tennis FFT) -> ELO initial
 -- Barème indicatif à ajuster ; sert de référence lors de la création du sport_profile.
@@ -271,6 +280,7 @@ create table public.tournaments (
 );
 
 create index tournaments_club_id_idx on public.tournaments (club_id) where club_id is not null;
+create index tournaments_organisateur_id_idx on public.tournaments (organisateur_id);
 
 -- Poules d'un tournoi au format 'poule' — une ligne par poule, référencée par
 -- tournament_participants.pool_id et matches.pool_id.
@@ -280,6 +290,8 @@ create table public.tournament_pools (
   nom text not null,
   ordre integer not null default 0
 );
+
+create index tournament_pools_tournament_id_idx on public.tournament_pools (tournament_id);
 
 create table public.tournament_participants (
   tournament_id uuid not null references public.tournaments(id) on delete cascade,
@@ -292,6 +304,10 @@ create table public.tournament_participants (
   joined_at timestamptz not null default now(),
   primary key (tournament_id, user_id)
 );
+
+-- La clé primaire commence par tournament_id. Les « mes tournois » filtrent
+-- par user_id seul.
+create index tournament_participants_user_id_idx on public.tournament_participants (user_id);
 
 -- Invitations à un tournoi privé : par sélection d'un joueur déjà inscrit sur
 -- openRanking, par email (joueur non encore inscrit, invité via l'API admin
@@ -320,6 +336,7 @@ create unique index tournament_invites_unique_user on public.tournament_invites
   (tournament_id, invited_user_id) where channel = 'joueur' and invited_user_id is not null;
 create unique index tournament_invites_unique_email on public.tournament_invites
   (tournament_id, invited_email) where channel = 'email';
+create index tournament_invites_tournament_id_idx on public.tournament_invites (tournament_id);
 
 -- Invitations d'un non-inscrit (défi, email de tournoi, ou proposition de
 -- score d'un match déjà joué) : jeton opaque, landing /i/[token]. Le lien
@@ -352,6 +369,9 @@ create unique index invitations_unique_pending_tournament_email
 create unique index invitations_unique_pending_match
   on public.invitations (resource_id)
   where kind = 'match' and statut = 'en_attente';
+create index invitations_auteur_kind_pending_idx
+  on public.invitations (created_by_id, kind)
+  where statut = 'en_attente';
 
 -- Navigateurs abonnés aux notifications du téléphone (migration 032).
 -- Une ligne par appareil. Écriture applicative via le client service-role.
@@ -397,6 +417,15 @@ create table public.matches (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+-- « Mes matchs » filtre par joueur (OR sur les deux colonnes) : deux index,
+-- Postgres les combine. Les clés de tournoi et de défi ne sont posées que
+-- quand elles existent.
+create index matches_joueur1_id_idx on public.matches (joueur1_id);
+create index matches_joueur2_id_idx on public.matches (joueur2_id);
+create index matches_tournament_id_idx on public.matches (tournament_id) where tournament_id is not null;
+create index matches_challenge_id_idx on public.matches (challenge_id) where challenge_id is not null;
+create index matches_vainqueur_id_idx on public.matches (vainqueur_id) where vainqueur_id is not null;
 
 -- Proposition de score envoyée à un non-inscrit (invitations.kind=match).
 -- Pas de ligne matches tant que B n'a pas réclamé le jeton : joueur2_id
@@ -773,6 +802,41 @@ alter table public.federal_ranking_elo_mapping enable row level security;
 create policy "Historique ELO lisible publiquement"
   on public.elo_history for select
   using (true);
+
+-- Derniers points de chaque profil (delta = 2, courbe d'accueil = 12).
+-- security invoker : elo_history est déjà lisible par tous, la fonction ne
+-- fait que borner le volume. Plafond 500 profils / 24 points.
+create or replace function public.derniers_points_elo(p_profile_ids uuid[], p_limite integer default 2)
+returns table (
+  sport_profile_id uuid,
+  elo_rating numeric,
+  elo_avant numeric
+)
+language sql
+stable
+security invoker
+set search_path = public
+as $$
+  select h.sport_profile_id, h.elo_rating, h.elo_avant
+  from (
+    select
+      eh.sport_profile_id,
+      eh.elo_rating,
+      eh.elo_avant,
+      row_number() over (
+        partition by eh.sport_profile_id
+        order by eh.recorded_at desc, eh.id desc
+      ) as n
+    from public.elo_history eh
+    where cardinality(p_profile_ids) <= 500
+      and eh.sport_profile_id = any (p_profile_ids)
+  ) h
+  where h.n <= least(greatest(coalesce(p_limite, 2), 1), 24)
+  order by h.sport_profile_id, h.n desc;
+$$;
+
+revoke all on function public.derniers_points_elo(uuid[], integer) from public;
+grant execute on function public.derniers_points_elo(uuid[], integer) to anon, authenticated, service_role;
 
 create policy "Catalogue de trophées lisible publiquement"
   on public.trophies for select
