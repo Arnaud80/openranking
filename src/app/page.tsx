@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, utilisateurCourant } from "@/lib/supabase/server";
 import { fenetreClassement, getProximite, lireHistoriqueElo, lireRangClassement } from "@/lib/classement";
 import { hrefClassement, lirePage, nbPages, offsetCentre, TAILLE_PAGE_ACCUEIL, tranche } from "@/lib/classement-page";
 import { PaginationClassement } from "@/components/pagination-classement";
@@ -93,38 +93,176 @@ async function annulerDefiAccepteDepuisAccueil(formData: FormData) {
   revalidatePath("/challenges");
 }
 
+/** Cartes personnelles de l'accueil. Les lectures ne dépendent que de
+ * l'identité : elles partent ensemble, puis l'historique et les noms. */
+async function chargerAccueilPersonnel(userId: string) {
+  const supabase = createClient();
+  const [moi, profil, envoyes, propsMatch, recus, matchs, enValidation] = await Promise.all([
+    supabase.from("users").select("pseudo, prenom, classement_federal").eq("id", userId).maybeSingle(),
+    supabase
+      .from("sport_profiles")
+      .select("id, elo_rating, elo_k_factor, nb_matchs_joues")
+      .eq("user_id", userId)
+      .eq("sport", "tennis")
+      .maybeSingle(),
+    supabase
+      .from("challenges")
+      .select("id, expires_at, opponent_id, message")
+      .eq("challenger_id", userId)
+      .eq("statut", "pending")
+      .order("expires_at", { ascending: true }),
+    supabase
+      .from("match_proposals")
+      .select("id, invited_email, expires_at, score_propose, vainqueur_est_auteur")
+      .eq("auteur_id", userId)
+      .eq("statut", "en_attente")
+      .order("expires_at", { ascending: true }),
+    supabase
+      .from("challenges")
+      .select("id, expires_at, challenger_id, message")
+      .eq("opponent_id", userId)
+      .eq("statut", "pending")
+      .order("expires_at", { ascending: true })
+      .limit(3),
+    supabase
+      .from("matches")
+      .select("id, statut, joueur1_id, joueur2_id, challenge_id, tournament:tournament_id(nom, date_debut)")
+      .or(`joueur1_id.eq.${userId},joueur2_id.eq.${userId}`)
+      .eq("statut", "en_attente")
+      .is("score_propose", null)
+      .order("created_at", { ascending: true })
+      .limit(3),
+    // Score déjà proposé, contre-proposé ou en litige (hors tournoi) : ces
+    // statuts bloquent un nouveau défi, ils doivent donc rester visibles ici.
+    supabase
+      .from("matches")
+      .select("id, statut, joueur1_id, joueur2_id, propose_par_id")
+      .or(`joueur1_id.eq.${userId},joueur2_id.eq.${userId}`)
+      .is("tournament_id", null)
+      .in("statut", ["en_attente", "contre_proposition", "litige"])
+      .not("score_propose", "is", null)
+      .order("updated_at", { ascending: false }),
+  ]);
+
+  const defisEnvoyes = envoyes.data ?? [];
+  const defisRecus = recus.data ?? [];
+  const rencontres = matchs.data ?? [];
+  const matchsEnValidation = enValidation.data ?? [];
+  const p = profil.data;
+  const [monPoints, profils] = await Promise.all([
+    p ? lireHistoriqueElo(supabase, [p.id], 12) : Promise.resolve([]),
+    getPublicProfiles([
+      ...defisRecus.map((c) => c.challenger_id),
+      ...defisEnvoyes.map((c) => c.opponent_id),
+      ...rencontres.flatMap((m) => [m.joueur1_id, m.joueur2_id]),
+      ...matchsEnValidation.flatMap((m) => [m.joueur1_id, m.joueur2_id]),
+    ]),
+  ]);
+
+  return {
+    prenom: moi.data?.prenom ?? moi.data?.pseudo ?? "joueur",
+    monClassementFederal: moi.data?.classement_federal ?? null,
+    monProfil: p
+      ? {
+          profileId: p.id,
+          elo: Number(p.elo_rating),
+          k: Number(p.elo_k_factor),
+          matchs: p.nb_matchs_joues,
+        }
+      : null,
+    monPoints,
+    defisEnvoyes,
+    defisRecus,
+    rencontres,
+    matchsEnValidation,
+    propositionsMatch: propsMatch.data ?? [],
+    profils,
+  };
+}
+
 export default async function HomePage({
   searchParams,
 }: {
   searchParams: { erreur?: string; rayon?: string; page?: string };
 }) {
   const supabase = createClient();
-  let user = null;
-  try {
-    const {
-      data: { user: fetchedUser },
-    } = await supabase.auth.getUser();
-    user = fetchedUser;
-  } catch {
-    // Session invalide/expirée non rafraîchissable ici (cf. middleware.ts) —
-    // on dégrade en "non connecté" plutôt que de planter toute la page.
-  }
+  const user = await utilisateurCourant();
 
   const rayon = rayonKm(searchParams.rayon);
   const autour = rayon != null;
   const page = lirePage(searchParams.page);
   const pageRayon = page ?? 1;
-  // Rang avant la liste : sans ?page=, la fenêtre se cale pour le placer au centre.
-  let monRang: number | null = user && !autour ? await lireRangClassement(user.id) : null;
-  const classement = autour
-    ? null
-    : await fenetreClassement({ rang: monRang, page, taille: TAILLE_PAGE_ACCUEIL });
+
+  // Le rang, les cartes personnelles, les compteurs et la proximité partent
+  // en même temps. La fenêtre du classement attend le rang, rien d'autre :
+  // sans ?page=, elle se cale pour placer le joueur au centre.
+  const rangPromise = user ? lireRangClassement(user.id) : Promise.resolve(null);
+  const persoPromise = user ? chargerAccueilPersonnel(user.id) : Promise.resolve(null);
+  const participationsPromise = user
+    ? supabase
+        .from("tournament_participants")
+        .select("tournament_id")
+        .eq("user_id", user.id)
+        .neq("statut", "retire")
+    : Promise.resolve({ data: [] as { tournament_id: string }[] });
+  const fenetrePromise = autour
+    ? Promise.resolve(null)
+    : rangPromise.then((rang) => fenetreClassement({ rang, page, taille: TAILLE_PAGE_ACCUEIL }));
+  const proximitePromise = rayon && user ? getProximite(rayon) : Promise.resolve(null);
+  const today = new Date().toISOString().slice(0, 10);
+  const tournoisPromise = participationsPromise.then(({ data: mesParticipations }) => {
+    // Un tournoi privé n'est visible que pour son organisateur ou un
+    // participant ; un invité par email sans compte n'entre que par son lien.
+    let query = supabase
+      .from("tournaments")
+      .select(
+        "id, nom, format, type, organisateur_id, date_debut, date_fin, max_participants, tournament_participants(count)"
+      )
+      .eq("sport", "tennis")
+      .or(`date_fin.gte.${today},inscriptions_ouvertes.eq.true`)
+      .order("created_at", { ascending: false })
+      .limit(3);
+    if (user) {
+      const mesTournoiIds = (mesParticipations ?? []).map((p) => p.tournament_id);
+      query = query.or(
+        `type.eq.ouvert,organisateur_id.eq.${user.id}${
+          mesTournoiIds.length ? `,id.in.(${mesTournoiIds.join(",")})` : ""
+        }`
+      );
+    } else {
+      query = query.eq("type", "ouvert");
+    }
+    return query;
+  });
+
+  const [monRang, perso, classement, proximite, tournoisRes, compteurs] = await Promise.all([
+    rangPromise,
+    persoPromise,
+    fenetrePromise,
+    proximitePromise,
+    tournoisPromise,
+    Promise.all([
+      supabase.rpc("count_active_players", { p_sport: "tennis" }),
+      supabase
+        .from("challenges")
+        .select("id", { count: "exact", head: true })
+        .eq("sport", "tennis")
+        .eq("statut", "accepted"),
+      supabase
+        .from("challenges")
+        .select("id", { count: "exact", head: true })
+        .eq("sport", "tennis")
+        .eq("statut", "pending"),
+      supabase.from("tournaments").select("id", { count: "exact", head: true }).eq("sport", "tennis").eq("type", "ouvert"),
+      supabase.from("tournaments").select("id", { count: "exact", head: true }).eq("sport", "tennis").eq("type", "prive"),
+    ]),
+  ]);
+
   if (classement && page != null && page > nbPages(classement.total, TAILLE_PAGE_ACCUEIL)) {
     redirect(hrefClassement("/", nbPages(classement.total, TAILLE_PAGE_ACCUEIL), null, { pageUneExplicite: monRang != null }));
   }
   const lignes = classement?.lignes ?? [];
   const hasHistory = classement?.hasHistory ?? false;
-  const proximite = rayon && user ? await getProximite(rayon) : null;
   const lignesProximite = proximite?.ok ? proximite.lignes : [];
   if (autour && proximite?.ok && pageRayon > nbPages(lignesProximite.length, TAILLE_PAGE_ACCUEIL)) {
     redirect(hrefClassement("/", nbPages(lignesProximite.length, TAILLE_PAGE_ACCUEIL), rayon));
@@ -133,124 +271,25 @@ export default async function HomePage({
   const offsetCentreJoueur =
     monRang != null && classement ? offsetCentre(monRang, TAILLE_PAGE_ACCUEIL, classement.total) : null;
 
-  // Données personnelles (rangée héros) — uniquement si connecté
-  let prenom: string | null = null;
-  let monProfil: { profileId: string; elo: number; k: number; matchs: number } | null = null;
-  let monHisto: number[] = [];
-  let monPoints: { elo: number; eloAvant: number | null }[] = [];
-  let defisEnvoyes: any[] = [];
-  let defisRecus: any[] = [];
-  let rencontres: any[] = [];
-  let matchsEnValidation: any[] = [];
-  let propositionsMatch: { id: string; invited_email: string; expires_at: string; score_propose: string; vainqueur_est_auteur: boolean }[] = [];
-  let profils = new Map<string, { pseudo: string; prenom: string | null; nom: string | null }>();
-
-  let monClassementFederal: string | null = null;
-  if (user) {
-    const { data: moi } = await supabase
-      .from("users")
-      .select("pseudo, prenom, classement_federal")
-      .eq("id", user.id)
-      .maybeSingle();
-    prenom = moi?.prenom ?? moi?.pseudo ?? "joueur";
-    monClassementFederal = moi?.classement_federal ?? null;
-
-    if (autour) monRang = await lireRangClassement(user.id);
-
-    const { data: p } = await supabase
-      .from("sport_profiles")
-      .select("id, elo_rating, elo_k_factor, nb_matchs_joues")
-      .eq("user_id", user.id)
-      .eq("sport", "tennis")
-      .maybeSingle();
-    if (p) {
-      monProfil = {
-        profileId: p.id,
-        elo: Number(p.elo_rating),
-        k: Number(p.elo_k_factor),
-        matchs: p.nb_matchs_joues,
-      };
-    }
-
-    if (monProfil) {
-      monPoints = (await lireHistoriqueElo(supabase, [monProfil.profileId])).slice(-12);
-      monHisto = monPoints.map((point) => point.elo);
-    }
-
-    // Défis envoyés encore en attente de réponse : les lignes elles-mêmes,
-    // pas seulement leur nombre — la carte "Mes défis" les liste maintenant
-    // à côté des défis reçus. Le plafond étant de 3 (cf. AGENTS.md), la
-    // liste tient aussi lieu de compteur pour les pastilles.
-    const { data: envoyes } = await supabase
-      .from("challenges")
-      .select("id, expires_at, opponent_id, message")
-      .eq("challenger_id", user.id)
-      .eq("statut", "pending")
-      .order("expires_at", { ascending: true });
-    defisEnvoyes = envoyes ?? [];
-
-    const { data: propsMatch } = await supabase
-      .from("match_proposals")
-      .select("id, invited_email, expires_at, score_propose, vainqueur_est_auteur")
-      .eq("auteur_id", user.id)
-      .eq("statut", "en_attente")
-      .order("expires_at", { ascending: true });
-    propositionsMatch = propsMatch ?? [];
-
-    const { data: recus } = await supabase
-      .from("challenges")
-      .select("id, expires_at, challenger_id, message")
-      .eq("opponent_id", user.id)
-      .eq("statut", "pending")
-      .order("expires_at", { ascending: true })
-      .limit(3);
-    defisRecus = recus ?? [];
-
-    const { data: matchs } = await supabase
-      .from("matches")
-      .select("id, statut, joueur1_id, joueur2_id, challenge_id, tournament:tournament_id(nom, date_debut)")
-      .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
-      .eq("statut", "en_attente")
-      .is("score_propose", null)
-      .order("created_at", { ascending: true })
-      .limit(3);
-    rencontres = matchs ?? [];
-
-    // Matchs de défi/déclarés (hors tournoi) dont un score est déjà en jeu
-    // (proposé, contre-proposé, ou en litige) : ce sont exactement les
-    // statuts comptés comme "actifs" par getActiveChallengeMatchesInfo
-    // (cf. challenges.ts), donc ceux qui bloquent un nouveau défi avec le
-    // même adversaire — mais avant ce correctif ils n'apparaissaient nulle
-    // part sur l'accueil (ni `rencontres` ci-dessus, qui exclut tout match
-    // dont un score est déjà proposé, ni `matchsDefiAJouer` plus bas, qui ne
-    // couvre que les matchs sans score). Résultat : un joueur pouvait voir
-    // "Vous avez déjà un défi ou un match en cours avec ce joueur" au moment
-    // de tenter un nouveau défi sans jamais avoir vu ce match nulle part sur
-    // l'accueil. `litige` a toujours un score proposé (on ne peut mettre en
-    // litige qu'un score déjà soumis), donc `score_propose is not null`
-    // couvre les trois statuts sans requête séparée.
-    const { data: enValidation } = await supabase
-      .from("matches")
-      .select("id, statut, joueur1_id, joueur2_id, propose_par_id")
-      .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
-      .is("tournament_id", null)
-      .in("statut", ["en_attente", "contre_proposition", "litige"])
-      .not("score_propose", "is", null)
-      .order("updated_at", { ascending: false });
-    matchsEnValidation = enValidation ?? [];
-
-    // Lecture publique du pseudo/prénom/nom (challenger + adversaires) via
-    // get_public_profiles : une jointure imbriquée classique sur
-    // public.users renvoie null pour quiconque n'est pas soi-même (RLS
-    // self-only, cf. AGENTS.md) — produisait déjà "Joueur vous défie" et "vs
-    // Joueur" ici avant d'être corrigé.
-    profils = await getPublicProfiles([
-      ...defisRecus.map((c: any) => c.challenger_id),
-      ...defisEnvoyes.map((c: any) => c.opponent_id),
-      ...rencontres.flatMap((m: any) => [m.joueur1_id, m.joueur2_id]),
-      ...matchsEnValidation.flatMap((m: any) => [m.joueur1_id, m.joueur2_id]),
-    ]);
-  }
+  const prenom = perso?.prenom ?? null;
+  const monProfil = perso?.monProfil ?? null;
+  const monPoints = perso?.monPoints ?? [];
+  const monHisto = monPoints.map((point) => point.elo);
+  const defisEnvoyes = perso?.defisEnvoyes ?? [];
+  const defisRecus = perso?.defisRecus ?? [];
+  const rencontres = perso?.rencontres ?? [];
+  const matchsEnValidation = perso?.matchsEnValidation ?? [];
+  const propositionsMatch = perso?.propositionsMatch ?? [];
+  const profils = perso?.profils ?? new Map();
+  const monClassementFederal = perso?.monClassementFederal ?? null;
+  const { data: tournois } = tournoisRes;
+  const [
+    { data: joueursCount },
+    { count: defisRealisesCount },
+    { count: defisEnCoursCount },
+    { count: tournoisPublicsCount },
+    { count: tournoisPrivesCount },
+  ] = compteurs;
 
   const monDelta = deltaDepuisHistorique(monPoints);
 
@@ -262,67 +301,6 @@ export default async function HomePage({
   // AGENTS.md) — d'où la confusion possible pour un joueur ne les retrouvant
   // que dans "Prochaines rencontres" ou "Mes matchs à jouer" sur /challenges.
   const matchsDefiAJouer = rencontres.filter((m: any) => m.challenge_id);
-
-  // Tournois en cours (colonne droite) — un tournoi privé n'est visible que
-  // pour son organisateur ou un participant (inscrit ou invité) ; un joueur
-  // invité par email sans compte n'a de toute façon aucun user_id à filtrer
-  // ici, son seul chemin d'entrée est le lien reçu par email.
-  const today = new Date().toISOString().slice(0, 10);
-  let tournoisQuery = supabase
-    .from("tournaments")
-    .select(
-      "id, nom, format, type, organisateur_id, date_debut, date_fin, max_participants, tournament_participants(count)"
-    )
-    .eq("sport", "tennis")
-    .or(`date_fin.gte.${today},inscriptions_ouvertes.eq.true`)
-    .order("created_at", { ascending: false })
-    .limit(3);
-
-  if (user) {
-    const { data: mesParticipations } = await supabase
-      .from("tournament_participants")
-      .select("tournament_id")
-      .eq("user_id", user.id)
-      .neq("statut", "retire");
-    const mesTournoiIds = (mesParticipations ?? []).map((p) => p.tournament_id);
-    tournoisQuery = tournoisQuery.or(
-      `type.eq.ouvert,organisateur_id.eq.${user.id}${
-        mesTournoiIds.length ? `,id.in.(${mesTournoiIds.join(",")})` : ""
-      }`
-    );
-  } else {
-    tournoisQuery = tournoisQuery.eq("type", "ouvert");
-  }
-
-  const { data: tournois } = await tournoisQuery;
-
-  // Compteurs globaux (bande "OpenRanking en chiffres") — comptes agrégés,
-  // aucune identité de tournoi/défi exposée, donc pas de filtrage RLS
-  // supplémentaire à faire ici (contrairement à la liste de tournois
-  // ci-dessus, qui expose des tournois individuels). Le total de joueurs
-  // exclut les comptes supprimés via la RPC count_active_players (cf.
-  // supabase/schema.sql) — sport_profiles n'a pas de colonne is_deleted.
-  const [
-    { data: joueursCount },
-    { count: defisRealisesCount },
-    { count: defisEnCoursCount },
-    { count: tournoisPublicsCount },
-    { count: tournoisPrivesCount },
-  ] = await Promise.all([
-    supabase.rpc("count_active_players", { p_sport: "tennis" }),
-    supabase
-      .from("challenges")
-      .select("id", { count: "exact", head: true })
-      .eq("sport", "tennis")
-      .eq("statut", "accepted"),
-    supabase
-      .from("challenges")
-      .select("id", { count: "exact", head: true })
-      .eq("sport", "tennis")
-      .eq("statut", "pending"),
-    supabase.from("tournaments").select("id", { count: "exact", head: true }).eq("sport", "tennis").eq("type", "ouvert"),
-    supabase.from("tournaments").select("id", { count: "exact", head: true }).eq("sport", "tennis").eq("type", "prive"),
-  ]);
 
   const annee = new Date().getFullYear();
 
