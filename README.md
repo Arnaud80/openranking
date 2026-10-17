@@ -152,7 +152,7 @@ fonctionne qu'une fois l'icône ouverte depuis l'écran d'accueil.
 
 ## Batchs planifiés (Vercel Cron)
 
-`vercel.json` déclare un Cron Job Vercel quotidien (`0 3 * * *`) qui appelle `GET /api/cron`
+`vercel.json` épingle les fonctions à Dublin (`dub1`, à côté de la base en Irlande ; le plan gratuit n'en autorise qu'une) et déclare un Cron Job Vercel quotidien (`0 3 * * *`) qui appelle `GET /api/cron`
 (`src/app/api/cron/route.ts`), lequel exécute `runAllBatches()` (`src/lib/batch.ts`) : refus
 automatique des défis expirés (72h sans réponse), relance puis validation automatique des scores en
 attente de réaction, génération automatique du tirage des tournois dont la date limite d'inscription
