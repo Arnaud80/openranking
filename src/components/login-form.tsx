@@ -21,7 +21,7 @@ function LienSignup() {
   const searchParams = useSearchParams();
   const next = cheminInterneSur(searchParams.get("next"));
   const href = next !== "/" ? `/signup?next=${encodeURIComponent(next)}` : "/signup";
-  return <Link href={href}>Créer un compte avec un email</Link>;
+  return <Link href={href}>Créer un compte</Link>;
 }
 
 function CallbackError() {
@@ -44,7 +44,7 @@ function lireNext(): string {
 /**
  * `facebookArriveBientot` (cf. `src/app/login/page.tsx`, `IS_INDEXABLE`) :
  * en production Facebook n'est pas rendu. En préprod le bouton reste
- * cliquable, même phrase que Google — le compte est créé s'il n'existe pas.
+ * cliquable. Le libellé dit « Se connecter » : la création de compte est sur /signup.
  */
 export function LoginForm({ facebookArriveBientot }: { facebookArriveBientot: boolean }) {
   const supabase = createClient();
@@ -73,21 +73,16 @@ export function LoginForm({ facebookArriveBientot }: { facebookArriveBientot: bo
 
   return (
     <div>
-      <h1>Rejoindre Openranking</h1>
-      <p className="auth-lead">
-        Un clic avec Google crée votre compte s&apos;il n&apos;existe pas encore. Vous indiquerez
-        ensuite votre club ou votre ville.
-      </p>
+      <h1>Connexion</h1>
       <Suspense fallback={null}>
         <CallbackError />
       </Suspense>
 
       <AuthOAuthLogin facebookArriveBientot={facebookArriveBientot} />
 
-      <p className="auth-sep">ou avec un email</p>
+      <p className="auth-sep">ou</p>
 
       <form
-        id="email"
         onSubmit={handlePasswordLogin}
         style={{ display: "flex", flexDirection: "column", gap: "0.75rem", maxWidth: 320 }}
       >
@@ -116,8 +111,8 @@ export function LoginForm({ facebookArriveBientot }: { facebookArriveBientot: bo
         </button>
       </form>
       <p style={{ marginTop: "0.75rem" }}>
-        Pas de compte Google ?{" "}
-        <Suspense fallback={<Link href="/signup">Créer un compte avec un email</Link>}>
+        Pas encore de compte ?{" "}
+        <Suspense fallback={<Link href="/signup">Créer un compte</Link>}>
           <LienSignup />
         </Suspense>
       </p>

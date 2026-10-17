@@ -202,8 +202,11 @@ prénom, nom, genre and mixité preference are required, plus email, password an
 classement fédéral (starting ELO, and the rating used when claiming a match invitation). Téléphone,
 WhatsApp, pseudo Facebook, moyen de contact préféré and numéro de licence are filled later on
 `/profile`, where they already autosave. The lieu (club or ville) stays on `/profile` too, because
-`handle_new_user()` cannot geocode. Google (and Facebook when the button is shown) sits above the
-email form: `signInWithOAuth` creates the account if none exists. The email path still passes
+`handle_new_user()` cannot geocode. The page title is « Créer un compte ». A lead sentence sits
+above the buttons (« Un clic sur l'un de ces boutons crée votre compte. Vous indiquerez ensuite
+votre club ou votre ville. ») — it does not name a provider, so Facebook and later X stay covered.
+The buttons themselves say « S'inscrire avec Google » / « S'inscrire avec Facebook ».
+`signInWithOAuth` creates the account if none exists. The email path still passes
 `prenom`, `nom`, `sexe`, `preference_mixite` and `classement_federal` through `signUp()`'s
 `options.data`, picked up by `handle_new_user()` (`schema.sql`, migration
 `016_signup_profile_fields.sql`, names extended by `038_identite_prenom_nom.sql`) — **not** written
@@ -221,7 +224,10 @@ produit : ne conserver que Google + email/mot de passe pour le moment"); Faceboo
 the array 2026-08-03 once its Meta for Developers app was configured (X stays hidden, same reason,
 until a similar product decision reverses it). Re-enabling a hidden provider is a one-line change
 to that array — the handler and `/auth/callback` need no change. Both `/login` and `/signup` render
-this component, Google first, with the sentence that the click creates the account when none exists.
+this component, Google first. Labels follow Google's branding for two separate pages: « Se connecter
+avec Google » on `/login`, « S'inscrire avec Google » on `/signup`. « Continuer avec » is for a
+single combined screen and is not used. The sentence that the click creates the account lives only
+on `/signup`.
 
 **`/login` is a thin Server Component (`src/app/login/page.tsx`) rendering the client
 `LoginForm`** (`src/components/login-form.tsx`, split out 2026-09-13, same server/client pattern as
@@ -236,10 +242,14 @@ unfinished. Google is never affected. Don't confuse this with the `providers` ar
 controls whether a button *exists at all* (a static, manually-flipped decision); `facebookArriveBientot`
 controls whether an *existing* button is shown, computed automatically from the environment —
 re-enabling Facebook in production means removing the `facebookArriveBientot` gating in `AuthOAuth`,
-not touching `providers`. The page title is « Rejoindre Openranking » : email sign-in sits under
-« ou avec un email » (`#email`, so « J'ai déjà un compte » and the header « Se connecter » land on
-the password form). An invitation `?next=/i/…` adds a line asking to use the address that received
-the link, because claim matches `invited_email`.
+not touching `providers`. The page title is « Connexion ». Email sign-in sits under a plain « ou »
+divider, and « Pas encore de compte ? Créer un compte » keeps `next` when it points at `/signup`.
+The header accent pill « Rejoindre » goes to `/signup`; the ghost pill « Se connecter » goes to
+`/login` (same pair in the ☰ menu). Under 700px « Se connecter » leaves the bar and stays in the
+menu; « Rejoindre » stays visible. The homepage does not repeat those two actions. Anonymous
+create/join links (autour de moi, « Rejoindre le tournoi », marketing CTA) go to `/signup?next=`;
+protected-page redirects stay on `/login`. An invitation `?next=/i/…` adds a line asking to use the
+address that received the link, because claim matches `invited_email`.
 
 **Facebook OAuth app configuration is entirely dashboard-side, nothing in `.env`** — mirrors the
 SMTP setup below in spirit. One Facebook app (developers.facebook.com) covers **both** Supabase

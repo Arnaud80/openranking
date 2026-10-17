@@ -106,7 +106,7 @@ export default async function ClassementPage({
         </div>
         {autour && !user && (
           <p className="text-note">
-            <Link href={`/login?next=${encodeURIComponent(`/classement?rayon=${rayon}`)}`}>Créez un compte</Link> pour
+            <Link href={`/signup?next=${encodeURIComponent(`/classement?rayon=${rayon}`)}`}>Créez un compte</Link> pour
             voir les joueurs autour de vous.
           </p>
         )}

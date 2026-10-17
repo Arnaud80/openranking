@@ -365,18 +365,6 @@ main > div:not(.page) {
   font-size: 14px;
 }
 
-.page-cta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 16px;
-  margin: -8px 0 28px;
-}
-.page-cta-login {
-  font-weight: 700;
-  font-size: 14px;
-}
-
 .auth-lead {
   max-width: 420px;
   color: var(--text-2);

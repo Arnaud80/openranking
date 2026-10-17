@@ -119,11 +119,15 @@ export function SignupForm({
   return (
     <div>
       <h1>Créer un compte</h1>
-      <AuthOAuth facebookArriveBientot={facebookArriveBientot} invitation={next.startsWith("/i/")} />
       <p className="auth-lead">
-        Le compte est créé automatiquement. Le club ou la ville se renseignent ensuite dans Mon
-        profil.
+        Un clic sur l&apos;un de ces boutons crée votre compte. Vous indiquerez ensuite votre club
+        ou votre ville.
       </p>
+      <AuthOAuth
+        facebookArriveBientot={facebookArriveBientot}
+        invitation={next.startsWith("/i/")}
+        intention="inscription"
+      />
       <p className="auth-sep">ou avec un email</p>
       <form
         onSubmit={handleSubmit}
