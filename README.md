@@ -322,9 +322,10 @@ Côté performance (les Core Web Vitals sont un critère de classement) :
   première connexion, ou téléversée/remplacée depuis `/profile` (redimensionnée à 512×512 avant
   envoi, stockée dans le bucket Supabase Storage `avatars`)
 - Genre (Féminin/Masculin, obligatoire) et préférence de mixité ("peu importe" ou "uniquement
-  non-mixte") déclarés depuis `/signup` ou `/profile` ; un défi ou une inscription à un tournoi qui
+  non-mixte") déclarés à l'inscription par email, sur « Terminer l'inscription » après Google,
+  Facebook ou X, puis modifiables depuis `/profile` ; un défi ou une inscription à un tournoi qui
   violerait la préférence de l'un des deux joueurs est bloqué
-- Lieu de jeu facultatif, depuis `/profile` seulement : club de rattachement (choisi parmi les
+- Lieu de jeu obligatoire, demandé aux mêmes endroits que le genre : club de rattachement (choisi parmi les
   clubs déjà enregistrés par les joueurs, ou ajouté par son nom et son code postal) ou code postal
   du domicile sans club. Une fois enregistré, le club ou la ville s'affiche seul ; « Modifier »
   rouvre la saisie. Le nom du club et la commune sont publics ; le code postal et les

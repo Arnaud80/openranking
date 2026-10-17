@@ -410,6 +410,19 @@ main > div:not(.page) {
   background: var(--card-border);
 }
 
+/* Colonne d'inscription / connexion, centrée dans le gabarit 1000px. */
+.auth-page {
+  max-width: 440px;
+  margin-left: auto;
+  margin-right: auto;
+}
+.auth-page .auth-lead,
+.auth-page .auth-oauth,
+.auth-page .auth-sep,
+.auth-page form {
+  max-width: none;
+}
+
 .section-title {
   margin: 0;
   font-size: 20px;
