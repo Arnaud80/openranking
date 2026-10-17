@@ -97,7 +97,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   if (user) {
     const { data: profil } = await supabase
       .from("users")
-      .select("pseudo, prenom, nom, avatar_url")
+      .select("prenom, nom, avatar_url, is_deleted")
       .eq("id", user.id)
       .maybeSingle();
     nomJoueur = profil ? nomAffiche(profil) : user.email ?? null;

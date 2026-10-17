@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { createChallenge, getChallengeSlotsInfo } from "@/lib/challenges";
 import { nomAffiche } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
+import { MESSAGE_PROFIL_INCOMPLET, raisonProfilIncomplet } from "@/lib/profil-complet";
 import { verifierCompatibiliteDefi } from "@/lib/matching-preferences";
 import { avecDistances } from "@/lib/distances";
 import { getProximite, type LigneClassement } from "@/lib/classement";
@@ -135,7 +136,6 @@ export default async function NewChallengePage({
   ): SearchableJoueur => ({
     userId,
     nom: nomAffiche(profils.get(userId)),
-    pseudo: profils.get(userId)?.pseudo ?? "",
     elo,
     classementFederal: profils.get(userId)?.classement_federal ?? null,
     sexe: profils.get(userId)?.sexe ?? null,
@@ -164,7 +164,12 @@ export default async function NewChallengePage({
         </div>
       )}
       <div className="card wizard-card">
-        {limiteAtteinte ? (
+        {raisonProfilIncomplet(profils.get(user.id)) ? (
+          <p className="text-note">
+            {MESSAGE_PROFIL_INCOMPLET}{" "}
+            <Link href="/profile?next=%2Fchallenges%2Fnew">Compléter mon profil</Link>
+          </p>
+        ) : limiteAtteinte ? (
           <p className="text-note">
             Vous avez déjà {maxDefis} défis en attente. Attendez une réponse (ou annulez-en un
             depuis la page Défis) avant d&apos;en envoyer un nouveau.

@@ -5,6 +5,7 @@ import { getActiveChallengeMatchesInfo } from "@/lib/challenges";
 import { declarerMatchInvite, declarerMatchNonPlanifie, proposerScore } from "@/lib/matches";
 import { nomAffiche } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
+import { MESSAGE_PROFIL_INCOMPLET, raisonProfilIncomplet } from "@/lib/profil-complet";
 import { verifierCompatibiliteDefi } from "@/lib/matching-preferences";
 import { avecDistances } from "@/lib/distances";
 import { LogMatchForm } from "@/components/log-match-form";
@@ -162,7 +163,6 @@ export default async function NewMatchPage({
     .map((j: any) => ({
       userId: j.user_id,
       nom: nomAffiche(profils.get(j.user_id)),
-      pseudo: profils.get(j.user_id)?.pseudo ?? "",
       elo: Number(j.elo_rating),
       classementFederal: profils.get(j.user_id)?.classement_federal ?? null,
       sexe: profils.get(j.user_id)?.sexe ?? null,
@@ -187,7 +187,12 @@ export default async function NewMatchPage({
         </div>
       )}
       <div className="card wizard-card">
-        {limiteAtteinte ? (
+        {raisonProfilIncomplet(profils.get(user.id)) ? (
+          <p className="text-note">
+            {MESSAGE_PROFIL_INCOMPLET}{" "}
+            <Link href="/profile?next=%2Fchallenges%2Fnew-match">Compléter mon profil</Link>
+          </p>
+        ) : limiteAtteinte ? (
           <p className="text-note">
             Vous avez déjà {mesMatchsActifs.max} matchs en attente de résultat. Terminez-en un (depuis
             la page Défis) avant d&apos;en déclarer un nouveau.

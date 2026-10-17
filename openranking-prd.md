@@ -36,11 +36,11 @@
 
 ### 4.1 Authentification & Compte
 - Connexion via OAuth (Google, Facebook, X) ou par email/mot de passe. L'inscription par email exige
-  pseudo, email et mot de passe, une confirmation d'adresse email obligatoire avant de pouvoir se
+  le prénom, le nom, l'email et le mot de passe, une confirmation d'adresse email obligatoire avant de pouvoir se
   connecter, et une politique de mot de passe moderne (12+ caractères, majuscule, minuscule, chiffre,
-  caractère spécial). Le numéro de téléphone reste stocké dans le profil (contact WhatsApp) mais
+  caractère spécial). Google reprend le prénom et le nom (`given_name` / `family_name`). Le numéro de téléphone reste stocké dans le profil (contact WhatsApp) mais
   n'est plus utilisé comme moyen d'authentification.
-- Données de profil : nom, prénom, pseudo, email, téléphone, WhatsApp, Facebook, sports pratiqués, club, numéro de licence, classement fédéral (récupération automatique **à évaluer par fédération** — FFT expose des données publiques, à confirmer pour badminton/tennis de table). Nom, prénom, téléphone, WhatsApp, Facebook, moyen de contact préféré et numéro de licence sont tous facultatifs et se saisissent dès le formulaire d'inscription (`/signup`) aussi bien que depuis "Mon profil" ; ils existent pour permettre aux partenaires de jeu de contacter le joueur.
+- Données de profil : nom, prénom, email, téléphone, WhatsApp, Facebook, sports pratiqués, club, numéro de licence, classement fédéral (récupération automatique **à évaluer par fédération** — FFT expose des données publiques, à confirmer pour badminton/tennis de table). Le prénom et le nom sont obligatoires et constituent l'identité publique du classement. Le téléphone, WhatsApp, Facebook, le moyen de contact préféré et le numéro de licence restent facultatifs. `pseudo` est un identifiant technique unique, jamais affiché. Un défi, un match déclaré ou une inscription à un tournoi exige aussi un lieu de jeu.
 - **Photo de profil**, affichée en cercle partout où un joueur apparaît : reprise automatiquement du
   compte OAuth (Google/Facebook) à la première connexion, ou téléversée par le joueur (compte
   email/mot de passe, ou remplacement d'une photo tierce) avec recadrage circulaire et
@@ -53,7 +53,7 @@
   "uniquement non-mixtes"). Un défi ou une inscription à un tournoi qui violerait la préférence de
   l'un des deux joueurs est bloqué (cf. sections 4.3/4.4).
 - Moyen de contact préféré : un choix unique parmi email / téléphone / WhatsApp / Facebook, visible par les autres joueurs connectés (pas par un visiteur anonyme). Remplace une précédente intention de confidentialité granulaire par champ (privé / amis / public), jamais implémentée et abandonnée au profit de ce modèle plus simple.
-- **Lieu de jeu** (facultatif, saisi uniquement depuis « Mon profil ») : club de rattachement choisi dans le catalogue interne (clubs déjà enregistrés par les joueurs ; un club absent est ajouté par son nom et son code postal, et y reste même si le compte qui l'a créé est ensuite supprimé) ou, à défaut de club, code postal du domicile. Pas d'adresse de rue, pas de GPS du téléphone, pas d'annuaire externe. Le serveur recalcule le point (centre de la commune via geo.api.gouv.fr) ; le navigateur n'envoie jamais de latitude. Publics : nom du club et commune. Privés : code postal et coordonnées. Une fois le lieu enregistré, la carte affiche le club ou la ville et un bouton « Modifier » ; les champs de saisie restent cachés. La distance arrondie, à vol d'oiseau, n'est montrée qu'à un visiteur connecté qui a lui-même un lieu. L'accueil et la page Classement proposent les rayons 10, 25, 50 et 100 km (défaut 25 au clic « Autour de moi »), sur l'ensemble des joueurs visibles, pas seulement le top affiché. « Lancer un défi » propose les mêmes rayons pour choisir un adversaire. L'absence de lieu n'empêche ni de défier ni de figurer au classement ELO.
+- **Lieu de jeu** (obligatoire pour défier, déclarer un match ou rejoindre un tournoi, saisi uniquement depuis « Mon profil ») : club de rattachement choisi dans le catalogue interne (clubs déjà enregistrés par les joueurs ; un club absent est ajouté par son nom et son code postal, et y reste même si le compte qui l'a créé est ensuite supprimé) ou, à défaut de club, code postal du domicile. Pas d'adresse de rue, pas de GPS du téléphone, pas d'annuaire externe. Le serveur recalcule le point (centre de la commune via geo.api.gouv.fr) ; le navigateur n'envoie jamais de latitude. Publics : nom du club et commune. Privés : code postal et coordonnées. Une fois le lieu enregistré, la carte affiche le club ou la ville et un bouton « Modifier » ; les champs de saisie restent cachés. On peut remplacer le lieu, pas le retirer. La distance arrondie, à vol d'oiseau, n'est montrée qu'à un visiteur connecté qui a lui-même un lieu. L'accueil et la page Classement proposent les rayons 10, 25, 50 et 100 km (défaut 25 au clic « Autour de moi »), sur l'ensemble des joueurs visibles, pas seulement le top affiché. « Lancer un défi » propose les mêmes rayons pour choisir un adversaire. L'absence de lieu n'empêche pas de figurer au classement ELO.
 - Page de profil public par joueur (`/players/[id]`) et carte d'identification au survol du nom d'un
   joueur partout où il apparaît (classement, tournois, défis) : identité, club, ELO (avec classement
   fédéral en infobulle), bilan victoires/défaites, et **toutes** les coordonnées de contact
@@ -234,7 +234,7 @@
   - **Autre** (public) : prénom, nom, email, message.
 - Les types publics sont protégés contre le spam (champ piège invisible, délai minimal de
   soumission, quota par adresse IP) sans captcha tiers. Pour les types connectés, l'expéditeur est
-  identifié par sa session (pseudo, email, lien vers son profil) — jamais par un champ du
+  identifié par sa session (prénom et nom, email, lien vers son profil) — jamais par un champ du
   formulaire. L'email part avec un Reply-To sur l'adresse de l'expéditeur pour permettre une
   réponse directe.
 
@@ -242,7 +242,7 @@
 
 ## 5. Modèle de données (entités principales)
 
-- **User** : id, nom, prénom, pseudo, email, téléphone, whatsapp, facebook, contact_prefere, provider(s) OAuth, club, ancre géographique (club ou domicile), code postal, commune, latitude, longitude, source du point, identifiant d'installation sportive, licence, is_deleted, deleted_at. Le code postal et les coordonnées ne sortent pas des RPC publiques.
+- **User** : id, nom, prénom, pseudo technique (jamais affiché), email, téléphone, whatsapp, facebook, contact_prefere, provider(s) OAuth, club, ancre géographique (club ou domicile), code postal, commune, latitude, longitude, licence, is_deleted, deleted_at. Le code postal et les coordonnées ne sortent pas des RPC publiques. Le prénom, le nom et l'ancre sont exigés par l'application avant un défi, un match déclaré ou une inscription à un tournoi ; ils restent nullables en base le temps de compléter le profil.
 - **SportProfile** : user_id, sport, elo_rating, elo_history, club, licence, classement_federal.
 - **Challenge** : challenger_id, opponent_id, sport, statut (pending/accepted/refused/expired/cancelled), date_creation, date_limite_reponse, score, distance_km, match_id.
 - **Tournament** : id, nom, organisateur_id, type (privé/ouvert), format (poule/élimination), date_debut, date_fin, date_limite_inscription (optionnelle), max_participants, lien_invitation.
