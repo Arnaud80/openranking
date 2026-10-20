@@ -52,6 +52,8 @@ export async function createTournament(params: {
   poolSize: number | null;
   mixite: "mixte" | "masculin" | "feminin";
   formatJeu?: FormatJeu;
+  /** Tableau à élimination directe après les poules. Ignoré hors format poule. */
+  phaseFinale?: boolean;
   dateDebut: string | null;
   dateFin: string | null;
   dateLimiteInscription: string | null;
@@ -70,6 +72,7 @@ export async function createTournament(params: {
       pool_size: params.format === "poule" ? params.poolSize : null,
       mixite: params.mixite,
       format_jeu: params.formatJeu ?? FORMAT_JEU_PAR_DEFAUT,
+      phase_finale: params.format === "poule" && params.phaseFinale === true,
       date_debut: params.dateDebut,
       date_fin: params.dateFin,
       date_limite_inscription: params.dateLimiteInscription,

@@ -554,6 +554,10 @@ main > div:not(.page) {
   cursor: wait;
   opacity: 0.85;
 }
+.cta.pill--loading {
+  display: flex;
+  justify-content: center;
+}
 @keyframes spin {
   to {
     transform: rotate(360deg);
@@ -563,10 +567,15 @@ main > div:not(.page) {
   width: 13px;
   height: 13px;
   flex: none;
-  border: 2px solid rgba(255, 255, 255, 0.4);
-  border-top-color: #fff;
+  border: 2px solid color-mix(in srgb, currentColor 40%, transparent);
+  border-top-color: currentColor;
   border-radius: 50%;
   animation: spin 0.6s linear infinite;
+}
+.statut-chargement {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .btn-link-light {
@@ -1888,6 +1897,12 @@ details.counter form {
 }
 .field-error {
   color: var(--down);
+}
+.field--manquant {
+  color: var(--down);
+}
+.field--manquant input {
+  border-color: var(--down);
 }
 .pill-toggle {
   display: flex;

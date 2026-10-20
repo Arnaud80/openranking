@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { seedBracket, seedPools, type SeedablePlayer } from "./tournament-seeding";
+import {
+  qualifiePhaseFinale,
+  seedBracket,
+  seedPools,
+  tiragePhaseFinale,
+  type QualifiePhaseFinale,
+  type SeedablePlayer,
+} from "./tournament-seeding";
 
 function players(n: number): SeedablePlayer[] {
   return Array.from({ length: n }, (_, i) => ({ userId: `u${i}`, elo: 1000 + (n - i) * 10 }));
@@ -90,5 +97,98 @@ describe("seedBracket", () => {
       expect(entries.length).toBe(n);
       expect(new Set(entries.map((e) => e.userId)).size).toBe(n);
     }
+  });
+});
+
+function qualifie(poolId: string, rang: number, elo: number): QualifiePhaseFinale {
+  return { userId: `${poolId}${rang}`, poolId, rang, elo };
+}
+
+function moitie(position: number, dimension: number): number {
+  return position < dimension / 2 ? 0 : 1;
+}
+
+describe("qualifiePhaseFinale", () => {
+  it("n'envoie que le 1er d'une poule de 3 joueurs ou moins", () => {
+    const poule3 = [1, 2, 3].map((rang) => qualifie("A", rang, 2000 - rang));
+    expect(qualifiePhaseFinale(poule3).map((j) => j.rang)).toEqual([1]);
+
+    const poule2 = [1, 2].map((rang) => qualifie("B", rang, 2000 - rang));
+    expect(qualifiePhaseFinale(poule2).map((j) => j.userId)).toEqual(["B1"]);
+  });
+
+  it("envoie les 2 premiers d'une poule de 4 ou 5", () => {
+    for (const effectif of [4, 5]) {
+      const joueurs = Array.from({ length: effectif }, (_, i) => qualifie("A", i + 1, 2000 - i));
+      expect(qualifiePhaseFinale(joueurs).map((j) => j.rang).sort()).toEqual([1, 2]);
+    }
+  });
+});
+
+describe("tiragePhaseFinale", () => {
+  it("ne fait pas de tableau avec un seul qualifié", () => {
+    expect(tiragePhaseFinale([qualifie("A", 1, 1800)])).toBeNull();
+  });
+
+  it("oppose un 1er à un 2e et sépare les poules pour 4 poules de 4", () => {
+    const qualifies: QualifiePhaseFinale[] = [];
+    for (const [pool, elo1] of [
+      ["A", 2000],
+      ["B", 1900],
+      ["C", 1800],
+      ["D", 1700],
+    ] as const) {
+      qualifies.push(qualifie(pool, 1, elo1));
+      qualifies.push(qualifie(pool, 2, elo1 - 400));
+    }
+    const tirage = tiragePhaseFinale(qualifies);
+    expect(tirage).not.toBeNull();
+    const tour1 = tirage!.matches.filter((m) => m.round === 1);
+    expect(tour1).toHaveLength(4);
+    const parId = new Map(qualifies.map((q) => [q.userId, q]));
+    for (const match of tour1) {
+      const a = parId.get(match.joueur1UserId)!;
+      const b = parId.get(match.joueur2UserId)!;
+      expect(new Set([a.rang, b.rang])).toEqual(new Set([1, 2]));
+      expect(a.poolId).not.toBe(b.poolId);
+    }
+    for (const pool of ["A", "B", "C", "D"]) {
+      const positions = tirage!.entries.filter((e) => e.userId.startsWith(pool)).map((e) => e.bracketPosition);
+      expect(moitie(positions[0], 8)).not.toBe(moitie(positions[1], 8));
+    }
+  });
+
+  it("réduit une poule de 5 à une finale entre ses deux qualifiés", () => {
+    const tirage = tiragePhaseFinale([qualifie("A", 1, 1800), qualifie("A", 2, 1700)]);
+    expect(tirage!.matches).toEqual([
+      expect.objectContaining({
+        round: 1,
+        joueur1UserId: "A1",
+        joueur2UserId: "A2",
+      }),
+    ]);
+  });
+
+  it("donne l'exempt à un 1er et sépare la poule quand 3 joueurs sont qualifiés", () => {
+    const qualifies = [qualifie("A", 1, 1500), qualifie("A", 2, 1400), qualifie("B", 1, 2000)];
+    const tirage = tiragePhaseFinale(qualifies)!;
+    const enJeu = new Set(
+      tirage.matches.filter((m) => m.round === 1).flatMap((m) => [m.joueur1UserId, m.joueur2UserId])
+    );
+    const exempts = tirage.entries.filter((e) => !enJeu.has(e.userId));
+    expect(exempts).toHaveLength(1);
+    expect(exempts[0].teteDeSerie).toBe(true);
+    expect(qualifies.find((q) => q.userId === exempts[0].userId)?.rang).toBe(1);
+    const posA1 = tirage.entries.find((e) => e.userId === "A1")!.bracketPosition;
+    const posA2 = tirage.entries.find((e) => e.userId === "A2")!.bracketPosition;
+    expect(moitie(posA1, 4)).not.toBe(moitie(posA2, 4));
+  });
+
+  it("fait jouer la finale entre les 1ers de deux poules de 3", () => {
+    const tirage = tiragePhaseFinale([qualifie("A", 1, 1800), qualifie("B", 1, 1700)])!;
+    expect(tirage.matches).toHaveLength(1);
+    expect(new Set([tirage.matches[0].joueur1UserId, tirage.matches[0].joueur2UserId])).toEqual(
+      new Set(["A1", "B1"])
+    );
   });
 });

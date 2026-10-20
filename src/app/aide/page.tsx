@@ -235,8 +235,10 @@ export default async function AidePage() {
           votre classement fédéral après coup n&apos;y change plus rien.
         </p>
         <p>
-          Tant que vous n&apos;avez aucun match validé, vous figurez dans le classement public
-          pendant <strong>{DELAI_SANS_MATCH_MOIS_DEFAUT} mois</strong> à compter de votre
+          Un compte dont l&apos;adresse email n&apos;est pas encore confirmée n&apos;apparaît pas
+          dans le classement. Il n&apos;est pas supprimé : la confirmation le fait apparaître.
+          Tant que vous n&apos;avez aucun match validé, vous figurez ensuite dans le classement
+          public pendant <strong>{DELAI_SANS_MATCH_MOIS_DEFAUT} mois</strong> à compter de votre
           inscription. Une demande de défi, envoyée par vous ou par un autre joueur, repousse
           cette échéance à la date de cette demande. Passé ce délai, vous en sortez et un email
           vous le signale. Votre compte et votre ELO de départ restent en place. Une nouvelle
@@ -465,7 +467,11 @@ export default async function AidePage() {
           L&apos;organisateur peut inviter des joueurs déjà inscrits sur Openranking, inviter par
           email un joueur qui n&apos;a pas encore de compte (lien d&apos;inscription Openranking,
           le destinataire crée son compte normalement), ou partager un lien d&apos;inscription
-          réutilisable. Une date limite d&apos;inscription optionnelle peut être définie :
+          réutilisable. « Générer les poules » (ou « Générer le tableau ») calcule le tirage
+          tout de suite : les poules ou le tableau s&apos;affichent sur la page, et les inscriptions
+          sont verrouillées. Sur la page du tournoi, chaque participant porte « Inscrit » une fois
+          l&apos;invitation validée (ou dès qu&apos;il rejoint un tournoi ouvert), et « En attente »
+          tant qu&apos;il ne l&apos;a pas fait. Une date limite d&apos;inscription optionnelle peut être définie :
           une fois passée, le tableau ou les poules sont générés dès que l&apos;organisateur
           revisite la page du tournoi. Une fois généré, les inscriptions sont verrouillées.
         </p>
@@ -485,6 +491,15 @@ export default async function AidePage() {
           un trophée <strong>Victoire de poule</strong> et les trois premiers un trophée{" "}
           <strong>Podium de poule</strong> — visibles sur « Mon profil », avec des paliers
           (1, 5, 10… poules gagnées ou podiums) comme les autres trophées.
+        </p>
+        <p>
+          L&apos;organisateur peut aussi, à la création et de façon définitive, ajouter une{" "}
+          <strong>phase finale</strong>. Une fois toutes les poules terminées, les qualifiés jouent
+          un tableau à élimination directe. Les <strong>2 premiers</strong> de chaque poule sont
+          qualifiés ; une poule de <strong>3 joueurs ou moins</strong> n&apos;envoie que son 1er.
+          Un 1er rencontre un 2e d&apos;une autre poule, et deux joueurs de la même poule ne se
+          retrouvent pas avant la finale. S&apos;il n&apos;y a pas au moins deux qualifiés, il n&apos;y
+          a pas de tableau. Sans cette option, le tournoi s&apos;arrête au classement de chaque poule.
         </p>
         <p>
           L&apos;organisateur peut à tout moment supprimer définitivement son tournoi (bouton
@@ -556,7 +571,8 @@ export default async function AidePage() {
         <p>
           Openranking vous envoie un email lors des principales actions qui vous concernent :
           réception d&apos;un défi ou réponse à celui-ci, proposition ou validation d&apos;un
-          score, invitation à un tournoi, fin d&apos;une poule (avec son classement final), sortie
+          score, invitation à un tournoi, fin d&apos;une poule (avec son classement final), lancement
+          d&apos;une phase finale, sortie
           du classement public faute de match et de défi récent, et suppression d&apos;un tournoi resté sans match
           après sa date de fin. Ces emails contiennent un lien direct vers l&apos;action à
           effectuer.
