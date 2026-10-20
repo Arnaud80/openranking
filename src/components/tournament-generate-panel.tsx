@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import { seedBracket, seedPools, type Pool, type BracketResult, type SeedablePlayer } from "@/lib/tournament-seeding";
 
 export function TournamentGeneratePanel({
@@ -85,14 +86,16 @@ export function TournamentGeneratePanel({
       )}
 
       {preview && (
-        <form action={generateAction}>
+        <form action={generateAction} style={{ marginTop: 12 }}>
           <input type="hidden" name="tournament_id" value={tournamentId} />
           <input type="hidden" name="format" value={format} />
           {preview.pools && <input type="hidden" name="pools" value={JSON.stringify(preview.pools)} />}
           {preview.bracket && <input type="hidden" name="bracket" value={JSON.stringify(preview.bracket)} />}
-          <button type="submit" className="cta cta--primary" style={{ marginTop: 12 }}>
-            Confirmer la génération
-          </button>
+          <ConfirmSubmitButton
+            label="Confirmer la génération"
+            pendingLabel="Génération…"
+            className="cta cta--primary"
+          />
         </form>
       )}
     </div>

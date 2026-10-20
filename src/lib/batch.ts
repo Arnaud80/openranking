@@ -81,7 +81,7 @@ export async function runAllBatches(dryRun = false) {
       | number
       | { traites: number; echecs: number }
       | { generes: number }
-      | { cloturees: number; echecs: number }
+      | { cloturees: number; echecs: number; phasesFinales?: number }
       | { notifies: number; echecs: number }
       | { supprimes: number; echecs: number }
     >
