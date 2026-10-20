@@ -76,15 +76,18 @@ request to push to preprod *is* the authorization for the whole chain, including
 stop and ask if a check fails or the PR isn't cleanly mergeable, since that needs a judgment call the
 user hasn't pre-authorized.
 
-**Production writes need their own explicit yes** (confirmed 2026-10-17, after migration
-`039_classement_email_confirme.sql` was applied to prod because the user reported still seeing an
-unconfirmed account on the live ranking). A sentence about what is wrong on the production site is
-not an agreement to change production. Neither is "pousse en prod" for an earlier release: that
-authorizes the `develop` → `main` promotion of what is already on `develop`, nothing written
-afterwards. Before any write on the production Supabase project (`uydypocljqfjrloupiea`) —
-`apply_migration`, a mutating `execute_sql`, an auth-admin update, or a data fix — the user must
-have asked for that production change in the current request. Apply it on preprod first, say what
-it did, and stop. Do not continue to prod in the same turn.
+**"Pousse en prod" includes the database migrations of that release** (confirmed 2026-10-20,
+after 0.66.0 was promoted to `main` without `040_phase_finale_poules.sql` and tournament creation
+would have failed). The promotion is `develop` → `main` **and**, in the same chain, every migration
+file that this release adds and that is not yet on the production project
+(`uydypocljqfjrloupiea`). Apply those migrations on production before or with the code deploy —
+never leave the new code live against the old schema. Preprod (`dldrcvloqomuyovbwcem`) still comes
+first, during the feature itself. Do not ask again whether to apply them.
+
+A data fix, an auth-admin update, or a migration that is **not** part of the commits being promoted
+still needs its own explicit yes in the current request. A sentence about what is wrong on the
+production site is not that yes. "Pousse en prod" for an earlier release does not cover migrations
+written afterwards.
 
 **This has already happened once**: PR #7 was opened and merged straight into `main`, skipping
 `develop` entirely. It required a manual resync merge (commit `9f264f9`) to bring `develop` back in
@@ -1502,9 +1505,10 @@ bespoke form) when adding another score-entry surface.
 pipeline yet. Migrations (`supabase/migrations/`, incremental additions on top of that base; not
 itself the source of truth for the whole schema) are applied via the Supabase MCP `apply_migration`
 tool (OAuth, not the PAT in `.env.local`) — preprod first (`mcp_servers.supabase`, ref
-`dldrcvloqomuyovbwcem`), prod only when explicitly asked (`mcp_servers.supabase_prod`, ref
-`uydypocljqfjrloupiea`). Seeing the bug on the production site does not count as that ask; see
-"Production writes need their own explicit yes" in the git workflow section. `schema.sql` itself is still updated by hand in the same change (cf. the
+`dldrcvloqomuyovbwcem`), then production (`mcp_servers.supabase_prod`, ref
+`uydypocljqfjrloupiea`) as part of "Pousse en prod" for every migration the release contains.
+Seeing the bug on the production site does not count as that ask; a data fix is not a release
+migration. See "Pousse en prod includes the database migrations" in the git workflow section. `schema.sql` itself is still updated by hand in the same change (cf. the
 doc-sync rule below), since there's no tooling that derives it from the applied migrations.
 
 **Design tokens**: `src/app/globals.css` exposes the active sport's palette as CSS custom properties
