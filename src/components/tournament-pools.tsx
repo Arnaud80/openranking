@@ -1,5 +1,6 @@
 import { formatElo } from "@/lib/format";
 import { PlayerHoverCard } from "@/components/player-hover-card";
+import { qualifiePhaseFinale } from "@/lib/tournament-seeding";
 
 export interface PoolParticipant {
   userId: string;
@@ -71,7 +72,16 @@ function signe(n: number): string {
  * victoires → confrontation directe → sets → jeux, cf. migration 020) fait
  * foi : la poule est marquée « Terminée » et son vainqueur mis en avant. Les
  * colonnes ±S/±J rendent le départage lisible dans les deux cas. */
-export function TournamentPools({ pools, matches }: { pools: PoolData[]; matches: PoolMatch[] }) {
+export function TournamentPools({
+  pools,
+  matches,
+  phaseFinale = false,
+}: {
+  pools: PoolData[];
+  matches: PoolMatch[];
+  /** Quand le tournoi a une phase finale, badge sur les qualifiés d'une poule terminée. */
+  phaseFinale?: boolean;
+}) {
   if (pools.length === 0) return null;
 
   return (
@@ -79,6 +89,15 @@ export function TournamentPools({ pools, matches }: { pools: PoolData[]; matches
       {pools.map((pool) => {
         const terminee =
           pool.participants.length > 0 && pool.participants.every((p) => p.classementPoule !== null);
+        const qualifies = new Set(
+          phaseFinale && terminee
+            ? qualifiePhaseFinale(
+                pool.participants
+                  .filter((p) => p.classementPoule != null)
+                  .map((p) => ({ userId: p.userId, poolId: pool.id, rang: p.classementPoule as number }))
+              ).map((j) => j.userId)
+            : []
+        );
         const matchsPoule = matches.filter((m) => m.poolId === pool.id);
         const standings = pool.participants
           .map((p) => {
@@ -137,6 +156,11 @@ export function TournamentPools({ pools, matches }: { pools: PoolData[]; matches
                   <span>
                     {terminee && p.classementPoule !== null && <>{rangPoule(p.classementPoule)} </>}
                     <PlayerHoverCard userId={p.userId}>{p.nom}</PlayerHoverCard>
+                    {qualifies.has(p.userId) && (
+                      <span className="badge badge--soft" style={{ marginLeft: 8 }}>
+                        Qualifié
+                      </span>
+                    )}
                     <span
                       className="text-note"
                       title={p.classementFederal ? `Classement fédéral : ${p.classementFederal}` : undefined}

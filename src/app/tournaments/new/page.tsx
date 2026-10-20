@@ -31,6 +31,7 @@ async function creerTournoi(formData: FormData) {
   const poolSize = Number(formData.get("pool_size") || 4) || null;
   const mixite = String(formData.get("mixite") || "mixte") as "mixte" | "masculin" | "feminin";
   const formatJeu = (String(formData.get("format_jeu") || FORMAT_JEU_PAR_DEFAUT) as FormatJeu);
+  const phaseFinale = formData.get("phase_finale") === "1";
   const lienInvitation = String(formData.get("lien_invitation") || "") || undefined;
   const lu = lireSaisieLieuTournoi({
     ancre: String(formData.get("lieu_ancre") ?? ""),
@@ -51,6 +52,7 @@ async function creerTournoi(formData: FormData) {
     poolSize: format === "poule" ? poolSize : null,
     mixite,
     formatJeu,
+    phaseFinale,
     dateDebut,
     dateFin,
     dateLimiteInscription,
@@ -164,7 +166,7 @@ export default async function NewTournamentPage({
 
   const profils = await getPublicProfiles((joueursData ?? []).map((j) => j.user_id));
   const joueurs = await avecDistances((joueursData ?? [])
-    .filter((j) => !profils.get(j.user_id)?.is_deleted)
+    .filter((j) => profils.has(j.user_id) && !profils.get(j.user_id)?.is_deleted)
     .map((j: any) => ({
       userId: j.user_id,
       nom: nomAffiche(profils.get(j.user_id)),

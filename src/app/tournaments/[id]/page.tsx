@@ -21,7 +21,7 @@ import {
   updateMaxParticipants,
   verifierCompatibiliteInscription,
 } from "@/lib/tournaments";
-import type { BracketResult, Pool } from "@/lib/tournament-seeding";
+import { qualifiePhaseFinale, seedBracket, seedPools, type BracketResult, type Pool } from "@/lib/tournament-seeding";
 import { ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
 import { facebookLiens, formatDate, formatElo, formatPeriode, libelleContact, nomAffiche } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
@@ -32,6 +32,7 @@ import { libelleLieuTournoi, PHRASE_LIEU_MATCHS_TOURNOI, titreLieuTournoi } from
 import { TournamentPools } from "@/components/tournament-pools";
 import { PlayerHoverCard } from "@/components/player-hover-card";
 import { TournamentBracket } from "@/components/tournament-bracket";
+import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import { TournamentGeneratePanel } from "@/components/tournament-generate-panel";
 import { TournamentInvitePanel } from "@/components/tournament-invite-panel";
 import { InvitationLinkBox } from "@/components/invitation-link-box";
@@ -286,6 +287,14 @@ async function modifierMaxParticipants(formData: FormData) {
   revalidatePath(`/tournaments/${tournamentId}`);
 }
 
+function messageTirage(error: unknown) {
+  if (error instanceof Error) return error.message;
+  if (error && typeof error === "object" && "message" in error && typeof error.message === "string") {
+    return error.message;
+  }
+  return "Impossible de générer le tirage.";
+}
+
 async function genererMatchs(formData: FormData) {
   "use server";
   const supabase = createClient();
@@ -299,8 +308,61 @@ async function genererMatchs(formData: FormData) {
   const bracketRaw = formData.get("bracket");
   const pools = poolsRaw ? (JSON.parse(String(poolsRaw)) as Pool[]) : undefined;
   const bracket = bracketRaw ? (JSON.parse(String(bracketRaw)) as BracketResult) : undefined;
-  await generateMatches(tournamentId, format, pools, bracket);
+  try {
+    await generateMatches(tournamentId, format, pools, bracket);
+  } catch (error) {
+    redirect(`/tournaments/${tournamentId}?erreur=${encodeURIComponent(messageTirage(error))}`);
+  }
   revalidatePath(`/tournaments/${tournamentId}`);
+  redirect(`/tournaments/${tournamentId}`);
+}
+
+/** « Générer les poules » / « Générer le tableau » : calcule le tirage
+ * à partir des inscrits, puis revient sur la page où il est affiché. */
+async function genererTirage(formData: FormData) {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+  const tournamentId = String(formData.get("tournament_id"));
+  try {
+    const { data: tournoi, error: tournoiError } = await supabase
+      .from("tournaments")
+      .select("format, pool_size, organisateur_id")
+      .eq("id", tournamentId)
+      .single();
+    if (tournoiError) throw tournoiError;
+    if (!tournoi || tournoi.organisateur_id !== user.id) {
+      throw new Error("Seul l'organisateur peut générer le tirage.");
+    }
+
+    const { data: inscrits, error: inscritsError } = await supabase
+      .from("tournament_participants")
+      .select("user_id")
+      .eq("tournament_id", tournamentId)
+      .eq("statut", "inscrit");
+    if (inscritsError) throw inscritsError;
+    const ids = (inscrits ?? []).map((p) => p.user_id);
+    const { data: profils, error: profilsError } =
+      ids.length > 0
+        ? await supabase.from("sport_profiles").select("user_id, elo_rating").eq("sport", "tennis").in("user_id", ids)
+        : { data: [] as { user_id: string; elo_rating: number }[], error: null };
+    if (profilsError) throw profilsError;
+    const elo = new Map((profils ?? []).map((p) => [p.user_id, Number(p.elo_rating)]));
+    const joueurs = ids.map((id) => ({ userId: id, elo: elo.get(id) ?? ELO_INITIAL_PAR_DEFAUT }));
+
+    if (tournoi.format === "poule") {
+      await generateMatches(tournamentId, "poule", seedPools(joueurs, tournoi.pool_size ?? 4));
+    } else {
+      await generateMatches(tournamentId, "elimination_directe", undefined, seedBracket(joueurs));
+    }
+  } catch (error) {
+    redirect(`/tournaments/${tournamentId}?erreur=${encodeURIComponent(messageTirage(error))}`);
+  }
+  revalidatePath(`/tournaments/${tournamentId}`);
+  redirect(`/tournaments/${tournamentId}`);
 }
 
 /** L'organisateur saisit directement le résultat d'un match de son tournoi
@@ -448,7 +510,7 @@ export default async function TournamentDetailPage({
   // (masculin/féminin) n'est pas proposé à l'invitation — même logique
   // proactive que le sélecteur d'adversaire des défis, cf. AGENTS.md.
   const eligibleJoueurs = await avecDistances(eligibleData_
-    .filter((j: any) => !profils.get(j.user_id)?.is_deleted)
+    .filter((j: any) => profils.has(j.user_id) && !profils.get(j.user_id)?.is_deleted)
     .filter(
       (j: any) => tournoi.mixite === "mixte" || profils.get(j.user_id)?.sexe === (tournoi.mixite === "masculin" ? "M" : "F")
     )
@@ -585,6 +647,37 @@ export default async function TournamentDetailPage({
       scorePropose: m.vainqueur_id ? scoreDuPointDeVue(m.score_propose, m.joueur1_id === m.vainqueur_id) : m.score_propose,
     }));
 
+  const pouleEstSoldee = (pool: (typeof poolsAffichage)[number]) => {
+    const matchsPoule = poolMatchesAffichage.filter((m) => m.poolId === pool.id);
+    if (matchsPoule.length === 0) return false;
+    const terminal = (statut: string) => statut === "valide" || statut === "valide_auto" || statut === "annule";
+    if (!matchsPoule.every((m) => terminal(m.statut))) return false;
+    const aUnValide = matchsPoule.some((m) => m.statut === "valide" || m.statut === "valide_auto");
+    if (!aUnValide) return true;
+    return pool.participants.length > 0 && pool.participants.every((p) => p.classementPoule != null);
+  };
+  const poulesSoldees = poolsAffichage.length > 0 && poolsAffichage.every(pouleEstSoldee);
+  const qualifiesPhase = tournoi.phase_finale
+    ? qualifiePhaseFinale(
+        poolsAffichage.flatMap((pool) =>
+          pool.participants
+            .filter((p) => p.classementPoule != null)
+            .map((p) => ({ userId: p.userId, poolId: pool.id, rang: p.classementPoule as number }))
+        )
+      )
+    : [];
+  const phaseFinaleSansTableau =
+    Boolean(tournoi.phase_finale) && poulesSoldees && bracketEntries.length === 0 && qualifiesPhase.length < 2;
+  const tourFinal = bracketMatches.reduce((max, m) => Math.max(max, m.round), 0);
+  const finaleTerminee =
+    tourFinal > 0 &&
+    bracketMatches
+      .filter((m) => m.round === tourFinal)
+      .every((m) => m.statut === "valide" || m.statut === "valide_auto");
+  const vainqueurFinal = finaleTerminee
+    ? bracketMatches.find((m) => m.round === tourFinal && m.vainqueurId)?.vainqueurId ?? null
+    : null;
+
   const lieuLibelle = libelleLieuTournoi({
     ancre: tournoi.lieu_ancre,
     club: tournoi.lieu_club,
@@ -632,7 +725,8 @@ export default async function TournamentDetailPage({
             Organisé par{" "}
             <PlayerHoverCard userId={tournoi.organisateur_id}>{nomAffiche(profils.get(tournoi.organisateur_id))}</PlayerHoverCard>{" "}
             ·{" "}
-            {tournoi.format === "poule" ? "Poule" : "Élimination directe"} ·{" "}
+            {tournoi.format === "poule" ? "Poule" : "Élimination directe"}
+            {tournoi.phase_finale ? " · Phase finale" : ""} ·{" "}
             {tournoi.type === "ouvert" ? "Ouvert" : "Privé"} ·{" "}
             {tournoi.mixite === "mixte" ? "Mixte" : tournoi.mixite === "masculin" ? "Masculin" : "Féminin"} ·{" "}
             {libelleFormatJeu(tournoi.format_jeu)}
@@ -787,6 +881,8 @@ export default async function TournamentDetailPage({
               <span>
                 <PlayerHoverCard userId={p.user_id}>{nomAffiche(profils.get(p.user_id))}</PlayerHoverCard>
               </span>
+              {p.statut === "inscrit" && <span className="badge badge--accent">Inscrit</span>}
+              {p.statut === "invite" && <span className="badge badge--gray">En attente</span>}
               <span
                 className="text-note"
                 title={
@@ -815,7 +911,6 @@ export default async function TournamentDetailPage({
                 : libelleContact(profils.get(p.user_id)) && (
                     <span className="text-note">{libelleContact(profils.get(p.user_id))}</span>
                   )}
-              {p.statut === "invite" && <span className="badge badge--gray">Invité</span>}
               {p.tete_de_serie && <span className="badge badge--soft">TS</span>}
               {isEditMode && !hasMatches && p.user_id !== tournoi.organisateur_id && (
                 <form action={retirerParticipant}>
@@ -940,7 +1035,21 @@ export default async function TournamentDetailPage({
         </div>
       )}
 
-      {tournoi.format === "poule" && poulesTerminees && (
+      {tournoi.format === "poule" && tournoi.phase_finale && finaleTerminee && vainqueurFinal && (
+        <div className="card card--soft" style={{ marginBottom: 20 }}>
+          <div className="list-heading">🏆 Tournoi terminé</div>
+          <p style={{ margin: "6px 0 0" }}>
+            Vainqueur :{" "}
+            <strong>
+              <PlayerHoverCard userId={vainqueurFinal}>
+                {nomAffiche(profils.get(vainqueurFinal))}
+              </PlayerHoverCard>
+            </strong>
+          </p>
+        </div>
+      )}
+
+      {tournoi.format === "poule" && !tournoi.phase_finale && poulesTerminees && (
         <div className="card card--soft" style={{ marginBottom: 20 }}>
           <div className="list-heading">🏆 Tournoi terminé — tous les matchs ont été joués</div>
           {poolsAffichage.map((pool) => {
@@ -965,21 +1074,48 @@ export default async function TournamentDetailPage({
       {tournoi.format === "poule" && (
         <div className="card" style={{ marginBottom: 20 }}>
           <div className="list-heading">Poules</div>
+          {tournoi.phase_finale && bracketEntries.length === 0 && !phaseFinaleSansTableau && (
+            <p className="text-note" style={{ marginTop: 0 }}>
+              Les 2 premiers de chaque poule sont qualifiés pour un tableau à élimination directe. Une poule de 3
+              joueurs ou moins n&apos;envoie que son 1er.
+            </p>
+          )}
           {poolsAffichage.length > 0 ? (
-            <TournamentPools pools={poolsAffichage} matches={poolMatchesAffichage} />
+            <TournamentPools pools={poolsAffichage} matches={poolMatchesAffichage} phaseFinale={Boolean(tournoi.phase_finale)} />
           ) : (
             <>
               {tirageMessage && <p className="text-note">{tirageMessage}</p>}
               {peutGenererMaintenant && (
-                <Link
-                  href={`/tournaments/${tournoi.id}?edit=1#generation`}
-                  className="pill pill--primary"
-                  style={{ marginTop: 8 }}
-                >
-                  {tirageBoutonLabel}
-                </Link>
+                <form action={genererTirage} style={{ marginTop: 8 }}>
+                  <input type="hidden" name="tournament_id" value={tournoi.id} />
+                  <ConfirmSubmitButton label={tirageBoutonLabel} pendingLabel="Génération…" className="pill pill--primary" />
+                </form>
               )}
             </>
+          )}
+        </div>
+      )}
+
+      {tournoi.format === "poule" && tournoi.phase_finale && (bracketEntries.length > 0 || phaseFinaleSansTableau) && (
+        <div className="card" style={{ marginBottom: 20 }}>
+          <div className="list-heading">Phase finale</div>
+          {bracketEntries.length > 0 ? (
+            <TournamentBracket entries={bracketEntries} matches={bracketMatches} />
+          ) : (
+            <p className="text-note" style={{ margin: "8px 0 0" }}>
+              {qualifiesPhase.length === 1 ? (
+                <>
+                  Les poules sont terminées. Seul{" "}
+                  <PlayerHoverCard userId={qualifiesPhase[0].userId}>
+                    {poolsAffichage.flatMap((pool) => pool.participants).find((p) => p.userId === qualifiesPhase[0].userId)
+                      ?.nom ?? "ce joueur"}
+                  </PlayerHoverCard>{" "}
+                  est qualifié : il n&apos;y a pas de tableau à jouer.
+                </>
+              ) : (
+                "Les poules sont terminées. Moins de deux joueurs sont qualifiés, la phase finale n'a pas lieu."
+              )}
+            </p>
           )}
         </div>
       )}
@@ -993,13 +1129,10 @@ export default async function TournamentDetailPage({
             <>
               {tirageMessage && <p className="text-note">{tirageMessage}</p>}
               {peutGenererMaintenant && (
-                <Link
-                  href={`/tournaments/${tournoi.id}?edit=1#generation`}
-                  className="pill pill--primary"
-                  style={{ marginTop: 8 }}
-                >
-                  {tirageBoutonLabel}
-                </Link>
+                <form action={genererTirage} style={{ marginTop: 8 }}>
+                  <input type="hidden" name="tournament_id" value={tournoi.id} />
+                  <ConfirmSubmitButton label={tirageBoutonLabel} pendingLabel="Génération…" className="pill pill--primary" />
+                </form>
               )}
             </>
           )}

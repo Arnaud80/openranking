@@ -64,6 +64,7 @@ export function TournamentWizard({
   const [maxParticipants, setMaxParticipants] = useState("");
   const [format, setFormat] = useState<"poule" | "elimination_directe">("poule");
   const [poolSize, setPoolSize] = useState(4);
+  const [phaseFinale, setPhaseFinale] = useState(false);
   const [mixite, setMixite] = useState<"mixte" | "masculin" | "feminin">("mixte");
   const [formatJeu, setFormatJeu] = useState<FormatJeu>(FORMAT_JEU_PAR_DEFAUT);
   const [selectedPlayers, setSelectedPlayers] = useState<string[]>([]);
@@ -72,6 +73,7 @@ export function TournamentWizard({
   const [emailError, setEmailError] = useState<string | null>(null);
   const [lienToken, setLienToken] = useState<string | null>(null);
   const [lieu, setLieu] = useState<LieuTournoiChoisi | null>(null);
+  const [infosTentees, setInfosTentees] = useState(false);
 
   const joueursCompatibles =
     mixite === "mixte" ? joueurs : joueurs.filter((j) => j.sexe === (mixite === "masculin" ? "M" : "F"));
@@ -83,7 +85,11 @@ export function TournamentWizard({
   const invitationLink = lienToken ? `${origin}/tournaments/join/${lienToken}` : null;
 
   function goNext() {
-    if (currentStep === "infos" && (nom.trim() === "" || !lieu)) return;
+    if (currentStep === "infos" && (nom.trim() === "" || !lieu)) {
+      setInfosTentees(true);
+      return;
+    }
+    setInfosTentees(false);
     if (currentStep === "format" && isPrivate && lienToken === null) {
       setLienToken(crypto.randomUUID());
     }
@@ -138,14 +144,17 @@ export function TournamentWizard({
       <div className="card wizard-card">
         {currentStep === "infos" && (
           <div className="stack-col">
-            <label className="field">
-              <span>Nom du tournoi</span>
+            <label className={`field${infosTentees && nom.trim() === "" ? " field--manquant" : ""}`}>
+              <span>
+                Nom du tournoi <span className="text-note">obligatoire</span>
+              </span>
               <input
                 type="text"
                 value={nom}
                 onChange={(e) => setNom(e.target.value)}
                 placeholder="Ex : Tournoi d'été du club"
                 required
+                aria-invalid={infosTentees && nom.trim() === ""}
               />
             </label>
 
@@ -227,10 +236,8 @@ export function TournamentWizard({
               onChange={setLieu}
               rechercher={rechercherClubs}
               verifier={verifierLieu}
+              manquant={infosTentees && !lieu}
             />
-            {!lieu && (
-              <p className="text-note">Choisissez un club ou une ville pour continuer.</p>
-            )}
 
             <label className="field">
               <span>Date limite d&apos;inscription</span>
@@ -283,6 +290,33 @@ export function TournamentWizard({
                   ))}
                 </div>
                 <p className="text-note">4 joueurs par poule est un bon équilibre pour la plupart des tournois.</p>
+              </div>
+            )}
+
+            {format === "poule" && (
+              <div className="field">
+                <span>Phase finale</span>
+                <div className="pill-toggle">
+                  <button
+                    type="button"
+                    className={`pill pill--sm ${phaseFinale ? "pill--outline" : "pill--primary"}`}
+                    onClick={() => setPhaseFinale(false)}
+                  >
+                    Classement des poules
+                  </button>
+                  <button
+                    type="button"
+                    className={`pill pill--sm ${phaseFinale ? "pill--primary" : "pill--outline"}`}
+                    onClick={() => setPhaseFinale(true)}
+                  >
+                    Élimination directe
+                  </button>
+                </div>
+                <p className="text-note">
+                  {phaseFinale
+                    ? "Après les poules, les 2 premiers de chaque poule jouent un tableau à élimination directe. Une poule de 3 joueurs ou moins n'envoie que son 1er. Ce choix est définitif."
+                    : "Le tournoi s'arrête au classement de chaque poule. Ce choix est définitif."}
+                </p>
               </div>
             )}
 
@@ -422,6 +456,12 @@ export function TournamentWizard({
                 {format === "poule" ? `Poule (${poolSize} joueurs/poule)` : "Élimination directe"}
               </strong>
             </div>
+            {format === "poule" && (
+              <div className="recap-row">
+                <span>Phase finale</span>
+                <strong>{phaseFinale ? "Oui — élimination directe" : "Non"}</strong>
+              </div>
+            )}
             <div className="recap-row">
               <span>Format de jeu</span>
               <strong>{libelleFormatJeu(formatJeu)}</strong>
@@ -466,6 +506,7 @@ export function TournamentWizard({
       <input type="hidden" name="format" value={format} />
       <input type="hidden" name="pool_size" value={poolSize} />
       <input type="hidden" name="format_jeu" value={formatJeu} />
+      <input type="hidden" name="phase_finale" value={format === "poule" && phaseFinale ? "1" : ""} />
       <input type="hidden" name="lieu_ancre" value={lieu?.ancre ?? ""} />
       <input type="hidden" name="lieu_club_id" value={clubIdDuLieu(lieu)} />
       <input type="hidden" name="lieu_nom" value={nomClubDuLieu(lieu)} />
@@ -482,13 +523,7 @@ export function TournamentWizard({
           </button>
         )}
         {currentStep !== "recap" ? (
-          <button
-            key="next"
-            type="button"
-            className="pill pill--primary"
-            onClick={goNext}
-            disabled={currentStep === "infos" && (nom.trim() === "" || !lieu)}
-          >
+          <button key="next" type="button" className="pill pill--primary" onClick={goNext}>
             Suivant
           </button>
         ) : (

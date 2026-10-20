@@ -5,6 +5,8 @@ import { getPublicProfiles } from "@/lib/public-profiles";
 import { nomAffiche } from "@/lib/format";
 import { echapperHtml, notifierJoueur } from "@/lib/email";
 import { siteOrigin } from "@/lib/site";
+import { ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
+import { qualifiePhaseFinale, tiragePhaseFinale } from "@/lib/tournament-seeding";
 
 type AnySupabaseClient = ReturnType<typeof createClient> | ReturnType<typeof createAdminClient>;
 
@@ -124,6 +126,148 @@ export async function cloturerPouleSiTerminee(
     await awardTrophies(c.user_id, supabase);
   }
 
+  // La dernière poule classée peut débloquer le tableau. Best-effort : le
+  // classement de la poule est déjà écrit, un échec ici ne doit pas le
+  // faire passer pour un échec de clôture. Le batch quotidien rattrape.
+  try {
+    await tenterPhaseFinale(pool.tournament_id, supabase, false);
+  } catch (err) {
+    console.error(`[poule] phase finale du tournoi ${pool.tournament_id} échouée :`, err);
+  }
+
+  return true;
+}
+
+const STATUTS_TERMINAUX = ["valide", "valide_auto", "annule"];
+
+/**
+ * Génère le tableau de phase finale si le tournoi l'a demandé et que toutes
+ * les poules sont soldées (classées, ou intégralement annulées). Idempotente :
+ * un tableau déjà écrit ne l'est pas une seconde fois. Moins de deux qualifiés :
+ * aucun match. `dryRun` ne écrit rien et n'envoie pas d'email.
+ */
+export async function tenterPhaseFinale(
+  tournamentId: string,
+  supabase: AnySupabaseClient = createClient(),
+  dryRun = false
+): Promise<boolean> {
+  const { data: tournoi, error: errTournoi } = await supabase
+    .from("tournaments")
+    .select("nom, phase_finale, format, organisateur_id")
+    .eq("id", tournamentId)
+    .maybeSingle();
+  if (errTournoi) throw errTournoi;
+  if (!tournoi?.phase_finale || tournoi.format !== "poule") return false;
+
+  const [{ data: pools, error: errPools }, { data: matchs, error: errMatchs }, { data: participants, error: errParticipants }] =
+    await Promise.all([
+      supabase.from("tournament_pools").select("id").eq("tournament_id", tournamentId),
+      supabase.from("matches").select("pool_id, round, statut").eq("tournament_id", tournamentId),
+      supabase
+        .from("tournament_participants")
+        .select("user_id, pool_id, classement_poule")
+        .eq("tournament_id", tournamentId)
+        .not("pool_id", "is", null),
+    ]);
+  if (errPools) throw errPools;
+  if (errMatchs) throw errMatchs;
+  if (errParticipants) throw errParticipants;
+
+  if ((matchs ?? []).some((m) => m.round !== null)) return false;
+  if (!pools || pools.length === 0) return false;
+
+  let classementIncomplet = false;
+  for (const pool of pools) {
+    const matchsPoule = (matchs ?? []).filter((m) => m.pool_id === pool.id);
+    const aUnClassement = (participants ?? []).some(
+      (p) => p.pool_id === pool.id && p.classement_poule != null
+    );
+    const cloturable =
+      matchsPoule.length > 0 &&
+      matchsPoule.every((m) => STATUTS_TERMINAUX.includes(m.statut)) &&
+      matchsPoule.some((m) => m.statut !== "annule") &&
+      !aUnClassement;
+    if (matchsPoule.length === 0 || matchsPoule.some((m) => !STATUTS_TERMINAUX.includes(m.statut))) {
+      return false;
+    }
+    const aUnValide = matchsPoule.some((m) => m.statut === "valide" || m.statut === "valide_auto");
+    if (aUnValide && !aUnClassement) {
+      if (!(dryRun && cloturable)) return false;
+      classementIncomplet = true;
+    }
+  }
+
+  if (dryRun && classementIncomplet) {
+    console.log(
+      `[batch:dry-run] générerait la phase finale du tournoi ${tournamentId} une fois ses poules classées`
+    );
+    return true;
+  }
+
+  const eligibles = qualifiePhaseFinale(
+    (participants ?? [])
+      .filter((p) => p.pool_id && p.classement_poule != null)
+      .map((p) => ({
+        userId: p.user_id,
+        poolId: p.pool_id as string,
+        rang: p.classement_poule as number,
+      }))
+  );
+  if (eligibles.length < 2) {
+    if (dryRun) {
+      console.log(`[batch:dry-run] pas de phase finale pour le tournoi ${tournamentId} (moins de 2 qualifiés)`);
+    }
+    return false;
+  }
+
+  const { data: elos, error: errElos } = await supabase
+    .from("sport_profiles")
+    .select("user_id, elo_rating")
+    .eq("sport", "tennis")
+    .in(
+      "user_id",
+      eligibles.map((j) => j.userId)
+    );
+  if (errElos) throw errElos;
+  const eloParId = new Map((elos ?? []).map((p) => [p.user_id, Number(p.elo_rating)]));
+  const tirage = tiragePhaseFinale(
+    eligibles.map((j) => ({
+      ...j,
+      elo: eloParId.get(j.userId) ?? ELO_INITIAL_PAR_DEFAUT,
+    }))
+  );
+  if (!tirage) return false;
+
+  if (dryRun) {
+    console.log(
+      `[batch:dry-run] générerait la phase finale du tournoi ${tournamentId} (${eligibles.length} qualifiés)`
+    );
+    return true;
+  }
+
+  const admin = createAdminClient();
+  const { error } = await admin.rpc("generer_phase_finale", {
+    p_tournament_id: tournamentId,
+    p_bracket: tirage,
+  });
+  if (error) {
+    if (String(error.message).includes("déjà été générée")) return false;
+    throw error;
+  }
+
+  const destinataires = new Set(eligibles.map((j) => j.userId));
+  if (tournoi.organisateur_id) destinataires.add(tournoi.organisateur_id);
+  await Promise.all(
+    [...destinataires].map((userId) =>
+      notifierJoueur(userId, {
+        sujet: `Phase finale — ${tournoi.nom ?? ""}`.trim(),
+        titre: "La phase finale est lancée",
+        messageHtml: `Les poules du tournoi <strong>${echapperHtml(tournoi.nom)}</strong> sont terminées. Le tableau à élimination directe des qualifiés est disponible.`,
+        url: `${siteOrigin()}/tournaments/${tournamentId}`,
+        cta: "Voir le tableau",
+      })
+    )
+  );
   return true;
 }
 
@@ -141,7 +285,7 @@ export async function cloturerPouleSiTerminee(
 export async function runPoolClosureBatch(
   supabase: AnySupabaseClient = createAdminClient(),
   dryRun = false
-): Promise<{ cloturees: number; echecs: number }> {
+): Promise<{ cloturees: number; echecs: number; phasesFinales: number }> {
   const { data: rows, error } = await supabase
     .from("tournament_participants")
     .select("pool_id")
@@ -165,5 +309,35 @@ export async function runPoolClosureBatch(
     }
   }
 
-  return { cloturees, echecs };
+  let phasesFinales = 0;
+  const { data: tournoisPhase, error: errPhase } = await supabase
+    .from("tournaments")
+    .select("id")
+    .eq("phase_finale", true)
+    .eq("format", "poule");
+  if (errPhase) throw errPhase;
+  const idsPhase = (tournoisPhase ?? []).map((t) => t.id as string);
+  if (idsPhase.length > 0) {
+    const { data: deja, error: errDeja } = await supabase
+      .from("matches")
+      .select("tournament_id")
+      .not("round", "is", null)
+      .in("tournament_id", idsPhase);
+    if (errDeja) throw errDeja;
+    const faits = new Set((deja ?? []).map((m) => m.tournament_id as string));
+    for (const tournamentId of idsPhase) {
+      if (faits.has(tournamentId)) continue;
+      try {
+        if (await tenterPhaseFinale(tournamentId, supabase, dryRun)) phasesFinales++;
+      } catch (err) {
+        echecs++;
+        console.error(
+          `[batch] tenterPhaseFinale a échoué pour le tournoi ${tournamentId} :`,
+          err instanceof Error ? err.message : err
+        );
+      }
+    }
+  }
+
+  return { cloturees, echecs, phasesFinales };
 }
