@@ -68,6 +68,218 @@ export interface BracketResult {
   matches: BracketMatch[];
 }
 
+export interface QualifiePhaseFinale {
+  userId: string;
+  poolId: string;
+  /** Rang final dans la poule (1 = vainqueur). */
+  rang: number;
+  elo: number;
+}
+
+/** Qualifiés d'une phase finale, à partir des joueurs qui ont un classement
+ * de poule. L'effectif est celui de la poule classée : 3 joueurs ou moins,
+ * seul le 1er ; 4 ou 5, les 2 premiers. */
+export function qualifiePhaseFinale<T extends { userId: string; poolId: string; rang: number }>(
+  classes: T[]
+): T[] {
+  const parPoule = new Map<string, T[]>();
+  for (const joueur of classes) {
+    const liste = parPoule.get(joueur.poolId) ?? [];
+    liste.push(joueur);
+    parPoule.set(joueur.poolId, liste);
+  }
+  const qualifies: T[] = [];
+  for (const joueurs of parPoule.values()) {
+    const places = joueurs.length <= 3 ? 1 : 2;
+    for (const joueur of joueurs) {
+      if (joueur.rang >= 1 && joueur.rang <= places) qualifies.push(joueur);
+    }
+  }
+  return qualifies;
+}
+
+function comparerEloPuisId(a: { elo: number; userId: string }, b: { elo: number; userId: string }): number {
+  return b.elo - a.elo || (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0);
+}
+
+/** Place les qualifiés dans un tableau à élimination directe. Les deux
+ * qualifiés d'une même poule sont dans des moitiés opposées (ils ne se
+ * retrouvent qu'en finale). Dans chaque moitié, les exempts vont aux 1ers
+ * les mieux classés, et un match du premier tour oppose un 1er à un 2e
+ * d'une autre poule quand les deux sont là. Renvoie null s'il n'y a pas
+ * au moins deux qualifiés. */
+export function tiragePhaseFinale(qualifies: QualifiePhaseFinale[]): BracketResult | null {
+  if (qualifies.length < 2) return null;
+
+  const dimension = nextPowerOfTwo(qualifies.length);
+  const tailleMoitie = dimension / 2;
+
+  const parPoule = new Map<string, QualifiePhaseFinale[]>();
+  for (const joueur of qualifies) {
+    const liste = parPoule.get(joueur.poolId) ?? [];
+    liste.push(joueur);
+    parPoule.set(joueur.poolId, liste);
+  }
+
+  const duos: { premier: QualifiePhaseFinale; second: QualifiePhaseFinale }[] = [];
+  const solos: QualifiePhaseFinale[] = [];
+  for (const joueurs of parPoule.values()) {
+    const premier = joueurs.find((j) => j.rang === 1) ?? null;
+    const second = joueurs.find((j) => j.rang === 2) ?? null;
+    if (premier && second) duos.push({ premier, second });
+    else solos.push(premier ?? joueurs[0]);
+  }
+  duos.sort((a, b) => comparerEloPuisId(a.premier, b.premier));
+  solos.sort(comparerEloPuisId);
+
+  const listes: QualifiePhaseFinale[][] = [[], []];
+  duos.forEach((duo, i) => {
+    const cote = i % 2;
+    listes[cote].push(duo.premier);
+    listes[1 - cote].push(duo.second);
+  });
+  for (const solo of solos) {
+    const candidats = ([0, 1] as const).filter((cote) => listes[cote].length < tailleMoitie);
+    if (candidats.length === 0) {
+      throw new Error("Phase finale : une moitié du tableau est trop pleine");
+    }
+    candidats.sort((a, b) => {
+      if (listes[a].length !== listes[b].length) return listes[a].length - listes[b].length;
+      const rang1 = (cote: number) => listes[cote].filter((j) => j.rang === 1).length;
+      if (rang1(a) !== rang1(b)) return rang1(a) - rang1(b);
+      return a - b;
+    });
+    listes[candidats[0]].push(solo);
+  }
+
+  const feuilles = [
+    ...arrangerMoitie(listes[0], tailleMoitie),
+    ...arrangerMoitie(listes[1], tailleMoitie),
+  ];
+
+  const entries: BracketEntry[] = [];
+  for (let pos = 0; pos < feuilles.length; pos++) {
+    const joueur = feuilles[pos];
+    if (!joueur) continue;
+    entries.push({
+      userId: joueur.userId,
+      bracketPosition: pos,
+      teteDeSerie: joueur.rang === 1 && feuilles[pos ^ 1] == null,
+    });
+  }
+
+  const matches: BracketMatch[] = [];
+  const totalTours = Math.round(Math.log2(dimension));
+
+  function resoudre(tour: number, indexPaire: number): { connu: boolean; userId?: string } {
+    if (tour === 1) {
+      const a = feuilles[indexPaire * 2];
+      const b = feuilles[indexPaire * 2 + 1];
+      if (a && b) {
+        matches.push({
+          round: 1,
+          bracketPosition: indexPaire,
+          joueur1UserId: a.userId,
+          joueur2UserId: b.userId,
+        });
+        return { connu: false };
+      }
+      const exempt = a ?? b;
+      return exempt ? { connu: true, userId: exempt.userId } : { connu: false };
+    }
+    const gauche = resoudre(tour - 1, indexPaire * 2);
+    const droite = resoudre(tour - 1, indexPaire * 2 + 1);
+    if (gauche.connu && droite.connu && gauche.userId && droite.userId) {
+      matches.push({
+        round: tour,
+        bracketPosition: indexPaire,
+        joueur1UserId: gauche.userId,
+        joueur2UserId: droite.userId,
+      });
+    }
+    return { connu: false };
+  }
+
+  resoudre(totalTours, 0);
+
+  if (entries.length !== qualifies.length) {
+    throw new Error("Phase finale : un qualifié manque au tableau");
+  }
+  if (qualifies.length > 2) {
+    const parId = new Map(qualifies.map((q) => [q.userId, q]));
+    for (const match of matches) {
+      if (match.round !== 1) continue;
+      const a = parId.get(match.joueur1UserId);
+      const b = parId.get(match.joueur2UserId);
+      if (a && b && a.poolId === b.poolId) {
+        throw new Error("Phase finale : deux joueurs de la même poule au premier tour");
+      }
+    }
+    for (const duo of duos) {
+      const pos1 = entries.find((e) => e.userId === duo.premier.userId)?.bracketPosition ?? 0;
+      const pos2 = entries.find((e) => e.userId === duo.second.userId)?.bracketPosition ?? 0;
+      const memeMoitie = pos1 < tailleMoitie === pos2 < tailleMoitie;
+      if (memeMoitie) {
+        throw new Error("Phase finale : une poule retrouve ses deux qualifiés dans la même moitié");
+      }
+    }
+  }
+
+  return { entries, matches };
+}
+
+/** Répartit une moitié du tableau : exempts d'abord pour les 1ers les mieux
+ * classés, puis les matchs (un 1er contre le 2e le plus faible disponible). */
+function arrangerMoitie(
+  joueurs: QualifiePhaseFinale[],
+  taille: number
+): (QualifiePhaseFinale | null)[] {
+  if (joueurs.length > taille) {
+    throw new Error("Phase finale : une moitié du tableau est trop pleine");
+  }
+  if (taille === 1) return [joueurs[0] ?? null];
+
+  const parEloDesc = (a: QualifiePhaseFinale, b: QualifiePhaseFinale) => comparerEloPuisId(a, b);
+  const parEloAsc = (a: QualifiePhaseFinale, b: QualifiePhaseFinale) => comparerEloPuisId(b, a);
+  const premiers = joueurs.filter((j) => j.rang === 1).sort(parEloDesc);
+  const autres = joueurs.filter((j) => j.rang !== 1).sort(parEloDesc);
+  const nbExempts = taille - joueurs.length;
+  const exempts: QualifiePhaseFinale[] = [];
+  for (const joueur of [...premiers, ...autres]) {
+    if (exempts.length >= nbExempts) break;
+    exempts.push(joueur);
+  }
+  const exemptIds = new Set(exempts.map((j) => j.userId));
+  const restePremiers = premiers.filter((j) => !exemptIds.has(j.userId));
+  const resteAutres = autres.filter((j) => !exemptIds.has(j.userId)).sort(parEloAsc);
+
+  const paires: [QualifiePhaseFinale, QualifiePhaseFinale][] = [];
+  while (restePremiers.length > 0 && resteAutres.length > 0) {
+    paires.push([restePremiers.shift()!, resteAutres.shift()!]);
+  }
+  const reste = [...restePremiers, ...resteAutres];
+  while (reste.length >= 2) {
+    paires.push([reste.shift()!, reste.shift()!]);
+  }
+  if (reste.length > 0) {
+    throw new Error("Phase finale : joueur sans exempt ni adversaire");
+  }
+
+  const slots: (QualifiePhaseFinale | null)[] = Array(taille).fill(null);
+  let index = 0;
+  for (const exempt of exempts) {
+    slots[index] = exempt;
+    slots[index + 1] = null;
+    index += 2;
+  }
+  for (const [a, b] of paires) {
+    slots[index] = a;
+    slots[index + 1] = b;
+    index += 2;
+  }
+  return slots;
+}
+
 function nextPowerOfTwo(n: number): number {
   let p = 1;
   while (p < n) p *= 2;

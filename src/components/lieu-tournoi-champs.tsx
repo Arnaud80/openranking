@@ -33,9 +33,12 @@ export function LieuTournoiChamps({
   onChange,
   rechercher,
   verifier,
+  manquant = false,
 }: {
   value: LieuTournoiChoisi | null;
   onChange: (lieu: LieuTournoiChoisi | null) => void;
+  /** Vrai après un « Suivant » alors que le lieu n'est pas encore choisi. */
+  manquant?: boolean;
   rechercher: (texte: string, codePostal: string) => Promise<ResultatRecherche>;
   verifier: (saisie: {
     ancre: "club" | "commune";
@@ -50,6 +53,7 @@ export function LieuTournoiChamps({
   const [filtreCp, setFiltreCp] = useState("");
   const [resultats, setResultats] = useState<ClubConnu[]>([]);
   const [rechercheErreur, setRechercheErreur] = useState<string | null>(null);
+  const [rechercheEnCours, setRechercheEnCours] = useState(false);
   const [nom, setNom] = useState("");
   const [cp, setCp] = useState("");
   const [communes, setCommunes] = useState<Commune[]>([]);
@@ -59,17 +63,23 @@ export function LieuTournoiChamps({
   const requeteId = useRef(0);
 
   useEffect(() => {
-    if (value || mode !== "club" || saisieLibre) return;
+    if (value || mode !== "club" || saisieLibre) {
+      setRechercheEnCours(false);
+      return;
+    }
     const texte = requete.trim();
     if (texte.length < 2) {
       setResultats([]);
       setRechercheErreur(null);
+      setRechercheEnCours(false);
       return;
     }
     const id = ++requeteId.current;
+    setRechercheEnCours(true);
     const timer = setTimeout(async () => {
       const result = await rechercher(texte, filtreCp);
       if (id !== requeteId.current) return;
+      setRechercheEnCours(false);
       if (!result.ok) {
         setResultats([]);
         setRechercheErreur(result.erreur);
@@ -137,8 +147,10 @@ export function LieuTournoiChamps({
 
   return (
     <div className="stack-col">
-      <div className="field">
-        <span>Lieu de rattachement</span>
+      <div className={`field${manquant ? " field--manquant" : ""}`}>
+        <span>
+          Lieu de rattachement <span className="text-note">obligatoire</span>
+        </span>
         <div className="pill-toggle">
           <button
             type="button"
@@ -195,6 +207,12 @@ export function LieuTournoiChamps({
           <p className="text-note" style={{ marginTop: 0 }}>
             La liste reprend les clubs déjà indiqués par les joueurs.
           </p>
+          {rechercheEnCours && (
+            <p className="text-note statut-chargement" role="status">
+              <span className="spinner" aria-hidden="true" />
+              Recherche…
+            </p>
+          )}
           {rechercheErreur && <p className="text-note">{rechercheErreur}</p>}
           {resultats.length > 0 && (
             <div className="player-pick-list">
@@ -225,7 +243,7 @@ export function LieuTournoiChamps({
               ))}
             </div>
           )}
-          {requete.trim().length >= 2 && resultats.length === 0 && !rechercheErreur && (
+          {requete.trim().length >= 2 && resultats.length === 0 && !rechercheErreur && !rechercheEnCours && (
             <p className="text-note">Aucun club enregistré sous ce nom.</p>
           )}
           <button type="button" className="btn-link" onClick={() => setSaisieLibre(true)}>
