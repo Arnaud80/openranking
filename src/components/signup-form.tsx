@@ -7,7 +7,11 @@ import { validatePassword } from "@/lib/password";
 import { normaliserNomPersonne, optionsClassementFederal } from "@/lib/format";
 import { cheminApresConfirmationEmail } from "@/lib/safe-redirect";
 import { AuthOAuth } from "@/components/auth-oauth";
+import { ChoixLieu } from "@/components/choix-lieu";
+import { metadonneesLieu } from "@/lib/lieu-inscription";
 import type { BaremeClassementFederal } from "@/lib/federal-ranking";
+import type { CommuneTrouvee, SaisieLieu } from "@/lib/geocodage";
+import type { ClubConnu } from "@/lib/geo";
 
 function traduireErreurSupabase(message: string): string {
   if (message.includes("already registered") || message.includes("already been registered")) {
@@ -23,11 +27,18 @@ export function SignupForm({
   bareme,
   next = "/",
   facebookArriveBientot,
+  rechercherClubs,
+  preparerLieu,
 }: {
   bareme: BaremeClassementFederal[];
   /** Chemin interne post-confirmation (invitation, etc.), déjà validé côté serveur. */
   next?: string;
   facebookArriveBientot: boolean;
+  rechercherClubs: (
+    texte: string,
+    codePostal: string
+  ) => Promise<{ ok: true; clubs: ClubConnu[] } | { ok: false; erreur: string }>;
+  preparerLieu: (saisie: SaisieLieu) => Promise<{ ok: true } | { ok: false; erreur: string; communes?: CommuneTrouvee[] }>;
 }) {
   const supabase = createClient();
   const options = optionsClassementFederal(bareme);
@@ -39,6 +50,8 @@ export function SignupForm({
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [classementFederal, setClassementFederal] = useState("");
+  const [lieu, setLieu] = useState<SaisieLieu | null>(null);
+  const [communes, setCommunes] = useState<CommuneTrouvee[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
@@ -56,6 +69,9 @@ export function SignupForm({
     if (!sexe) {
       formErrors.push("Le genre est obligatoire.");
     }
+    if (!lieu || lieu.ancre === null) {
+      formErrors.push("Indiquez votre club ou votre ville.");
+    }
     const passwordCheck = validatePassword(password);
     formErrors.push(...passwordCheck.errors);
     if (password !== confirmPassword) {
@@ -67,10 +83,18 @@ export function SignupForm({
       return;
     }
 
-    if (!prenomNet.ok || !nomNet.ok) return;
+    if (!prenomNet.ok || !nomNet.ok || !sexe || !lieu || lieu.ancre === null) return;
 
     setLoading(true);
     try {
+      const prepare = await preparerLieu(lieu);
+      if (!prepare.ok) {
+        setCommunes(prepare.communes ?? []);
+        setErrors([prepare.erreur]);
+        return;
+      }
+      setCommunes([]);
+
       const { error: signUpError } = await supabase.auth.signUp({
         email,
         password,
@@ -81,6 +105,7 @@ export function SignupForm({
             sexe,
             preference_mixite: preferenceMixite,
             classement_federal: classementFederal,
+            ...metadonneesLieu(lieu),
           },
           emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(cheminApresConfirmationEmail(next))}`,
         },
@@ -100,6 +125,7 @@ export function SignupForm({
   if (success) {
     return (
       <div>
+        <div className="auth-page">
         <h1>Vérifiez votre boîte mail</h1>
         <p>
           Un email de confirmation a été envoyé à <strong>{email}</strong>. Cliquez sur le lien
@@ -112,12 +138,14 @@ export function SignupForm({
             </>
           )}
         </p>
+        </div>
       </div>
     );
   }
 
   return (
     <div>
+      <div className="auth-page">
       <h1>Créer un compte</h1>
       <p className="auth-lead">
         Un clic sur l&apos;un de ces boutons crée votre compte. Vous indiquerez ensuite votre club
@@ -131,7 +159,7 @@ export function SignupForm({
       <p className="auth-sep">ou avec un email</p>
       <form
         onSubmit={handleSubmit}
-        style={{ display: "flex", flexDirection: "column", gap: "0.75rem", maxWidth: 420 }}
+        style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}
       >
         <h2 className="section-title section-title--sm">Identité</h2>
 
@@ -188,6 +216,16 @@ export function SignupForm({
               Uniquement non-mixtes
             </button>
           </div>
+        </div>
+
+        <div className="field">
+          <span>Lieu de jeu</span>
+          <ChoixLieu
+            rechercher={rechercherClubs}
+            communes={communes}
+            onChange={setLieu}
+            onCodePostalModifie={() => setCommunes([])}
+          />
         </div>
 
         <label htmlFor="email">Email</label>
@@ -258,6 +296,7 @@ export function SignupForm({
           Se connecter
         </Link>
       </p>
+      </div>
     </div>
   );
 }

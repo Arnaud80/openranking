@@ -9,15 +9,16 @@ import { CoordonneesAutosave } from "@/components/coordonnees-autosave";
 import { LicenseCard } from "@/components/license-card";
 import { GenrePreferencesCard } from "@/components/genre-preferences-card";
 import { LieuJeuCard, type LieuAffiche } from "@/components/lieu-jeu-card";
+import { TerminerInscription, type SaisieInscription } from "@/components/terminer-inscription";
 import { AvatarUploadCard } from "@/components/avatar-upload-card";
 import { InstallerApplication } from "@/components/installer-application";
 import { Avatar } from "@/components/avatar";
 import { PlayerHoverCard } from "@/components/player-hover-card";
 import type { SaveResult } from "@/components/profile-status";
 import { deleteAccount } from "@/lib/account";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { assurerClub, chargerClub, rechercherClubs } from "@/lib/clubs";
-import { resoudreLieu, type SaisieLieu } from "@/lib/geocodage";
+import { rechercherClubs } from "@/lib/clubs";
+import type { SaisieLieu } from "@/lib/geocodage";
+import { ecrireLieuDuJoueur } from "@/lib/lieu-joueur";
 import { ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
 import { getBaremeClassementFederal } from "@/lib/federal-ranking";
 import { getPlayerRecentMatches } from "@/lib/player-profile";
@@ -32,7 +33,7 @@ import {
   resultatBadge,
   optionsClassementFederal,
 } from "@/lib/format";
-import { MESSAGE_PROFIL_INCOMPLET, raisonProfilIncomplet } from "@/lib/profil-complet";
+import { raisonProfilIncomplet } from "@/lib/profil-complet";
 import { cheminInterneSur } from "@/lib/safe-redirect";
 
 async function modifierPrenom(prenom: string): Promise<SaveResult> {
@@ -127,17 +128,14 @@ async function modifierCoordonnees(input: {
   return { ok: true };
 }
 
-async function modifierClassementFederal(classementFederal: string): Promise<SaveResult> {
-  "use server";
-  const supabase = createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { ok: false, erreur: "Vous n'êtes plus connecté(e)." };
-
+async function appliquerClassementFederal(
+  supabase: ReturnType<typeof createClient>,
+  userId: string,
+  classementFederal: string
+): Promise<SaveResult> {
   const valeur = classementFederal.trim() || null;
 
-  const { error } = await supabase.from("users").update({ classement_federal: valeur }).eq("id", user.id);
+  const { error } = await supabase.from("users").update({ classement_federal: valeur }).eq("id", userId);
   if (error) return { ok: false, erreur: "Impossible d'enregistrer le classement fédéral." };
 
   const { data: mapping } = valeur
@@ -149,14 +147,14 @@ async function modifierClassementFederal(classementFederal: string): Promise<Sav
   const { data: profil } = await supabase
     .from("sport_profiles")
     .select("id, nb_matchs_joues")
-    .eq("user_id", user.id)
+    .eq("user_id", userId)
     .eq("sport", "tennis")
     .maybeSingle();
 
   if (!profil) {
     // Devrait être rare : handle_new_user crée ce profil dès l'inscription.
     // Filet de sécurité pour les comptes créés avant cette automatisation.
-    await supabase.from("sport_profiles").insert({ user_id: user.id, sport: "tennis", elo_rating: eloInitial });
+    await supabase.from("sport_profiles").insert({ user_id: userId, sport: "tennis", elo_rating: eloInitial });
   } else if (profil.nb_matchs_joues === 0) {
     // Le classement fédéral ne réajuste l'ELO que tant qu'aucun match n'a
     // encore été joué — au-delà, l'ELO reflète des résultats réels, pas
@@ -165,6 +163,16 @@ async function modifierClassementFederal(classementFederal: string): Promise<Sav
   }
 
   return { ok: true };
+}
+
+async function modifierClassementFederal(classementFederal: string): Promise<SaveResult> {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, erreur: "Vous n'êtes plus connecté(e)." };
+  return appliquerClassementFederal(supabase, user.id, classementFederal);
 }
 
 async function modifierNumeroLicence(numeroLicence: string): Promise<SaveResult> {
@@ -278,13 +286,6 @@ async function modifierPreferenceMixite(preferenceMixite: "peu_importe" | "non_m
   return { ok: true };
 }
 
-function invaliderPagesLieu() {
-  revalidatePath("/");
-  revalidatePath("/classement");
-  revalidatePath("/profile");
-  revalidatePath("/players/[id]", "page");
-}
-
 async function enregistrerLieu(saisie: SaisieLieu): Promise<
   { ok: true; lieu: LieuAffiche | null } | { ok: false; erreur: string; communes?: { code: string; nom: string }[] }
 > {
@@ -294,80 +295,57 @@ async function enregistrerLieu(saisie: SaisieLieu): Promise<
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, erreur: "Vous n'êtes plus connecté(e)." };
+  return ecrireLieuDuJoueur(user.id, saisie);
+}
 
-  if (saisie.ancre === null) {
-    return { ok: false, erreur: "Le club ou la ville est obligatoire." };
+async function terminerInscription(saisie: SaisieInscription): Promise<
+  { ok: true } | { ok: false; erreur: string; communes?: { code: string; nom: string }[] }
+> {
+  "use server";
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, erreur: "Vous n'êtes plus connecté(e)." };
+
+  const { data: actuel } = await supabase.from("users").select("is_deleted").eq("id", user.id).maybeSingle();
+  if (actuel?.is_deleted) return { ok: false, erreur: "Ce compte est supprimé." };
+
+  const prenom = normaliserNomPersonne(saisie.prenom, "prénom");
+  const nom = normaliserNomPersonne(saisie.nom, "nom");
+  if (!prenom.ok) return { ok: false, erreur: prenom.erreur };
+  if (!nom.ok) return { ok: false, erreur: nom.erreur };
+  if (saisie.sexe !== "F" && saisie.sexe !== "M") {
+    return { ok: false, erreur: "Le genre est obligatoire." };
+  }
+  if (saisie.preferenceMixite !== "peu_importe" && saisie.preferenceMixite !== "non_mixte") {
+    return { ok: false, erreur: "Préférence de rencontre invalide." };
+  }
+  if (!saisie.lieu || saisie.lieu.ancre === null) {
+    return { ok: false, erreur: "Indiquez votre club ou votre ville." };
   }
 
-  const admin = createAdminClient();
+  const lieu = await ecrireLieuDuJoueur(user.id, saisie.lieu);
+  if (!lieu.ok) return lieu;
 
-  if (saisie.ancre === "club" && "clubId" in saisie) {
-    const club = await chargerClub(saisie.clubId);
-    if (!club) return { ok: false, erreur: "Ce club n'est plus dans la liste." };
-    const { error } = await admin
-      .from("users")
-      .update({
-        ancre_geo: "club",
-        club: club.nom,
-        club_id: club.id,
-        code_postal: club.codePostal,
-        commune: club.commune,
-        latitude: club.latitude,
-        longitude: club.longitude,
-      })
-      .eq("id", user.id);
-    if (error) return { ok: false, erreur: "Impossible d'enregistrer le lieu de jeu." };
-    invaliderPagesLieu();
-    return {
-      ok: true,
-      lieu: { ancre: "club", club: club.nom, codePostal: club.codePostal, commune: club.commune },
-    };
-  }
-
-  const resolu = await resoudreLieu(saisie);
-  if (!resolu.ok) return resolu;
-  const lieu = resolu.lieu;
-  let clubId: string | null = null;
-  let nomClub = lieu.club;
-  let codePostal = lieu.codePostal;
-  let commune = lieu.commune;
-  let latitude = lieu.latitude;
-  let longitude = lieu.longitude;
-  if (lieu.ancre === "club" && lieu.club) {
-    const assure = await assurerClub({
-      nom: lieu.club,
-      codePostal: lieu.codePostal,
-      commune: lieu.commune,
-      codeCommune: lieu.codeCommune,
-      latitude: lieu.latitude,
-      longitude: lieu.longitude,
-    });
-    if (!assure.ok) return assure;
-    clubId = assure.club.id;
-    nomClub = assure.club.nom;
-    codePostal = assure.club.codePostal;
-    commune = assure.club.commune;
-    latitude = assure.club.latitude;
-    longitude = assure.club.longitude;
-  }
-  const { error } = await admin
+  const { error } = await supabase
     .from("users")
     .update({
-      ancre_geo: lieu.ancre,
-      club: nomClub,
-      club_id: clubId,
-      code_postal: codePostal,
-      commune,
-      latitude,
-      longitude,
+      prenom: prenom.valeur,
+      nom: nom.valeur,
+      sexe: saisie.sexe,
+      preference_mixite: saisie.preferenceMixite,
     })
     .eq("id", user.id);
-  if (error) return { ok: false, erreur: "Impossible d'enregistrer le lieu de jeu." };
-  invaliderPagesLieu();
-  return {
-    ok: true,
-    lieu: { ancre: lieu.ancre, club: nomClub, codePostal, commune },
-  };
+  if (error) return { ok: false, erreur: "Impossible d'enregistrer l'inscription." };
+
+  const classement = await appliquerClassementFederal(supabase, user.id, saisie.classementFederal);
+  if (!classement.ok) return classement;
+
+  revalidatePath("/profile");
+  revalidatePath("/");
+  revalidatePath("/classement");
+  redirect(cheminInterneSur(saisie.suite));
 }
 
 async function rechercherClubsProfil(texte: string, codePostal: string) {
@@ -417,6 +395,41 @@ export default async function ProfilePage({
   if (!user) redirect("/login?next=%2Fprofile");
 
   const { data: profil } = await supabase.from("users").select("*").eq("id", user.id).single();
+  const incomplet = raisonProfilIncomplet(profil);
+  const suite = searchParams.next ? cheminInterneSur(searchParams.next) : null;
+
+  if (incomplet && !profil?.is_deleted) {
+    const bareme = await getBaremeClassementFederal();
+    return (
+      <div>
+        <div className="auth-page">
+          <h1>Terminer l&apos;inscription</h1>
+          <p className="auth-lead">
+            Ces informations sont les mêmes que pour une inscription par email. Elles sont
+            nécessaires pour défier, déclarer un match ou rejoindre un tournoi.
+          </p>
+          {searchParams.erreur && <p style={{ color: "var(--down)" }}>{searchParams.erreur}</p>}
+          <TerminerInscription
+            prenomInitial={profil?.prenom ?? ""}
+            nomInitial={profil?.nom ?? ""}
+            sexeInitial={profil?.sexe === "F" || profil?.sexe === "M" ? profil.sexe : ""}
+            preferenceMixiteInitial={
+              profil?.preference_mixite === "non_mixte" ? "non_mixte" : "peu_importe"
+            }
+            classementInitial={profil?.classement_federal ?? ""}
+            classementOptions={optionsClassementFederal(bareme)}
+            suite={suite && suite !== "/profile" ? suite : null}
+            rechercher={rechercherClubsProfil}
+            terminer={terminerInscription}
+          />
+          <p className="text-note">
+            Photo, téléphone et licence se renseignent ensuite, depuis Mon profil.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   const { data: sportProfile } = await supabase
     .from("sport_profiles")
     .select("*")
@@ -435,8 +448,6 @@ export default async function ProfilePage({
   const baremeClassementFederal = await getBaremeClassementFederal();
 
   const nomComplet = nomAffiche(profil);
-  const incomplet = raisonProfilIncomplet(profil);
-  const suite = searchParams.next ? cheminInterneSur(searchParams.next) : null;
 
   // Tiers OAuth liés au compte qui exposent une photo différente de celle
   // actuellement utilisée — proposés comme source alternative dans
@@ -462,13 +473,7 @@ export default async function ProfilePage({
         </div>
       )}
 
-      {incomplet && (
-        <div className="card" style={{ marginBottom: 18 }}>
-          <p className="text-note">{MESSAGE_PROFIL_INCOMPLET}</p>
-        </div>
-      )}
-
-      {suite && suite !== "/profile" && !incomplet && (
+      {suite && suite !== "/profile" && (
         <div className="card" style={{ marginBottom: 18 }}>
           <Link href={suite} className="pill pill--primary pill--sm">
             Continuer

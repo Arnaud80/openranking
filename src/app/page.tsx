@@ -99,7 +99,11 @@ async function annulerDefiAccepteDepuisAccueil(formData: FormData) {
 async function chargerAccueilPersonnel(userId: string) {
   const supabase = createClient();
   const [moi, profil, envoyes, propsMatch, recus, matchs, enValidation] = await Promise.all([
-    supabase.from("users").select("prenom, nom, ancre_geo, classement_federal").eq("id", userId).maybeSingle(),
+    supabase
+      .from("users")
+      .select("prenom, nom, sexe, ancre_geo, classement_federal")
+      .eq("id", userId)
+      .maybeSingle(),
     supabase
       .from("sport_profiles")
       .select("id, elo_rating, elo_k_factor, nb_matchs_joues")

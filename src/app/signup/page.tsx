@@ -1,7 +1,20 @@
 import { SignupForm } from "@/components/signup-form";
+import { rechercherClubs } from "@/lib/clubs";
 import { getBaremeClassementFederal } from "@/lib/federal-ranking";
+import type { SaisieLieu } from "@/lib/geocodage";
+import { verifierSaisieLieu } from "@/lib/lieu-joueur";
 import { canonique, IS_INDEXABLE } from "@/lib/seo";
 import { cheminInterneSur } from "@/lib/safe-redirect";
+
+async function rechercherClubsInscription(texte: string, codePostal: string) {
+  "use server";
+  return rechercherClubs(texte, codePostal);
+}
+
+async function preparerLieuInscription(saisie: SaisieLieu) {
+  "use server";
+  return verifierSaisieLieu(saisie);
+}
 
 export const metadata = {
   ...canonique("/signup"),
@@ -13,5 +26,13 @@ export const metadata = {
 export default async function SignupPage({ searchParams }: { searchParams: { next?: string } }) {
   const bareme = await getBaremeClassementFederal();
   const next = cheminInterneSur(searchParams.next);
-  return <SignupForm bareme={bareme} next={next} facebookArriveBientot={IS_INDEXABLE} />;
+  return (
+    <SignupForm
+      bareme={bareme}
+      next={next}
+      facebookArriveBientot={IS_INDEXABLE}
+      rechercherClubs={rechercherClubsInscription}
+      preparerLieu={preparerLieuInscription}
+    />
+  );
 }
