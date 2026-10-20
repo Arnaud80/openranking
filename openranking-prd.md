@@ -82,7 +82,7 @@
   classement fédéral (email ou OAuth), l'ELO de départ par défaut est **1100** (≈ "30/4").
 - Historique de progression (graphique). La colonne Δ du classement public montre l'écart du
   dernier match validé, y compris le premier (`elo_history.elo_avant`).
-- Un inscrit sans match validé figure dans le classement public pendant 3 mois
+- Un compte dont l'email n'est pas confirmé reste en base mais n'apparaît pas dans le classement public. Un inscrit confirmé sans match validé y figure pendant 3 mois
   (`admin_settings.delai_sans_match_mois`) après la plus récente de ces deux dates : la création
   du compte, et la dernière demande de défi où il est l'auteur ou l'adversaire. Il en sort ensuite.
   Un email le prévient une fois. Le compte et l'ELO de départ restent. Une nouvelle demande de défi
@@ -186,6 +186,12 @@
   différence de sets, puis différence de jeux), affiché sur la page du tournoi avec le vainqueur mis
   en avant, et envoyé par email à tous les joueurs de la poule et à l'organisateur. Alimente les
   trophées "victoire de poule" (1er) et "podium de poule" (top 3), cf. section 4.6.
+- Phase finale optionnelle, choisie à la création d'un tournoi en poules et définitive : une fois
+  toutes les poules terminées, les qualifiés jouent un tableau à élimination directe. Une poule de
+  3 joueurs classés ou moins n'envoie que son 1er ; une poule de 4 ou 5 envoie ses 2 premiers.
+  Les 1ers sont protégés (un 1er rencontre un 2e d'une autre poule, deux joueurs de la même poule
+  ne se retrouvent pas avant la finale). Moins de deux qualifiés : pas de tableau. Sans cette
+  option, le classement de chaque poule reste le résultat du tournoi.
 - Page tournoi : liste des joueurs, tableau/poules, résultats.
 
 ### 4.5 Page d'accueil (Home)

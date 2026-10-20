@@ -240,6 +240,7 @@ create table public.tournaments (
   pool_size integer check (pool_size is null or pool_size between 3 and 5), -- taille de poule choisie (format 'poule' uniquement)
   mixite text not null default 'mixte' check (mixite in ('mixte', 'masculin', 'feminin')), -- fixé à la création, non modifiable ensuite — cf. AGENTS.md
   format_jeu text not null default 'deux_sets_gagnants' check (format_jeu in ('deux_sets_gagnants', 'deux_sets_gagnants_super_tie_break')), -- format de score des matchs du tournoi (2 sets gagnants classiques, ou avec super tie-break en 10 points au 3e set) ; fixé à la création, non modifiable ensuite — même posture que mixite, cf. AGENTS.md et src/lib/score.ts
+  phase_finale boolean not null default false, -- tournoi en poules : tableau à élimination directe après les poules ; fixé à la création (migration 040)
   lien_invitation text unique default uuid_generate_v4()::text, -- token du lien d'inscription partageable (/tournaments/join/[token])
   inscriptions_ouvertes boolean not null default true,
   -- Lieu de rattachement (migration 035). Public : club ou ville, pas un domicile.
@@ -276,7 +277,8 @@ create table public.tournaments (
       and btrim(commune) <> ''
       and code_postal ~ '^[0-9]{5}$'
     )
-  )
+  ),
+  constraint tournaments_phase_finale_poule check (phase_finale = false or format = 'poule')
 );
 
 create index tournaments_club_id_idx on public.tournaments (club_id) where club_id is not null;
@@ -1109,6 +1111,27 @@ $$;
 -- publique volontaire) — sans ce garde-fou, les coordonnées de contact
 -- seraient scrapables anonymement. is_deleted pilote l'affichage
 -- "Joueur supprimé" (voir nomAffiche() dans src/lib/format.ts).
+-- Un compte email/mot de passe existe dès l'envoi du formulaire, avant le
+-- clic de confirmation. Il reste en base, mais n'est pas lisible publiquement
+-- tant que auth.users.email_confirmed_at est vide. Réservé aux fonctions
+-- security definer : auth.users n'est pas lisible autrement.
+create or replace function public.email_confirme(p_user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from auth.users a
+    where a.id = p_user_id
+      and a.email_confirmed_at is not null
+  );
+$$;
+
+revoke all on function public.email_confirme(uuid) from public, anon, authenticated;
+
 create or replace function public.get_public_profiles(p_user_ids uuid[])
 returns table (
   id uuid,
@@ -1149,7 +1172,8 @@ as $$
   -- Borne anti-scraping (faille H4) : au plus 200 profils par appel.
   -- commune et ancre_geo sont publics. code_postal, latitude et longitude
   -- ne figurent pas ici (migration 033).
-  where u.id = any(p_user_ids[1:200]);
+  where u.id = any(p_user_ids[1:200])
+    and public.email_confirme(u.id);
 $$;
 
 revoke all on function public.get_public_profiles(uuid[]) from public;
@@ -1273,6 +1297,7 @@ begin
     cross join delai d
     where sp.sport = 'tennis'
       and u.is_deleted = false
+      and public.email_confirme(u.id)
       and u.id <> auth.uid()
       and u.latitude is not null
       and u.longitude is not null
@@ -1346,7 +1371,8 @@ as $$
   from public.users u
   left join auth.users a on a.id = u.id
   where u.id = p_user_id
-    and u.is_deleted = false;
+    and u.is_deleted = false
+    and a.email_confirmed_at is not null;
 $$;
 
 -- Lecture publique (fiche sans compte). Pas une fonction d'écriture.
@@ -1407,6 +1433,7 @@ as $$
   cross join delai d
   where sp.sport = 'tennis'
     and u.is_deleted = false
+    and public.email_confirme(u.id)
     and (
       sp.nb_matchs_joues > 0
       or u.created_at > now() - d.duree
@@ -1450,6 +1477,7 @@ as $$
     cross join delai d
     where sp.sport = 'tennis'
       and u.is_deleted = false
+      and public.email_confirme(u.id)
       and (
         sp.nb_matchs_joues > 0
         or u.created_at > now() - d.duree
@@ -1503,6 +1531,7 @@ as $$
   join public.sport_profiles sp on sp.user_id = u.id and sp.sport = 'tennis'
   cross join delai d
   where u.is_deleted = false
+    and public.email_confirme(u.id)
     and u.classement_sortie_notifiee_at is null
     and sp.nb_matchs_joues = 0
     and u.created_at <= now() - d.duree
@@ -1562,7 +1591,7 @@ as $$
   select count(*)
   from public.sport_profiles sp
   join public.users u on u.id = sp.user_id
-  where sp.sport = p_sport and u.is_deleted = false;
+  where sp.sport = p_sport and u.is_deleted = false and public.email_confirme(u.id);
 $$;
 
 -- ============================================================
@@ -2130,6 +2159,201 @@ begin
 end;
 $$;
 
+-- Phase finale d'un tournoi en poules (migration 040). Le tableau est
+-- construit par tiragePhaseFinale (src/lib/tournament-seeding.ts) et persisté
+-- ici : la fonction recalcule les qualifiés et refuse un autre ensemble, ou
+-- un premier tour qui réunit deux joueurs de la même poule quand il y a plus
+-- de deux qualifiés. service_role uniquement.
+create or replace function public.generer_phase_finale(
+  p_tournament_id uuid,
+  p_bracket jsonb
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_tournament public.tournaments;
+  v_attendus uuid[];
+  v_fournis uuid[];
+  v_nb_entrees integer;
+  v_entry jsonb;
+  v_match jsonb;
+  v_maj integer;
+begin
+  if not public.est_appel_service_role() then
+    raise exception 'Non autorisé';
+  end if;
+
+  select * into v_tournament
+    from public.tournaments
+    where id = p_tournament_id
+    for update;
+  if v_tournament is null then
+    raise exception 'Tournoi introuvable';
+  end if;
+  if not v_tournament.phase_finale or v_tournament.format <> 'poule' then
+    raise exception 'Ce tournoi n''a pas de phase finale';
+  end if;
+  if p_bracket is null or jsonb_typeof(p_bracket) <> 'object' then
+    raise exception 'Tableau manquant';
+  end if;
+
+  if exists (
+    select 1 from public.matches
+    where tournament_id = p_tournament_id and round is not null
+  ) then
+    raise exception 'La phase finale a déjà été générée';
+  end if;
+
+  if not exists (
+    select 1 from public.tournament_pools where tournament_id = p_tournament_id
+  ) then
+    raise exception 'Toutes les poules ne sont pas terminées';
+  end if;
+
+  if exists (
+    select 1
+    from public.tournament_pools tp
+    where tp.tournament_id = p_tournament_id
+      and (
+        not exists (select 1 from public.matches m where m.pool_id = tp.id)
+        or exists (
+          select 1 from public.matches m
+          where m.pool_id = tp.id
+            and m.statut not in ('valide', 'valide_auto', 'annule')
+        )
+        or (
+          exists (
+            select 1 from public.matches m
+            where m.pool_id = tp.id and m.statut in ('valide', 'valide_auto')
+          )
+          and not exists (
+            select 1 from public.tournament_participants p
+            where p.pool_id = tp.id and p.classement_poule is not null
+          )
+        )
+      )
+  ) then
+    raise exception 'Toutes les poules ne sont pas terminées';
+  end if;
+
+  select coalesce(array_agg(q.user_id order by q.user_id), '{}')
+    into v_attendus
+  from (
+    select tp.user_id
+    from public.tournament_participants tp
+    join (
+      select pool_id, count(*) as effectif
+      from public.tournament_participants
+      where tournament_id = p_tournament_id
+        and pool_id is not null
+        and classement_poule is not null
+      group by pool_id
+    ) effectifs on effectifs.pool_id = tp.pool_id
+    where tp.tournament_id = p_tournament_id
+      and tp.classement_poule is not null
+      and tp.classement_poule <= case when effectifs.effectif <= 3 then 1 else 2 end
+  ) q;
+
+  if coalesce(array_length(v_attendus, 1), 0) < 2 then
+    raise exception 'Pas assez de qualifiés pour une phase finale';
+  end if;
+
+  select coalesce(array_agg(s.uid order by s.uid), '{}')
+    into v_fournis
+  from (
+    select distinct (e->>'userId')::uuid as uid
+    from jsonb_array_elements(coalesce(p_bracket->'entries', '[]'::jsonb)) e
+  ) s;
+
+  select count(*)::integer
+    into v_nb_entrees
+  from jsonb_array_elements(coalesce(p_bracket->'entries', '[]'::jsonb));
+
+  if v_fournis is distinct from v_attendus or v_nb_entrees <> coalesce(array_length(v_attendus, 1), 0) then
+    raise exception 'Le tableau ne correspond pas aux qualifiés';
+  end if;
+
+  if exists (
+    select 1
+    from (
+      select (e->>'bracketPosition')::integer as pos
+      from jsonb_array_elements(p_bracket->'entries') e
+    ) positions
+    group by pos
+    having count(*) > 1 or pos is null
+  ) then
+    raise exception 'Le tableau ne correspond pas aux qualifiés';
+  end if;
+
+  if exists (
+    select 1
+    from jsonb_array_elements(coalesce(p_bracket->'matches', '[]'::jsonb)) m
+    cross join lateral (
+      values ((m->>'joueur1UserId')::uuid), ((m->>'joueur2UserId')::uuid)
+    ) as j(uid)
+    where j.uid is null
+      or not (j.uid = any(v_attendus))
+      or (m->>'joueur1UserId') = (m->>'joueur2UserId')
+      or coalesce((m->>'round')::integer, 0) < 1
+  ) then
+    raise exception 'Le tableau ne correspond pas aux qualifiés';
+  end if;
+
+  if coalesce(array_length(v_attendus, 1), 0) > 2 and exists (
+    select 1
+    from jsonb_array_elements(coalesce(p_bracket->'matches', '[]'::jsonb)) m
+    join public.tournament_participants a
+      on a.tournament_id = p_tournament_id
+     and a.user_id = (m->>'joueur1UserId')::uuid
+    join public.tournament_participants b
+      on b.tournament_id = p_tournament_id
+     and b.user_id = (m->>'joueur2UserId')::uuid
+    where coalesce((m->>'round')::integer, 0) = 1
+      and a.pool_id is not null
+      and a.pool_id = b.pool_id
+  ) then
+    raise exception 'Deux joueurs de la même poule ne peuvent pas se rencontrer au premier tour';
+  end if;
+
+  if not exists (
+    select 1 from jsonb_array_elements(coalesce(p_bracket->'matches', '[]'::jsonb))
+  ) then
+    raise exception 'Le tableau ne contient aucun match';
+  end if;
+
+  perform set_config('app.autoriser_seeding', 'on', true);
+
+  for v_entry in select * from jsonb_array_elements(p_bracket->'entries')
+  loop
+    update public.tournament_participants
+      set bracket_position = (v_entry->>'bracketPosition')::integer,
+          tete_de_serie = coalesce((v_entry->>'teteDeSerie')::boolean, false)
+      where tournament_id = p_tournament_id
+        and user_id = (v_entry->>'userId')::uuid;
+    get diagnostics v_maj = row_count;
+    if v_maj <> 1 then
+      raise exception 'Qualifié introuvable dans le tournoi';
+    end if;
+  end loop;
+
+  for v_match in select * from jsonb_array_elements(p_bracket->'matches')
+  loop
+    insert into public.matches (tournament_id, round, bracket_position, joueur1_id, joueur2_id, statut)
+      values (
+        p_tournament_id,
+        (v_match->>'round')::integer,
+        (v_match->>'bracketPosition')::integer,
+        (v_match->>'joueur1UserId')::uuid,
+        (v_match->>'joueur2UserId')::uuid,
+        'en_attente'
+      );
+  end loop;
+end;
+$$;
+
 -- ============================================================
 -- STOCKAGE DES PHOTOS DE PROFIL
 -- ============================================================
@@ -2327,6 +2551,29 @@ drop trigger if exists trg_protege_lieu_tournoi on public.tournaments;
 create trigger trg_protege_lieu_tournoi
   before insert or update on public.tournaments
   for each row execute function public.protege_lieu_tournoi();
+
+-- Phase finale (migration 040) : l'organisateur la choisit à l'insert et ne
+-- peut plus la changer. Le service-role passe, comme pour le lieu.
+create or replace function public.protege_phase_finale_tournoi()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if public.est_appel_service_role() then
+    return new;
+  end if;
+  if tg_op = 'UPDATE' and new.phase_finale is distinct from old.phase_finale then
+    raise exception 'La phase finale est fixée à la création du tournoi';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_protege_phase_finale_tournoi on public.tournaments;
+create trigger trg_protege_phase_finale_tournoi
+  before update on public.tournaments
+  for each row execute function public.protege_phase_finale_tournoi();
 
 -- H7 — tournament_participants : le tirage (poule/position/tête de série) n'est
 -- modifiable que par generate_tournament_matches (qui pose le drapeau), et le
@@ -2835,6 +3082,7 @@ revoke execute on function public.advance_tournament_bracket(uuid) from anon, pu
 revoke execute on function public.check_and_award_trophies(uuid) from anon, public;
 revoke execute on function public.join_via_lien(uuid, text) from anon, public;
 revoke execute on function public.cloturer_poule_si_terminee(uuid) from anon, public;
+revoke execute on function public.generer_phase_finale(uuid, jsonb) from anon, authenticated, public;
 revoke execute on function public.claim_invitation(text) from anon, public;
 revoke execute on function public.refuser_invitation_match(text) from public;
 
@@ -2848,6 +3096,7 @@ grant execute on function public.advance_tournament_bracket(uuid) to authenticat
 grant execute on function public.check_and_award_trophies(uuid) to authenticated, service_role;
 grant execute on function public.join_via_lien(uuid, text) to authenticated, service_role;
 grant execute on function public.cloturer_poule_si_terminee(uuid) to authenticated, service_role;
+grant execute on function public.generer_phase_finale(uuid, jsonb) to service_role;
 grant execute on function public.claim_invitation(text) to authenticated, service_role;
 grant execute on function public.refuser_invitation_match(text) to anon, authenticated, service_role;
 
@@ -2858,6 +3107,7 @@ revoke execute on function public.handle_new_user() from anon, authenticated, pu
 revoke execute on function public.protege_challenge_opponent() from anon, authenticated, public;
 revoke execute on function public.protege_colonnes_sensibles_user() from anon, authenticated, public;
 revoke execute on function public.protege_lieu_tournoi() from anon, authenticated, public;
+revoke execute on function public.protege_phase_finale_tournoi() from anon, authenticated, public;
 revoke execute on function public.lister_joueurs_sortie_classement() from anon, authenticated, public;
 revoke execute on function public.lister_tournois_vides_expires() from anon, authenticated, public;
 

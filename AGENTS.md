@@ -76,6 +76,16 @@ request to push to preprod *is* the authorization for the whole chain, including
 stop and ask if a check fails or the PR isn't cleanly mergeable, since that needs a judgment call the
 user hasn't pre-authorized.
 
+**Production writes need their own explicit yes** (confirmed 2026-10-17, after migration
+`039_classement_email_confirme.sql` was applied to prod because the user reported still seeing an
+unconfirmed account on the live ranking). A sentence about what is wrong on the production site is
+not an agreement to change production. Neither is "pousse en prod" for an earlier release: that
+authorizes the `develop` → `main` promotion of what is already on `develop`, nothing written
+afterwards. Before any write on the production Supabase project (`uydypocljqfjrloupiea`) —
+`apply_migration`, a mutating `execute_sql`, an auth-admin update, or a data fix — the user must
+have asked for that production change in the current request. Apply it on preprod first, say what
+it did, and stop. Do not continue to prod in the same turn.
+
 **This has already happened once**: PR #7 was opened and merged straight into `main`, skipping
 `develop` entirely. It required a manual resync merge (commit `9f264f9`) to bring `develop` back in
 sync. Double-check `--base` before creating a PR — this is not a hypothetical risk.
@@ -896,6 +906,8 @@ with the same reading rules as the SQL (joueur1-first order, unreadable tokens s
 is **display only** and a secondary key of the *provisional* in-progress sort: a finished pool's
 order still comes exclusively from the persisted `classement_poule`, never re-derived in TS.
 
+**Phase finale** (migration `040_phase_finale_poules.sql`): at pool-tournament creation the organizer can opt into a knockout stage (`tournaments.phase_finale`, default false, so existing tournaments stay pool-only). The choice is fixed at insert — `trg_protege_phase_finale_tournoi` rejects a later change unless the caller is service_role. Qualification uses each pool's ranked headcount (players with `classement_poule`): 3 or fewer, only 1st; 4 or 5, the top 2. When every pool is settled (ranked, or every match cancelled), `tenterPhaseFinale` in `pools.ts` builds the bracket with the pure `tiragePhaseFinale` (`tournament-seeding.ts`, unit-tested): deterministic, the two qualifiers of one pool sit in opposite halves, byes go to the best-ranked 1sts in each half, and a first-round match is a 1st against a 2nd from another pool when both exist. A single pool of 4 or 5 is just their final. Fewer than two qualifiers produces no matches; the tournament page says so. Persistence is `generer_phase_finale`, executable by `service_role` only: it recomputes the qualifier set and rejects any other set, or a first-round same-pool pairing when more than two players qualify. Following rounds still come from `advance_tournament_bracket`. Called best-effort after a pool closure and again by `runPoolClosureBatch` for any opted-in tournament that has no bracket yet (`dryRun` logs and does not write or email). Qualifiers and the organizer get "La phase finale est lancée". Same score path and ELO as other tournament matches. Pool trophies are unchanged. On the page, a finished pool badges "Qualifié", and the bracket reuses `TournamentBracket`.
+
 **Why `apply_elo_update` is a security-definer RPC**: a single match update must touch *both*
 players' `sport_profiles` rows, but only one player's session is active when the action runs. The
 RPC (defined in `supabase/schema.sql`) verifies the caller is one of the two match participants, **or
@@ -1125,6 +1137,8 @@ and for that default window, including past the first page.
 The sitemap walks the RPC in chunks of 500.
 This only removes the deleted player themselves from ranking/count — their already-validated match
 history stays visible to their opponents under "Joueur supprimé" (`nomAffiche()`, unchanged).
+
+**Compte email non confirmé** (migration `039_classement_email_confirme.sql`) : la fiche `public.users` est créée à l'envoi du formulaire, avant le clic de confirmation. `email_confirme()` (security definer, `revoke` de `anon` et `authenticated`) lit `auth.users.email_confirmed_at`. `get_classement_tennis`, `rang_classement_tennis`, `count_active_players`, `joueurs_a_proximite`, `get_public_profiles`, `get_joueur_activite` et `lister_joueurs_sortie_classement` ignorent ces comptes. Ils ne sont pas supprimés. Une confirmation ultérieure les fait apparaître.
 
 **Inscrits sans match validé** (migrations `028_sortie_classement_et_tournois_vides.sql` et
 `030_compte_fantome_derniere_demande.sql`) : ils restent dans `get_classement_tennis` pendant
@@ -1489,7 +1503,8 @@ pipeline yet. Migrations (`supabase/migrations/`, incremental additions on top o
 itself the source of truth for the whole schema) are applied via the Supabase MCP `apply_migration`
 tool (OAuth, not the PAT in `.env.local`) — preprod first (`mcp_servers.supabase`, ref
 `dldrcvloqomuyovbwcem`), prod only when explicitly asked (`mcp_servers.supabase_prod`, ref
-`uydypocljqfjrloupiea`). `schema.sql` itself is still updated by hand in the same change (cf. the
+`uydypocljqfjrloupiea`). Seeing the bug on the production site does not count as that ask; see
+"Production writes need their own explicit yes" in the git workflow section. `schema.sql` itself is still updated by hand in the same change (cf. the
 doc-sync rule below), since there's no tooling that derives it from the applied migrations.
 
 **Design tokens**: `src/app/globals.css` exposes the active sport's palette as CSS custom properties
@@ -1843,6 +1858,29 @@ redirect `?erreur=` perdrait la saisie et les captures). Les deux libs sont test
 
 ## Conventions & known gotchas
 
+- **Convention (2026-10-20) : marquer la minorité des champs.** Si presque tous les champs
+  sont exigés (inscription, connexion, fin d'inscription), le libellé reste nu. Seule l'exception
+  porte « (facultatif) » — « Classement fédéral (facultatif) ». Si le formulaire mélange des champs
+  exigés, des champs libres et des valeurs déjà choisies (création de tournoi), le mot
+  « obligatoire » s'écrit en `.text-note` à côté du libellé concerné (« Nom du tournoi »,
+  « Lieu de rattachement » dans `tournament-wizard.tsx` / `lieu-tournoi-champs.tsx`). Les autres
+  champs de ce formulaire ne sont pas marqués. Un seul mot pour l'exception : **facultatif**.
+  « (optionnel) », encore présent sur les messages personnels, s'aligne sur « (facultatif) » quand
+  ces libellés sont touchés. Pas d'astérisque.
+  Au clic sur Suivant ou Envoyer, le bouton reste actif. Le champ encore vide prend
+  `.field--manquant` (libellé et contour en `var(--down)`) et `aria-invalid`. Cela suffit pour un
+  champ vide : pas de phrase qui répète la liste. `.field-error` sous le champ est réservé à une
+  saisie présente mais incorrecte (« Adresse email invalide »). `required` reste sur les vrais
+  champs de saisie, en filet. Genre, lieu et pastilles n'en bénéficient pas : le retour visible est
+  celui du site.
+- **Convention (2026-10-20) : tout temps de chargement affiche le spinner** (`.spinner` dans
+  `globals.css`, anneau qui tourne, couleur du texte via `currentColor`). Tout chargement, et toute
+  action susceptible de prendre plus d'une seconde, affiche cet anneau dès le clic — génération
+  du tirage (« Générer les poules », `ConfirmSubmitButton`), envoi serveur (« Confirmer la
+  génération », `ConfirmSubmitButton`), recherche (« Recherche… »). À côté d'un libellé hors bouton, envelopper
+  les deux dans `.statut-chargement`. Sur un bouton, `.pill--loading` fait le même alignement
+  (`.cta.pill--loading` garde le bouton pleine largeur). Ne pas inventer un autre indicateur
+  (texte seul, points de suspension, opacité) pour une attente visible.
 - **Convention (2026-09-13) : tout lien externe (un autre site — WhatsApp, Facebook/Messenger,
   Ko-fi...) s'ouvre dans un nouvel onglet** (`target="_blank" rel="noreferrer"` ou
   `rel="noopener noreferrer"`) — jamais dans l'onglet courant, pour ne pas faire quitter l'appli. Déjà
