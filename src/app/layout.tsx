@@ -16,7 +16,7 @@ import "./globals.css";
 
 async function seDeconnecter() {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   await supabase.auth.signOut();
   redirect("/");
 }
@@ -89,7 +89,7 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const isProduction = IS_INDEXABLE;
 
-  const supabase = createClient();
+  const supabase = (await createClient());
   const user = await utilisateurCourant();
 
   let nomJoueur: string | null = null;

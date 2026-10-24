@@ -15,7 +15,7 @@ export async function distancesParUtilisateur(userIds: string[]): Promise<Map<st
   const ids = [...new Set(userIds.filter(Boolean))];
   if (ids.length === 0) return new Map();
 
-  const supabase = createClient();
+  const supabase = (await createClient());
   const user = await utilisateurCourant();
   if (!user) return new Map();
 

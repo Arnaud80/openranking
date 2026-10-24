@@ -9,7 +9,7 @@ export type BaremeClassementFederal = { classement_federal: string; elo_initial:
  * <select>, elle, est dans src/lib/format.ts (optionsClassementFederal) pour
  * rester importable depuis un composant client sans next/headers. */
 export async function getBaremeClassementFederal(): Promise<BaremeClassementFederal[]> {
-  const supabase = createClient();
+  const supabase = (await createClient());
   const { data } = await supabase
     .from("federal_ranking_elo_mapping")
     .select("classement_federal, elo_initial")

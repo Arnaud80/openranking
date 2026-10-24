@@ -41,7 +41,7 @@ export async function getPublicProfiles(userIds: (string | null | undefined)[]):
   const uniqueIds = [...new Set(userIds.filter((id): id is string => Boolean(id)))];
   if (uniqueIds.length === 0) return new Map();
 
-  const supabase = createClient();
+  const supabase = (await createClient());
   const { data } = await supabase.rpc("get_public_profiles", { p_user_ids: uniqueIds });
   return new Map((data ?? []).map((p: PublicProfile) => [p.id, p]));
 }
