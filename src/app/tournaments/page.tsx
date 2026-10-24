@@ -19,7 +19,7 @@ export const metadata = {
 
 async function rejoindre(formData: FormData) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -38,12 +38,11 @@ async function rejoindre(formData: FormData) {
   revalidatePath("/tournaments");
 }
 
-export default async function TournamentsPage({
-  searchParams,
-}: {
-  searchParams: { erreur?: string };
+export default async function TournamentsPage(props: {
+  searchParams: Promise<{ erreur?: string }>;
 }) {
-  const supabase = createClient();
+  const searchParams = await props.searchParams;
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();

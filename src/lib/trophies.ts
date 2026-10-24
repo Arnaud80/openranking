@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-type AnySupabaseClient = ReturnType<typeof createClient> | ReturnType<typeof createAdminClient>;
+type AnySupabaseClient = Awaited<ReturnType<typeof createClient>> | ReturnType<typeof createAdminClient>;
 
 /**
  * Recalcule et attribue les trophées mérités par un joueur (défis, victoires,
@@ -16,9 +16,10 @@ type AnySupabaseClient = ReturnType<typeof createClient> | ReturnType<typeof cre
  */
 export async function awardTrophies(
   userId: string,
-  supabase: AnySupabaseClient = createClient(),
+  supabase?: AnySupabaseClient,
   dryRun = false
 ) {
+  supabase ??= await createClient();
   if (dryRun) {
     console.log(`[batch:dry-run] attribuerait les trophées mérités par ${userId}`);
     return;

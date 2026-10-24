@@ -43,7 +43,7 @@ function lireSaisie(formData: FormData) {
 
 async function enregistrerMatch(formData: FormData) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -101,12 +101,11 @@ async function enregistrerMatch(formData: FormData) {
 
 export const metadata = { robots: { index: false, follow: false } };
 
-export default async function NewMatchPage({
-  searchParams,
-}: {
-  searchParams: { erreur?: string };
+export default async function NewMatchPage(props: {
+  searchParams: Promise<{ erreur?: string }>;
 }) {
-  const supabase = createClient();
+  const searchParams = await props.searchParams;
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();

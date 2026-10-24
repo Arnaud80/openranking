@@ -49,7 +49,7 @@ function sparklinePoints(values: number[]): string {
  * "/" (avec ?erreur= en cas de limite de matchs atteinte, cf. AGENTS.md). */
 async function accepterDepuisAccueil(formData: FormData) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -66,7 +66,7 @@ async function accepterDepuisAccueil(formData: FormData) {
 
 async function refuserDepuisAccueil(formData: FormData) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -79,7 +79,7 @@ async function refuserDepuisAccueil(formData: FormData) {
  * la carte « Mes défis ». */
 async function annulerDefiAccepteDepuisAccueil(formData: FormData) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -97,7 +97,7 @@ async function annulerDefiAccepteDepuisAccueil(formData: FormData) {
 /** Cartes personnelles de l'accueil. Les lectures ne dépendent que de
  * l'identité : elles partent ensemble, puis l'historique et les noms. */
 async function chargerAccueilPersonnel(userId: string) {
-  const supabase = createClient();
+  const supabase = (await createClient());
   const [moi, profil, envoyes, propsMatch, recus, matchs, enValidation] = await Promise.all([
     supabase
       .from("users")
@@ -186,12 +186,11 @@ async function chargerAccueilPersonnel(userId: string) {
   };
 }
 
-export default async function HomePage({
-  searchParams,
-}: {
-  searchParams: { erreur?: string; rayon?: string; page?: string };
+export default async function HomePage(props: {
+  searchParams: Promise<{ erreur?: string; rayon?: string; page?: string }>;
 }) {
-  const supabase = createClient();
+  const searchParams = await props.searchParams;
+  const supabase = (await createClient());
   const user = await utilisateurCourant();
 
   const rayon = rayonKm(searchParams.rayon);
