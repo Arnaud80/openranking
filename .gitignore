@@ -21,6 +21,9 @@ yarn-error.log*
 .env
 .env*.local
 
+# empreinte du contrôle quotidien, écrite par scripts/security-notify.mjs
+security-fingerprint.txt
+
 # comptes temporaires de QA agent (préprod) — mots de passe, jamais committer
 .tmp-accounts.json
 
