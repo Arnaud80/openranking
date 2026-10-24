@@ -75,7 +75,7 @@ function pointsDepuisLignes(
  * et on tronque ici.
  */
 export async function lireHistoriqueElo(
-  supabase: ReturnType<typeof createClient>,
+  supabase: Awaited<ReturnType<typeof createClient>>,
   profileIds: string[],
   limite?: number
 ): Promise<PointHistoriqueLu[]> {
@@ -127,14 +127,14 @@ type LigneRpc = {
 
 /** Rang national, null si le joueur n'est pas dans le classement. */
 export async function lireRangClassement(userId: string): Promise<number | null> {
-  const supabase = createClient();
+  const supabase = (await createClient());
   const { data, error } = await supabase.rpc("rang_classement_tennis", { p_user_id: userId });
   if (error) throw error;
   return data == null ? null : Number(data);
 }
 
 export async function getClassement(offsetDemande: number, taille: number): Promise<Classement> {
-  const supabase = createClient();
+  const supabase = (await createClient());
   const taillePage = Math.min(Math.max(Math.floor(taille), 1), 500);
   const offset = Math.max(0, Math.floor(offsetDemande));
 
@@ -245,7 +245,7 @@ export async function getProximite(rayon: RayonKm): Promise<
   | { ok: true; lignes: LigneClassement[]; hasHistory: boolean }
   | { ok: false; ancreManquante: boolean }
 > {
-  const supabase = createClient();
+  const supabase = (await createClient());
   const { data, error } = await supabase.rpc("joueurs_a_proximite", { p_rayon_km: rayon });
   if (error) {
     const message = typeof error.message === "string" ? error.message : "";

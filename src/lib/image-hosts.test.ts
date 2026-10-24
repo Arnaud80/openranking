@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-// @ts-expect-error — module .mjs partagé avec next.config.mjs, non typé.
 import { hoteOptimisable, HOTES_IMAGES_DISTANTES } from "./image-hosts.mjs";
 
 /**

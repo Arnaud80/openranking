@@ -22,7 +22,7 @@ export async function defierJoueur(
   opponentId: string,
   message?: string | null
 ): Promise<{ ok: true } | { ok: false; erreur: string }> {
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();

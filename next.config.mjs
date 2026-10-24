@@ -6,8 +6,8 @@ const nextConfig = {
   experimental: {
     // Le formulaire de contact (/contact) envoie jusqu'à 3 captures d'écran en
     // base64 (~1,5 Mo binaire chacune, +33 % d'encodage) dans sa Server
-    // Action ; le défaut Next 14 (1 Mo) ferait échouer tout envoi avec image.
-    // Réglage global faute de granularité par action en Next 14 — les bornes
+    // Action ; le défaut (1 Mo) ferait échouer tout envoi avec image.
+    // Réglage global faute de granularité par action — les bornes
     // applicatives (MAX_IMAGES/MAX_TAILLE_DATAURL, src/lib/contact.ts) limitent
     // la charge réelle bien en dessous.
     serverActions: { bodySizeLimit: "8mb" },

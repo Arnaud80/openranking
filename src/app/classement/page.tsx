@@ -14,11 +14,10 @@ import { FiltresRayon } from "@/components/filtres-rayon";
 const DESCRIPTION =
   "Le classement ELO public des joueurs de tennis amateur Openranking : ELO, K-factor, nombre de matchs et progression, mis à jour après chaque match validé.";
 
-export async function generateMetadata({
-  searchParams,
-}: {
-  searchParams: { rayon?: string; page?: string };
+export async function generateMetadata(props: {
+  searchParams: Promise<{ rayon?: string; page?: string }>;
 }): Promise<Metadata> {
+  const searchParams = await props.searchParams;
   const rayon = rayonKm(searchParams.rayon);
   const page = lirePage(searchParams.page) ?? 1;
   const chemin = rayon || page <= 1 ? "/classement" : `/classement?page=${page}`;
@@ -29,11 +28,10 @@ export async function generateMetadata({
   };
 }
 
-export default async function ClassementPage({
-  searchParams,
-}: {
-  searchParams: { rayon?: string; page?: string };
+export default async function ClassementPage(props: {
+  searchParams: Promise<{ rayon?: string; page?: string }>;
 }) {
+  const searchParams = await props.searchParams;
   const user = await utilisateurCourant();
 
   const rayon = rayonKm(searchParams.rayon);

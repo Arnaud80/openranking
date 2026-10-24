@@ -25,7 +25,7 @@ function cleValide(valeur: string, min: number): boolean {
 }
 
 async function joueurConnecte(): Promise<{ id: string } | null> {
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();

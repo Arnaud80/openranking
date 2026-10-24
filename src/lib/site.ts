@@ -9,13 +9,13 @@ import { headers } from "next/headers";
  * faille L6). On exige donc `NEXT_PUBLIC_SITE_URL` en production et on retombe
  * sur le domaine canonique connu plutôt que sur le Host si elle manque. En
  * dehors de la production (préprod/local), le Host reste pratique. */
-export function siteOrigin(): string {
+export async function siteOrigin(): Promise<string> {
   if (process.env.NEXT_PUBLIC_SITE_URL) return process.env.NEXT_PUBLIC_SITE_URL;
   if (process.env.VERCEL_ENV === "production") {
     console.error("[site] NEXT_PUBLIC_SITE_URL manquante en production — repli sur le domaine canonique.");
     return "https://openranking.fr";
   }
-  const host = headers().get("host") ?? "localhost:3000";
+  const host = (await headers()).get("host") ?? "localhost:3000";
   const proto = host.startsWith("localhost") ? "http" : "https";
   return `${proto}://${host}`;
 }

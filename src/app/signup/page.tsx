@@ -23,7 +23,8 @@ export const metadata = {
     "Créez votre compte Openranking en une minute : déclarez votre classement fédéral, obtenez votre ELO de départ et défiez des joueurs de votre niveau. Gratuit.",
 };
 
-export default async function SignupPage({ searchParams }: { searchParams: { next?: string } }) {
+export default async function SignupPage(props: { searchParams: Promise<{ next?: string }> }) {
+  const searchParams = await props.searchParams;
   const bareme = await getBaremeClassementFederal();
   const next = cheminInterneSur(searchParams.next);
   return (

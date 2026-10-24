@@ -10,7 +10,8 @@ import { resolveInvitationToken } from "@/lib/tournaments";
  * dans tournaments/[id]/page.tsx). */
 export const metadata = { robots: { index: false, follow: false } };
 
-export default async function JoinTournamentPage({ params }: { params: { token: string } }) {
+export default async function JoinTournamentPage(props: { params: Promise<{ token: string }> }) {
+  const params = await props.params;
   const resolved = await resolveInvitationToken(params.token);
   if (!resolved) {
     return (
