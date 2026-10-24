@@ -1,0 +1,114 @@
+name: Security audit
+
+on:
+  schedule:
+    # GitHub n'exécute le cron que sur la branche par défaut (main).
+    - cron: "15 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  node-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: package.json
+          check-latest: true
+          cache: npm
+
+      - name: Contrôle Node.js
+        run: |
+          set +e
+          node scripts/check-node-security.mjs > node-check.log 2>&1
+          echo $? > node-check.exit
+          cat node-check.log
+          exit 0
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: security-node
+          path: |
+            node-check.log
+            node-check.exit
+          if-no-files-found: error
+
+      - name: Statut Node.js
+        run: exit "$(cat node-check.exit)"
+
+  npm-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: package.json
+          check-latest: true
+          cache: npm
+
+      - run: npm ci
+
+      - name: Rapports npm audit
+        run: |
+          set +e
+          npm audit --json --omit=dev > audit-prod.json
+          npm audit --json > audit-all.json
+          exit 0
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: security-npm
+          path: |
+            audit-prod.json
+            audit-all.json
+          if-no-files-found: error
+
+      - name: Bilan
+        run: node scripts/security-audit-exit.mjs
+
+  notify:
+    needs: [node-runtime, npm-audit]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: package.json
+          check-latest: true
+          cache: npm
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: security-*
+          merge-multiple: true
+
+      - uses: actions/cache/restore@v4
+        with:
+          path: security-fingerprint.txt
+          key: security-fingerprint-${{ github.run_id }}
+          restore-keys: security-fingerprint-
+
+      - name: Alerte email et Google Chat
+        run: node scripts/security-notify.mjs
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          GOOGLE_CHAT_WEBHOOK_URL: ${{ secrets.GOOGLE_CHAT_WEBHOOK_URL }}
+
+      - uses: actions/cache/save@v4
+        if: success()
+        with:
+          path: security-fingerprint.txt
+          key: security-fingerprint-${{ github.run_id }}
