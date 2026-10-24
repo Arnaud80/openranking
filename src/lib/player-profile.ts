@@ -93,7 +93,7 @@ function lireActivite(data: unknown): JoueurActivite | null {
 
 const lireProfilJoueur = cache(async (userId: string): Promise<PlayerProfile | null> => {
   if (!UUID_RE.test(userId)) return null;
-  const supabase = createClient();
+  const supabase = (await createClient());
   const [profils, user] = await Promise.all([getPublicProfiles([userId]), utilisateurCourant()]);
   const profile = profils.get(userId);
   if (!profile) return null;
@@ -189,7 +189,7 @@ export async function getPlayerProfile(userId: string): Promise<PlayerProfile | 
  * lui-même) plutôt que montrer un résultat provisoire pas encore acquis. */
 export async function getPlayerRecentMatches(userId: string, limit = 10): Promise<RecentMatch[]> {
   if (!UUID_RE.test(userId)) return [];
-  const supabase = createClient();
+  const supabase = (await createClient());
   const { data } = await supabase
     .from("matches")
     .select(

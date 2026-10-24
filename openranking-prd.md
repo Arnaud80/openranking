@@ -327,7 +327,7 @@ faire).
 
 ## 11. Stack technique retenue
 
-- **Frontend/Backend** : Next.js 14 (App Router, TypeScript)
+- **Frontend/Backend** : Next.js 15 (App Router, TypeScript)
 - **Base de données & Auth** : Supabase (PostgreSQL, Auth OAuth Google/Facebook/X et email/mot de passe, Row Level Security)
 - **Hébergement** : Vercel (offre gratuite) pour le MVP, bascule GCP Cloud Run possible si dépassement des quotas gratuits
 - **Dépôt & CI** : GitHub + GitHub Actions (lint/tests/build sur chaque PR)

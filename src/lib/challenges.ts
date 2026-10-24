@@ -18,7 +18,7 @@ function versJoueurCompatibilite(profil: PublicProfile | undefined) {
   return { sexe: profil?.sexe ?? null, preferenceMixite: profil?.preference_mixite ?? "peu_importe" };
 }
 
-type AnySupabaseClient = ReturnType<typeof createClient> | ReturnType<typeof createAdminClient>;
+type AnySupabaseClient = Awaited<ReturnType<typeof createClient>> | ReturnType<typeof createAdminClient>;
 
 /**
  * Nombre de défis "pending" déjà envoyés par ce joueur / limite autorisée
@@ -29,7 +29,7 @@ type AnySupabaseClient = ReturnType<typeof createClient> | ReturnType<typeof cre
  * refaite côté serveur au moment de l'insertion).
  */
 export async function getChallengeSlotsInfo(challengerId: string) {
-  const supabase = createClient();
+  const supabase = (await createClient());
 
   const { data: settingRow } = await supabase
     .from("admin_settings")
@@ -68,7 +68,7 @@ export async function getChallengeSlotsInfo(challengerId: string) {
  * même slot : sinon on pourrait en envoyer hors plafond.
  */
 export async function getActiveChallengeMatchesInfo(userId: string) {
-  const supabase = createClient();
+  const supabase = (await createClient());
 
   const { data: settingRow } = await supabase
     .from("admin_settings")
@@ -125,7 +125,7 @@ export async function getDefiPossibilite(
     return { possible: false, raison: "Vous ne pouvez pas vous défier vous-même." };
   }
 
-  const supabase = createClient();
+  const supabase = (await createClient());
   const [slots, { count: defiEnCours }, { count: matchActif }, profils] = await Promise.all([
     getChallengeSlotsInfo(challengerId),
     supabase
@@ -170,7 +170,7 @@ export async function getDefiPossibilite(
 }
 
 async function delaiReponseHeures(cle: "delai_reponse_defi_heures" | "delai_reponse_defi_non_inscrit_heures", defaut: number) {
-  const supabase = createClient();
+  const supabase = (await createClient());
   const { data } = await supabase.from("admin_settings").select("valeur").eq("cle", cle).maybeSingle();
   const n = Number(data?.valeur);
   return Number.isFinite(n) && n > 0 ? n : defaut;
@@ -258,7 +258,7 @@ export async function createChallenge(params: {
     throw new Error("Choisissez un adversaire, saisissez un email, ou créez un lien.");
   }
 
-  const supabase = createClient();
+  const supabase = (await createClient());
   const { max: maxSimultane, count } = await getChallengeSlotsInfo(params.challengerId);
   if (count >= maxSimultane) {
     throw new Error(
@@ -332,7 +332,7 @@ async function createChallengeVersInscrit(params: {
   sport: string;
   message: string | null;
 }): Promise<CreateChallengeResult> {
-  const supabase = createClient();
+  const supabase = (await createClient());
 
   const { max: maxSimultane, count } = await getChallengeSlotsInfo(params.challengerId);
 
@@ -393,7 +393,7 @@ async function createChallengeVersInscrit(params: {
     sujet: `Nouveau défi de ${challengerNom}`,
     titre: "Vous avez reçu un défi",
     messageHtml: `<strong>${echapperHtml(challengerNom)}</strong> vous a défié sur Openranking. ${echeance ? `Répondez avant le ${echeance}.` : "Répondez avant l'expiration du défi."}`,
-    url: `${siteOrigin()}/challenges`,
+    url: `${(await siteOrigin())}/challenges`,
     cta: "Voir le défi",
     apresCtaHtml: blocMessagePersonnel(params.message, challengerNom),
   });
@@ -412,7 +412,7 @@ async function createChallengeVersInscrit(params: {
  * l'un des deux n'en a pas terminé un.
  */
 export async function acceptChallenge(challengeId: string, opponentId: string) {
-  const supabase = createClient();
+  const supabase = (await createClient());
 
   const { data: challenge, error: fetchError } = await supabase
     .from("challenges")
@@ -483,7 +483,7 @@ export async function acceptChallenge(challengeId: string, opponentId: string) {
     sujet: `${opponentNom} a accepté votre défi`,
     titre: "Défi accepté",
     messageHtml: `<strong>${echapperHtml(opponentNom)}</strong> a accepté votre défi. Le match est lancé, à vous de jouer !`,
-    url: `${siteOrigin()}/challenges`,
+    url: `${(await siteOrigin())}/challenges`,
     cta: "Voir le match",
   });
 
@@ -497,7 +497,7 @@ export async function acceptChallenge(challengeId: string, opponentId: string) {
  * plus rien à annuler. Notifie l'adversaire par email.
  */
 export async function cancelChallenge(challengeId: string, challengerId: string) {
-  const supabase = createClient();
+  const supabase = (await createClient());
 
   const { data: challenge, error: fetchError } = await supabase
     .from("challenges")
@@ -527,14 +527,14 @@ export async function cancelChallenge(challengeId: string, challengerId: string)
       sujet,
       titre: "Défi annulé",
       messageHtml,
-      url: `${siteOrigin()}/challenges`,
+      url: `${(await siteOrigin())}/challenges`,
       cta: "Voir mes défis",
     });
   } else {
     await sendEmail(
       challenge.invited_email,
       sujet,
-      emailTemplate("Défi annulé", messageHtml, `${siteOrigin()}/challenges`, "Voir mes défis")
+      emailTemplate("Défi annulé", messageHtml, `${(await siteOrigin())}/challenges`, "Voir mes défis")
     );
   }
 }
@@ -545,7 +545,7 @@ export async function cancelChallenge(challengeId: string, challengerId: string)
  * challenger par email.
  */
 export async function refuseChallenge(challengeId: string, opponentId: string) {
-  const supabase = createClient();
+  const supabase = (await createClient());
 
   const { data: challenge, error: fetchError } = await supabase
     .from("challenges")
@@ -568,7 +568,7 @@ export async function refuseChallenge(challengeId: string, opponentId: string) {
     sujet: `${opponentNom} a refusé votre défi`,
     titre: "Défi refusé",
     messageHtml: `<strong>${echapperHtml(opponentNom)}</strong> a refusé votre défi. Vous pouvez en lancer un autre.`,
-    url: `${siteOrigin()}/challenges/new`,
+    url: `${(await siteOrigin())}/challenges/new`,
     cta: "Lancer un défi",
   });
 }
@@ -641,7 +641,7 @@ export async function autoRefuseExpiredChallenges(
           : challenge.invited_email
             ? `Personne ne s'est inscrit avec l'adresse <strong>${echapperHtml(challenge.invited_email)}</strong> pour répondre à votre défi dans le délai imparti. L'invitation est close, vous pouvez en lancer un autre.`
             : `Personne n'a rejoint votre défi dans le délai imparti. L'invitation est close, vous pouvez en lancer un autre.`,
-        url: `${siteOrigin()}/challenges/new`,
+        url: `${(await siteOrigin())}/challenges/new`,
         cta: "Lancer un défi",
       },
       dryRun
@@ -654,7 +654,7 @@ export async function autoRefuseExpiredChallenges(
           sujet: `Le défi de ${challengerNom} a expiré`,
           titre: "Défi expiré",
           messageHtml: messageAdversaire,
-          url: `${siteOrigin()}/challenges`,
+          url: `${(await siteOrigin())}/challenges`,
           cta: "Voir mes défis",
         },
         dryRun
@@ -663,7 +663,7 @@ export async function autoRefuseExpiredChallenges(
       await sendEmail(
         challenge.invited_email,
         `Le défi de ${challengerNom} a expiré`,
-        emailTemplate("Défi expiré", messageAdversaire, `${siteOrigin()}/challenges`, "Voir mes défis"),
+        emailTemplate("Défi expiré", messageAdversaire, `${(await siteOrigin())}/challenges`, "Voir mes défis"),
         dryRun
       );
     }

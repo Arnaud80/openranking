@@ -3,8 +3,8 @@ import { cookies } from "next/headers";
 import { cache } from "react";
 import type { User } from "@supabase/supabase-js";
 
-export function createClient() {
-  const cookieStore = cookies();
+export async function createClient() {
+  const cookieStore = await cookies();
 
   return createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -36,7 +36,7 @@ export const utilisateurCourant = cache(async (): Promise<User | null> => {
   try {
     const {
       data: { user },
-    } = await createClient().auth.getUser();
+    } = await (await createClient()).auth.getUser();
     return user;
   } catch {
     return null;

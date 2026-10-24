@@ -30,7 +30,7 @@ type ResultatEnvoi = { ok: true } | { ok: false; erreurs: string[] };
 async function envoyerMessageContact(demande: DemandeContact): Promise<ResultatEnvoi> {
   "use server";
   try {
-    const supabase = createClient();
+    const supabase = (await createClient());
     const {
       data: { user },
     } = await supabase.auth.getUser();
@@ -48,7 +48,7 @@ async function envoyerMessageContact(demande: DemandeContact): Promise<ResultatE
     // derrière l'authentification). Best-effort en serverless — cf.
     // verifierQuotaIp.
     if (!TYPES_CONTACT_CONNECTES.includes(demande.type)) {
-      const ip = headers().get("x-forwarded-for")?.split(",")[0]?.trim() || "inconnue";
+      const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "inconnue";
       if (!verifierQuotaIp(ip)) {
         return { ok: false, erreurs: ["Trop de messages envoyés récemment. Réessayez plus tard."] };
       }
@@ -76,7 +76,7 @@ async function envoyerMessageContact(demande: DemandeContact): Promise<ResultatE
       expediteur = { email: demande.email!.trim() };
     }
 
-    const { sujet, html, attachments } = construireEmailContact(demande, expediteur, siteOrigin());
+    const { sujet, html, attachments } = construireEmailContact(demande, expediteur, (await siteOrigin()));
     const envoye = await sendEmail(CONTACT_DESTINATAIRE, sujet, html, false, {
       replyTo: expediteur.email,
       attachments,
@@ -97,8 +97,9 @@ async function envoyerMessageContact(demande: DemandeContact): Promise<ResultatE
   }
 }
 
-export default async function ContactPage({ searchParams }: { searchParams: { page?: string } }) {
-  const supabase = createClient();
+export default async function ContactPage(props: { searchParams: Promise<{ page?: string }> }) {
+  const searchParams = await props.searchParams;
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();

@@ -25,7 +25,7 @@ export const metadata = { robots: { index: false, follow: false } };
 
 async function repondre(formData: FormData) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -105,13 +105,12 @@ async function refuserMatch(formData: FormData) {
   redirect(`/i/${token}`);
 }
 
-export default async function InvitationPage({
-  params,
-  searchParams,
-}: {
-  params: { token: string };
-  searchParams: { erreur?: string; confirme?: string };
+export default async function InvitationPage(props: {
+  params: Promise<{ token: string }>;
+  searchParams: Promise<{ erreur?: string; confirme?: string }>;
 }) {
+  const params = await props.params;
+  const searchParams = await props.searchParams;
   const preview = await getInvitationPreview(params.token);
   if (!preview) {
     return (
@@ -129,7 +128,7 @@ export default async function InvitationPage({
     );
   }
 
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -248,7 +247,7 @@ export default async function InvitationPage({
         {estAuteur && valable && preview.kind !== "match" && (
           <>
             <p className="text-note">C&apos;est votre invitation — envoyez ce lien à la personne visée.</p>
-            <InvitationLinkBox link={`${siteOrigin()}${next}`} title={titre} />
+            <InvitationLinkBox link={`${(await siteOrigin())}${next}`} title={titre} />
           </>
         )}
         {estAuteur && valable && preview.kind === "match" && (

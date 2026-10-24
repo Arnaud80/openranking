@@ -38,7 +38,7 @@ import { AnnulerDefiAccepteButton } from "@/components/annuler-defi-accepte-butt
 
 async function accepter(formData: FormData) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -58,7 +58,7 @@ async function accepter(formData: FormData) {
 
 async function refuser(formData: FormData) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -69,7 +69,7 @@ async function refuser(formData: FormData) {
 
 async function annuler(formData: FormData) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -81,7 +81,7 @@ async function annuler(formData: FormData) {
 /** Défi déjà accepté, sans score : l'un ou l'autre joueur retire le match. */
 async function annulerAccepte(formData: FormData) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -98,7 +98,7 @@ async function annulerAccepte(formData: FormData) {
 
 async function annulerProposition(formData: FormData) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -118,7 +118,7 @@ async function annulerProposition(formData: FormData) {
  * être celui qui saisit. */
 async function proposer(formData: FormData) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -145,7 +145,7 @@ async function proposer(formData: FormData) {
 
 async function valider(formData: FormData) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -156,7 +156,7 @@ async function valider(formData: FormData) {
 
 async function contreProposerAction(formData: FormData) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -181,7 +181,7 @@ async function contreProposerAction(formData: FormData) {
 
 async function litige(formData: FormData) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -192,12 +192,11 @@ async function litige(formData: FormData) {
 
 export const metadata = { robots: { index: false, follow: false } };
 
-export default async function ChallengesPage({
-  searchParams,
-}: {
-  searchParams: { erreur?: string };
+export default async function ChallengesPage(props: {
+  searchParams: Promise<{ erreur?: string }>;
 }) {
-  const supabase = createClient();
+  const searchParams = await props.searchParams;
+  const supabase = (await createClient());
   const user = await utilisateurCourant();
   if (!user) redirect("/login?next=%2Fchallenges");
 
@@ -464,7 +463,7 @@ export default async function ChallengesPage({
       <h2 className="list-heading">Défis en attente de validation</h2>
       <div className="sent-grid section-gap">
         {envoyesActifs.length === 0 && <p className="text-note">Aucun défi envoyé en cours.</p>}
-        {envoyesActifs.map((c: any) => {
+        {await Promise.all(envoyesActifs.map(async (c: any) => {
           const sansAdversaire = !c.opponent_id;
           const invitation = invitationsParDefi.get(c.id);
           const opponent = sansAdversaire ? undefined : profils.get(c.opponent_id);
@@ -516,7 +515,7 @@ export default async function ChallengesPage({
               </div>
               {c.message && <div className="challenge-message">{c.message}</div>}
               {sansAdversaire && invitation && (
-                <InvitationLinkBox link={urlInvitation(invitation.token)} title="Invitation à un défi Openranking" />
+                <InvitationLinkBox link={await urlInvitation(invitation.token)} title="Invitation à un défi Openranking" />
               )}
               {c.statut === "pending" && (
                 <form action={annuler} className="form-inline">
@@ -531,7 +530,7 @@ export default async function ChallengesPage({
               )}
             </div>
           );
-        })}
+        }))}
       </div>
 
       {(propositionsMatch ?? []).length > 0 && (
