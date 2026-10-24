@@ -4,7 +4,7 @@ import { notifierJoueur } from "@/lib/email";
 import { lireDelaiSansMatchMois } from "@/lib/inactivite";
 import { siteOrigin } from "@/lib/site";
 
-type AnySupabaseClient = ReturnType<typeof createClient> | ReturnType<typeof createAdminClient>;
+type AnySupabaseClient = Awaited<ReturnType<typeof createClient>> | ReturnType<typeof createAdminClient>;
 
 type JoueurSortie = { user_id: string; email: string | null };
 
@@ -71,7 +71,7 @@ export async function runSortieClassementBatch(
         sujet: "Vous n'apparaissez plus dans le classement",
         titre: "Vous n'apparaissez plus dans le classement",
         messageHtml: phrase,
-        url: `${siteOrigin()}/challenges`,
+        url: `${(await siteOrigin())}/challenges`,
         cta: "Jouer un match",
       });
       const informe = resultat.emailOk || resultat.push.envoyes > 0;

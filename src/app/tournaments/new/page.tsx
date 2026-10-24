@@ -15,7 +15,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 async function creerTournoi(formData: FormData) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -101,7 +101,7 @@ async function creerTournoi(formData: FormData) {
 
 async function rechercherClubsTournoi(texte: string, codePostal: string) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -116,7 +116,7 @@ async function verifierLieuTournoi(saisie: {
   codeCommune: string;
 }) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -145,12 +145,11 @@ async function verifierLieuTournoi(saisie: {
 
 export const metadata = { robots: { index: false, follow: false } };
 
-export default async function NewTournamentPage({
-  searchParams,
-}: {
-  searchParams: { erreur?: string };
+export default async function NewTournamentPage(props: {
+  searchParams: Promise<{ erreur?: string }>;
 }) {
-  const supabase = createClient();
+  const searchParams = await props.searchParams;
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();

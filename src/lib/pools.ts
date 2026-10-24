@@ -8,7 +8,7 @@ import { siteOrigin } from "@/lib/site";
 import { ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
 import { qualifiePhaseFinale, tiragePhaseFinale } from "@/lib/tournament-seeding";
 
-type AnySupabaseClient = ReturnType<typeof createClient> | ReturnType<typeof createAdminClient>;
+type AnySupabaseClient = Awaited<ReturnType<typeof createClient>> | ReturnType<typeof createAdminClient>;
 
 /** La poule est-elle éligible à la clôture ? Lecture seule, utilisée par le
  * mode dry-run (la RPC, elle, écrit) : pas encore classée, au moins un match,
@@ -54,9 +54,10 @@ async function pouleCloturable(poolId: string, supabase: AnySupabaseClient): Pro
  */
 export async function cloturerPouleSiTerminee(
   poolId: string,
-  supabase: AnySupabaseClient = createClient(),
+  supabase?: AnySupabaseClient,
   dryRun = false
 ): Promise<boolean> {
+  supabase ??= await createClient();
   if (dryRun) {
     const cloturable = await pouleCloturable(poolId, supabase);
     if (!cloturable) return false;
@@ -111,12 +112,12 @@ export async function cloturerPouleSiTerminee(
   if (tournoi?.organisateur_id) destinataires.add(tournoi.organisateur_id);
 
   await Promise.all(
-    [...destinataires].map((userId) =>
+    [...destinataires].map(async (userId) =>
       notifierJoueur(userId, {
         sujet,
         titre: "Poule terminée",
         messageHtml: message,
-        url: `${siteOrigin()}/tournaments/${pool.tournament_id}`,
+        url: `${(await siteOrigin())}/tournaments/${pool.tournament_id}`,
         cta: "Voir le classement de la poule",
       })
     )
@@ -148,9 +149,10 @@ const STATUTS_TERMINAUX = ["valide", "valide_auto", "annule"];
  */
 export async function tenterPhaseFinale(
   tournamentId: string,
-  supabase: AnySupabaseClient = createClient(),
+  supabase?: AnySupabaseClient,
   dryRun = false
 ): Promise<boolean> {
+  supabase ??= await createClient();
   const { data: tournoi, error: errTournoi } = await supabase
     .from("tournaments")
     .select("nom, phase_finale, format, organisateur_id")
@@ -258,12 +260,12 @@ export async function tenterPhaseFinale(
   const destinataires = new Set(eligibles.map((j) => j.userId));
   if (tournoi.organisateur_id) destinataires.add(tournoi.organisateur_id);
   await Promise.all(
-    [...destinataires].map((userId) =>
+    [...destinataires].map(async (userId) =>
       notifierJoueur(userId, {
         sujet: `Phase finale — ${tournoi.nom ?? ""}`.trim(),
         titre: "La phase finale est lancée",
         messageHtml: `Les poules du tournoi <strong>${echapperHtml(tournoi.nom)}</strong> sont terminées. Le tableau à élimination directe des qualifiés est disponible.`,
-        url: `${siteOrigin()}/tournaments/${tournamentId}`,
+        url: `${(await siteOrigin())}/tournaments/${tournamentId}`,
         cta: "Voir le tableau",
       })
     )

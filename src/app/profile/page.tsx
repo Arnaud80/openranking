@@ -38,7 +38,7 @@ import { cheminInterneSur } from "@/lib/safe-redirect";
 
 async function modifierPrenom(prenom: string): Promise<SaveResult> {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -57,7 +57,7 @@ async function modifierPrenom(prenom: string): Promise<SaveResult> {
 
 async function modifierNom(nom: string): Promise<SaveResult> {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -81,7 +81,7 @@ async function modifierCoordonnees(input: {
   contactPrefere: string;
 }): Promise<SaveResult> {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -129,7 +129,7 @@ async function modifierCoordonnees(input: {
 }
 
 async function appliquerClassementFederal(
-  supabase: ReturnType<typeof createClient>,
+  supabase: Awaited<ReturnType<typeof createClient>>,
   userId: string,
   classementFederal: string
 ): Promise<SaveResult> {
@@ -167,7 +167,7 @@ async function appliquerClassementFederal(
 
 async function modifierClassementFederal(classementFederal: string): Promise<SaveResult> {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -177,7 +177,7 @@ async function modifierClassementFederal(classementFederal: string): Promise<Sav
 
 async function modifierNumeroLicence(numeroLicence: string): Promise<SaveResult> {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -201,7 +201,7 @@ async function modifierNumeroLicence(numeroLicence: string): Promise<SaveResult>
  * arbitraire comme si elle venait d'un upload. */
 async function enregistrerPhoto(url: string): Promise<SaveResult> {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -240,7 +240,7 @@ async function enregistrerPhoto(url: string): Promise<SaveResult> {
  * ne jamais faire confiance à une valeur qui n'aurait pas été vérifiée. */
 async function synchroniserPhotoDepuisTiers(provider: string): Promise<SaveResult> {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -262,7 +262,7 @@ async function synchroniserPhotoDepuisTiers(provider: string): Promise<SaveResul
 
 async function modifierSexe(sexe: "F" | "M"): Promise<SaveResult> {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -275,7 +275,7 @@ async function modifierSexe(sexe: "F" | "M"): Promise<SaveResult> {
 
 async function modifierPreferenceMixite(preferenceMixite: "peu_importe" | "non_mixte"): Promise<SaveResult> {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -290,7 +290,7 @@ async function enregistrerLieu(saisie: SaisieLieu): Promise<
   { ok: true; lieu: LieuAffiche | null } | { ok: false; erreur: string; communes?: { code: string; nom: string }[] }
 > {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -302,7 +302,7 @@ async function terminerInscription(saisie: SaisieInscription): Promise<
   { ok: true } | { ok: false; erreur: string; communes?: { code: string; nom: string }[] }
 > {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -350,7 +350,7 @@ async function terminerInscription(saisie: SaisieInscription): Promise<
 
 async function rechercherClubsProfil(texte: string, codePostal: string) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -360,7 +360,7 @@ async function rechercherClubsProfil(texte: string, codePostal: string) {
 
 async function supprimerMonCompte() {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -382,12 +382,11 @@ async function supprimerMonCompte() {
 
 export const metadata = { robots: { index: false, follow: false } };
 
-export default async function ProfilePage({
-  searchParams,
-}: {
-  searchParams: { erreur?: string; next?: string };
+export default async function ProfilePage(props: {
+  searchParams: Promise<{ erreur?: string; next?: string }>;
 }) {
-  const supabase = createClient();
+  const searchParams = await props.searchParams;
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();

@@ -196,12 +196,12 @@ Scheme, as defined by the user 2026-07-23: `v[Major].[Minor].[Patch]`, starting 
 
 ## Architecture
 
-**Stack**: Next.js 14 (App Router, TypeScript), Supabase (Postgres + Auth + Row Level Security),
+**Stack**: Next.js 15 (App Router, TypeScript), Supabase (Postgres + Auth + Row Level Security),
 Vercel hosting (native Git integration, not GitHub Actions — Actions only run CI checks). Single
 sport (tennis) in this iteration; theming is structured for a future multi-sport V2.
 
 **Two Supabase clients**, not interchangeable:
-- `src/lib/supabase/server.ts` — cookie-based, for Server Components and Server Actions.
+- `src/lib/supabase/server.ts` — cookie-based, for Server Components and Server Actions. `createClient()` is async: `cookies()` from `next/headers` returns a promise since Next.js 15. `siteOrigin()` is async for the same reason (`headers()`).
 - `src/lib/supabase/client.ts` — browser client, for Client Components (e.g. `src/app/login/page.tsx`).
 
 **Auth**: OAuth (Google, Facebook — X supported in code but its login button stays hidden, see
@@ -1857,9 +1857,9 @@ redirect `?erreur=` perdrait la saisie et les captures). Les deux libs sont test
   (délibéré : pas de bucket accessible en écriture anonyme, pas de fichiers orphelins). Ajout par
   bouton fichier **et** par collage Ctrl+V dans le textarea ; downscale canvas 1600 px max + JPEG
   0.85 (recette avatar), max 3 images, ~1,5 Mo chacune après ré-encodage. Conséquence :
-  `next.config.mjs` porte `experimental.serverActions.bodySizeLimit: "8mb"` (le défaut Next 14 est
+  `next.config.mjs` porte `experimental.serverActions.bodySizeLimit: "8mb"` (le défaut est
   **1 Mo**, tout envoi avec image échouerait sinon en 500 opaque) — réglage **global** faute de
-  granularité par action en Next 14.
+  granularité par action.
 - **`sendEmail` étendu** (`src/lib/email.ts`) : 5e paramètre optionnel `{replyTo?, attachments?}`
   et retour `Promise<boolean>` (`true` = envoyé ou dry-run). Toujours fail-soft, jamais de throw —
   les ~15 appelants existants ignorent le retour, seul le formulaire de contact l'exploite pour

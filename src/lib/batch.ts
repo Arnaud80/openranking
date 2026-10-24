@@ -139,7 +139,7 @@ async function envoyerRapportExecution(
     emailTemplate(
       "Rapport d'exécution du batch planifié",
       `Exécution du ${dateExecution} :<ul>${lignes.join("")}</ul>`,
-      siteOrigin(),
+      (await siteOrigin()),
       "Voir Openranking"
     )
   );
