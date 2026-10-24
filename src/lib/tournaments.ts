@@ -17,7 +17,7 @@ import { lireDelaiSansMatchMois, matchCompteCommeJoue } from "@/lib/inactivite";
 
 export * from "@/lib/tournament-seeding";
 
-type AnySupabaseClient = ReturnType<typeof createClient> | ReturnType<typeof createAdminClient>;
+type AnySupabaseClient = Awaited<ReturnType<typeof createClient>> | ReturnType<typeof createAdminClient>;
 
 /** Vérifie que le sexe du joueur correspond à la mixité du tournoi (fixée à
  * sa création, cf. `mixite` sur `tournaments`) avant toute inscription ou
@@ -60,7 +60,7 @@ export async function createTournament(params: {
   maxParticipants: number | null;
   lienInvitation?: string;
 }) {
-  const supabase = createClient();
+  const supabase = (await createClient());
   const { data, error } = await supabase
     .from("tournaments")
     .insert({
@@ -93,7 +93,7 @@ export async function createTournament(params: {
  * invitation-là n'était jusqu'ici visible qu'en interface — on notifie
  * désormais aussi le joueur invité par email. */
 export async function inviteExistingPlayer(tournamentId: string, userId: string) {
-  const supabase = createClient();
+  const supabase = (await createClient());
   await verifierCompatibiliteInscription(supabase, tournamentId, userId, false);
 
   const { error } = await supabase.rpc("invite_existing_player", {
@@ -113,7 +113,7 @@ export async function inviteExistingPlayer(tournamentId: string, userId: string)
     sujet: `${organisateurNom} vous invite au tournoi ${tournoi?.nom ?? ""}`.trim(),
     titre: "Invitation à un tournoi",
     messageHtml: `<strong>${echapperHtml(organisateurNom)}</strong> vous invite à participer au tournoi <strong>${echapperHtml(tournoi?.nom)}</strong> sur Openranking.`,
-    url: `${siteOrigin()}/tournaments/${tournamentId}`,
+    url: `${(await siteOrigin())}/tournaments/${tournamentId}`,
     cta: "Voir le tournoi",
   });
 }
@@ -141,7 +141,7 @@ export async function inviteByEmail(
     return;
   }
 
-  const supabase = createClient();
+  const supabase = (await createClient());
   const { error: insertError } = await supabase.from("tournament_invites").insert({
     tournament_id: tournamentId,
     invited_by_id: invitedById,
@@ -188,23 +188,23 @@ export async function inviteByEmail(
 }
 
 export async function getInvitationLink(tournamentId: string): Promise<string> {
-  const supabase = createClient();
+  const supabase = (await createClient());
   const { data, error } = await supabase
     .from("tournaments")
     .select("lien_invitation")
     .eq("id", tournamentId)
     .single();
   if (error) throw error;
-  return `${siteOrigin()}/tournaments/join/${data.lien_invitation}`;
+  return `${(await siteOrigin())}/tournaments/join/${data.lien_invitation}`;
 }
 
 /** Fait tourner le token du lien partageable (invalide l'ancien lien). */
 export async function regenerateInvitationLink(tournamentId: string): Promise<string> {
-  const supabase = createClient();
+  const supabase = (await createClient());
   const token = randomUUID();
   const { error } = await supabase.from("tournaments").update({ lien_invitation: token }).eq("id", tournamentId);
   if (error) throw error;
-  return `${siteOrigin()}/tournaments/join/${token}`;
+  return `${(await siteOrigin())}/tournaments/join/${token}`;
 }
 
 /** Rejoint un tournoi via son lien partageable. Passe par la fonction security
@@ -212,7 +212,7 @@ export async function regenerateInvitationLink(tournamentId: string): Promise<st
  * inscrit l'appelant — la policy INSERT de tournament_participants ne peut pas
  * vérifier le token elle-même (faille H3, gate-crashing de tournois privés). */
 export async function joinViaLien(tournamentId: string, token: string) {
-  const supabase = createClient();
+  const supabase = (await createClient());
   const { error } = await supabase.rpc("join_via_lien", {
     p_tournament_id: tournamentId,
     p_token: token,
@@ -221,14 +221,14 @@ export async function joinViaLien(tournamentId: string, token: string) {
 }
 
 export async function resolveInvitationToken(token: string): Promise<{ tournamentId: string } | null> {
-  const supabase = createClient();
+  const supabase = (await createClient());
   const { data } = await supabase.from("tournaments").select("id").eq("lien_invitation", token).maybeSingle();
   return data ? { tournamentId: data.id } : null;
 }
 
 /** Un joueur invité (canal 'joueur') valide ou décline sa participation. */
 export async function acceptInvite(tournamentId: string, userId: string) {
-  const supabase = createClient();
+  const supabase = (await createClient());
   const { error: inviteError } = await supabase
     .from("tournament_invites")
     .update({ statut: "acceptee", responded_at: new Date().toISOString() })
@@ -246,7 +246,7 @@ export async function acceptInvite(tournamentId: string, userId: string) {
 }
 
 export async function declineInvite(tournamentId: string, userId: string) {
-  const supabase = createClient();
+  const supabase = (await createClient());
   const { error: inviteError } = await supabase
     .from("tournament_invites")
     .update({ statut: "refusee", responded_at: new Date().toISOString() })
@@ -273,7 +273,7 @@ export async function declineInvite(tournamentId: string, userId: string) {
  * acceptée ici. Le canal lien ne crée jamais de ligne tournament_invites,
  * rien à faire de ce côté. */
 export async function confirmRegistration(tournamentId: string, userId: string) {
-  const supabase = createClient();
+  const supabase = (await createClient());
   await verifierCompatibiliteInscription(supabase, tournamentId, userId);
 
   const { data: moi } = await supabase.from("users").select("email").eq("id", userId).maybeSingle();
@@ -324,7 +324,7 @@ export async function confirmRegistration(tournamentId: string, userId: string) 
  * par user_id) — self-service organisateur, déjà couvert par la policy
  * update de tournament_invites. */
 export async function cancelEmailInvite(inviteId: string) {
-  const supabase = createClient();
+  const supabase = (await createClient());
   const { data: invite } = await supabase
     .from("tournament_invites")
     .select("tournament_id, invited_email")
@@ -351,7 +351,7 @@ export async function cancelEmailInvite(inviteId: string) {
 /** Inscription instantanée à un tournoi ouvert (comportement historique,
  * extrait des actions inline qui existaient dans les pages tournois). */
 export async function joinOpenTournament(tournamentId: string, userId: string) {
-  const supabase = createClient();
+  const supabase = (await createClient());
   const { data: tournament, error: fetchError } = await supabase
     .from("tournaments")
     .select("type")
@@ -378,7 +378,7 @@ export async function joinOpenTournament(tournamentId: string, userId: string) {
  * ligne tournament_participants, ses propres matchs) sont déjà couvertes par
  * les policies existantes, pas besoin de RPC. */
 export async function unregisterSelf(tournamentId: string, userId: string) {
-  const supabase = createClient();
+  const supabase = (await createClient());
 
   const { data: mesMatches } = await supabase
     .from("matches")
@@ -420,7 +420,7 @@ export async function unregisterSelf(tournamentId: string, userId: string) {
 /** Retrait par l'organisateur — via la RPC security definer (verrouillée dès
  * que le tableau/les poules existent, cf. supabase/schema.sql). */
 export async function removeParticipant(tournamentId: string, userId: string) {
-  const supabase = createClient();
+  const supabase = (await createClient());
   const { error } = await supabase.rpc("remove_tournament_participant", {
     p_tournament_id: tournamentId,
     p_user_id: userId,
@@ -429,7 +429,7 @@ export async function removeParticipant(tournamentId: string, userId: string) {
 }
 
 export async function updateMaxParticipants(tournamentId: string, maxParticipants: number | null) {
-  const supabase = createClient();
+  const supabase = (await createClient());
 
   if (maxParticipants !== null) {
     const { count } = await supabase
@@ -452,7 +452,7 @@ export async function updateMaxParticipants(tournamentId: string, maxParticipant
 }
 
 export async function updateDateLimiteInscription(tournamentId: string, dateLimite: string | null) {
-  const supabase = createClient();
+  const supabase = (await createClient());
   const { error } = await supabase
     .from("tournaments")
     .update({ date_limite_inscription: dateLimite })
@@ -468,7 +468,7 @@ export async function updateDateLimiteInscription(tournamentId: string, dateLimi
  * joinOpenTournament/rejoindreViaLien (policy "Un utilisateur s'inscrit
  * lui-même à un tournoi"). */
 export async function registerOrganizer(tournamentId: string, organizerId: string) {
-  const supabase = createClient();
+  const supabase = (await createClient());
   await verifierCompatibiliteInscription(supabase, tournamentId, organizerId);
 
   const { error } = await supabase
@@ -488,7 +488,7 @@ export async function registerOrganizer(tournamentId: string, organizerId: strin
  * fois supprimé, le CTA renvoie donc vers l'accueil plutôt que
  * /tournaments/{id}. */
 export async function deleteTournament(tournamentId: string, organizerId: string) {
-  const supabase = createClient();
+  const supabase = (await createClient());
 
   const { data: tournoi } = await supabase.from("tournaments").select("nom").eq("id", tournamentId).single();
   const { data: participantsData } = await supabase
@@ -502,12 +502,12 @@ export async function deleteTournament(tournamentId: string, organizerId: string
   if (error) throw error;
 
   await Promise.all(
-    (participantsData ?? []).map((p) =>
+    (participantsData ?? []).map(async (p) =>
       notifierJoueur(p.user_id, {
         sujet: `Tournoi annulé — ${tournoi?.nom ?? ""}`,
         titre: "Le tournoi a été supprimé",
         messageHtml: `Le tournoi <strong>${echapperHtml(tournoi?.nom)}</strong> a été supprimé par son organisateur. Vos matchs déjà validés dans ce tournoi restent dans votre historique ; les matchs en attente ont été annulés.`,
-        url: siteOrigin(),
+        url: (await siteOrigin()),
         cta: "Voir Openranking",
       })
     )
@@ -537,9 +537,10 @@ export async function generateMatches(
   format: "poule" | "elimination_directe",
   pools?: Pool[],
   bracket?: BracketResult,
-  supabase: AnySupabaseClient = createClient(),
+  supabase?: AnySupabaseClient,
   dryRun = false
 ) {
+  supabase ??= await createClient();
   if (dryRun) {
     console.log(`[batch:dry-run] générerait le tirage (${format}) du tournoi ${tournamentId}`);
   } else {
@@ -566,14 +567,14 @@ export async function generateMatches(
     .neq("statut", "retire");
 
   await Promise.all(
-    (participantsData ?? []).map((p) =>
+    (participantsData ?? []).map(async (p) =>
       notifierJoueur(
         p.user_id,
         {
           sujet: `Tirage disponible — ${tournoi?.nom ?? "votre tournoi"}`,
           titre: "Le tirage est disponible",
           messageHtml: `Le tirage du tournoi <strong>${echapperHtml(tournoi?.nom)}</strong> a été généré. Consultez vos matchs à jouer.`,
-          url: `${siteOrigin()}/tournaments/${tournamentId}`,
+          url: `${(await siteOrigin())}/tournaments/${tournamentId}`,
           cta: "Voir le tournoi",
         },
         dryRun
@@ -601,9 +602,10 @@ export async function generateMatches(
  * re-vérifier l'état de `matches` après coup (qui ne change pas en dry-run). */
 export async function autoGenerateIfDeadlinePassed(
   tournamentId: string,
-  supabase: AnySupabaseClient = createClient(),
+  supabase?: AnySupabaseClient,
   dryRun = false
 ): Promise<boolean> {
+  supabase ??= await createClient();
   const { data: tournoi } = await supabase
     .from("tournaments")
     .select("format, pool_size, date_limite_inscription")
@@ -775,7 +777,7 @@ export async function expireStaleTournamentInvites(
           sujet,
           titre: "Invitation expirée",
           messageHtml,
-          url: `${siteOrigin()}/tournaments`,
+          url: `${(await siteOrigin())}/tournaments`,
           cta: "Voir les tournois",
         },
         dryRun
@@ -784,7 +786,7 @@ export async function expireStaleTournamentInvites(
       await sendEmail(
         invite.invited_email,
         sujet,
-        emailTemplate("Invitation expirée", messageHtml, `${siteOrigin()}/tournaments`, "Voir les tournois"),
+        emailTemplate("Invitation expirée", messageHtml, `${(await siteOrigin())}/tournaments`, "Voir les tournois"),
         dryRun
       );
     }
@@ -839,7 +841,7 @@ export async function sendTournamentMatchReminders(
     const tournamentNom = nomParTournoi.get(match.tournament_id as string) ?? "";
     const tournamentNomEsc = echapperHtml(tournamentNom);
     await Promise.all(
-      [match.joueur1_id, match.joueur2_id].map((joueurId) => {
+      [match.joueur1_id, match.joueur2_id].map(async (joueurId) => {
         const autreId = joueurId === match.joueur1_id ? match.joueur2_id : match.joueur1_id;
         const autreNom = nomAffiche(profils.get(autreId));
         const lieu = tournamentNom ? ` dans le tournoi <strong>${tournamentNomEsc}</strong>` : "";
@@ -851,7 +853,7 @@ export async function sendTournamentMatchReminders(
               : `Rappel — match contre ${autreNom}`,
             titre: "Un match de tournoi vous attend",
             messageHtml: `Vous avez un match à jouer contre <strong>${echapperHtml(autreNom)}</strong>${lieu}. Une fois joué, saisissez le score sur Openranking.`,
-            url: `${siteOrigin()}/tournaments/${match.tournament_id}`,
+            url: `${(await siteOrigin())}/tournaments/${match.tournament_id}`,
             cta: "Voir le tournoi",
           },
           dryRun
@@ -945,12 +947,12 @@ export async function runTournoisVidesBatch(
       await Promise.all(
         (comptes ?? [])
           .filter((c) => !c.is_deleted)
-          .map((c) =>
+          .map(async (c) =>
             notifierJoueur(c.id, {
               sujet: `Tournoi supprimé — ${sujetNom}`,
               titre: "Tournoi supprimé",
               messageHtml: `Le tournoi <strong>${echapperHtml(tournoi.nom)}</strong> (date de fin : ${echapperHtml(dateFin)}) n'a eu aucun match joué dans les ${mois} mois qui ont suivi. Il a été supprimé.`,
-              url: siteOrigin(),
+              url: (await siteOrigin()),
               cta: "Retour à l'accueil",
             })
           )

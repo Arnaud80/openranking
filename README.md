@@ -5,7 +5,7 @@ catégorie séparée) pour joueurs amateurs de tennis, avec défis directs et to
 
 ## Stack technique
 
-- **Frontend/Backend** : Next.js 14 (App Router), TypeScript
+- **Frontend/Backend** : Next.js 15 (App Router), TypeScript
 - **Base de données & Auth** : Supabase (PostgreSQL + Auth OAuth Google/Facebook/X et email/mot de passe + Row Level Security)
 - **Hébergement** : Vercel (offre gratuite, adaptée à Next.js) — bascule possible vers GCP Cloud Run
   si les quotas gratuits sont dépassés

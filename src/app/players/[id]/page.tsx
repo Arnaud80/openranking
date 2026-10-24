@@ -18,7 +18,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 async function defier(formData: FormData) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -48,7 +48,8 @@ const LIBELLES: Record<"email" | "telephone" | "whatsapp" | "facebook", { icone:
   facebook: { icone: "👤", libelle: "Facebook" },
 };
 
-export async function generateMetadata({ params }: { params: { id: string } }) {
+export async function generateMetadata(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const data = UUID_RE.test(params.id) ? await getPlayerProfile(params.id) : null;
   if (!data) return { title: "Joueur introuvable", robots: { index: false, follow: false } };
 
@@ -75,13 +76,12 @@ export async function generateMetadata({ params }: { params: { id: string } }) {
   };
 }
 
-export default async function PlayerProfilePage({
-  params,
-  searchParams,
-}: {
-  params: { id: string };
-  searchParams: { erreur?: string };
+export default async function PlayerProfilePage(props: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ erreur?: string }>;
 }) {
+  const params = await props.params;
+  const searchParams = await props.searchParams;
   const idValide = UUID_RE.test(params.id);
   const [data, derniersMatchsTous] = await Promise.all([
     idValide ? getPlayerProfile(params.id) : Promise.resolve(null),

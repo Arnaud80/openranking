@@ -33,12 +33,12 @@ export function cheminInvitation(token: string): string {
   return `/i/${token}`;
 }
 
-export function urlInvitation(token: string): string {
-  return `${siteOrigin()}${cheminInvitation(token)}`;
+export async function urlInvitation(token: string): Promise<string> {
+  return `${(await siteOrigin())}${cheminInvitation(token)}`;
 }
 
 export async function getInvitationPreview(token: string): Promise<InvitationPreview | null> {
-  const supabase = createClient();
+  const supabase = (await createClient());
   const { data, error } = await supabase.rpc("get_invitation_preview", { p_token: token });
   if (error) throw new Error(error.message);
   if (!data) return null;
@@ -62,7 +62,7 @@ export async function claimInvitation(
   token: string,
   userId: string
 ): Promise<{ kind: InvitationKind; resource_id: string; match_id?: string | null }> {
-  const supabase = createClient();
+  const supabase = (await createClient());
   const { data, error } = await supabase.rpc("claim_invitation", { p_token: token });
   if (error) throw new Error(error.message);
   const resultat = data as {
@@ -92,7 +92,7 @@ export async function claimInvitation(
         sujet: `${nom} a rejoint votre défi`,
         titre: "Invitation reçue",
         messageHtml: `<strong>${echapperHtml(nom)}</strong> a créé son compte et a reçu votre défi. Il peut maintenant l'accepter ou le refuser.`,
-        url: `${siteOrigin()}/challenges`,
+        url: `${(await siteOrigin())}/challenges`,
         cta: "Voir le défi",
       });
     }
@@ -102,7 +102,7 @@ export async function claimInvitation(
 }
 
 export async function refuserInvitationMatch(token: string): Promise<void> {
-  const supabase = createClient();
+  const supabase = (await createClient());
   const { data, error } = await supabase.rpc("refuser_invitation_match", { p_token: token });
   if (error) throw new Error(error.message);
   const resultat = data as { ok?: boolean; erreur?: string } | null;
@@ -115,7 +115,7 @@ export async function getInvitationsEnAttente(
   userId: string,
   kind: InvitationKind
 ): Promise<Map<string, InvitationPending>> {
-  const supabase = createClient();
+  const supabase = (await createClient());
   const { data, error } = await supabase
     .from("invitations")
     .select("token, resource_id, invited_email, kind")
@@ -137,7 +137,7 @@ export async function getInvitationsEnAttente(
 }
 
 export async function annulerInvitationRessource(kind: InvitationKind, resourceId: string) {
-  const supabase = createClient();
+  const supabase = (await createClient());
   await supabase
     .from("invitations")
     .update({ statut: "annulee" })
@@ -153,7 +153,7 @@ export async function insererInvitation(params: {
   invitedEmail: string | null;
   expiresAt: string;
 }): Promise<{ token: string; url: string }> {
-  const supabase = createClient();
+  const supabase = (await createClient());
   const { data, error } = await supabase
     .from("invitations")
     .insert({
@@ -166,7 +166,7 @@ export async function insererInvitation(params: {
     .select("token")
     .single();
   if (error || !data) throw error ?? new Error("Impossible de créer l'invitation.");
-  return { token: data.token, url: urlInvitation(data.token) };
+  return { token: data.token, url: await urlInvitation(data.token) };
 }
 
 export async function envoyerEmailInvitationDefi(params: {

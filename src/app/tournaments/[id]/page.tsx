@@ -43,7 +43,8 @@ import { absoluteUrl, canonique } from "@/lib/seo";
 import { JsonLd } from "@/components/json-ld";
 import { createPublicClient } from "@/lib/supabase/public";
 
-export async function generateMetadata({ params }: { params: { id: string } }) {
+export async function generateMetadata(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   // Client anonyme : le titre d'un tournoi ne dépend pas du visiteur, et la
   // RLS de `tournaments` autorise la lecture publique.
   const { data: tournoi } = await createPublicClient()
@@ -67,7 +68,7 @@ export async function generateMetadata({ params }: { params: { id: string } }) {
 
 async function rejoindreOuvert(formData: FormData) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -93,7 +94,7 @@ async function rejoindreOuvert(formData: FormData) {
  */
 async function rejoindreViaLien(formData: FormData) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -116,7 +117,7 @@ async function rejoindreViaLien(formData: FormData) {
 
 async function validerInscription(formData: FormData) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -133,7 +134,7 @@ async function validerInscription(formData: FormData) {
 
 async function declinerInvitation(formData: FormData) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -145,7 +146,7 @@ async function declinerInvitation(formData: FormData) {
 
 async function seDesinscrire(formData: FormData) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -160,7 +161,7 @@ async function seDesinscrire(formData: FormData) {
  * privé). Statut "inscrit" direct, cf. registerOrganizer. */
 async function inscrireOrganisateur(formData: FormData) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -177,7 +178,7 @@ async function inscrireOrganisateur(formData: FormData) {
 
 async function modifierDateLimiteInscription(formData: FormData) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -190,7 +191,7 @@ async function modifierDateLimiteInscription(formData: FormData) {
 
 async function retirerParticipant(formData: FormData) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -207,7 +208,7 @@ async function retirerParticipant(formData: FormData) {
  * attendue (accès direct à l'URL sans être l'organisateur), pas un crash. */
 async function supprimerLeTournoi(formData: FormData) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -227,7 +228,7 @@ async function supprimerLeTournoi(formData: FormData) {
 
 async function inviterJoueurs(formData: FormData) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -263,7 +264,7 @@ async function inviterJoueurs(formData: FormData) {
 
 async function annulerInvitationEmail(formData: FormData) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -276,7 +277,7 @@ async function annulerInvitationEmail(formData: FormData) {
 
 async function modifierMaxParticipants(formData: FormData) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -297,7 +298,7 @@ function messageTirage(error: unknown) {
 
 async function genererMatchs(formData: FormData) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -321,7 +322,7 @@ async function genererMatchs(formData: FormData) {
  * à partir des inscrits, puis revient sur la page où il est affiché. */
 async function genererTirage(formData: FormData) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -373,7 +374,7 @@ async function genererTirage(formData: FormData) {
  * saisirScoreOrganisateur) : ne pas se reposer uniquement sur la RLS/RPC. */
 async function saisirScoreOrganisateurAction(formData: FormData) {
   "use server";
-  const supabase = createClient();
+  const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -403,14 +404,13 @@ async function saisirScoreOrganisateurAction(formData: FormData) {
   revalidatePath(`/tournaments/${tournamentId}`);
 }
 
-export default async function TournamentDetailPage({
-  params,
-  searchParams,
-}: {
-  params: { id: string };
-  searchParams: { edit?: string; invite_echecs?: string; created?: string; join?: string; erreur?: string };
+export default async function TournamentDetailPage(props: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ edit?: string; invite_echecs?: string; created?: string; join?: string; erreur?: string }>;
 }) {
-  const supabase = createClient();
+  const params = await props.params;
+  const searchParams = await props.searchParams;
+  const supabase = (await createClient());
   const user = await utilisateurCourant();
 
   const { data: tournoi } = await supabase
