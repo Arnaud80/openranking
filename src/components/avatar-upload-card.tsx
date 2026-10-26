@@ -32,7 +32,7 @@ async function recadrerEnBlob(imageSrc: string, zone: Area): Promise<Blob> {
 }
 
 /** Upload + recadrage circulaire de la photo de profil, et resynchronisation
- * depuis un tiers OAuth lié (Google/Facebook) — cf. AGENTS.md "Photo de
+ * depuis un tiers OAuth lié (Google, Facebook ou X) — cf. AGENTS.md "Photo de
  * profil". Action déclenchée explicitement (bouton "Valider"), pas
  * d'autosave : même logique que ChangePasswordForm, un envoi de fichier
  * n'a pas sa place dans le pattern debounce du reste de /profile. */

@@ -126,9 +126,29 @@ fichiers `.env`. **Une seule app Facebook sert les deux projets Supabase.**
 **Sur chaque projet Supabase** (préprod d'abord, puis prod une fois validé) : Dashboard >
 Authentication > Providers > Facebook, activer, coller le même App ID / App Secret.
 
-Côté code, `src/app/login/page.tsx`'s `providers` array décide quels boutons sont affichés —
-`handleLogin()` gère déjà tous les providers, réactiver un bouton masqué (comme X aujourd'hui) est
-un changement d'une ligne, cf. AGENTS.md.
+Côté code, `src/components/auth-oauth.tsx` décide quels boutons sont affichés. Facebook reste
+masqué en production tant que `facebookArriveBientot` est vrai (cf. AGENTS.md).
+
+## Connexion X (OAuth 2.0)
+
+Même posture que Facebook : rien dans le code ni dans `.env`. **Une seule app X sert les deux
+projets Supabase.** Le fournisseur à activer est **X / Twitter (OAuth 2.0)**, pas l'ancien
+Twitter (OAuth 1.0a). Le client envoie `provider: "x"`.
+
+**developer.x.com** :
+1. Créer un projet et une app.
+2. User authentication settings → activer **Request email from users** (sans email, Supabase
+   refuse la connexion), type **Web App**.
+3. Callback URL : `https://uydypocljqfjrloupiea.supabase.co/auth/v1/callback` (prod) et
+   `https://dldrcvloqomuyovbwcem.supabase.co/auth/v1/callback` (préprod/dev).
+4. Website URL : `https://openranking.fr`. Privacy policy et terms :
+   `https://openranking.fr/mentions-legales`.
+5. Keys and tokens → copier le **Client ID** OAuth 2.0 et régénérer le **Client Secret**.
+
+**Sur chaque projet Supabase** (préprod d'abord, puis prod une fois validé) : Authentication →
+Providers → X / Twitter (OAuth 2.0), activer, coller le Client ID et le Client Secret. La migration
+`041_avatar_source_x.sql` doit être appliquée sur le même projet pour que la photo X puisse être
+enregistrée (`avatar_source = 'x'`).
 
 ## Emails applicatifs (défis, matchs, tournois)
 
@@ -308,8 +328,7 @@ Côté performance (les Core Web Vitals sont un critère de classement) :
 
 ## Périmètre de cette itération (Itération 1)
 
-- Authentification Google/Facebook (X supporté par le code mais masqué, cf. AGENTS.md) ou
-  email/mot de passe via Supabase Auth (confirmation d'adresse email obligatoire pour cette
+- Authentification Google, Facebook et X, ou email/mot de passe via Supabase Auth (confirmation d'adresse email obligatoire pour cette
   dernière, politique de mot de passe 12+ caractères avec majuscule/minuscule/chiffre/caractère
   spécial)
 - Profil utilisateur + déclaration du classement fédéral tennis via une liste déroulante (dès
@@ -318,7 +337,7 @@ Côté performance (les Core Web Vitals sont un critère de classement) :
   numéro de licence) saisissables dès l'inscription ou depuis `/profile`, avec un moyen de contact
   préféré, visibles par les autres joueurs connectés ; suppression de compte en libre-service
   (anonymisation, l'historique de matchs/classement des autres joueurs est préservé)
-- Photo de profil circulaire, recadrable : reprise automatiquement du compte Google/Facebook à la
+- Photo de profil circulaire, recadrable : reprise automatiquement du compte Google, Facebook ou X à la
   première connexion, ou téléversée/remplacée depuis `/profile` (redimensionnée à 512×512 avant
   envoi, stockée dans le bucket Supabase Storage `avatars`)
 - Genre (Féminin/Masculin, obligatoire) et préférence de mixité ("peu importe" ou "uniquement

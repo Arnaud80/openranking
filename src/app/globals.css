@@ -372,8 +372,12 @@ main > div:not(.page) {
 .auth-oauth {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 1rem;
   max-width: 320px;
+  padding-top: 10px;
+}
+.auth-choix {
+  position: relative;
 }
 .btn-oauth {
   display: flex;
@@ -393,6 +397,26 @@ main > div:not(.page) {
 .btn-oauth:hover {
   border-color: var(--text-3);
 }
+.btn-oauth:disabled {
+  cursor: wait;
+  opacity: 0.85;
+}
+.auth-derniere {
+  position: absolute;
+  top: 0;
+  right: 14px;
+  transform: translateY(-50%);
+  z-index: 1;
+  background: var(--accent);
+  color: var(--primary);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+}
 .auth-sep {
   display: flex;
   align-items: center;
@@ -408,6 +432,10 @@ main > div:not(.page) {
   flex: 1;
   height: 1px;
   background: var(--card-border);
+}
+.auth-sep .auth-derniere {
+  position: static;
+  transform: none;
 }
 
 /* Colonne d'inscription / connexion, centrée dans le gabarit 1000px. */
