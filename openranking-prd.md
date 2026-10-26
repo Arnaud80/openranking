@@ -44,7 +44,7 @@
   n'est plus utilisé comme moyen d'authentification.
 - Données de profil : nom, prénom, email, téléphone, WhatsApp, Facebook, sports pratiqués, club, numéro de licence, classement fédéral (récupération automatique **à évaluer par fédération** — FFT expose des données publiques, à confirmer pour badminton/tennis de table). Le prénom et le nom sont obligatoires et constituent l'identité publique du classement. Le téléphone, WhatsApp, Facebook, le moyen de contact préféré et le numéro de licence restent facultatifs. `pseudo` est un identifiant technique unique, jamais affiché. Un défi, un match déclaré ou une inscription à un tournoi exige aussi un lieu de jeu.
 - **Photo de profil**, affichée en cercle partout où un joueur apparaît : reprise automatiquement du
-  compte OAuth (Google/Facebook) à la première connexion, ou téléversée par le joueur (compte
+  compte OAuth (Google, Facebook ou X) à la première connexion, ou téléversée par le joueur (compte
   email/mot de passe, ou remplacement d'une photo tierce) avec recadrage circulaire et
   redimensionnement systématique avant enregistrement (jamais de fichier volumineux stocké). Un
   joueur ayant lié plusieurs comptes OAuth peut resynchroniser sa photo depuis celui de son choix,
@@ -419,7 +419,7 @@ Fait :
     pseudo/email/mot de passe/classement fédéral étaient demandés à l'inscription et tout le reste
     restait à saisir après coup.
 
-20. ✅ Photo de profil (section 4.1) : reprise automatique du compte OAuth (Google/Facebook) à la
+20. ✅ Photo de profil (section 4.1) : reprise automatique du compte OAuth (Google, Facebook ou X) à la
     première connexion, upload + recadrage circulaire pour les autres comptes, resynchronisation
     possible depuis un autre tiers lié à tout moment ; stockage dans le bucket Supabase Storage
     `avatars`, image toujours redimensionnée à 512×512 avant enregistrement. Genre (Féminin/Masculin,

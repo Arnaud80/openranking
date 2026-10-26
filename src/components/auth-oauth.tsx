@@ -1,13 +1,16 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import type { Provider } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { cheminInterneSur } from "@/lib/safe-redirect";
+import { BadgeDerniereMethode, useDerniereMethode } from "@/components/derniere-methode-auth";
 
-// X reste retiré (demande produit). Facebook n'est rendu que lorsqu'il est
-// cliquable : en production le bouton grisé « bientôt disponible » disparaît.
-const providers = ["google", "facebook"] as const;
+// Facebook n'est rendu que lorsqu'il est cliquable : en production le bouton
+// disparaît. X (OAuth 2.0, identifiant `x`) est proposé partout.
+const providers = ["google", "facebook", "x"] as const;
+type FournisseurOAuth = (typeof providers)[number];
 
 /** Libellés distincts : la consigne Google est « Sign in » sur la connexion
  * et « Sign up » sur l'inscription quand les deux pages sont séparées.
@@ -16,16 +19,23 @@ const libelles = {
   connexion: {
     google: "Se connecter avec Google",
     facebook: "Se connecter avec Facebook",
+    x: "Se connecter avec X",
   },
   inscription: {
     google: "S'inscrire avec Google",
     facebook: "S'inscrire avec Facebook",
+    x: "S'inscrire avec X",
   },
 } as const;
 
 function lireNext(): string {
   if (typeof window === "undefined") return "/";
   return cheminInterneSur(new URLSearchParams(window.location.search).get("next"));
+}
+
+/** supabase-js 2.45 type encore `twitter` (OAuth 1.0a). GoTrue attend `x`. */
+function providerSupabase(id: FournisseurOAuth): Provider {
+  return id as Provider;
 }
 
 function LogoGoogle() {
@@ -62,10 +72,27 @@ function LogoFacebook() {
   );
 }
 
+function LogoX() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-4.714-6.231-5.401 6.231H2.744l7.727-8.835L1.254 2.25H8.08l4.253 5.622L18.244 2.25zm-1.161 17.52h1.833L7.084 4.126H5.117z"
+      />
+    </svg>
+  );
+}
+
+function logo(id: FournisseurOAuth) {
+  if (id === "google") return <LogoGoogle />;
+  if (id === "facebook") return <LogoFacebook />;
+  return <LogoX />;
+}
+
 /**
- * Google (et Facebook quand il est cliquable) crée le compte s'il n'existe
- * pas : `signInWithOAuth` est le même geste pour l'inscription et la
- * connexion. `invitation` rappelle qu'une invitation ne se réclame qu'avec
+ * Google, Facebook (quand il est cliquable) et X créent le compte s'il
+ * n'existe pas : `signInWithOAuth` est le même geste pour l'inscription et
+ * la connexion. `invitation` rappelle qu'une invitation ne se réclame qu'avec
  * l'adresse qui a reçu le lien.
  */
 export function AuthOAuth({
@@ -78,15 +105,22 @@ export function AuthOAuth({
   intention: keyof typeof libelles;
 }) {
   const supabase = createClient();
+  const derniere = useDerniereMethode();
+  const [enCours, setEnCours] = useState<FournisseurOAuth | null>(null);
   const visibles = providers.filter((id) => !(id === "facebook" && facebookArriveBientot));
 
-  async function handleLogin(provider: "google" | "facebook" | "twitter") {
-    await supabase.auth.signInWithOAuth({
-      provider,
-      options: {
-        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(lireNext())}`,
-      },
-    });
+  async function handleLogin(provider: FournisseurOAuth) {
+    setEnCours(provider);
+    try {
+      await supabase.auth.signInWithOAuth({
+        provider: providerSupabase(provider),
+        options: {
+          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(lireNext())}`,
+        },
+      });
+    } catch {
+      setEnCours(null);
+    }
   }
 
   return (
@@ -97,10 +131,19 @@ export function AuthOAuth({
         </p>
       )}
       {visibles.map((id) => (
-        <button key={id} type="button" className="btn-oauth" onClick={() => handleLogin(id)}>
-          {id === "google" ? <LogoGoogle /> : <LogoFacebook />}
-          {libelles[intention][id]}
-        </button>
+        <div key={id} className="auth-choix">
+          <button
+            type="button"
+            className="btn-oauth"
+            onClick={() => handleLogin(id)}
+            disabled={enCours !== null}
+            aria-busy={enCours === id}
+          >
+            {enCours === id ? <span className="spinner" aria-hidden="true" /> : logo(id)}
+            {libelles[intention][id]}
+          </button>
+          <BadgeDerniereMethode visible={derniere === id} />
+        </div>
       ))}
     </div>
   );
