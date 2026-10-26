@@ -71,7 +71,7 @@ create table public.users (
   numero_licence text,
   classement_federal text, -- ex: "15/1", "NC" pour la FFT
   avatar_url text, -- URL externe (OAuth) ou du bucket Storage "avatars" (upload) — cf. AGENTS.md
-  avatar_source text check (avatar_source is null or avatar_source in ('google', 'facebook', 'twitter', 'upload')),
+  avatar_source text check (avatar_source is null or avatar_source in ('google', 'facebook', 'twitter', 'x', 'upload')),
   sexe text check (sexe is null or sexe in ('F', 'M')), -- nullable en base, "obligatoire" appliqué côté app, cf. AGENTS.md
   preference_mixite text not null default 'peu_importe' check (preference_mixite in ('peu_importe', 'non_mixte')),
   visibilite jsonb not null default '{"nom": "amis", "telephone": "prive", "email": "prive"}'::jsonb, -- scaffold non utilisé côté code, cf. AGENTS.md
@@ -957,7 +957,8 @@ begin
     -- reconnu (OAuth). Un signup email/mot de passe a provider='email', hors du
     -- CHECK de la colonne avatar_source — on ignore alors l'avatar plutôt que
     -- de faire échouer tout le trigger (donc l'inscription) en 500.
-    if v_avatar_source is null or v_avatar_source not in ('google', 'facebook', 'twitter') then
+    -- `twitter` = ancien OAuth 1.0a ; `x` = OAuth 2.0 actuel.
+    if v_avatar_source is null or v_avatar_source not in ('google', 'facebook', 'twitter', 'x') then
       v_avatar_url := null;
       v_avatar_source := null;
     end if;

@@ -527,9 +527,9 @@ export default async function AidePage() {
           </li>
           <li>
             Ajouter une photo de profil (recadrable, affichée en cercle) : si vous vous êtes
-            inscrit(e) via Google ou Facebook, votre photo est reprise automatiquement à la
+            inscrit(e) via Google, Facebook ou X, votre photo est reprise automatiquement à la
             première connexion. Vous pouvez à tout moment la remplacer par un fichier de votre
-            choix, ou reprendre la photo d&apos;un autre compte Google/Facebook lié.
+            choix, ou reprendre la photo d&apos;un autre compte Google, Facebook ou X lié.
           </li>
           <li>
             Indiquer votre genre (Féminin/Masculin) — demandé à l&apos;inscription par email et juste

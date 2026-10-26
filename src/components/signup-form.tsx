@@ -7,6 +7,8 @@ import { validatePassword } from "@/lib/password";
 import { normaliserNomPersonne, optionsClassementFederal } from "@/lib/format";
 import { cheminApresConfirmationEmail } from "@/lib/safe-redirect";
 import { AuthOAuth } from "@/components/auth-oauth";
+import { SeparateurAuth } from "@/components/derniere-methode-auth";
+import { memoriserDerniereMethode } from "@/lib/methode-auth";
 import { ChoixLieu } from "@/components/choix-lieu";
 import { metadonneesLieu } from "@/lib/lieu-inscription";
 import type { BaremeClassementFederal } from "@/lib/federal-ranking";
@@ -116,6 +118,7 @@ export function SignupForm({
         return;
       }
 
+      memoriserDerniereMethode("email");
       setSuccess(true);
     } finally {
       setLoading(false);
@@ -156,7 +159,7 @@ export function SignupForm({
         invitation={next.startsWith("/i/")}
         intention="inscription"
       />
-      <p className="auth-sep">ou avec un email</p>
+      <SeparateurAuth>ou avec un email</SeparateurAuth>
       <form
         onSubmit={handleSubmit}
         style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}
