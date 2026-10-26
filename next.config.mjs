@@ -43,6 +43,8 @@ const nextConfig = {
       "https://lh3.googleusercontent.com",
       "https://platform-lookaside.fbsbx.com",
       "https://*.fbcdn.net",
+      "https://pbs.twimg.com",
+      "https://abs.twimg.com",
     ].join(" ");
     const csp = [
       "default-src 'self'",

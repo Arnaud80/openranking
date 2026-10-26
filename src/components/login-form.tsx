@@ -6,6 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { cheminInterneSur } from "@/lib/safe-redirect";
 import { AuthOAuthLogin } from "@/components/auth-oauth";
+import { SeparateurAuth } from "@/components/derniere-methode-auth";
+import { memoriserDerniereMethode } from "@/lib/methode-auth";
 
 function traduireErreurSupabase(message: string): string {
   if (message.includes("Invalid login credentials")) {
@@ -64,6 +66,7 @@ export function LoginForm({ facebookArriveBientot }: { facebookArriveBientot: bo
         setError(traduireErreurSupabase(signInError.message));
         return;
       }
+      memoriserDerniereMethode("email");
       router.push(lireNext());
       router.refresh();
     } finally {
@@ -81,7 +84,7 @@ export function LoginForm({ facebookArriveBientot }: { facebookArriveBientot: bo
 
       <AuthOAuthLogin facebookArriveBientot={facebookArriveBientot} />
 
-      <p className="auth-sep">ou</p>
+      <SeparateurAuth>ou</SeparateurAuth>
 
       <form
         onSubmit={handlePasswordLogin}

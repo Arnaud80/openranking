@@ -11,6 +11,8 @@ import { IS_INDEXABLE, SITE_NAME, SITE_URL } from "@/lib/seo";
 import { JsonLd } from "@/components/json-ld";
 import { PhotoProfil } from "@/components/avatar";
 import { InstallerApplication } from "@/components/installer-application";
+import { MemoriserMethodeAuth } from "@/components/derniere-methode-auth";
+import { methodeDepuisIdentites } from "@/lib/methode-auth";
 import packageJson from "../../package.json";
 import "./globals.css";
 
@@ -91,6 +93,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
   const supabase = (await createClient());
   const user = await utilisateurCourant();
+  const methodeAuth = user
+    ? methodeDepuisIdentites(
+        user.identities,
+        typeof user.app_metadata?.provider === "string" ? user.app_metadata.provider : null
+      )
+    : null;
 
   let nomJoueur: string | null = null;
   let avatarUrl: string | null = null;
@@ -191,6 +199,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </HeaderMenu>
           </div>
         </header>
+        <MemoriserMethodeAuth methode={methodeAuth} />
         <InstallerApplication
           variante="bandeau"
           clePublique={process.env.VAPID_PUBLIC_KEY ?? ""}
