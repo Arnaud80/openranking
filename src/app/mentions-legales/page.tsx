@@ -72,6 +72,12 @@ export default function MentionsLegalesPage() {
           <strong>Supabase, Inc.</strong> — hébergement des données et authentification
         </li>
         <li>
+          <strong>Google, Meta et X</strong> — authentification, si vous choisissez l&apos;un de ces
+          comptes. Ces services reçoivent la demande de connexion et transmettent à Openranking
+          votre adresse email et, lorsqu&apos;elle est disponible, votre nom et votre photo de
+          profil. Openranking ne reçoit pas le mot de passe de ces comptes.
+        </li>
+        <li>
           <strong>Resend</strong> — envoi des emails transactionnels (notifications de défis,
           scores, invitations, et messages envoyés via le formulaire de contact)
         </li>
@@ -157,7 +163,10 @@ export default function MentionsLegalesPage() {
       <p>
         Ce site utilise uniquement des cookies techniques nécessaires à
         l&apos;authentification (session Supabase). Aucun cookie publicitaire ou traceur
-        n&apos;est utilisé.
+        n&apos;est utilisé. Le navigateur mémorise aussi, sur cet appareil seulement, la dernière
+        méthode de connexion (email, Google, Facebook ou X) pour l&apos;indiquer à la visite
+        suivante. Cette indication reste dans le navigateur : elle n&apos;est pas envoyée au
+        serveur.
       </p>
 
       <h2>Droit applicable</h2>

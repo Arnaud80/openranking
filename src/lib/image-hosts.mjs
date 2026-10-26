@@ -16,7 +16,9 @@
  *   par notre optimiseur (proxy d'images ouvert, faille M4) ;
  * - Google (identité OAuth) ;
  * - Facebook (identité OAuth) — les CDN fbcdn ont des noms d'hôtes variables
- *   par région, d'où le joker là (domaine Meta, non arbitraire).
+ *   par région, d'où le joker là (domaine Meta, non arbitraire) ;
+ * - X (identité OAuth) — photos de profil sur pbs.twimg.com, image par défaut
+ *   parfois sur abs.twimg.com. Hôtes fixes, pas de joker.
  */
 export const HOTES_IMAGES_DISTANTES = [
   { protocol: "https", hostname: "uydypocljqfjrloupiea.supabase.co", pathname: "/storage/v1/object/public/**" },
@@ -24,6 +26,8 @@ export const HOTES_IMAGES_DISTANTES = [
   { protocol: "https", hostname: "lh3.googleusercontent.com" },
   { protocol: "https", hostname: "platform-lookaside.fbsbx.com" },
   { protocol: "https", hostname: "**.fbcdn.net" },
+  { protocol: "https", hostname: "pbs.twimg.com" },
+  { protocol: "https", hostname: "abs.twimg.com" },
 ];
 
 /** `**.exemple.fr` correspond à `a.exemple.fr` comme à `a.b.exemple.fr`. */

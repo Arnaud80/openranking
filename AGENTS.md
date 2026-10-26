@@ -248,18 +248,26 @@ the email form, one submit) instead of the wide dashboard. `whatsapp` is derived
 trigger from `telephone` + `whatsapp_meme_numero` when those keys are sent (profile save, not signup).
 Login, signup and that completion screen share `.auth-page` (440px, centered).
 
-**Login page shows a subset of the OAuth providers `handleLogin()` supports**: the `providers`
-array in `src/components/auth-oauth.tsx` — not the `handleLogin(provider: "google" | "facebook" |
-"twitter")` handler itself, which is provider-agnostic and already correct for all three — is
-what decides which buttons exist at all. Facebook and X were both hidden 2026-07-19 ("demande
-produit : ne conserver que Google + email/mot de passe pour le moment"); Facebook was re-added to
-the array 2026-08-03 once its Meta for Developers app was configured (X stays hidden, same reason,
-until a similar product decision reverses it). Re-enabling a hidden provider is a one-line change
-to that array — the handler and `/auth/callback` need no change. Both `/login` and `/signup` render
-this component, Google first. Labels follow Google's branding for two separate pages: « Se connecter
-avec Google » on `/login`, « S'inscrire avec Google » on `/signup`. « Continuer avec » is for a
-single combined screen and is not used. The sentence that the click creates the account lives only
-on `/signup`.
+**Login page shows Google, Facebook and X**: the `providers` array in
+`src/components/auth-oauth.tsx` decides which buttons exist. Facebook and X were both hidden
+2026-07-19; Facebook came back 2026-08-03; X came back 2026-10-24 (OAuth 2.0, provider id `x` —
+supabase-js 2.45 still types the legacy `twitter` id, the string sent to GoTrue is `x`).
+`handleLogin` and `/auth/callback` are shared. Both `/login` and `/signup` render this component,
+Google, then Facebook, then X. Labels follow Google's branding for two separate pages: « Se connecter
+avec Google » on `/login`, « S'inscrire avec Google » on `/signup` (same pattern for Facebook and X).
+« Continuer avec » is for a single combined screen and is not used. The sentence that the click creates
+the account lives only on `/signup`. The X app itself is dashboard-side, same posture as Facebook
+(README « Connexion X ») : one app, both Supabase callback URLs, Client ID and Client Secret under
+Authentication → Providers → X / Twitter (OAuth 2.0). « Request email from users » has to be on,
+otherwise Supabase receives no address and the sign-in fails.
+
+**Dernière méthode utilisée** (`src/lib/methode-auth.ts`) : sur `/login` et `/signup`, le bouton
+Google, Facebook ou X qui a servi la dernière fois sur cet appareil, ou le séparateur email, porte
+la pastille « Dernière utilisée ». La valeur vit dans `localStorage` (`openranking.methode-auth`),
+pas sur le compte. Elle est écrite après un email/mot de passe réussi (connexion ou inscription) et,
+dès qu'une session existe, depuis l'identité dont `last_sign_in_at` est le plus récent
+(`MemoriserMethodeAuth` dans le layout — un `twitter` historique compte comme X). Un clic OAuth
+interrompu ne l'écrase pas.
 
 **`/login` is a thin Server Component (`src/app/login/page.tsx`) rendering the client
 `LoginForm`** (`src/components/login-form.tsx`, split out 2026-09-13, same server/client pattern as
@@ -1604,7 +1612,7 @@ la FAQ `/aide`.
 
 **Photo de profil, genre et préférence de mixité** (added 2026-08-24, migration
 `018_profil_photo_genre_mixite.sql`): `public.users` gained `avatar_url`/`avatar_source`
-(`'google'|'facebook'|'twitter'|'upload'`), `sexe` (`'F'|'M'`, nullable), and `preference_mixite`
+(`'google'|'facebook'|'twitter'|'x'|'upload'`), `sexe` (`'F'|'M'`, nullable), and `preference_mixite`
 (`'peu_importe'|'non_mixte'`, default `'peu_importe'`); `public.tournaments` gained `mixite`
 (`'mixte'|'masculin'|'feminin'`, default `'mixte'`). **`sexe` is deliberately nullable at the DB
 level even though the product treats it as mandatory** — `handle_new_user()` inserts the
@@ -1620,7 +1628,10 @@ name). The column stays nullable so `handle_new_user()` can insert the row befor
 **Photo capture**: OAuth (`handle_new_user()`) reads
 `coalesce(raw_user_meta_data->>'avatar_url', raw_user_meta_data->>'picture')` plus the provider name
 from `raw_app_meta_data->>'provider'` — no bytes stored, just the external CDN URL referenced
-directly. Upload (email/password accounts, or replacing a third-party photo) goes through
+directly. X (provider `x`, migration `041_avatar_source_x.sql`) is accepted alongside the legacy
+`twitter` id; its photo host is `pbs.twimg.com` (default image sometimes `abs.twimg.com`), listed in
+`src/lib/image-hosts.mjs` and in the CSP `img-src`. Upload (email/password accounts, or replacing a
+third-party photo) goes through
 `AvatarUploadCard` (`src/components/avatar-upload-card.tsx`, client): file picked → rejected client-side
 above 8 MB before even loading it → cropped circular via **`react-easy-crop`** (`cropShape="round"`,
 the only new dependency this feature added) → exported to a `<canvas>`, resized to 512×512, encoded
@@ -1797,9 +1808,10 @@ délibérément : `next.config.mjs` ne peut pas importer de TypeScript, et dupli
 diverger. `hoteOptimisable()` doit accepter **exactement** ce que `remotePatterns` accepte, chemin
 compris — une URL qu'il laisserait passer mais que Next refuserait donnerait une image cassée au
 lieu du repli en `<img>` brut. `src/lib/image-hosts.test.ts` verrouille ça (sous-domaines Supabase
-des deux projets, CDN Google/Facebook, rejet d'un domaine sosie type
-`evil-supabase.co.attaquant.fr`). **Ajouter un hôte = l'ajouter dans ce fichier uniquement**, et
-compléter le test.
+des deux projets, CDN Google/Facebook/X, rejet d'un domaine sosie type
+`evil-supabase.co.attaquant.fr`). La CSP `img-src` de `next.config.mjs` reprend les mêmes origines
+pour qu'un `<img>` de repli ne soit pas bloqué. **Ajouter un hôte = l'ajouter dans `image-hosts.mjs`
+et dans cette liste CSP**, et compléter le test.
 
 **La CSP doit autoriser `'unsafe-eval'` en développement, et seulement là** (constaté et corrigé
 2026-09-06) : `next dev` évalue ses bundles clients via `eval()` (source maps), donc la directive
