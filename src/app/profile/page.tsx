@@ -450,8 +450,13 @@ export default async function ProfilePage(props: {
 
   // Tiers OAuth liés au compte qui exposent une photo différente de celle
   // actuellement utilisée — proposés comme source alternative dans
-  // AvatarUploadCard ("Utiliser ma photo Google/Facebook").
-  const LIBELLES_PROVIDER: Record<string, string> = { google: "Google", facebook: "Facebook", twitter: "X" };
+  // AvatarUploadCard ("Utiliser ma photo Google/Facebook/X").
+  const LIBELLES_PROVIDER: Record<string, string> = {
+    google: "Google",
+    facebook: "Facebook",
+    twitter: "X",
+    x: "X",
+  };
   const identitesAvecPhoto = (user.identities ?? [])
     .map((i) => ({
       provider: i.provider,

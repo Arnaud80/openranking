@@ -28,6 +28,8 @@ describe("hoteOptimisable", () => {
     expect(hoteOptimisable("https://lh3.googleusercontent.com/a/ACg8ocL8=s96-c")).toBe(true);
     expect(hoteOptimisable("https://platform-lookaside.fbsbx.com/platform/profilepic/")).toBe(true);
     expect(hoteOptimisable("https://scontent-cdg4-1.xx.fbcdn.net/v/t1.jpg")).toBe(true);
+    expect(hoteOptimisable("https://pbs.twimg.com/profile_images/1/photo.jpg")).toBe(true);
+    expect(hoteOptimisable("https://abs.twimg.com/sticky/default_profile_images/default.png")).toBe(true);
   });
 
   it("refuse un hôte inconnu, le HTTP non chiffré et une URL invalide", () => {
