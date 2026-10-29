@@ -42,7 +42,13 @@ export function useSectionStatus() {
     }
   }, []);
 
-  return { status, message, run };
+  const apaiser = useCallback(() => {
+    if (enCours.current > 0) return;
+    setMessage(null);
+    setStatus("idle");
+  }, []);
+
+  return { status, message, run, apaiser };
 }
 
 const LIBELLES: Record<Exclude<Status, "idle">, string> = {
