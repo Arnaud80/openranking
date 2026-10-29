@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { SectionStatusBadge, SectionStatusError, useSectionStatus, type SaveResult } from "./profile-status";
+import { useValeurAutofill } from "./code-postal-autofill";
 import { saisieCodePostal, type AncreGeo, type ClubConnu } from "@/lib/geo";
 import type { CommuneTrouvee, SaisieLieu } from "@/lib/geocodage";
 
@@ -30,18 +31,19 @@ export function LieuJeuCard({
 }: {
   initial: LieuAffiche | null;
   enregistrer: (saisie: SaisieLieu) => Promise<ResultatEnregistrement>;
-  rechercher: (texte: string, codePostal: string) => Promise<ResultatRecherche>;
+  rechercher: (texte: string) => Promise<ResultatRecherche>;
 }) {
-  const { status, message, run } = useSectionStatus();
+  const { status, message, run, apaiser } = useSectionStatus();
   const [enregistre, setEnregistre] = useState(initial);
   const [edition, setEdition] = useState(initial == null);
   const [mode, setMode] = useState<AncreGeo>(initial?.ancre ?? "club");
   const [saisieLibre, setSaisieLibre] = useState(false);
   const [requete, setRequete] = useState("");
-  const [filtreCp, setFiltreCp] = useState("");
   const [resultats, setResultats] = useState<ClubConnu[]>([]);
   const [rechercheErreur, setRechercheErreur] = useState<string | null>(null);
   const [rechercheEnCours, setRechercheEnCours] = useState(false);
+  const [rechercheFaite, setRechercheFaite] = useState("");
+  const [precisionCommune, setPrecisionCommune] = useState<string | null>(null);
   const [nom, setNom] = useState(initial?.ancre === "club" ? (initial.club ?? "") : "");
   const [cp, setCp] = useState(initial?.codePostal ?? "");
   const [communes, setCommunes] = useState<CommuneTrouvee[]>([]);
@@ -57,29 +59,41 @@ export function LieuJeuCard({
       return;
     }
     const texte = requete.trim();
-    const cp = saisieCodePostal(filtreCp);
-    if (texte.length < 2 || cp.length < 5) {
+    if (texte.length < 2) {
       setResultats([]);
       setRechercheErreur(null);
+      setRechercheFaite("");
       setRechercheEnCours(false);
       return;
     }
     const id = ++requeteId.current;
     setRechercheEnCours(true);
     const timer = setTimeout(async () => {
-      const result = await rechercher(texte, cp);
+      let result: ResultatRecherche;
+      try {
+        result = await rechercher(texte);
+      } catch {
+        if (id !== requeteId.current) return;
+        setRechercheEnCours(false);
+        setResultats([]);
+        setRechercheErreur("La recherche de clubs a échoué. Réessayez.");
+        setRechercheFaite(texte);
+        return;
+      }
       if (id !== requeteId.current) return;
       setRechercheEnCours(false);
       if (!result.ok) {
         setResultats([]);
         setRechercheErreur(result.erreur);
+        setRechercheFaite(texte);
         return;
       }
       setRechercheErreur(null);
       setResultats(result.clubs);
+      setRechercheFaite(texte);
     }, 350);
     return () => clearTimeout(timer);
-  }, [requete, filtreCp, mode, saisieLibre, rechercher]);
+  }, [requete, mode, saisieLibre, rechercher]);
 
   useEffect(() => {
     return () => {
@@ -95,12 +109,22 @@ export function LieuJeuCard({
       setEdition(result.lieu == null);
       setCommunes([]);
       setCodeCommune("");
+      setPrecisionCommune(null);
       setResultats([]);
       setRequete("");
       setSaisieLibre(false);
       return;
     }
-    setCommunes(result.communes ?? []);
+    const liste = result.communes ?? [];
+    setCommunes(liste);
+    const demandeUnChoix =
+      liste.length > 1 && !("codeCommune" in saisie && saisie.codeCommune);
+    if (demandeUnChoix) {
+      setPrecisionCommune(result.erreur);
+      apaiser();
+      return;
+    }
+    setPrecisionCommune(null);
   }
 
   function annulerResolution() {
@@ -110,10 +134,22 @@ export function LieuJeuCard({
     setResolutionEnCours(false);
   }
 
+  function changerMode(suivant: AncreGeo) {
+    if (suivant === mode) return;
+    annulerResolution();
+    setMode(suivant);
+    setCommunes([]);
+    setCodeCommune("");
+    setCp("");
+    setPrecisionCommune(null);
+    if (suivant === "domicile") setSaisieLibre(false);
+  }
+
   function programmerResolution(saisie: SaisieLieu) {
     if (resolutionTimer.current) clearTimeout(resolutionTimer.current);
     const id = ++resolutionId.current;
     setResolutionEnCours(true);
+    setPrecisionCommune(null);
     resolutionTimer.current = setTimeout(() => {
       void (async () => {
         if (id !== resolutionId.current) return;
@@ -144,6 +180,19 @@ export function LieuJeuCard({
       ...(commune ? { codeCommune: commune } : {}),
     });
   }
+
+  const saisieCp = useValeurAutofill(cp, (suivant) => {
+    setCp(suivant);
+    setCommunes([]);
+    setCodeCommune("");
+    setPrecisionCommune(null);
+    if (suivant.length < 5) {
+      annulerResolution();
+      return;
+    }
+    if (mode === "domicile") resolutionDomicile(suivant, "");
+    else resolutionClub(nom, suivant, "");
+  });
 
   const resumeVisible = Boolean(enregistre) && !edition;
 
@@ -182,25 +231,14 @@ export function LieuJeuCard({
         <button
           type="button"
           className={`pill pill--sm ${mode === "club" ? "pill--primary" : "pill--outline"}`}
-          onClick={() => {
-            annulerResolution();
-            setMode("club");
-            setCommunes([]);
-            setCodeCommune("");
-          }}
+          onClick={() => changerMode("club")}
         >
           Club de rattachement
         </button>
         <button
           type="button"
           className={`pill pill--sm ${mode === "domicile" ? "pill--primary" : "pill--outline"}`}
-          onClick={() => {
-            annulerResolution();
-            setMode("domicile");
-            setCommunes([]);
-            setCodeCommune("");
-            setSaisieLibre(false);
-          }}
+          onClick={() => changerMode("domicile")}
         >
           Pas de club
         </button>
@@ -208,29 +246,16 @@ export function LieuJeuCard({
 
       {mode === "club" && !saisieLibre && (
         <div className="stack-col" style={{ maxWidth: 480 }}>
-          <div className="field-row">
-            <label className="field">
-              <span>Nom du club</span>
-              <input
-                value={requete}
-                onChange={(e) => setRequete(e.target.value)}
-                placeholder="Tennis club, ville…"
-                aria-label="Rechercher un club"
-                autoComplete="off"
-              />
-            </label>
-            <label className="field">
-              <span>Code postal</span>
-              <input
-                value={filtreCp}
-                onChange={(e) => setFiltreCp(saisieCodePostal(e.target.value))}
-                required
-                inputMode="numeric"
-                aria-label="Code postal du club"
-                autoComplete="postal-code"
-              />
-            </label>
-          </div>
+          <label className="field">
+            <span>Nom du club</span>
+            <input
+              value={requete}
+              onChange={(e) => setRequete(e.target.value)}
+              placeholder="Tennis club, ville…"
+              aria-label="Rechercher un club"
+              autoComplete="off"
+            />
+          </label>
           <p className="text-note" style={{ marginTop: 0 }}>
             La liste reprend les clubs déjà indiqués par les joueurs.
           </p>
@@ -257,15 +282,27 @@ export function LieuJeuCard({
               ))}
             </div>
           )}
-          {requete.trim().length >= 2 &&
-            saisieCodePostal(filtreCp).length === 5 &&
+          {rechercheFaite === requete.trim() &&
+            requete.trim().length >= 2 &&
             resultats.length === 0 &&
             !rechercheErreur &&
             !rechercheEnCours &&
             status !== "saving" && (
             <p className="text-note">Aucun club enregistré sous ce nom.</p>
           )}
-          <button type="button" className="btn-link" onClick={() => setSaisieLibre(true)}>
+          <button
+            type="button"
+            className="btn-link"
+            onClick={() => {
+              annulerResolution();
+              setNom(requete);
+              setCp("");
+              setCommunes([]);
+              setCodeCommune("");
+              setPrecisionCommune(null);
+              setSaisieLibre(true);
+            }}
+          >
             Mon club n&apos;est pas dans la liste
           </button>
         </div>
@@ -295,15 +332,7 @@ export function LieuJeuCard({
             <span>Code postal du club</span>
             <input
               value={cp}
-              onChange={(e) => {
-                const suivant = saisieCodePostal(e.target.value);
-                setCp(suivant);
-                setCommunes([]);
-                setCodeCommune("");
-                if (suivant.length < 5) annulerResolution();
-                else resolutionClub(nom, suivant, "");
-              }}
-              onBlur={() => resolutionClub(nom, cp, codeCommune)}
+              {...saisieCp}
               required
               inputMode="numeric"
               aria-label="Code postal du club"
@@ -311,6 +340,7 @@ export function LieuJeuCard({
             />
           </label>
           {resolutionEnCours && <RechercheCodePostal />}
+          {precisionCommune && <p className="text-note">{precisionCommune}</p>}
           {communes.length > 1 && (
             <label className="field">
               <span>Commune</span>
@@ -362,15 +392,7 @@ export function LieuJeuCard({
             <span>Code postal du domicile</span>
             <input
               value={cp}
-              onChange={(e) => {
-                const suivant = saisieCodePostal(e.target.value);
-                setCp(suivant);
-                setCommunes([]);
-                setCodeCommune("");
-                if (suivant.length < 5) annulerResolution();
-                else resolutionDomicile(suivant, "");
-              }}
-              onBlur={() => resolutionDomicile(cp, codeCommune)}
+              {...saisieCp}
               required
               inputMode="numeric"
               aria-label="Code postal du domicile"
@@ -378,6 +400,7 @@ export function LieuJeuCard({
             />
           </label>
           {resolutionEnCours && <RechercheCodePostal />}
+          {precisionCommune && <p className="text-note">{precisionCommune}</p>}
           {communes.length > 1 && (
             <label className="field">
               <span>Commune</span>

@@ -6,9 +6,9 @@ import { verifierSaisieLieu } from "@/lib/lieu-joueur";
 import { canonique, IS_INDEXABLE } from "@/lib/seo";
 import { cheminInterneSur } from "@/lib/safe-redirect";
 
-async function rechercherClubsInscription(texte: string, codePostal: string) {
+async function rechercherClubsInscription(texte: string) {
   "use server";
-  return rechercherClubs(texte, codePostal);
+  return rechercherClubs(texte);
 }
 
 async function preparerLieuInscription(saisie: SaisieLieu) {
