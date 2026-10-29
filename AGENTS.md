@@ -1550,9 +1550,14 @@ après Google, Facebook ou X, et ensuite sur `/profile` (`LieuJeuCard` + `ecrire
 `handle_new_user()` ne géocode pas, et une latitude envoyée par le navigateur ne serait pas fiable.
 Le client envoie l'uuid d'un club déjà
 dans `public.clubs`, ou un nom de club + code postal, ou un code postal de domicile, plus
-éventuellement le code INSEE si plusieurs communes partagent le code postal. Sur le profil
-(`LieuJeuCard`) et à la création d'un tournoi (`LieuTournoiChamps`), la résolution part dès
-que le champ contient 5 chiffres (`saisieCodePostal`), avec l'anneau « Recherche… ». Un club
+éventuellement le code INSEE si plusieurs communes partagent le code postal. Sur le profil (`LieuJeuCard`), à l'inscription et à « Terminer l'inscription »
+(`ChoixLieu`) et à la création d'un tournoi (`LieuTournoiChamps`), la résolution
+part dès que le champ contient 5 chiffres (`saisieCodePostal`), avec l'anneau
+« Recherche… ». L'inscription n'écrit le compte qu'à l'envoi du formulaire ; la
+commune est déjà cherchée avant.
+Chrome remplit ce champ sans événement `input` : `useValeurAutofill` le relit
+(animation `-webkit-autofill`, événement `change`, et un court délai) pour que
+la résolution parte quand même. Un club
 saisi à la main part quand le nom est aussi renseigné (fin de saisie du nom, ou code postal
 complété ensuite). Plusieurs communes : le choix dans la liste relance la résolution. Il n'y
 a plus de bouton « Enregistrer » / « Utiliser cette ville » sur ces champs. `resoudreLieu`
@@ -1562,8 +1567,9 @@ l'ancre, le prénom, le nom et le genre manquent (`raisonProfilIncomplet`). « R
 plus : on remplace le club ou la ville, on ne l'efface pas (`enregistrerLieu` refuse `ancre: null`).
 `rechercherClubs` / `assurerClub` / `chargerClub` (`src/lib/clubs.ts`) lisent et
 écrivent le catalogue via `createAdminClient()` — le module ne doit pas être importé par un
-composant client. La recherche de club exige le code postal (5 chiffres) : sans lui le
-centroïde, et donc la distance, n'existent pas. C'est un `ilike` sur `nom_normalise` (`cleNomClub` : minuscules,
+composant client. La recherche de club part dès deux lettres du nom, sans code postal :
+la fiche en a déjà un. Le code postal n'est demandé qu'à la création d'un club absent
+de la liste, sinon le centroïde n'existe pas. C'est un `ilike` sur `nom_normalise` (`cleNomClub` : minuscules,
 sans accents ; `normaliserRechercheClub` retire `%`, `_` et la virgule). Un nom saisi à la main
 fait un insert `on conflict (nom_normalise, code_postal, commune) do nothing` : la première
 graphie et le premier point restent. L'écriture du bloc joueur passe par `createAdminClient()`

@@ -591,6 +591,19 @@ main > div:not(.page) {
     transform: rotate(360deg);
   }
 }
+/* Chrome applique ce style en remplissant un champ, sans événement input. */
+@keyframes onAutoFillStart {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+  }
+}
+input[autocomplete="postal-code"]:-webkit-autofill {
+  animation-name: onAutoFillStart;
+  animation-duration: 1ms;
+}
 .spinner {
   width: 13px;
   height: 13px;

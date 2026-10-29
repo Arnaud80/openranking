@@ -9,6 +9,7 @@ import {
   motifRechercheClub,
   normaliserCodePostal,
   saisieCodePostal,
+  codePostalNouveau,
   normaliserNomClub,
   normaliserRechercheClub,
   rayonKm,
@@ -32,6 +33,14 @@ describe("code postal et nom de club", () => {
     expect(saisieCodePostal("597901")).toBe("59790");
     expect(saisieCodePostal("59a7")).toBe("597");
     expect(saisieCodePostal("")).toBe("");
+  });
+
+  it("ignore un code postal déjà pris en compte", () => {
+    expect(codePostalNouveau("", "80310")).toBe("80310");
+    expect(codePostalNouveau("80310", "80 310")).toBeNull();
+    expect(codePostalNouveau("80310", "80310")).toBeNull();
+    expect(codePostalNouveau("8031", "80310")).toBe("80310");
+    expect(codePostalNouveau("", "")).toBeNull();
   });
 
   it("normalise le nom du club", () => {

@@ -18,7 +18,7 @@ import type { SaveResult } from "@/components/profile-status";
 import { deleteAccount } from "@/lib/account";
 import { rechercherClubs } from "@/lib/clubs";
 import type { SaisieLieu } from "@/lib/geocodage";
-import { ecrireLieuDuJoueur } from "@/lib/lieu-joueur";
+import { ecrireLieuDuJoueur, verifierSaisieLieu } from "@/lib/lieu-joueur";
 import { ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
 import { getBaremeClassementFederal } from "@/lib/federal-ranking";
 import { getPlayerRecentMatches } from "@/lib/player-profile";
@@ -298,6 +298,11 @@ async function enregistrerLieu(saisie: SaisieLieu): Promise<
   return ecrireLieuDuJoueur(user.id, saisie);
 }
 
+async function preparerLieuCompletion(saisie: SaisieLieu) {
+  "use server";
+  return verifierSaisieLieu(saisie);
+}
+
 async function terminerInscription(saisie: SaisieInscription): Promise<
   { ok: true } | { ok: false; erreur: string; communes?: { code: string; nom: string }[] }
 > {
@@ -348,14 +353,14 @@ async function terminerInscription(saisie: SaisieInscription): Promise<
   redirect(cheminInterneSur(saisie.suite));
 }
 
-async function rechercherClubsProfil(texte: string, codePostal: string) {
+async function rechercherClubsProfil(texte: string) {
   "use server";
   const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { ok: false as const, erreur: "Vous n'êtes plus connecté(e)." };
-  return rechercherClubs(texte, codePostal);
+  return rechercherClubs(texte);
 }
 
 async function supprimerMonCompte() {
@@ -419,6 +424,7 @@ export default async function ProfilePage(props: {
             classementOptions={optionsClassementFederal(bareme)}
             suite={suite && suite !== "/profile" ? suite : null}
             rechercher={rechercherClubsProfil}
+            resoudre={preparerLieuCompletion}
             terminer={terminerInscription}
           />
           <p className="text-note">
