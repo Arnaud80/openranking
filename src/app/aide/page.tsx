@@ -37,7 +37,7 @@ const FAQ: { question: string; reponse: string }[] = [
   {
     question: "Comment trouver des joueurs près de chez moi ?",
     reponse:
-      "Le club ou la ville est demandé à l'inscription par email, et juste après une inscription Google, Facebook ou X. Vous pouvez le modifier ensuite depuis « Mon profil », carte « Lieu de jeu » : un club déjà enregistré par un joueur, ou le vôtre s'il n'est pas encore dans la liste, ou, si vous n'en avez pas, le code postal de votre domicile. Une fois enregistré, le club ou la ville s'affiche seul : les champs restent cachés jusqu'à « Modifier ». Le nom du club et la commune sont visibles dans le classement. Le code postal et les coordonnées ne le sont pas. La distance, arrondie et à vol d'oiseau, n'apparaît que pour un joueur connecté qui a lui aussi indiqué un lieu. Sur l'accueil, la page Classement, et « Lancer un défi », les rayons 10, 25, 50 et 100 km listent les joueurs autour de vous. Ce lieu est obligatoire, comme le prénom, le nom et le genre. Il n'est pas exigé pour apparaître dans le classement ELO.",
+      "Le club ou la ville est demandé à l'inscription par email, et juste après une inscription Google, Facebook ou X. Vous pouvez le modifier ensuite depuis « Mon profil », carte « Lieu de jeu » : un club déjà enregistré par un joueur, ou le vôtre s'il n'est pas encore dans la liste, ou, si vous n'en avez pas, le code postal de votre domicile. Dès que ce code compte 5 chiffres, la commune est recherchée. Une fois enregistré, le club ou la ville s'affiche seul : les champs restent cachés jusqu'à « Modifier ». Le nom du club et la commune sont visibles dans le classement. Le code postal et les coordonnées ne le sont pas. La distance, arrondie et à vol d'oiseau, n'apparaît que pour un joueur connecté qui a lui aussi indiqué un lieu. Sur l'accueil, la page Classement, et « Lancer un défi », les rayons 10, 25, 50 et 100 km listent les joueurs autour de vous. Ce lieu est obligatoire, comme le prénom, le nom et le genre. Il n'est pas exigé pour apparaître dans le classement ELO.",
   },
   {
     question: "Où se déroulent les matchs ?",
@@ -459,7 +459,8 @@ export default async function AidePage() {
         </p>
         <p>
           L&apos;organisateur indique aussi un <strong>club ou une ville de rattachement</strong>.
-          Ce lieu est public (nom du club ou commune, et code postal). Il ne fixe pas l&apos;endroit
+          La commune est recherchée dès que le code postal compte 5 chiffres. Ce lieu est public
+          (nom du club ou commune, et code postal). Il ne fixe pas l&apos;endroit
           des matchs : ceux-ci se décident entre les joueurs, et n&apos;ont pas à se jouer dans ce
           club.
         </p>
@@ -541,7 +542,8 @@ export default async function AidePage() {
           <li>
             Indiquer votre lieu de jeu, demandé en même temps que le genre : votre club de
             rattachement (un club déjà enregistré par un joueur, ou le nom et le code postal du vôtre
-            s&apos;il n&apos;y figure pas encore) ou, sans club, le code postal de votre domicile. Le nom du
+            s&apos;il n&apos;y figure pas encore) ou, sans club, le code postal de votre domicile. Dès que
+            ce code compte 5 chiffres, la commune est recherchée, sans bouton supplémentaire. Le nom du
             club et la commune sont publics. Le code postal
             et les coordonnées restent privés. Une fois le lieu enregistré, il s&apos;affiche clairement
             et les champs de saisie restent cachés jusqu&apos;à « Modifier ». On peut le remplacer, pas
