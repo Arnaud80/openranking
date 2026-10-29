@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { ChoixLieu } from "@/components/choix-lieu";
 import { normaliserNomPersonne } from "@/lib/format";
-import type { CommuneTrouvee, SaisieLieu } from "@/lib/geocodage";
+import type { CommuneTrouvee, SaisieCodePostal, SaisieLieu } from "@/lib/geocodage";
+import type { ResultatSaisieLieu } from "@/lib/lieu-joueur";
 import type { ClubConnu } from "@/lib/geo";
 
 type Sexe = "F" | "M";
@@ -37,6 +38,7 @@ export function TerminerInscription({
   classementOptions,
   suite,
   rechercher,
+  resoudre,
   terminer,
 }: {
   prenomInitial: string;
@@ -46,7 +48,8 @@ export function TerminerInscription({
   classementInitial: string;
   classementOptions: { value: string; label: string }[];
   suite: string | null;
-  rechercher: (texte: string, codePostal: string) => Promise<{ ok: true; clubs: ClubConnu[] } | { ok: false; erreur: string }>;
+  rechercher: (texte: string) => Promise<{ ok: true; clubs: ClubConnu[] } | { ok: false; erreur: string }>;
+  resoudre: (saisie: SaisieCodePostal) => Promise<ResultatSaisieLieu>;
   terminer: (saisie: SaisieInscription) => Promise<Resultat>;
 }) {
   const [prenom, setPrenom] = useState(prenomInitial);
@@ -146,7 +149,7 @@ export function TerminerInscription({
             className={`pill pill--sm ${preferenceMixite === "non_mixte" ? "pill--primary" : "pill--outline"}`}
             onClick={() => setPreferenceMixite("non_mixte")}
           >
-            Uniquement non-mixtes
+            Uniquement non-mixtes (contre des personnes du même sexe)
           </button>
         </div>
       </div>
@@ -158,6 +161,7 @@ export function TerminerInscription({
           communes={communes}
           onChange={setLieu}
           onCodePostalModifie={() => setCommunes([])}
+          resoudre={resoudre}
         />
       </div>
 

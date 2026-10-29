@@ -42,23 +42,18 @@ function fiche(row: LigneClub): ClubFiche | null {
 }
 
 export async function rechercherClubs(
-  texte: string,
-  codePostal?: string
+  texte: string
 ): Promise<{ ok: true; clubs: ClubConnu[] } | { ok: false; erreur: string }> {
   const motif = motifRechercheClub(texte);
   if (!motif) return { ok: false, erreur: "Indiquez au moins deux lettres du nom du club." };
-  const cp = normaliserCodePostal(codePostal ?? "");
-  if (!cp) return { ok: false, erreur: "Le code postal doit comporter 5 chiffres." };
 
   const admin = createAdminClient();
-  const query = admin
+  const { data, error } = await admin
     .from("clubs")
     .select("id, nom, code_postal, commune")
     .ilike("nom_normalise", motif)
-    .eq("code_postal", cp)
     .order("nom")
     .limit(8);
-  const { data, error } = await query;
   if (error) return { ok: false, erreur: "La recherche de clubs a échoué. Réessayez." };
 
   const clubs: ClubConnu[] = [];

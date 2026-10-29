@@ -35,7 +35,7 @@ export function TournamentWizard({
 }: {
   action: (formData: FormData) => void;
   joueurs: SearchableJoueur[];
-  rechercherClubs: (texte: string, codePostal: string) => Promise<{ ok: true; clubs: ClubConnu[] } | { ok: false; erreur: string }>;
+  rechercherClubs: (texte: string) => Promise<{ ok: true; clubs: ClubConnu[] } | { ok: false; erreur: string }>;
   verifierLieu: (saisie: {
     ancre: "club" | "commune";
     nom: string;
