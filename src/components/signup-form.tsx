@@ -13,6 +13,7 @@ import { ChoixLieu } from "@/components/choix-lieu";
 import { metadonneesLieu } from "@/lib/lieu-inscription";
 import type { BaremeClassementFederal } from "@/lib/federal-ranking";
 import type { CommuneTrouvee, SaisieLieu } from "@/lib/geocodage";
+import type { ResultatSaisieLieu } from "@/lib/lieu-joueur";
 import type { ClubConnu } from "@/lib/geo";
 
 function traduireErreurSupabase(message: string): string {
@@ -37,10 +38,9 @@ export function SignupForm({
   next?: string;
   facebookArriveBientot: boolean;
   rechercherClubs: (
-    texte: string,
-    codePostal: string
+    texte: string
   ) => Promise<{ ok: true; clubs: ClubConnu[] } | { ok: false; erreur: string }>;
-  preparerLieu: (saisie: SaisieLieu) => Promise<{ ok: true } | { ok: false; erreur: string; communes?: CommuneTrouvee[] }>;
+  preparerLieu: (saisie: SaisieLieu) => Promise<ResultatSaisieLieu>;
 }) {
   const supabase = createClient();
   const options = optionsClassementFederal(bareme);
@@ -216,7 +216,7 @@ export function SignupForm({
               className={`pill pill--sm ${preferenceMixite === "non_mixte" ? "pill--primary" : "pill--outline"}`}
               onClick={() => setPreferenceMixite("non_mixte")}
             >
-              Uniquement non-mixtes
+              Uniquement non-mixtes (contre des personnes du même sexe)
             </button>
           </div>
         </div>
@@ -228,6 +228,7 @@ export function SignupForm({
             communes={communes}
             onChange={setLieu}
             onCodePostalModifie={() => setCommunes([])}
+            resoudre={preparerLieu}
           />
         </div>
 

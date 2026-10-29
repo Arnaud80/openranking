@@ -32,6 +32,16 @@ export function saisieCodePostal(valeur: string): string {
   return valeur.replace(/\D/g, "").slice(0, 5);
 }
 
+/**
+ * Code postal à prendre en compte, ou null s'il est déjà celui du champ.
+ * Chrome peut réécrire la même valeur sans que la saisie ait changé.
+ */
+export function codePostalNouveau(connu: string, brut: string): string | null {
+  const suivant = saisieCodePostal(brut);
+  if (suivant === saisieCodePostal(connu)) return null;
+  return suivant;
+}
+
 export function normaliserNomClub(valeur: string): string | null {
   const v = valeur.trim().replace(/\s+/g, " ");
   if (!v || v.length > CLUB_NOM_MAX) return null;
