@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { ClubConnu } from "@/lib/geo";
+import { saisieCodePostal, type ClubConnu } from "@/lib/geo";
 import {
   PHRASE_LIEU_MATCHS_TOURNOI,
   type LieuTournoiChoisi,
@@ -61,6 +61,8 @@ export function LieuTournoiChamps({
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
   const requeteId = useRef(0);
+  const resolutionId = useRef(0);
+  const resolutionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (value || mode !== "club" || saisieLibre) {
@@ -68,7 +70,8 @@ export function LieuTournoiChamps({
       return;
     }
     const texte = requete.trim();
-    if (texte.length < 2) {
+    const cp = saisieCodePostal(filtreCp);
+    if (texte.length < 2 || cp.length < 5) {
       setResultats([]);
       setRechercheErreur(null);
       setRechercheEnCours(false);
@@ -77,7 +80,7 @@ export function LieuTournoiChamps({
     const id = ++requeteId.current;
     setRechercheEnCours(true);
     const timer = setTimeout(async () => {
-      const result = await rechercher(texte, filtreCp);
+      const result = await rechercher(texte, cp);
       if (id !== requeteId.current) return;
       setRechercheEnCours(false);
       if (!result.ok) {
@@ -91,15 +94,34 @@ export function LieuTournoiChamps({
     return () => clearTimeout(timer);
   }, [requete, filtreCp, mode, saisieLibre, rechercher, value]);
 
-  async function confirmer(ancre: "club" | "commune") {
+  useEffect(() => {
+    return () => {
+      if (resolutionTimer.current) clearTimeout(resolutionTimer.current);
+    };
+  }, []);
+
+  function annulerResolution() {
+    if (resolutionTimer.current) clearTimeout(resolutionTimer.current);
+    resolutionTimer.current = null;
+    resolutionId.current += 1;
+    setEnCours(false);
+  }
+
+  async function confirmer(
+    ancre: "club" | "commune",
+    valeurs: { nom: string; codePostal: string; codeCommune: string },
+    id: number
+  ) {
+    if (id !== resolutionId.current) return;
     setEnCours(true);
     setErreur(null);
     const result = await verifier({
       ancre,
-      nom,
-      codePostal: cp,
-      codeCommune,
+      nom: valeurs.nom,
+      codePostal: valeurs.codePostal,
+      codeCommune: valeurs.codeCommune,
     });
+    if (id !== resolutionId.current) return;
     setEnCours(false);
     if (!result.ok) {
       setCommunes(result.communes ?? []);
@@ -126,6 +148,23 @@ export function LieuTournoiChamps({
       codeCommune: result.lieu.codeCommune,
       commune: result.lieu.commune,
     });
+  }
+
+  function programmer(
+    ancre: "club" | "commune",
+    valeurs: { nom: string; codePostal: string; codeCommune: string }
+  ) {
+    const cpNet = saisieCodePostal(valeurs.codePostal);
+    if (cpNet.length < 5) return;
+    if (ancre === "club" && !valeurs.nom.trim()) return;
+    if (resolutionTimer.current) clearTimeout(resolutionTimer.current);
+    const id = ++resolutionId.current;
+    setEnCours(true);
+    setErreur(null);
+    const pret = { ...valeurs, nom: valeurs.nom.trim(), codePostal: cpNet };
+    resolutionTimer.current = setTimeout(() => {
+      void confirmer(ancre, pret, id);
+    }, 300);
   }
 
   if (value) {
@@ -156,8 +195,10 @@ export function LieuTournoiChamps({
             type="button"
             className={`pill pill--sm ${mode === "club" ? "pill--primary" : "pill--outline"}`}
             onClick={() => {
+              annulerResolution();
               setMode("club");
               setCommunes([]);
+              setCodeCommune("");
               setErreur(null);
             }}
           >
@@ -167,9 +208,11 @@ export function LieuTournoiChamps({
             type="button"
             className={`pill pill--sm ${mode === "commune" ? "pill--primary" : "pill--outline"}`}
             onClick={() => {
+              annulerResolution();
               setMode("commune");
               setSaisieLibre(false);
               setCommunes([]);
+              setCodeCommune("");
               setErreur(null);
             }}
           >
@@ -196,10 +239,10 @@ export function LieuTournoiChamps({
               <span>Code postal</span>
               <input
                 value={filtreCp}
-                onChange={(e) => setFiltreCp(e.target.value)}
-                placeholder="facultatif"
+                onChange={(e) => setFiltreCp(saisieCodePostal(e.target.value))}
+                required
                 inputMode="numeric"
-                aria-label="Filtrer les clubs du tournoi par code postal"
+                aria-label="Code postal du club du tournoi"
                 autoComplete="off"
               />
             </label>
@@ -243,7 +286,11 @@ export function LieuTournoiChamps({
               ))}
             </div>
           )}
-          {requete.trim().length >= 2 && resultats.length === 0 && !rechercheErreur && !rechercheEnCours && (
+          {requete.trim().length >= 2 &&
+            saisieCodePostal(filtreCp).length === 5 &&
+            resultats.length === 0 &&
+            !rechercheErreur &&
+            !rechercheEnCours && (
             <p className="text-note">Aucun club enregistré sous ce nom.</p>
           )}
           <button type="button" className="btn-link" onClick={() => setSaisieLibre(true)}>
@@ -256,28 +303,43 @@ export function LieuTournoiChamps({
         <div className="stack-col">
           <label className="field">
             <span>Nom du club</span>
-            <input value={nom} onChange={(e) => setNom(e.target.value)} maxLength={80} aria-label="Nom du club du tournoi" />
+            <input
+              value={nom}
+              onChange={(e) => setNom(e.target.value)}
+              onBlur={(e) => programmer("club", { nom: e.currentTarget.value, codePostal: cp, codeCommune })}
+              maxLength={80}
+              aria-label="Nom du club du tournoi"
+            />
           </label>
           <label className="field">
             <span>Code postal du club</span>
             <input
               value={cp}
               onChange={(e) => {
-                setCp(e.target.value);
+                const suivant = saisieCodePostal(e.target.value);
+                setCp(suivant);
                 setCommunes([]);
                 setCodeCommune("");
+                if (suivant.length < 5) annulerResolution();
+                else programmer("club", { nom, codePostal: suivant, codeCommune: "" });
               }}
+              onBlur={() => programmer("club", { nom, codePostal: cp, codeCommune })}
               inputMode="numeric"
               aria-label="Code postal du club du tournoi"
               autoComplete="postal-code"
             />
           </label>
+          {enCours && <RechercheCodePostal />}
           {communes.length > 1 && (
             <label className="field">
               <span>Commune</span>
               <select
                 value={codeCommune}
-                onChange={(e) => setCodeCommune(e.target.value)}
+                onChange={(e) => {
+                  const code = e.target.value;
+                  setCodeCommune(code);
+                  if (code) programmer("club", { nom, codePostal: cp, codeCommune: code });
+                }}
                 required
                 aria-label="Commune du club du tournoi"
               >
@@ -290,19 +352,16 @@ export function LieuTournoiChamps({
               </select>
             </label>
           )}
-          <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-            <button
-              type="button"
-              className="pill pill--primary pill--sm"
-              disabled={enCours}
-              onClick={() => void confirmer("club")}
-            >
-              Utiliser ce club
-            </button>
-            <button type="button" className="btn-link" onClick={() => setSaisieLibre(false)}>
-              Revenir à la recherche
-            </button>
-          </div>
+          <button
+            type="button"
+            className="btn-link"
+            onClick={() => {
+              annulerResolution();
+              setSaisieLibre(false);
+            }}
+          >
+            Revenir à la recherche
+          </button>
         </div>
       )}
 
@@ -313,21 +372,30 @@ export function LieuTournoiChamps({
             <input
               value={cp}
               onChange={(e) => {
-                setCp(e.target.value);
+                const suivant = saisieCodePostal(e.target.value);
+                setCp(suivant);
                 setCommunes([]);
                 setCodeCommune("");
+                if (suivant.length < 5) annulerResolution();
+                else programmer("commune", { nom: "", codePostal: suivant, codeCommune: "" });
               }}
+              onBlur={() => programmer("commune", { nom: "", codePostal: cp, codeCommune })}
               inputMode="numeric"
               aria-label="Code postal de la ville du tournoi"
               autoComplete="postal-code"
             />
           </label>
+          {enCours && <RechercheCodePostal />}
           {communes.length > 1 && (
             <label className="field">
               <span>Commune</span>
               <select
                 value={codeCommune}
-                onChange={(e) => setCodeCommune(e.target.value)}
+                onChange={(e) => {
+                  const code = e.target.value;
+                  setCodeCommune(code);
+                  if (code) programmer("commune", { nom: "", codePostal: cp, codeCommune: code });
+                }}
                 required
                 aria-label="Commune du tournoi"
               >
@@ -340,17 +408,18 @@ export function LieuTournoiChamps({
               </select>
             </label>
           )}
-          <button
-            type="button"
-            className="pill pill--primary pill--sm"
-            disabled={enCours}
-            onClick={() => void confirmer("commune")}
-          >
-            Utiliser cette ville
-          </button>
         </div>
       )}
       {erreur && <p className="text-note">{erreur}</p>}
     </div>
+  );
+}
+
+function RechercheCodePostal() {
+  return (
+    <p className="text-note statut-chargement" role="status">
+      <span className="spinner" aria-hidden="true" />
+      Recherche…
+    </p>
   );
 }
