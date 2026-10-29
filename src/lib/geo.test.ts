@@ -8,6 +8,7 @@ import {
   libelleLieu,
   motifRechercheClub,
   normaliserCodePostal,
+  saisieCodePostal,
   normaliserNomClub,
   normaliserRechercheClub,
   rayonKm,
@@ -24,6 +25,13 @@ describe("code postal et nom de club", () => {
     expect(normaliserCodePostal("071000")).toBeNull();
     expect(normaliserCodePostal("ABCDE")).toBeNull();
     expect(normaliserCodePostal("")).toBeNull();
+  });
+
+  it("ne garde que 5 chiffres dans la saisie", () => {
+    expect(saisieCodePostal("59 790")).toBe("59790");
+    expect(saisieCodePostal("597901")).toBe("59790");
+    expect(saisieCodePostal("59a7")).toBe("597");
+    expect(saisieCodePostal("")).toBe("");
   });
 
   it("normalise le nom du club", () => {
