@@ -27,6 +27,11 @@ export function normaliserCodePostal(valeur: string): string | null {
   return /^[0-9]{5}$/.test(v) ? v : null;
 }
 
+/** Chiffres saisis dans un champ code postal, plafonnés à 5. */
+export function saisieCodePostal(valeur: string): string {
+  return valeur.replace(/\D/g, "").slice(0, 5);
+}
+
 export function normaliserNomClub(valeur: string): string | null {
   const v = valeur.trim().replace(/\s+/g, " ");
   if (!v || v.length > CLUB_NOM_MAX) return null;
