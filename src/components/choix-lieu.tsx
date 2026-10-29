@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { CommuneTrouvee, SaisieLieu } from "@/lib/geocodage";
-import type { AncreGeo, ClubConnu } from "@/lib/geo";
+import { saisieCodePostal, type AncreGeo, type ClubConnu } from "@/lib/geo";
 
 type ResultatRecherche = { ok: true; clubs: ClubConnu[] } | { ok: false; erreur: string };
 
@@ -39,7 +39,8 @@ export function ChoixLieu({
   useEffect(() => {
     if (mode !== "club" || saisieLibre || clubChoisi) return;
     const texte = requete.trim();
-    if (texte.length < 2) {
+    const cp = saisieCodePostal(filtreCp);
+    if (texte.length < 2 || cp.length < 5) {
       setResultats([]);
       setRechercheErreur(null);
       setRechercheFaite("");
@@ -49,7 +50,7 @@ export function ChoixLieu({
     const timer = setTimeout(async () => {
       let result: ResultatRecherche;
       try {
-        result = await rechercher(texte, filtreCp);
+        result = await rechercher(texte, cp);
       } catch {
         if (id !== requeteId.current) return;
         setResultats([]);
@@ -167,10 +168,10 @@ export function ChoixLieu({
               <span>Code postal</span>
               <input
                 value={filtreCp}
-                onChange={(e) => setFiltreCp(e.target.value)}
-                placeholder="facultatif"
+                onChange={(e) => setFiltreCp(saisieCodePostal(e.target.value))}
+                required
                 inputMode="numeric"
-                aria-label="Filtrer les clubs par code postal"
+                aria-label="Code postal du club"
                 autoComplete="postal-code"
               />
             </label>
@@ -204,7 +205,11 @@ export function ChoixLieu({
               ))}
             </div>
           )}
-          {rechercheFaite === requete.trim() && resultats.length === 0 && !rechercheErreur && (
+          {rechercheFaite === requete.trim() &&
+            requete.trim().length >= 2 &&
+            saisieCodePostal(filtreCp).length === 5 &&
+            resultats.length === 0 &&
+            !rechercheErreur && (
             <p className="text-note">Aucun club enregistré sous ce nom.</p>
           )}
           <button
@@ -291,8 +296,7 @@ export function ChoixLieu({
       {mode === "domicile" && (
         <div className="stack-col">
           <p className="text-note" style={{ marginTop: 0 }}>
-            Le code postal de votre domicile n&apos;est pas affiché. Les autres joueurs voient la commune et,
-            s&apos;ils ont eux aussi un lieu, une distance arrondie.
+            Saisissez le code postal pour trouver votre commune.
           </p>
           <label className="field">
             <span>Code postal du domicile</span>
