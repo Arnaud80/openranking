@@ -99,14 +99,14 @@ async function creerTournoi(formData: FormData) {
   redirect(`/tournaments/${tournoi.id}?${params.toString()}`);
 }
 
-async function rechercherClubsTournoi(texte: string, codePostal: string) {
+async function rechercherClubsTournoi(texte: string) {
   "use server";
   const supabase = (await createClient());
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { ok: false as const, erreur: "Vous n'êtes plus connecté(e)." };
-  return rechercherClubs(texte, codePostal);
+  return rechercherClubs(texte);
 }
 
 async function verifierLieuTournoi(saisie: {

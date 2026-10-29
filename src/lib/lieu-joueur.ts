@@ -22,10 +22,12 @@ export type ResultatLieuJoueur =
   | { ok: true; lieu: LieuEnregistre }
   | { ok: false; erreur: string; communes?: CommuneTrouvee[] };
 
+export type ResultatSaisieLieu =
+  | { ok: true; commune?: string; codeCommune?: string }
+  | { ok: false; erreur: string; communes?: CommuneTrouvee[] };
+
 /** Contrôle le lieu sans l'écrire. Sert avant `signUp()`, quand il n'y a pas encore de compte. */
-export async function verifierSaisieLieu(
-  saisie: SaisieLieu
-): Promise<{ ok: true } | { ok: false; erreur: string; communes?: CommuneTrouvee[] }> {
+export async function verifierSaisieLieu(saisie: SaisieLieu): Promise<ResultatSaisieLieu> {
   if (saisie.ancre === null) return { ok: false, erreur: "Indiquez votre club ou votre ville." };
   if (saisie.ancre === "club" && "clubId" in saisie) {
     const club = await chargerClub(saisie.clubId);
@@ -34,7 +36,11 @@ export async function verifierSaisieLieu(
   }
   const resolu = await resoudreLieu(saisie);
   if (!resolu.ok) return resolu;
-  return { ok: true };
+  return {
+    ok: true,
+    commune: resolu.lieu.commune,
+    codeCommune: resolu.lieu.codeCommune,
+  };
 }
 
 export async function ecrireLieuDuJoueur(userId: string, saisie: SaisieLieu): Promise<ResultatLieuJoueur> {
