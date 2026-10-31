@@ -39,9 +39,11 @@ export default async function TournoisAmateurPage() {
           <strong>Les poules.</strong> Les participants sont répartis en groupes de trois à cinq, et
           chacun rencontre tous les autres membres de sa poule. C&apos;est le format qui garantit à
           chaque inscrit plusieurs matchs, même en cas de défaite d&apos;entrée — le plus adapté
-          quand l&apos;objectif est de faire jouer tout le monde. L&apos;organisateur peut y ajouter une
-          phase finale : les deux premiers de chaque poule (le premier seul si la poule compte trois
-          joueurs ou moins) disputent ensuite un tableau à élimination directe.
+          quand l&apos;objectif est de faire jouer tout le monde. Par défaut, une phase finale suit les
+          poules : les deux premiers de chaque poule (le premier seul si la poule compte trois
+          joueurs ou moins) disputent ensuite un tableau à élimination directe. L&apos;organisateur
+          peut préférer s&apos;arrêter au classement des poules, et changer d&apos;avis tant que les
+          poules ne sont pas terminées.
         </p>
         <p>
           <strong>L&apos;élimination directe.</strong> Un tableau classique, où chaque défaite
