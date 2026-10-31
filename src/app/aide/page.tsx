@@ -494,13 +494,15 @@ export default async function AidePage() {
           (1, 5, 10… poules gagnées ou podiums) comme les autres trophées.
         </p>
         <p>
-          L&apos;organisateur peut aussi, à la création et de façon définitive, ajouter une{" "}
-          <strong>phase finale</strong>. Une fois toutes les poules terminées, les qualifiés jouent
-          un tableau à élimination directe. Les <strong>2 premiers</strong> de chaque poule sont
-          qualifiés ; une poule de <strong>3 joueurs ou moins</strong> n&apos;envoie que son 1er.
-          Un 1er rencontre un 2e d&apos;une autre poule, et deux joueurs de la même poule ne se
-          retrouvent pas avant la finale. S&apos;il n&apos;y a pas au moins deux qualifiés, il n&apos;y
-          a pas de tableau. Sans cette option, le tournoi s&apos;arrête au classement de chaque poule.
+          À la création d&apos;un tournoi en poules, une <strong>phase finale</strong> à élimination
+          directe est proposée en premier, et c&apos;est le choix par défaut. Une fois toutes les
+          poules terminées, les qualifiés jouent un tableau. Les <strong>2 premiers</strong> de
+          chaque poule sont qualifiés ; une poule de <strong>3 joueurs ou moins</strong> n&apos;envoie
+          que son 1er. Un 1er rencontre un 2e d&apos;une autre poule, et deux joueurs de la même poule
+          ne se retrouvent pas avant la finale. S&apos;il n&apos;y a pas au moins deux qualifiés, il
+          n&apos;y a pas de tableau. L&apos;organisateur peut aussi s&apos;arrêter au classement de
+          chaque poule. Ce choix se change depuis « Modifier » sur la page du tournoi, tant que les
+          poules ne sont pas terminées.
         </p>
         <p>
           L&apos;organisateur peut à tout moment supprimer définitivement son tournoi (bouton

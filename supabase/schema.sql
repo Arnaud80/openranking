@@ -240,7 +240,7 @@ create table public.tournaments (
   pool_size integer check (pool_size is null or pool_size between 3 and 5), -- taille de poule choisie (format 'poule' uniquement)
   mixite text not null default 'mixte' check (mixite in ('mixte', 'masculin', 'feminin')), -- fixé à la création, non modifiable ensuite — cf. AGENTS.md
   format_jeu text not null default 'deux_sets_gagnants' check (format_jeu in ('deux_sets_gagnants', 'deux_sets_gagnants_super_tie_break')), -- format de score des matchs du tournoi (2 sets gagnants classiques, ou avec super tie-break en 10 points au 3e set) ; fixé à la création, non modifiable ensuite — même posture que mixite, cf. AGENTS.md et src/lib/score.ts
-  phase_finale boolean not null default false, -- tournoi en poules : tableau à élimination directe après les poules ; fixé à la création (migration 040)
+  phase_finale boolean not null default true, -- tournoi en poules : tableau à élimination directe après les poules ; défaut à la création, modifiable tant que les poules ne sont pas terminées (migrations 040 et 042)
   lien_invitation text unique default uuid_generate_v4()::text, -- token du lien d'inscription partageable (/tournaments/join/[token])
   inscriptions_ouvertes boolean not null default true,
   -- Lieu de rattachement (migration 035). Public : club ou ville, pas un domicile.
@@ -2553,19 +2553,63 @@ create trigger trg_protege_lieu_tournoi
   before insert or update on public.tournaments
   for each row execute function public.protege_lieu_tournoi();
 
--- Phase finale (migration 040) : l'organisateur la choisit à l'insert et ne
--- peut plus la changer. Le service-role passe, comme pour le lieu.
+-- Phase finale (migrations 040 et 042) : l'organisateur la choisit à la
+-- création (élimination directe par défaut) et peut la changer tant que les
+-- poules ne sont pas terminées — chaque poule a au moins un match, tous
+-- terminaux — ou qu'un match de tableau existe. Le service-role passe.
+-- Même règle que phaseFinaleModifiable (src/lib/phase-finale.ts).
 create or replace function public.protege_phase_finale_tournoi()
 returns trigger
 language plpgsql
 set search_path = public
 as $$
+declare
+  v_poules_presentes boolean;
+  v_poules_ouvertes boolean;
 begin
   if public.est_appel_service_role() then
     return new;
   end if;
   if tg_op = 'UPDATE' and new.phase_finale is distinct from old.phase_finale then
-    raise exception 'La phase finale est fixée à la création du tournoi';
+    if auth.uid() is distinct from old.organisateur_id then
+      raise exception 'Seul l''organisateur peut modifier la phase finale';
+    end if;
+    if old.format <> 'poule' then
+      raise exception 'La phase finale ne concerne que les tournois en poules';
+    end if;
+    if exists (
+      select 1 from public.matches m
+      where m.tournament_id = old.id
+        and m.round is not null
+    ) then
+      raise exception 'La phase finale a déjà commencé';
+    end if;
+
+    select exists (
+      select 1 from public.tournament_pools p
+      where p.tournament_id = old.id
+    ) into v_poules_presentes;
+
+    select exists (
+      select 1
+      from public.tournament_pools p
+      where p.tournament_id = old.id
+        and (
+          not exists (
+            select 1 from public.matches m
+            where m.pool_id = p.id
+          )
+          or exists (
+            select 1 from public.matches m
+            where m.pool_id = p.id
+              and m.statut not in ('valide', 'valide_auto', 'annule')
+          )
+        )
+    ) into v_poules_ouvertes;
+
+    if v_poules_presentes and not v_poules_ouvertes then
+      raise exception 'Les poules sont terminées : la phase finale ne peut plus être modifiée';
+    end if;
   end if;
   return new;
 end;

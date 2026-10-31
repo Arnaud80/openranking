@@ -10,6 +10,7 @@ const EVENEMENT = "openranking-methode-auth";
 export type IdentiteAuth = {
   provider?: string | null;
   last_sign_in_at?: string | null;
+  updated_at?: string | null;
 };
 
 /** `twitter` est l'ancien identifiant OAuth 1.0a ; le bouton actuel envoie `x`. */
@@ -19,6 +20,18 @@ export function normaliserMethodeAuth(valeur: string | null | undefined): Method
     return valeur;
   }
   return null;
+}
+
+/** GoTrue fige `last_sign_in_at` au rattachement de l'identité et ne le réécrit
+ * pas aux connexions suivantes. `updated_at` avance, lui, quand cette identité
+ * sert vraiment à se connecter. On retient donc la plus tardive des deux. */
+function instantIdentite(identite: IdentiteAuth): number {
+  let meilleur = Number.NEGATIVE_INFINITY;
+  for (const valeur of [identite.last_sign_in_at, identite.updated_at]) {
+    const instant = valeur ? Date.parse(valeur) : Number.NaN;
+    if (!Number.isNaN(instant) && instant > meilleur) meilleur = instant;
+  }
+  return meilleur;
 }
 
 /** Identité dont la dernière connexion est la plus récente. Sans date exploitable,
@@ -31,10 +44,9 @@ export function methodeDepuisIdentites(
   for (const identite of identites ?? []) {
     const methode = normaliserMethodeAuth(identite.provider);
     if (!methode) continue;
-    const instant = identite.last_sign_in_at ? Date.parse(identite.last_sign_in_at) : Number.NaN;
-    const comparable = Number.isNaN(instant) ? Number.NEGATIVE_INFINITY : instant;
-    if (!retenue || comparable > retenue.instant) {
-      retenue = { methode, instant: comparable };
+    const instant = instantIdentite(identite);
+    if (!retenue || instant > retenue.instant) {
+      retenue = { methode, instant };
     }
   }
   return retenue?.methode ?? normaliserMethodeAuth(providerPrincipal);
