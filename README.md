@@ -375,7 +375,9 @@ Côté performance (les Core Web Vitals sont un critère de classement) :
 - Tournois en mode poule ou élimination directe, mixte/masculin/féminin (choisi à la création,
   définitif), rattachés à un club ou une ville (public, sans obligation d'y jouer les matchs)
   (création, invitations par joueur déjà inscrit / email / lien partageable, inscription,
-  génération et affichage du tableau ou des poules, désinscription, suppression par l'organisateur)
+  génération et affichage du tableau ou des poules, phase finale à élimination directe par défaut
+  et modifiable tant que les poules ne sont pas terminées, désinscription, suppression par
+  l'organisateur)
 - Clôture automatique d'une poule terminée : classement final figé (victoires → confrontation
   directe → différence de sets → différence de jeux), vainqueur mis en avant sur la page du
   tournoi, notification par email de tous les joueurs de la poule et de l'organisateur

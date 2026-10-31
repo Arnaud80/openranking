@@ -15,6 +15,7 @@ import {
   joinOpenTournament,
   joinViaLien,
   registerOrganizer,
+  modifierPhaseFinale,
   removeParticipant,
   unregisterSelf,
   updateDateLimiteInscription,
@@ -29,6 +30,8 @@ import { avecDistances } from "@/lib/distances";
 import { Avatar } from "@/components/avatar";
 import { libelleFormatJeu, scoreDuPointDeVue } from "@/lib/score";
 import { libelleLieuTournoi, PHRASE_LIEU_MATCHS_TOURNOI, titreLieuTournoi } from "@/lib/lieu-tournoi";
+import { phaseFinaleModifiable } from "@/lib/phase-finale";
+import { PhaseFinaleChoix } from "@/components/phase-finale-choix";
 import { TournamentPools } from "@/components/tournament-pools";
 import { PlayerHoverCard } from "@/components/player-hover-card";
 import { TournamentBracket } from "@/components/tournament-bracket";
@@ -285,6 +288,29 @@ async function modifierMaxParticipants(formData: FormData) {
   const tournamentId = String(formData.get("tournament_id"));
   const raw = String(formData.get("max_participants") || "");
   await updateMaxParticipants(tournamentId, raw ? Number(raw) : null);
+  revalidatePath(`/tournaments/${tournamentId}`);
+}
+
+async function changerPhaseFinale(formData: FormData) {
+  "use server";
+  const supabase = (await createClient());
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+  const tournamentId = String(formData.get("tournament_id"));
+  const phaseFinale = formData.get("phase_finale") === "1";
+  try {
+    await modifierPhaseFinale(tournamentId, user.id, phaseFinale);
+  } catch (error) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : error && typeof error === "object" && "message" in error && typeof error.message === "string"
+          ? error.message
+          : "Impossible de modifier la phase finale.";
+    redirect(`/tournaments/${tournamentId}?edit=1&erreur=${encodeURIComponent(message)}`);
+  }
   revalidatePath(`/tournaments/${tournamentId}`);
 }
 
@@ -657,6 +683,16 @@ export default async function TournamentDetailPage(props: {
     return pool.participants.length > 0 && pool.participants.every((p) => p.classementPoule != null);
   };
   const poulesSoldees = poolsAffichage.length > 0 && poolsAffichage.every(pouleEstSoldee);
+  const phaseFinaleEncoreModifiable =
+    tournoi.format === "poule" &&
+    phaseFinaleModifiable(
+      (poolsData ?? []).map((pool: { id: string }) => ({ id: pool.id })),
+      matchs.map((m: { pool_id: string | null; statut: string; round: number | null }) => ({
+        poolId: m.pool_id,
+        statut: m.statut,
+        round: m.round,
+      }))
+    );
   const qualifiesPhase = tournoi.phase_finale
     ? qualifiePhaseFinale(
         poolsAffichage.flatMap((pool) =>
@@ -930,6 +966,18 @@ export default async function TournamentDetailPage(props: {
       {isEditMode && (
         <div className="card" style={{ marginBottom: 20 }}>
           <div className="list-heading">Édition</div>
+          {phaseFinaleEncoreModifiable && (
+            <PhaseFinaleChoix
+              tournamentId={tournoi.id}
+              phaseFinale={Boolean(tournoi.phase_finale)}
+              action={changerPhaseFinale}
+            />
+          )}
+          {tournoi.format === "poule" && !phaseFinaleEncoreModifiable && (
+            <p className="text-note" style={{ marginTop: 8 }}>
+              Les poules sont terminées. La phase finale ne peut plus être modifiée.
+            </p>
+          )}
           {hasMatches ? (
             <p className="text-note">
               Le tableau/les poules ont déjà été générés — les inscriptions sont verrouillées.
