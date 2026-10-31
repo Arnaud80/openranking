@@ -48,6 +48,40 @@ describe("methodeDepuisIdentites", () => {
     ).toBe("x");
   });
 
+  it("garde last_sign_in_at quand il est plus récent que updated_at", () => {
+    expect(
+      methodeDepuisIdentites([
+        {
+          provider: "x",
+          last_sign_in_at: "2026-01-01T00:00:00.000Z",
+          updated_at: "2026-08-01T00:00:00.000Z",
+        },
+        {
+          provider: "google",
+          last_sign_in_at: "2026-09-01T00:00:00.000Z",
+          updated_at: "2026-02-01T00:00:00.000Z",
+        },
+      ])
+    ).toBe("google");
+  });
+
+  it("retient Google quand son updated_at est plus récent que le last_sign_in_at figé de X", () => {
+    expect(
+      methodeDepuisIdentites([
+        {
+          provider: "google",
+          last_sign_in_at: "2026-10-17T16:18:59.234Z",
+          updated_at: "2026-10-31T18:09:24.245Z",
+        },
+        {
+          provider: "x",
+          last_sign_in_at: "2026-10-26T07:55:56.439Z",
+          updated_at: "2026-10-26T07:55:56.439Z",
+        },
+      ])
+    ).toBe("google");
+  });
+
   it("préfère une date réelle à une identité sans date", () => {
     expect(
       methodeDepuisIdentites([
