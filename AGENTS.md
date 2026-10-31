@@ -86,7 +86,11 @@ never a direct feature-branch merge.
 confirmation each time — the user confirmed 2026-07-28 that asking is unnecessary friction; the
 request to push to preprod *is* the authorization for the whole chain, including the merge. Still
 stop and ask if a check fails or the PR isn't cleanly mergeable, since that needs a judgment call the
-user hasn't pre-authorized.
+user hasn't pre-authorized. Claude Code and Grok pré-autorisent cette chaîne dans
+`.claude/settings.json` (`permissions.allow`, le format partagé) : push de la branche, `gh pr`,
+merge, retour sur `develop`, suppression de la branche de fonctionnalité. Les `deny` du même
+fichier, repris dans `.grok/config.toml`, continuent de bloquer un force-push et toute suppression
+de `develop` ou `main`.
 
 **"Pousse en prod" includes the database migrations of that release** (confirmed 2026-10-20,
 after 0.66.0 was promoted to `main` without `040_phase_finale_poules.sql` and tournament creation
@@ -265,8 +269,10 @@ otherwise Supabase receives no address and the sign-in fails.
 Google, Facebook ou X qui a servi la dernière fois sur cet appareil, ou le séparateur email, porte
 la pastille « Dernière utilisée ». La valeur vit dans `localStorage` (`openranking.methode-auth`),
 pas sur le compte. Elle est écrite après un email/mot de passe réussi (connexion ou inscription) et,
-dès qu'une session existe, depuis l'identité dont `last_sign_in_at` est le plus récent
-(`MemoriserMethodeAuth` dans le layout — un `twitter` historique compte comme X). Un clic OAuth
+dès qu'une session existe, depuis l'identité utilisée le plus récemment
+(`MemoriserMethodeAuth` dans le layout — un `twitter` historique compte comme X).
+GoTrue laisse `identities.last_sign_in_at` à la date de rattachement : la comparaison
+prend aussi `updated_at`, qui avance à chaque connexion avec cette identité. Un clic OAuth
 interrompu ne l'écrase pas.
 
 **`/login` is a thin Server Component (`src/app/login/page.tsx`) rendering the client
