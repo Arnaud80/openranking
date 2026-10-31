@@ -27,14 +27,14 @@ npx vitest run -t "nom du test"        # single test by name
 There is no test watch script defined; use `npx vitest` directly for watch mode.
 
 CI (`.github/workflows/ci.yml`) installs whatever major `package.json` `engines.node`
-declares (`24.x`), with `check-latest: true` — without it the runner reuses a cached
-`24.x` that can be older than the latest security release. Vercel deploys that same
+declares (`26.x`), with `check-latest: true` — without it the runner reuses a cached
+`26.x` that can be older than the latest security release. Vercel deploys that same
 value, and it overrides the project setting.
 `scripts/check-node-security.mjs` runs in CI and every day
 (`.github/workflows/security-audit.yml`, 06:15 UTC — GitHub only runs the cron on the
 default branch, `main`). The installed Node must be at least the latest `security`
-release of that major on nodejs.org, and `engines.node` must become `26.x` as soon as
-the Vercel docs list 26. The daily job also runs `npm audit` (production at high and
+release of that major on nodejs.org. Vercel lists 26, so `engines.node` is `26.x`
+(it stayed on `24.x` until that list included 26). The daily job also runs `npm audit` (production at high and
 above, the whole graph for criticals). When the Node check fails, or the set of
 critical advisories changes, `scripts/security-notify.mjs` posts to Google Chat
 (`GOOGLE_CHAT_WEBHOOK_URL`, GitHub Actions secret) and emails
@@ -86,7 +86,11 @@ never a direct feature-branch merge.
 confirmation each time — the user confirmed 2026-07-28 that asking is unnecessary friction; the
 request to push to preprod *is* the authorization for the whole chain, including the merge. Still
 stop and ask if a check fails or the PR isn't cleanly mergeable, since that needs a judgment call the
-user hasn't pre-authorized.
+user hasn't pre-authorized. Claude Code and Grok pré-autorisent cette chaîne dans
+`.claude/settings.json` (`permissions.allow`, le format partagé) : push de la branche, `gh pr`,
+merge, retour sur `develop`, suppression de la branche de fonctionnalité. Les `deny` du même
+fichier, repris dans `.grok/config.toml`, continuent de bloquer un force-push et toute suppression
+de `develop` ou `main`.
 
 **"Pousse en prod" includes the database migrations of that release** (confirmed 2026-10-20,
 after 0.66.0 was promoted to `main` without `040_phase_finale_poules.sql` and tournament creation
@@ -265,8 +269,10 @@ otherwise Supabase receives no address and the sign-in fails.
 Google, Facebook ou X qui a servi la dernière fois sur cet appareil, ou le séparateur email, porte
 la pastille « Dernière utilisée ». La valeur vit dans `localStorage` (`openranking.methode-auth`),
 pas sur le compte. Elle est écrite après un email/mot de passe réussi (connexion ou inscription) et,
-dès qu'une session existe, depuis l'identité dont `last_sign_in_at` est le plus récent
-(`MemoriserMethodeAuth` dans le layout — un `twitter` historique compte comme X). Un clic OAuth
+dès qu'une session existe, depuis l'identité utilisée le plus récemment
+(`MemoriserMethodeAuth` dans le layout — un `twitter` historique compte comme X).
+GoTrue laisse `identities.last_sign_in_at` à la date de rattachement : la comparaison
+prend aussi `updated_at`, qui avance à chaque connexion avec cette identité. Un clic OAuth
 interrompu ne l'écrase pas.
 
 **`/login` is a thin Server Component (`src/app/login/page.tsx`) rendering the client
@@ -929,7 +935,7 @@ with the same reading rules as the SQL (joueur1-first order, unreadable tokens s
 is **display only** and a secondary key of the *provisional* in-progress sort: a finished pool's
 order still comes exclusively from the persisted `classement_poule`, never re-derived in TS.
 
-**Phase finale** (migration `040_phase_finale_poules.sql`): at pool-tournament creation the organizer can opt into a knockout stage (`tournaments.phase_finale`, default false, so existing tournaments stay pool-only). The choice is fixed at insert — `trg_protege_phase_finale_tournoi` rejects a later change unless the caller is service_role. Qualification uses each pool's ranked headcount (players with `classement_poule`): 3 or fewer, only 1st; 4 or 5, the top 2. When every pool is settled (ranked, or every match cancelled), `tenterPhaseFinale` in `pools.ts` builds the bracket with the pure `tiragePhaseFinale` (`tournament-seeding.ts`, unit-tested): deterministic, the two qualifiers of one pool sit in opposite halves, byes go to the best-ranked 1sts in each half, and a first-round match is a 1st against a 2nd from another pool when both exist. A single pool of 4 or 5 is just their final. Fewer than two qualifiers produces no matches; the tournament page says so. Persistence is `generer_phase_finale`, executable by `service_role` only: it recomputes the qualifier set and rejects any other set, or a first-round same-pool pairing when more than two players qualify. Following rounds still come from `advance_tournament_bracket`. Called best-effort after a pool closure and again by `runPoolClosureBatch` for any opted-in tournament that has no bracket yet (`dryRun` logs and does not write or email). Qualifiers and the organizer get "La phase finale est lancée". Same score path and ELO as other tournament matches. Pool trophies are unchanged. On the page, a finished pool badges "Qualifié", and the bracket reuses `TournamentBracket`.
+**Phase finale** (migration `040_phase_finale_poules.sql`, assouplie par `042_phase_finale_modifiable.sql`): at pool-tournament creation the organizer chooses a knockout stage (`tournaments.phase_finale`). New rows default to true (direct elimination); tournaments created before 042 keep the value already stored (the column was added with default false). The organizer can still change it from the edit panel on `/tournaments/[id]` (`modifierPhaseFinale`) until every pool is finished — each pool has at least one match and every one of those matches is `valide`, `valide_auto` or `annule` — or until a bracket match exists. `trg_protege_phase_finale_tournoi` enforces that (service_role still bypasses); the same predicate is `phaseFinaleModifiable` in `src/lib/phase-finale.ts`. Qualification uses each pool's ranked headcount (players with `classement_poule`): 3 or fewer, only 1st; 4 or 5, the top 2. When every pool is settled (ranked, or every match cancelled), `tenterPhaseFinale` in `pools.ts` builds the bracket with the pure `tiragePhaseFinale` (`tournament-seeding.ts`, unit-tested): deterministic, the two qualifiers of one pool sit in opposite halves, byes go to the best-ranked 1sts in each half, and a first-round match is a 1st against a 2nd from another pool when both exist. A single pool of 4 or 5 is just their final. Fewer than two qualifiers produces no matches; the tournament page says so. Persistence is `generer_phase_finale`, executable by `service_role` only: it recomputes the qualifier set and rejects any other set, or a first-round same-pool pairing when more than two players qualify. Following rounds still come from `advance_tournament_bracket`. Called best-effort after a pool closure and again by `runPoolClosureBatch` for any opted-in tournament that has no bracket yet (`dryRun` logs and does not write or email). Qualifiers and the organizer get "La phase finale est lancée". Same score path and ELO as other tournament matches. Pool trophies are unchanged. On the page, a finished pool badges "Qualifié", and the bracket reuses `TournamentBracket`.
 
 **Why `apply_elo_update` is a security-definer RPC**: a single match update must touch *both*
 players' `sport_profiles` rows, but only one player's session is active when the action runs. The

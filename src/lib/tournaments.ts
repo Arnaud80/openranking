@@ -11,6 +11,7 @@ import { getPublicProfiles, type PublicProfile } from "@/lib/public-profiles";
 import { verifierCompatibiliteTournoi } from "@/lib/matching-preferences";
 import { MESSAGE_PROFIL_INCOMPLET_TIERS, raisonProfilIncomplet } from "@/lib/profil-complet";
 import { cloturerPouleSiTerminee } from "@/lib/pools";
+import { phaseFinaleModifiable } from "@/lib/phase-finale";
 import { FORMAT_JEU_PAR_DEFAUT, type FormatJeu } from "@/lib/score";
 import { formatDate, nomAffiche } from "@/lib/format";
 import { lireDelaiSansMatchMois, matchCompteCommeJoue } from "@/lib/inactivite";
@@ -52,7 +53,8 @@ export async function createTournament(params: {
   poolSize: number | null;
   mixite: "mixte" | "masculin" | "feminin";
   formatJeu?: FormatJeu;
-  /** Tableau à élimination directe après les poules. Ignoré hors format poule. */
+  /** Tableau à élimination directe après les poules. Ignoré hors format poule.
+   *  Omis, le défaut produit est true (élimination directe). */
   phaseFinale?: boolean;
   dateDebut: string | null;
   dateFin: string | null;
@@ -72,7 +74,7 @@ export async function createTournament(params: {
       pool_size: params.format === "poule" ? params.poolSize : null,
       mixite: params.mixite,
       format_jeu: params.formatJeu ?? FORMAT_JEU_PAR_DEFAUT,
-      phase_finale: params.format === "poule" && params.phaseFinale === true,
+      phase_finale: params.format === "poule" && (params.phaseFinale ?? true),
       date_debut: params.dateDebut,
       date_fin: params.dateFin,
       date_limite_inscription: params.dateLimiteInscription,
@@ -458,6 +460,57 @@ export async function updateDateLimiteInscription(tournamentId: string, dateLimi
     .update({ date_limite_inscription: dateLimite })
     .eq("id", tournamentId);
   if (error) throw error;
+}
+
+/** Change la phase finale d'un tournoi en poules. Réservé à l'organisateur,
+ * et seulement tant que les poules ne sont pas terminées. Le trigger
+ * `protege_phase_finale_tournoi` refuse le même cas si cette vérification
+ * est contournée. La session de l'organisateur écrit : le service-role
+ * passerait le trigger sans ce contrôle. */
+export async function modifierPhaseFinale(
+  tournamentId: string,
+  organisateurId: string,
+  phaseFinale: boolean
+) {
+  const supabase = (await createClient());
+  const { data: tournoi, error } = await supabase
+    .from("tournaments")
+    .select("format, organisateur_id, phase_finale")
+    .eq("id", tournamentId)
+    .single();
+  if (error) throw error;
+  if (!tournoi || tournoi.organisateur_id !== organisateurId) {
+    throw new Error("Seul l'organisateur peut modifier la phase finale.");
+  }
+  if (tournoi.format !== "poule") {
+    throw new Error("La phase finale ne concerne que les tournois en poules.");
+  }
+  if (tournoi.phase_finale === phaseFinale) return;
+
+  const [{ data: pools, error: errPools }, { data: matchs, error: errMatchs }] = await Promise.all([
+    supabase.from("tournament_pools").select("id").eq("tournament_id", tournamentId),
+    supabase.from("matches").select("pool_id, round, statut").eq("tournament_id", tournamentId),
+  ]);
+  if (errPools) throw errPools;
+  if (errMatchs) throw errMatchs;
+  if (
+    !phaseFinaleModifiable(
+      pools ?? [],
+      (matchs ?? []).map((match) => ({
+        poolId: match.pool_id,
+        statut: match.statut,
+        round: match.round,
+      }))
+    )
+  ) {
+    throw new Error("Les poules sont terminées : la phase finale ne peut plus être modifiée.");
+  }
+
+  const { error: errMaj } = await supabase
+    .from("tournaments")
+    .update({ phase_finale: phaseFinale })
+    .eq("id", tournamentId);
+  if (errMaj) throw errMaj;
 }
 
 /** L'organisateur s'inscrit à son propre tournoi — jusqu'ici impossible : le

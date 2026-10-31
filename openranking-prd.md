@@ -186,8 +186,9 @@
   différence de sets, puis différence de jeux), affiché sur la page du tournoi avec le vainqueur mis
   en avant, et envoyé par email à tous les joueurs de la poule et à l'organisateur. Alimente les
   trophées "victoire de poule" (1er) et "podium de poule" (top 3), cf. section 4.6.
-- Phase finale optionnelle, choisie à la création d'un tournoi en poules et définitive : une fois
-  toutes les poules terminées, les qualifiés jouent un tableau à élimination directe. Une poule de
+- Phase finale d'un tournoi en poules, élimination directe par défaut. L'organisateur peut la
+  changer tant que les poules ne sont pas terminées. Une fois toutes les poules terminées, les
+  qualifiés jouent un tableau à élimination directe. Une poule de
   3 joueurs classés ou moins n'envoie que son 1er ; une poule de 4 ou 5 envoie ses 2 premiers.
   Les 1ers sont protégés (un 1er rencontre un 2e d'une autre poule, deux joueurs de la même poule
   ne se retrouvent pas avant la finale). Moins de deux qualifiés : pas de tableau. Sans cette

@@ -18,6 +18,8 @@ allow = [
     "mcp__Supabase__apply_migration",
 ]
 deny = [
+    "Bash(git push --force *)",
+    "Bash(git push * --force*)",
     "Bash(git push origin --delete develop)",
     "Bash(git push origin --delete main)",
     "Bash(git push origin :develop)",
