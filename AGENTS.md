@@ -265,8 +265,10 @@ otherwise Supabase receives no address and the sign-in fails.
 Google, Facebook ou X qui a servi la dernière fois sur cet appareil, ou le séparateur email, porte
 la pastille « Dernière utilisée ». La valeur vit dans `localStorage` (`openranking.methode-auth`),
 pas sur le compte. Elle est écrite après un email/mot de passe réussi (connexion ou inscription) et,
-dès qu'une session existe, depuis l'identité dont `last_sign_in_at` est le plus récent
-(`MemoriserMethodeAuth` dans le layout — un `twitter` historique compte comme X). Un clic OAuth
+dès qu'une session existe, depuis l'identité utilisée le plus récemment
+(`MemoriserMethodeAuth` dans le layout — un `twitter` historique compte comme X).
+GoTrue laisse `identities.last_sign_in_at` à la date de rattachement : la comparaison
+prend aussi `updated_at`, qui avance à chaque connexion avec cette identité. Un clic OAuth
 interrompu ne l'écrase pas.
 
 **`/login` is a thin Server Component (`src/app/login/page.tsx`) rendering the client
