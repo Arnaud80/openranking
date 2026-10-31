@@ -27,14 +27,14 @@ npx vitest run -t "nom du test"        # single test by name
 There is no test watch script defined; use `npx vitest` directly for watch mode.
 
 CI (`.github/workflows/ci.yml`) installs whatever major `package.json` `engines.node`
-declares (`24.x`), with `check-latest: true` — without it the runner reuses a cached
-`24.x` that can be older than the latest security release. Vercel deploys that same
+declares (`26.x`), with `check-latest: true` — without it the runner reuses a cached
+`26.x` that can be older than the latest security release. Vercel deploys that same
 value, and it overrides the project setting.
 `scripts/check-node-security.mjs` runs in CI and every day
 (`.github/workflows/security-audit.yml`, 06:15 UTC — GitHub only runs the cron on the
 default branch, `main`). The installed Node must be at least the latest `security`
-release of that major on nodejs.org, and `engines.node` must become `26.x` as soon as
-the Vercel docs list 26. The daily job also runs `npm audit` (production at high and
+release of that major on nodejs.org. Vercel lists 26, so `engines.node` is `26.x`
+(it stayed on `24.x` until that list included 26). The daily job also runs `npm audit` (production at high and
 above, the whole graph for criticals). When the Node check fails, or the set of
 critical advisories changes, `scripts/security-notify.mjs` posts to Google Chat
 (`GOOGLE_CHAT_WEBHOOK_URL`, GitHub Actions secret) and emails
