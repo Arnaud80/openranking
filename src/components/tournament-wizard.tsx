@@ -11,6 +11,7 @@ import {
   PHRASE_LIEU_MATCHS_TOURNOI,
   type LieuTournoiChoisi,
 } from "@/lib/lieu-tournoi";
+import { libelleChoixPhaseFinale, notePhaseFinale } from "@/lib/phase-finale";
 import { FORMAT_JEU_PAR_DEFAUT, libelleFormatJeu, type FormatJeu } from "@/lib/score";
 import type { ClubConnu } from "@/lib/geo";
 
@@ -64,7 +65,7 @@ export function TournamentWizard({
   const [maxParticipants, setMaxParticipants] = useState("");
   const [format, setFormat] = useState<"poule" | "elimination_directe">("poule");
   const [poolSize, setPoolSize] = useState(4);
-  const [phaseFinale, setPhaseFinale] = useState(false);
+  const [phaseFinale, setPhaseFinale] = useState(true);
   const [mixite, setMixite] = useState<"mixte" | "masculin" | "feminin">("mixte");
   const [formatJeu, setFormatJeu] = useState<FormatJeu>(FORMAT_JEU_PAR_DEFAUT);
   const [selectedPlayers, setSelectedPlayers] = useState<string[]>([]);
@@ -299,24 +300,20 @@ export function TournamentWizard({
                 <div className="pill-toggle">
                   <button
                     type="button"
-                    className={`pill pill--sm ${phaseFinale ? "pill--outline" : "pill--primary"}`}
-                    onClick={() => setPhaseFinale(false)}
-                  >
-                    Classement des poules
-                  </button>
-                  <button
-                    type="button"
                     className={`pill pill--sm ${phaseFinale ? "pill--primary" : "pill--outline"}`}
                     onClick={() => setPhaseFinale(true)}
                   >
                     Élimination directe
                   </button>
+                  <button
+                    type="button"
+                    className={`pill pill--sm ${phaseFinale ? "pill--outline" : "pill--primary"}`}
+                    onClick={() => setPhaseFinale(false)}
+                  >
+                    Classement des poules
+                  </button>
                 </div>
-                <p className="text-note">
-                  {phaseFinale
-                    ? "Après les poules, les 2 premiers de chaque poule jouent un tableau à élimination directe. Une poule de 3 joueurs ou moins n'envoie que son 1er. Ce choix est définitif."
-                    : "Le tournoi s'arrête au classement de chaque poule. Ce choix est définitif."}
-                </p>
+                <p className="text-note">{notePhaseFinale(phaseFinale)}</p>
               </div>
             )}
 
@@ -459,7 +456,7 @@ export function TournamentWizard({
             {format === "poule" && (
               <div className="recap-row">
                 <span>Phase finale</span>
-                <strong>{phaseFinale ? "Oui — élimination directe" : "Non"}</strong>
+                <strong>{libelleChoixPhaseFinale(phaseFinale)}</strong>
               </div>
             )}
             <div className="recap-row">
