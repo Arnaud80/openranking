@@ -415,7 +415,7 @@ create table public.matches (
   abandon_par_id uuid references public.users(id), -- renseigné si le match s'est terminé par abandon : l'autre joueur est vainqueur quel que soit score_propose
   date_jouee date, -- date réelle de la rencontre, saisie avec le score (cf. migration 023) ; distincte de updated_at, qui reflète la date de validation, pas celle du match
   message_score text check (message_score is null or char_length(message_score) <= 300), -- petit mot personnel facultatif joint à la saisie du score, repris dans l'email de notification (cf. migration 023)
-  format_jeu text check (format_jeu is null or format_jeu in ('deux_sets_gagnants', 'deux_sets_gagnants_super_tie_break')), -- format choisi à la 1ère saisie de score pour un match hors tournoi ; null = pas encore choisi, ou match de tournoi (format lu depuis tournaments.format_jeu) — cf. migration 025 et src/lib/matches.ts
+  format_jeu text check (format_jeu is null or format_jeu in ('deux_sets_gagnants', 'deux_sets_gagnants_super_tie_break')), -- hors tournoi : choisi à la 1ère saisie. Tournoi : null = format du tournoi ; super tie-break = 3e set joué ainsi sur un tournoi classique — cf. migrations 025 et 043
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -2086,7 +2086,9 @@ begin
   -- sont extraits de score_propose (toujours stocké dans l'ordre
   -- joueur1/joueur2, cf. src/lib/score.ts) ; un token illisible (score
   -- antérieur au 2026-07-29, abandon au format allégé...) est simplement
-  -- ignoré plutôt que de faire échouer la clôture.
+  -- ignoré plutôt que de faire échouer la clôture. Un super tie-break
+  -- (gagnant >= 10) compte 1 set et 1 jeu, pas ses points — même règle que
+  -- ecartSetPoule dans src/lib/score.ts.
   with matchs as (
     select m.joueur1_id, m.joueur2_id, m.vainqueur_id, m.score_propose
     from public.matches m
@@ -2107,9 +2109,15 @@ begin
                                 then (s.jeux1 > s.jeux2)::int - (s.jeux2 > s.jeux1)::int
                                 else (s.jeux2 > s.jeux1)::int - (s.jeux1 > s.jeux2)::int end)
                 from sets s where s.joueur1_id = tp.user_id or s.joueur2_id = tp.user_id), 0) as diff_sets,
-      coalesce((select sum(case when s.joueur1_id = tp.user_id
-                                then s.jeux1 - s.jeux2
-                                else s.jeux2 - s.jeux1 end)
+      coalesce((select sum(case
+                  when greatest(s.jeux1, s.jeux2) >= 10 then
+                    case when s.joueur1_id = tp.user_id
+                      then (s.jeux1 > s.jeux2)::int - (s.jeux2 > s.jeux1)::int
+                      else (s.jeux2 > s.jeux1)::int - (s.jeux1 > s.jeux2)::int
+                    end
+                  when s.joueur1_id = tp.user_id then s.jeux1 - s.jeux2
+                  else s.jeux2 - s.jeux1
+                end)
                 from sets s where s.joueur1_id = tp.user_id or s.joueur2_id = tp.user_id), 0) as diff_jeux
     from public.tournament_participants tp
     where tp.pool_id = p_pool_id and tp.statut <> 'retire'

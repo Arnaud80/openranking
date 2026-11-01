@@ -9,6 +9,8 @@ import { blocMessagePersonnel, echapperHtml, emailTemplate, findUserByEmail, not
 import { siteOrigin } from "@/lib/site";
 import {
   FORMAT_JEU_PAR_DEFAUT,
+  canoniserScore,
+  scoreCompteTroisSets,
   scoreDuPointDeVue,
   scoreErreur,
   scoreErreurAbandon,
@@ -58,23 +60,55 @@ async function delaiValidationScoreHeures(supabase: AnySupabaseClient): Promise<
   return (settingRow?.valeur as number) ?? 72;
 }
 
-/** Format de jeu applicable à un match (cf. src/lib/score.ts) : celui du
- * tournoi s'il en appartient un (`tournaments.format_jeu`, fixé à sa
- * création — `matchFormatJeu` est alors ignoré, un tournoi ne se négocie
- * pas match par match), sinon `matchFormatJeu` (`matches.format_jeu`, choisi
- * par le premier joueur à saisir un score pour un match né d'un défi ou
- * déclaré directement — cf. migration 025) s'il est déjà fixé, sinon le
- * format par défaut. Utilisé partout où scoreErreur/vainqueurScore sont
- * appelés sur un match, pour qu'un score en super tie-break ne soit pas
- * rejeté à tort (ou l'inverse). */
+/** Format déjà enregistré sur le match s'il y en a un (défi, match déclaré,
+ * ou exception de 3e set sur un tournoi), sinon celui du tournoi, sinon le
+ * format par défaut. La validation et la validation automatique passent par
+ * ici : un `10-8` stocké avec l'exception ne doit pas être relu comme un set
+ * classique. */
 async function formatJeuDuMatch(
   supabase: AnySupabaseClient,
   tournamentId: string | null,
   matchFormatJeu: FormatJeu | null = null
 ): Promise<FormatJeu> {
-  if (!tournamentId) return matchFormatJeu ?? FORMAT_JEU_PAR_DEFAUT;
+  if (matchFormatJeu && !tournamentId) return matchFormatJeu;
+  if (!tournamentId) return FORMAT_JEU_PAR_DEFAUT;
+  if (matchFormatJeu) return matchFormatJeu;
+  return formatDuTournoi(supabase, tournamentId);
+}
+
+async function formatDuTournoi(supabase: AnySupabaseClient, tournamentId: string): Promise<FormatJeu> {
   const { data } = await supabase.from("tournaments").select("format_jeu").eq("id", tournamentId).single();
   return (data?.format_jeu as FormatJeu | undefined) ?? FORMAT_JEU_PAR_DEFAUT;
+}
+
+/** Format utilisé pour valider une saisie. Hors tournoi, c'est le format
+ * choisi (ou déjà figé). Sur un tournoi classique, la case « 3e set en super
+ * tie-break » bascule uniquement cette saisie. */
+async function formatPourSaisie(
+  supabase: AnySupabaseClient,
+  tournamentId: string | null,
+  formatHorsTournoi: FormatJeu | null,
+  exceptionSuperTieBreak: boolean
+): Promise<FormatJeu> {
+  if (!tournamentId) return formatHorsTournoi ?? FORMAT_JEU_PAR_DEFAUT;
+  const formatTournoi = await formatDuTournoi(supabase, tournamentId);
+  if (!exceptionSuperTieBreak) return formatTournoi;
+  if (formatTournoi !== FORMAT_JEU_PAR_DEFAUT) {
+    throw new Error("Ce tournoi est déjà en super tie-break.");
+  }
+  return "deux_sets_gagnants_super_tie_break";
+}
+
+/** Valeur écrite dans `matches.format_jeu` pour un match de tournoi : le
+ * super tie-break seulement quand le score a un 3e set et que la case est
+ * cochée. Sinon null, le match hérite du tournoi. */
+function formatStockeTournoi(exceptionSuperTieBreak: boolean, score: string, abandon: boolean): FormatJeu | null {
+  if (!exceptionSuperTieBreak || abandon || !scoreCompteTroisSets(score)) return null;
+  return "deux_sets_gagnants_super_tie_break";
+}
+
+function phraseSuperTieBreak(actif: boolean): string {
+  return actif ? " Le 3e set a été joué en super tie-break, d'un commun accord." : "";
 }
 
 /** Notifie l'adversaire (l'autre joueur du match) d'un évènement lié au
@@ -229,12 +263,12 @@ export async function declarerMatchNonPlanifie(auteurId: string, adversaireId: s
  *
  * Depuis 2026-09-12 (migration 025), prend aussi `formatJeuChoisi` — le
  * format de jeu sélectionné sur `ScoreEntryForm` (cf. son prop
- * `formatJeuModifiable`) pour un match sans tournoi, ignoré pour un match de
- * tournoi (dont le format vient de `tournaments.format_jeu`, fixé à sa
- * création). C'est *cette* première saisie qui fixe le format du match pour
- * la suite (contre-proposition, validation auto) — écrit dans
- * `matches.format_jeu` uniquement quand le match n'appartient à aucun
- * tournoi ; `contreProposer` ne le réécrit jamais ensuite.
+ * `formatJeuModifiable`) pour un match sans tournoi. C'est *cette* première
+ * saisie qui fixe le format du match hors tournoi pour la suite
+ * (contre-proposition, validation auto). Sur un tournoi, `formatJeuChoisi`
+ * est ignoré : le format vient du tournoi, sauf si
+ * `troisiemeSetSuperTieBreak` est vrai (tournoi classique, 3e set joué en
+ * super tie-break). `contreProposer` peut alors réécrire cette exception.
  */
 export async function proposerScore(
   matchId: string,
@@ -244,7 +278,8 @@ export async function proposerScore(
   abandonParId?: string | null,
   dateJouee?: string | null,
   message?: string | null,
-  formatJeuChoisi?: FormatJeu | null
+  formatJeuChoisi?: FormatJeu | null,
+  troisiemeSetSuperTieBreak = false
 ) {
   const supabase = (await createClient());
 
@@ -263,24 +298,33 @@ export async function proposerScore(
     throw new Error("Non autorisé");
   }
 
-  const formatJeu = await formatJeuDuMatch(supabase, matchAvant.tournament_id, formatJeuChoisi ?? null);
+  const scoreSaisi = canoniserScore(score);
+  const formatJeu = await formatPourSaisie(
+    supabase,
+    matchAvant.tournament_id,
+    formatJeuChoisi ?? null,
+    troisiemeSetSuperTieBreak
+  );
+  const formatStocke = matchAvant.tournament_id
+    ? formatStockeTournoi(troisiemeSetSuperTieBreak, scoreSaisi, Boolean(abandonParId))
+    : formatJeu;
 
   let vainqueurId: string;
   if (abandonParId) {
-    const erreurAbandon = scoreErreurAbandon(score);
+    const erreurAbandon = scoreErreurAbandon(scoreSaisi);
     if (erreurAbandon) throw new Error(erreurAbandon);
-    if (scoreErreur(score, formatJeu) === null) {
+    if (scoreErreur(scoreSaisi, formatJeu) === null) {
       throw new Error("Un score complet (2 sets gagnants) ne peut pas être associé à un abandon.");
     }
     vainqueurId = vainqueurAbandon(abandonParId, matchAvant.joueur1_id, matchAvant.joueur2_id);
   } else {
-    const erreur = scoreErreur(score, formatJeu);
+    const erreur = scoreErreur(scoreSaisi, formatJeu);
     if (erreur) throw new Error(erreur);
     if (!vainqueurDeclare || (vainqueurDeclare !== matchAvant.joueur1_id && vainqueurDeclare !== matchAvant.joueur2_id)) {
       throw new Error("Le vainqueur du match doit être précisé.");
     }
     const perdantDeclare = vainqueurDeclare === matchAvant.joueur1_id ? matchAvant.joueur2_id : matchAvant.joueur1_id;
-    if (vainqueurScore(score, vainqueurDeclare, perdantDeclare, formatJeu) !== vainqueurDeclare) {
+    if (vainqueurScore(scoreSaisi, vainqueurDeclare, perdantDeclare, formatJeu) !== vainqueurDeclare) {
       throw new Error("Le score saisi ne correspond pas à une victoire du joueur désigné comme vainqueur.");
     }
     vainqueurId = vainqueurDeclare;
@@ -292,7 +336,7 @@ export async function proposerScore(
   // saisit ou qui a gagné (cf. score.ts) — converti ici uniquement pour
   // l'écriture en base ; le score reste vainqueur-perdant partout ailleurs
   // (formulaire, confirmation, notification).
-  const scoreStocke = scoreDuPointDeVue(score, vainqueurId === matchAvant.joueur1_id);
+  const scoreStocke = scoreDuPointDeVue(scoreSaisi, vainqueurId === matchAvant.joueur1_id);
 
   const { error } = await supabase
     .from("matches")
@@ -304,10 +348,7 @@ export async function proposerScore(
       nb_rappels_envoyes: 0,
       date_jouee: dateJouee,
       message_score: messagePropre,
-      // Fige le format choisi pour ce match sans tournoi — un match de
-      // tournoi n'écrit rien ici, son format vient toujours de
-      // tournaments.format_jeu (cf. formatJeuDuMatch).
-      format_jeu: matchAvant.tournament_id ? null : formatJeu,
+      format_jeu: formatStocke,
       updated_at: new Date().toISOString(),
     })
     .eq("id", matchId);
@@ -324,8 +365,8 @@ export async function proposerScore(
     (nom) => `${nom} a saisi un score`,
     (nom) =>
       abandonParId
-        ? `<strong>${nom}</strong> a saisi le score <strong>${echapperHtml(score)}</strong> — victoire de <strong>${vainqueurNom}</strong> par abandon de <strong>${perdantNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`
-        : `<strong>${nom}</strong> a saisi le score <strong>${echapperHtml(score)}</strong> — victoire de <strong>${vainqueurNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`,
+        ? `<strong>${nom}</strong> a saisi le score <strong>${echapperHtml(scoreSaisi)}</strong> — victoire de <strong>${vainqueurNom}</strong> par abandon de <strong>${perdantNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`
+        : `<strong>${nom}</strong> a saisi le score <strong>${echapperHtml(scoreSaisi)}</strong> — victoire de <strong>${vainqueurNom}</strong>.${phraseSuperTieBreak(formatStocke === "deux_sets_gagnants_super_tie_break")} Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`,
     { href: `${(await siteOrigin())}/challenges`, label: "Voir le match" },
     false,
     blocMessagePersonnel(messagePropre, nomAffiche(profils.get(proposePar)))
@@ -699,7 +740,8 @@ export async function contreProposer(
   vainqueurDeclare: string | null,
   abandonParId?: string | null,
   dateJouee?: string | null,
-  message?: string | null
+  message?: string | null,
+  troisiemeSetSuperTieBreak = false
 ) {
   const supabase = (await createClient());
 
@@ -720,34 +762,40 @@ export async function contreProposer(
     throw new Error("Non autorisé");
   }
 
-  // Le format a été fixé par la 1ère proposition (proposerScore) — une
-  // contre-proposition ne le redéfinit jamais, elle réutilise celui déjà
-  // stocké (ou celui du tournoi le cas échéant).
-  const formatJeu = await formatJeuDuMatch(supabase, matchAvant.tournament_id, matchAvant.format_jeu ?? null);
+  // Hors tournoi, le format reste celui de la première saisie. Sur un
+  // tournoi, la contre-proposition peut cocher ou décocher le 3e set en
+  // super tie-break : c'est le même fait que le score.
+  const scoreSaisi = canoniserScore(score);
+  const formatJeu = matchAvant.tournament_id
+    ? await formatPourSaisie(supabase, matchAvant.tournament_id, null, troisiemeSetSuperTieBreak)
+    : await formatJeuDuMatch(supabase, null, matchAvant.format_jeu ?? null);
+  const formatStocke = matchAvant.tournament_id
+    ? formatStockeTournoi(troisiemeSetSuperTieBreak, scoreSaisi, Boolean(abandonParId))
+    : null;
 
   let vainqueurId: string;
   if (abandonParId) {
-    const erreurAbandon = scoreErreurAbandon(score);
+    const erreurAbandon = scoreErreurAbandon(scoreSaisi);
     if (erreurAbandon) throw new Error(erreurAbandon);
-    if (scoreErreur(score, formatJeu) === null) {
+    if (scoreErreur(scoreSaisi, formatJeu) === null) {
       throw new Error("Un score complet (2 sets gagnants) ne peut pas être associé à un abandon.");
     }
     vainqueurId = vainqueurAbandon(abandonParId, matchAvant.joueur1_id, matchAvant.joueur2_id);
   } else {
-    const erreur = scoreErreur(score, formatJeu);
+    const erreur = scoreErreur(scoreSaisi, formatJeu);
     if (erreur) throw new Error(erreur);
     if (!vainqueurDeclare || (vainqueurDeclare !== matchAvant.joueur1_id && vainqueurDeclare !== matchAvant.joueur2_id)) {
       throw new Error("Le vainqueur du match doit être précisé.");
     }
     const perdantDeclare = vainqueurDeclare === matchAvant.joueur1_id ? matchAvant.joueur2_id : matchAvant.joueur1_id;
-    if (vainqueurScore(score, vainqueurDeclare, perdantDeclare, formatJeu) !== vainqueurDeclare) {
+    if (vainqueurScore(scoreSaisi, vainqueurDeclare, perdantDeclare, formatJeu) !== vainqueurDeclare) {
       throw new Error("Le score saisi ne correspond pas à une victoire du joueur désigné comme vainqueur.");
     }
     vainqueurId = vainqueurDeclare;
   }
   const perdantId = vainqueurId === matchAvant.joueur1_id ? matchAvant.joueur2_id : matchAvant.joueur1_id;
 
-  const scoreStocke = scoreDuPointDeVue(score, vainqueurId === matchAvant.joueur1_id);
+  const scoreStocke = scoreDuPointDeVue(scoreSaisi, vainqueurId === matchAvant.joueur1_id);
 
   const { error } = await supabase
     .from("matches")
@@ -759,6 +807,7 @@ export async function contreProposer(
       nb_rappels_envoyes: 0,
       date_jouee: dateJouee,
       message_score: messagePropre,
+      ...(matchAvant.tournament_id ? { format_jeu: formatStocke } : {}),
       updated_at: new Date().toISOString(),
     })
     .eq("id", matchId);
@@ -775,8 +824,8 @@ export async function contreProposer(
     (nom) => `${nom} a fait une contre-proposition`,
     (nom) =>
       abandonParId
-        ? `<strong>${nom}</strong> a fait une contre-proposition : <strong>${echapperHtml(score)}</strong> — victoire de <strong>${vainqueurNom}</strong> par abandon de <strong>${perdantNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`
-        : `<strong>${nom}</strong> a fait une contre-proposition : <strong>${echapperHtml(score)}</strong> — victoire de <strong>${vainqueurNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`,
+        ? `<strong>${nom}</strong> a fait une contre-proposition : <strong>${echapperHtml(scoreSaisi)}</strong> — victoire de <strong>${vainqueurNom}</strong> par abandon de <strong>${perdantNom}</strong>. Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`
+        : `<strong>${nom}</strong> a fait une contre-proposition : <strong>${echapperHtml(scoreSaisi)}</strong> — victoire de <strong>${vainqueurNom}</strong>.${phraseSuperTieBreak(formatStocke === "deux_sets_gagnants_super_tie_break")} Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`,
     { href: `${(await siteOrigin())}/challenges`, label: "Voir le match" },
     false,
     blocMessagePersonnel(messagePropre, nomAffiche(profils.get(proposePar)))
@@ -805,7 +854,8 @@ export async function saisirScoreOrganisateur(
   abandonParId: string | null | undefined,
   userId: string,
   dateJouee?: string | null,
-  messageJoueur?: string | null
+  messageJoueur?: string | null,
+  troisiemeSetSuperTieBreak = false
 ) {
   const supabase = (await createClient());
 
@@ -830,33 +880,32 @@ export async function saisirScoreOrganisateur(
     throw new Error("Non autorisé");
   }
 
-  // match.tournament_id est garanti non null ci-dessus : le format vient
-  // toujours de tournaments.format_jeu ici, match.format_jeu (toujours null
-  // pour un match de tournoi) n'est jamais utilisé.
-  const formatJeu = await formatJeuDuMatch(supabase, match.tournament_id, match.format_jeu ?? null);
+  const scoreSaisi = canoniserScore(score);
+  const formatJeu = await formatPourSaisie(supabase, match.tournament_id, null, troisiemeSetSuperTieBreak);
+  const formatStocke = formatStockeTournoi(troisiemeSetSuperTieBreak, scoreSaisi, Boolean(abandonParId));
 
   let vainqueurId: string;
   if (abandonParId) {
-    const erreurAbandon = scoreErreurAbandon(score);
+    const erreurAbandon = scoreErreurAbandon(scoreSaisi);
     if (erreurAbandon) throw new Error(erreurAbandon);
-    if (scoreErreur(score, formatJeu) === null) {
+    if (scoreErreur(scoreSaisi, formatJeu) === null) {
       throw new Error("Un score complet (2 sets gagnants) ne peut pas être associé à un abandon.");
     }
     vainqueurId = vainqueurAbandon(abandonParId, match.joueur1_id, match.joueur2_id);
   } else {
-    const erreur = scoreErreur(score, formatJeu);
+    const erreur = scoreErreur(scoreSaisi, formatJeu);
     if (erreur) throw new Error(erreur);
     if (!vainqueurDeclare || (vainqueurDeclare !== match.joueur1_id && vainqueurDeclare !== match.joueur2_id)) {
       throw new Error("Le vainqueur du match doit être précisé.");
     }
     const perdantDeclare = vainqueurDeclare === match.joueur1_id ? match.joueur2_id : match.joueur1_id;
-    if (vainqueurScore(score, vainqueurDeclare, perdantDeclare, formatJeu) !== vainqueurDeclare) {
+    if (vainqueurScore(scoreSaisi, vainqueurDeclare, perdantDeclare, formatJeu) !== vainqueurDeclare) {
       throw new Error("Le score saisi ne correspond pas à une victoire du joueur désigné comme vainqueur.");
     }
     vainqueurId = vainqueurDeclare;
   }
 
-  const scoreStocke = scoreDuPointDeVue(score, vainqueurId === match.joueur1_id);
+  const scoreStocke = scoreDuPointDeVue(scoreSaisi, vainqueurId === match.joueur1_id);
 
   const { error: scoreError } = await supabase
     .from("matches")
@@ -866,6 +915,7 @@ export async function saisirScoreOrganisateur(
       abandon_par_id: abandonParId ?? null,
       date_jouee: dateJouee,
       message_score: messagePropre,
+      format_jeu: formatStocke,
     })
     .eq("id", matchId);
   if (scoreError) throw scoreError;
@@ -883,7 +933,7 @@ export async function saisirScoreOrganisateur(
   const tournamentNomEsc = echapperHtml(tournamentNom);
   const issue = abandonParId
     ? `par abandon de <strong>${perdantNom}</strong>`
-    : `sur le score de <strong>${echapperHtml(score)}</strong>`;
+    : `sur le score de <strong>${echapperHtml(scoreSaisi)}</strong>${phraseSuperTieBreak(formatStocke === "deux_sets_gagnants_super_tie_break")}`;
 
   await Promise.all(
     [match.joueur1_id, match.joueur2_id].map(async (joueurId) => {
