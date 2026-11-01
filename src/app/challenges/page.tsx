@@ -138,7 +138,8 @@ async function proposer(formData: FormData) {
     abandonParId ? String(abandonParId) : null,
     dateJouee ? String(dateJouee) : null,
     message ? String(message) : null,
-    formatJeu ? (String(formatJeu) as FormatJeu) : null
+    formatJeu ? (String(formatJeu) as FormatJeu) : null,
+    formData.get("troisieme_set_super_tie_break") === "1"
   );
   revalidatePath("/challenges");
 }
@@ -174,7 +175,8 @@ async function contreProposerAction(formData: FormData) {
     vainqueurId ? String(vainqueurId) : null,
     abandonParId ? String(abandonParId) : null,
     dateJouee ? String(dateJouee) : null,
-    message ? String(message) : null
+    message ? String(message) : null,
+    formData.get("troisieme_set_super_tie_break") === "1"
   );
   revalidatePath("/challenges");
 }
@@ -615,6 +617,10 @@ export default async function ChallengesPage(props: {
                       ? "Rappel envoyé — sans réaction sous 72h, le score sera validé automatiquement."
                       : "Sans réaction sous 72h, le score sera validé automatiquement."}
                   </div>
+                  {m.format_jeu === "deux_sets_gagnants_super_tie_break" &&
+                    m.tournament?.format_jeu !== "deux_sets_gagnants_super_tie_break" && (
+                      <div className="score-note">3e set joué en super tie-break, d&apos;un commun accord.</div>
+                    )}
                   {m.message_score && <div className="score-message">{m.message_score}</div>}
                 </div>
                 <div className="actions">
@@ -633,7 +639,9 @@ export default async function ChallengesPage(props: {
                       joueur2={{ id: m.joueur2_id, nom: nomAffiche(profils.get(m.joueur2_id)) }}
                       submitLabel="Envoyer"
                       buttonClassName="pill pill--glass"
-                      formatJeu={formatJeu}
+                      formatJeu={m.tournament?.format_jeu ?? formatJeu}
+                      exceptionSuperTieBreak={m.tournament?.format_jeu === FORMAT_JEU_PAR_DEFAUT}
+                      superTieBreakInitial={m.format_jeu === "deux_sets_gagnants_super_tie_break"}
                     />
                   </details>
                   <DisputeMatchButton matchId={m.id} action={litige} />
@@ -670,6 +678,7 @@ export default async function ChallengesPage(props: {
                   submitLabel="Enregistrer le résultat"
                   formatJeu={m.tournament?.format_jeu ?? FORMAT_JEU_PAR_DEFAUT}
                   formatJeuModifiable={!m.tournament}
+                  exceptionSuperTieBreak={m.tournament?.format_jeu === FORMAT_JEU_PAR_DEFAUT}
                 />
               </div>
             </div>

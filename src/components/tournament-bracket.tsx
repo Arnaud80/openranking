@@ -21,6 +21,8 @@ export interface BracketMatchData {
   statut: string;
   vainqueurId: string | null;
   scorePropose: string | null;
+  /** 3e set joué en super tie-break alors que le tournoi est en sets classiques. */
+  superTieBreakTiers?: boolean;
 }
 
 function nextPowerOfTwo(n: number): number {
@@ -103,6 +105,7 @@ export function TournamentBracket({ entries, matches }: { entries: BracketEntry[
                       </div>
                       <div className="bracket-score">
                         {joue ? <span className="score-nowrap">{match.scorePropose ?? "—"}</span> : "à jouer"}
+                        {joue && match.superTieBreakTiers ? " · 3e set en super tie-break" : ""}
                       </div>
                     </div>
                   );
