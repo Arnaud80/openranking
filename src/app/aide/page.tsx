@@ -390,8 +390,10 @@ export default async function AidePage() {
         </p>
         <ol>
           <li>
-            Un des deux joueurs saisit le score et désigne qui a gagné ; le format attendu est
-            celui du tennis en 2 sets gagnants (ex. <strong>6-4 3-6 7-5</strong>). Le score du
+            Un des deux joueurs saisit le score et désigne qui a gagné. Le champ s&apos;appelle
+            « Score du vainqueur » : ses jeux d&apos;abord, puis ceux de son adversaire (ex.{" "}
+            <strong>6-4 3-6 7-5</strong>). Le tiret et la barre sont acceptés (<strong>6-4</strong>{" "}
+            ou <strong>6/4</strong>) ; le score enregistré est toujours écrit avec un tiret. Le score du
             tie-break d&apos;un set à 7-6 ne se saisit pas, seul le résultat du set compte (ex.{" "}
             <strong>7-6</strong>, pas <strong>7-6(4)</strong>).
             L&apos;application vérifie que le score saisi correspond bien au vainqueur déclaré.
@@ -405,9 +407,13 @@ export default async function AidePage() {
             c&apos;est le premier joueur à saisir un score qui choisit le
             format — classique par défaut — et ce choix est ensuite figé pour ce match (contre-
             proposition et validation automatique le réutilisent tel quel). Pour un match de
-            tournoi, le format vient du tournoi (choisi à sa création, voir ci-dessous) : aucun
-            sélecteur n&apos;apparaît à la saisie, le format applicable est simplement rappelé.
-            Le format utilisé est aussi indiqué sur chaque match dans « Mes derniers matchs ».
+            tournoi, le format vient du tournoi (choisi à sa création, voir ci-dessous). Sur un
+            tournoi en sets classiques, une case « 3e set joué en super tie-break » permet
+            d&apos;enregistrer un 3e set joué ainsi, d&apos;un commun accord : celui qui saisit coche,
+            l&apos;autre valide ou contre-propose. L&apos;organisateur peut cocher la même case
+            quand il saisit le score. Le format du tournoi ne change pas. Un score en deux sets
+            ignore la case. Le format utilisé est aussi indiqué sur chaque match dans « Mes derniers
+            matchs ».
           </li>
           <li>
             La date réelle du match est demandée en même temps (pré-remplie à aujourd&apos;hui,
@@ -454,8 +460,9 @@ export default async function AidePage() {
           L&apos;organisateur choisit aussi le <strong>format de jeu</strong> des matchs du
           tournoi — <strong>2 sets gagnants classiques</strong> (par défaut) ou{" "}
           <strong>2 sets gagnants avec super tie-break</strong> au 3e set (voir la section{" "}
-          <a href="#scores">Saisie et validation d&apos;un score</a> ci-dessus) — également
-          définitif une fois le tournoi créé.
+          <a href="#scores">Saisie et validation d&apos;un score</a> ci-dessus). Ce choix reste
+          celui du tournoi. Sur un tournoi classique, un match peut tout de même se terminer par
+          un 3e set en super tie-break, coché à la saisie du score.
         </p>
         <p>
           L&apos;organisateur indique aussi un <strong>club ou une ville de rattachement</strong>.
@@ -487,7 +494,9 @@ export default async function AidePage() {
           joués</strong>, la poule est marquée « Terminée » et son <strong>classement final</strong>{" "}
           est figé et affiché sur la page du tournoi, vainqueur en tête. Les joueurs sont départagés
           par : nombre de victoires, puis confrontation directe (en cas d&apos;égalité entre deux
-          joueurs), puis différence de sets, puis différence de jeux. Tous les joueurs de la poule
+          joueurs), puis différence de sets, puis différence de jeux. Un 3e set joué en super
+          tie-break compte 1 set et 1 jeu, pour ne pas peser plus qu&apos;un set serré. Tous les
+          joueurs de la poule
           (et l&apos;organisateur) reçoivent le classement final par email. Le vainqueur débloque
           un trophée <strong>Victoire de poule</strong> et les trois premiers un trophée{" "}
           <strong>Podium de poule</strong> — visibles sur « Mon profil », avec des paliers
