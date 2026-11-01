@@ -1,4 +1,5 @@
 import { formatElo } from "@/lib/format";
+import { ecartSetPoule } from "@/lib/score";
 import { PlayerHoverCard } from "@/components/player-hover-card";
 import { qualifiePhaseFinale } from "@/lib/tournament-seeding";
 
@@ -38,7 +39,8 @@ function rangPoule(classement: number): string {
 
 /** Différences de sets et de jeux d'un joueur sur ses matchs validés de la
  * poule — mêmes règles de lecture que cloturer_poule_si_terminee côté SQL :
- * score stocké dans l'ordre joueur1/joueur2, token illisible ignoré. Purement
+ * score stocké dans l'ordre joueur1/joueur2, token illisible ignoré. Un super
+ * tie-break (gagnant ≥ 10) compte 1 set et 1 jeu (`ecartSetPoule`). Purement
  * informatif (colonnes ±S/±J) : le classement officiel d'une poule terminée
  * reste celui persisté par la RPC, jamais recalculé ici. */
 function diffsSetsJeux(joues: PoolMatch[], userId: string): { sets: number; jeux: number } {
@@ -51,9 +53,9 @@ function diffsSetsJeux(joues: PoolMatch[], userId: string): { sets: number; jeux
       if (!paire) continue;
       const pour = Number(estJoueur1 ? paire[1] : paire[2]);
       const contre = Number(estJoueur1 ? paire[2] : paire[1]);
-      if (pour > contre) sets += 1;
-      else if (contre > pour) sets -= 1;
-      jeux += pour - contre;
+      const ecart = ecartSetPoule(pour, contre);
+      sets += ecart.sets;
+      jeux += ecart.jeux;
     }
   }
   return { sets, jeux };

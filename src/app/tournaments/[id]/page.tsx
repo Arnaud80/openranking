@@ -28,7 +28,7 @@ import { facebookLiens, formatDate, formatElo, formatPeriode, libelleContact, no
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { avecDistances } from "@/lib/distances";
 import { Avatar } from "@/components/avatar";
-import { libelleFormatJeu, scoreDuPointDeVue } from "@/lib/score";
+import { libelleFormatJeu, scoreDuPointDeVue, type FormatJeu } from "@/lib/score";
 import { libelleLieuTournoi, PHRASE_LIEU_MATCHS_TOURNOI, titreLieuTournoi } from "@/lib/lieu-tournoi";
 import { phaseFinaleModifiable } from "@/lib/phase-finale";
 import { PhaseFinaleChoix } from "@/components/phase-finale-choix";
@@ -421,7 +421,8 @@ async function saisirScoreOrganisateurAction(formData: FormData) {
       abandonParId ? String(abandonParId) : null,
       user.id,
       dateJouee ? String(dateJouee) : null,
-      messageJoueur ? String(messageJoueur) : null
+      messageJoueur ? String(messageJoueur) : null,
+      formData.get("troisieme_set_super_tie_break") === "1"
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : "Impossible d'enregistrer le score.";
@@ -478,7 +479,9 @@ export default async function TournamentDetailPage(props: {
     supabase.from("tournament_pools").select("id, nom, ordre").eq("tournament_id", params.id).order("ordre", { ascending: true }),
     supabase
       .from("matches")
-      .select("id, pool_id, round, bracket_position, statut, score_propose, vainqueur_id, joueur1_id, joueur2_id, date_jouee")
+      .select(
+        "id, pool_id, round, bracket_position, statut, score_propose, vainqueur_id, joueur1_id, joueur2_id, date_jouee, updated_at, format_jeu, abandon_par_id"
+      )
       .eq("tournament_id", params.id),
     peutVoirLienInvitation ? getInvitationLink(tournoi.id) : Promise.resolve(null),
   ]);
@@ -671,6 +674,9 @@ export default async function TournamentDetailPage(props: {
       // Toujours affiché du point de vue du vainqueur (cf. AGENTS.md,
       // convention 2026-07-30), quel que soit qui consulte le tableau.
       scorePropose: m.vainqueur_id ? scoreDuPointDeVue(m.score_propose, m.joueur1_id === m.vainqueur_id) : m.score_propose,
+      superTieBreakTiers:
+        m.format_jeu === "deux_sets_gagnants_super_tie_break" &&
+        tournoi.format_jeu !== "deux_sets_gagnants_super_tie_break",
     }));
 
   const pouleEstSoldee = (pool: (typeof poolsAffichage)[number]) => {
@@ -1213,6 +1219,7 @@ export default async function TournamentDetailPage(props: {
                       submitLabel="Saisir le score"
                       hiddenFields={{ tournament_id: tournoi.id }}
                       formatJeu={tournoi.format_jeu}
+                      exceptionSuperTieBreak={tournoi.format_jeu === "deux_sets_gagnants"}
                     />
                   </div>
                 )}
@@ -1223,21 +1230,46 @@ export default async function TournamentDetailPage(props: {
       </div>
 
       <div className="card">
-        <div className="list-heading">Matchs joués</div>
-        <div className="pool-rows">
+        <h2 className="list-heading">Matchs joués</h2>
+        <div className="section-gap">
           {matchsJoues.length === 0 && <p className="text-note">Aucun match joué pour le moment.</p>}
-          {matchsJoues.map((m: any) => (
-            <div key={m.id} className="pool-row">
-              <span>
-                <PlayerHoverCard userId={m.joueur1_id}>{nomAffiche(profils.get(m.joueur1_id))}</PlayerHoverCard> vs{" "}
-                <PlayerHoverCard userId={m.joueur2_id}>{nomAffiche(profils.get(m.joueur2_id))}</PlayerHoverCard>
-              </span>
-              <span className="when">
-                {m.vainqueur_id ? scoreDuPointDeVue(m.score_propose, m.joueur1_id === m.vainqueur_id) : m.score_propose}
-                {m.date_jouee && <> · {formatDate(m.date_jouee)}</>}
-              </span>
-            </div>
-          ))}
+          {matchsJoues.map((m: any) => {
+            const vainqueurId = m.vainqueur_id as string | null;
+            const perdantId = vainqueurId === m.joueur1_id ? m.joueur2_id : vainqueurId === m.joueur2_id ? m.joueur1_id : null;
+            const scoreAffiche = vainqueurId
+              ? scoreDuPointDeVue(m.score_propose, m.joueur1_id === vainqueurId)
+              : m.score_propose;
+            const formatMatch = (m.format_jeu ?? tournoi.format_jeu) as FormatJeu;
+            return (
+              <div key={m.id} className="card recent-match-card">
+                <div className="card-head-row">
+                  <div className="sent-name">
+                    {vainqueurId && perdantId ? (
+                      <>
+                        <PlayerHoverCard userId={vainqueurId}>{nomAffiche(profils.get(vainqueurId))}</PlayerHoverCard>
+                        {" vs "}
+                        <PlayerHoverCard userId={perdantId}>{nomAffiche(profils.get(perdantId))}</PlayerHoverCard>
+                      </>
+                    ) : (
+                      <>
+                        <PlayerHoverCard userId={m.joueur1_id}>{nomAffiche(profils.get(m.joueur1_id))}</PlayerHoverCard>
+                        {" vs "}
+                        <PlayerHoverCard userId={m.joueur2_id}>{nomAffiche(profils.get(m.joueur2_id))}</PlayerHoverCard>
+                      </>
+                    )}
+                  </div>
+                </div>
+                <div className="sent-meta">
+                  <span className="score-nowrap">{scoreAffiche}</span>
+                  {m.abandon_par_id ? " par abandon" : ""}
+                  {" · "}
+                  {formatDate(m.date_jouee ?? m.updated_at)}
+                  {" · "}
+                  {libelleFormatJeu(formatMatch)}
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>
