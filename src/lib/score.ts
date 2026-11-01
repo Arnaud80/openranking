@@ -39,6 +39,34 @@
 
 const SET_REGEX = /^(\d{1,2})-(\d{1,2})(?:\((\d{1,2})\))?$/;
 
+/** Remplace la barre oblique par un tiret (`6/4` → `6-4`) et resserre les
+ * espaces. La barre n'est acceptée qu'à la saisie : le score stocké, affiché
+ * et lu par le départage des poules reste en tirets. */
+export function canoniserScore(score: string): string {
+  return score
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((set) => set.replaceAll("/", "-"))
+    .join(" ");
+}
+
+/** Vrai quand le score canonisé comporte un 3e set. Sert à ne poser
+ * l'exception « super tie-break » que si ce set a vraiment été joué. */
+export function scoreCompteTroisSets(score: string): boolean {
+  return canoniserScore(score).split(/\s+/).filter(Boolean).length === 3;
+}
+
+/** Écart d'un set pour le départage d'une poule, du point de vue du joueur
+ * `pour` (l'autre côté est `contre`). Un super tie-break — le gagnant a au
+ * moins 10, ce qu'aucun set en jeux n'atteint — compte 1 set et 1 jeu, pas
+ * ses points. Même lecture que `cloturer_poule_si_terminee`. */
+export function ecartSetPoule(pour: number, contre: number): { sets: number; jeux: number } {
+  const sets = pour > contre ? 1 : contre > pour ? -1 : 0;
+  const jeux = Math.max(pour, contre) >= 10 ? sets : pour - contre;
+  return { sets, jeux };
+}
+
 type SetScore = { a: number; b: number };
 
 /** Les deux formats de jeu supportés (cf. en-tête de ce fichier) —
@@ -90,11 +118,11 @@ export function libelleFormatJeu(formatJeu: FormatJeu): string {
  * automatiquement du score, "inutile de le sélectionner" — les deux étaient
  * faux depuis la convention du 2026-07-31 (cf. AGENTS.md) qui impose de
  * choisir "Qui a gagné ?" *avant* de saisir le score, dans l'ordre
- * vainqueur-perdant (`.score-order-hint`, juste sous ce champ, rappelle déjà
- * ce nom dynamiquement — inutile de le répéter ici avec des noms figés). */
+ * vainqueur-perdant (le champ « Score du vainqueur » et la phrase sous le
+ * champ nomment déjà les deux joueurs — inutile de les répéter ici). */
 export function scoreFormatHelp(formatJeu: FormatJeu = FORMAT_JEU_PAR_DEFAUT): string {
   const base =
-    "Sélectionnez d'abord qui a gagné le match. Le score se saisit ensuite du point de vue du vainqueur : ses jeux d'abord, puis ceux de son adversaire, pour chaque set, séparés par un espace. Sets valides : 6-0 à 6-4, 7-5, ou 7-6 (le score du tie-break ne se saisit pas).";
+    "Sélectionnez d'abord qui a gagné le match. Le score se saisit ensuite du point de vue du vainqueur : ses jeux d'abord, puis ceux de son adversaire, pour chaque set, séparés par un espace. Sets valides : 6-0 à 6-4, 7-5, ou 7-6 (le score du tie-break ne se saisit pas). Le tiret et la barre sont acceptés (6-4 ou 6/4).";
   if (formatJeu === "deux_sets_gagnants_super_tie_break") {
     return `${base} Si un 3e set est nécessaire, c'est un super tie-break en 10 points (2 points d'écart minimum), indiqué directement en points sans parenthèses (ex. 10-6). Exemple : 6-4 3-6 10-6.`;
   }
@@ -111,9 +139,9 @@ export function scoreFormatHelp(formatJeu: FormatJeu = FORMAT_JEU_PAR_DEFAUT): s
  * il ne change pas en inversant les deux nombres qui le précèdent.
  */
 export function scoreDuPointDeVue(score: string, estPremier: boolean): string {
-  if (estPremier) return score;
-  return score
-    .trim()
+  const canon = canoniserScore(score);
+  if (estPremier) return canon;
+  return canon
     .split(/\s+/)
     .filter(Boolean)
     .map((set) => {
@@ -134,7 +162,7 @@ export function scoreDuPointDeVue(score: string, estPremier: boolean): string {
  * deux formats.
  */
 export function scoreErreur(score: string, formatJeu: FormatJeu = FORMAT_JEU_PAR_DEFAUT): string | null {
-  const sets = score.trim().split(/\s+/).filter(Boolean);
+  const sets = canoniserScore(score).split(/\s+/).filter(Boolean);
   if (sets.length < 2) {
     return "Il manque au moins un set : un match en 2 sets gagnants comporte 2 ou 3 sets.";
   }
@@ -147,7 +175,7 @@ export function scoreErreur(score: string, formatJeu: FormatJeu = FORMAT_JEU_PAR
     const set = sets[i];
     const match = SET_REGEX.exec(set);
     if (!match) {
-      return `« ${set} » n'est pas un score de set valide (format attendu : jeux-jeux, ex. 6-4).`;
+      return `« ${set} » n'est pas un score de set valide (format attendu : jeux-jeux ou jeux/jeux, ex. 6-4).`;
     }
     const a = Number(match[1]);
     const b = Number(match[2]);
@@ -166,10 +194,15 @@ export function scoreErreur(score: string, formatJeu: FormatJeu = FORMAT_JEU_PAR
       if (!superTieBreakEstValide(gagnant, perdant)) {
         return `« ${set} » n'est pas un score de super tie-break possible (10 points minimum, 2 points d'écart).`;
       }
-    } else {
-      if (!setEstValide(gagnant, perdant, tieBreak)) {
-        return `« ${set} » n'est pas un score de set possible au tennis.`;
-      }
+    } else if (
+      i === 2 &&
+      sets.length === 3 &&
+      tieBreak === null &&
+      superTieBreakEstValide(gagnant, perdant)
+    ) {
+      return `« ${set} » est un super tie-break, pas un set en jeux. Indiquez que le 3e set s'est joué en super tie-break.`;
+    } else if (!setEstValide(gagnant, perdant, tieBreak)) {
+      return `« ${set} » n'est pas un score de set possible au tennis.`;
     }
     parsedSets.push({ a, b });
   }
@@ -205,13 +238,13 @@ export function isScoreValide(score: string, formatJeu: FormatJeu = FORMAT_JEU_P
  * informatif.
  */
 export function scoreErreurAbandon(score: string): string | null {
-  const sets = score.trim().split(/\s+/).filter(Boolean);
+  const sets = canoniserScore(score).split(/\s+/).filter(Boolean);
   if (sets.length === 0) {
     return "Indiquez le score au moment de l'abandon (ex. 6-2 2-0).";
   }
   for (const set of sets) {
     if (!SET_REGEX.test(set)) {
-      return `« ${set} » n'est pas un score de set valide (format attendu : jeux-jeux, ex. 6-2).`;
+      return `« ${set} » n'est pas un score de set valide (format attendu : jeux-jeux ou jeux/jeux, ex. 6-2).`;
     }
   }
   return null;
@@ -238,8 +271,7 @@ export function vainqueurScore(
   formatJeu: FormatJeu = FORMAT_JEU_PAR_DEFAUT
 ): string | null {
   if (!isScoreValide(score, formatJeu)) return null;
-  const sets = score
-    .trim()
+  const sets = canoniserScore(score)
     .split(/\s+/)
     .filter(Boolean)
     .map((set) => {
