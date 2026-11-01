@@ -5,7 +5,9 @@ import { createPortal } from "react-dom";
 import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import {
   FORMAT_JEU_PAR_DEFAUT,
+  canoniserScore,
   libelleFormatJeu,
+  scoreCompteTroisSets,
   scoreErreur,
   scoreErreurAbandon,
   scoreFormatHelp,
@@ -82,6 +84,8 @@ export function ScoreEntryForm({
   hiddenFields,
   formatJeu = FORMAT_JEU_PAR_DEFAUT,
   formatJeuModifiable = false,
+  exceptionSuperTieBreak = false,
+  superTieBreakInitial = false,
   erreurPrealable = null,
 }: {
   /** Absent pour une invitation de non-inscrit (pas encore de ligne matches). */
@@ -103,6 +107,11 @@ export function ScoreEntryForm({
   /** Affiche un sélecteur "Format de jeu" — uniquement pertinent pour la 1ère
    * saisie de score d'un match sans tournoi (cf. `proposerScore`). */
   formatJeuModifiable?: boolean;
+  /** Tournoi en sets classiques : une case permet de saisir le 3e set en
+   * super tie-break. Le format du tournoi reste affiché. */
+  exceptionSuperTieBreak?: boolean;
+  /** Case déjà cochée (contre-proposition d'un score qui a cette exception). */
+  superTieBreakInitial?: boolean;
   /** Bloque la confirmation tant que cette raison est définie (ex. adversaire
    * pas encore choisi sur `/challenges/new-match`). Affichée seulement au
    * moment de l'envoi, pas en permanence. */
@@ -115,6 +124,7 @@ export function ScoreEntryForm({
   const [dateJouee, setDateJouee] = useState(aujourdHuiLocal);
   const [message, setMessage] = useState("");
   const [formatJeuSaisi, setFormatJeuSaisi] = useState<FormatJeu>(formatJeu);
+  const [superTieBreakCoche, setSuperTieBreakCoche] = useState(superTieBreakInitial);
   const [erreur, setErreur] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState(false);
   const [aideOuverte, setAideOuverte] = useState(false);
@@ -176,10 +186,17 @@ export function ScoreEntryForm({
   }, [aideOuverte]);
 
   const scoreTrim = score.trim();
+  const formatPourValidation: FormatJeu =
+    exceptionSuperTieBreak && superTieBreakCoche && !abandon
+      ? "deux_sets_gagnants_super_tie_break"
+      : formatJeuSaisi;
   // Un score déjà complet (2 sets gagnants valides) est incompatible avec un
   // abandon — soit c'est un match terminé normalement, soit interrompu, pas
   // les deux à la fois.
-  const scoreEstComplet = scoreErreur(scoreTrim, formatJeuSaisi) === null;
+  const scoreEstComplet = scoreErreur(scoreTrim, formatPourValidation) === null;
+  const scoreCanon = canoniserScore(scoreTrim);
+  const exceptionEnvoyee =
+    exceptionSuperTieBreak && superTieBreakCoche && !abandon && scoreCompteTroisSets(scoreCanon);
 
   const vainqueurId = abandon
     ? abandonParId
@@ -205,7 +222,7 @@ export function ScoreEntryForm({
         setErreur("Précisez qui a abandonné.");
         return;
       }
-      const raison = scoreErreurAbandon(scoreTrim);
+      const raison = scoreErreurAbandon(scoreCanon);
       if (raison) {
         setErreur(raison);
         return;
@@ -215,13 +232,13 @@ export function ScoreEntryForm({
         setErreur("Précisez qui a gagné le match.");
         return;
       }
-      const raison = scoreErreur(scoreTrim, formatJeuSaisi);
+      const raison = scoreErreur(scoreCanon, formatPourValidation);
       if (raison) {
         setErreur(raison);
         return;
       }
       const perdantId = vainqueurManuel === joueur1.id ? joueur2.id : joueur1.id;
-      if (vainqueurScore(scoreTrim, vainqueurManuel, perdantId, formatJeuSaisi) !== vainqueurManuel) {
+      if (vainqueurScore(scoreCanon, vainqueurManuel, perdantId, formatPourValidation) !== vainqueurManuel) {
         const nomVainqueur = vainqueurManuel === joueur1.id ? joueur1.nom : joueur2.nom;
         setErreur(`Le score saisi ne correspond pas à une victoire de ${nomVainqueur}.`);
         return;
@@ -341,13 +358,32 @@ export function ScoreEntryForm({
             // plus haut) — rappelé quand même pour que la saisie du score se
             // fasse en connaissance de cause. Le libellé "Format de jeu" est
             // déjà porté par le <span> ci-dessus, pas la peine de le répéter.
-            <p className="text-note">{libelleFormatJeu(formatJeuSaisi)} — fixé pour ce match.</p>
+            <p className="text-note">
+              {libelleFormatJeu(formatJeuSaisi)} — fixé pour {exceptionSuperTieBreak ? "ce tournoi" : "ce match"}.
+            </p>
           )}
         </div>
 
+        {exceptionSuperTieBreak && !abandon && (
+          <div className="field">
+            <label className="field-checkbox">
+              <input
+                type="checkbox"
+                checked={superTieBreakCoche}
+                onChange={(e) => {
+                  setSuperTieBreakCoche(e.target.checked);
+                  setErreur(null);
+                }}
+              />
+              <span>3e set joué en super tie-break</span>
+            </label>
+            <p className="text-note">D&apos;un commun accord, à la place d&apos;un set classique.</p>
+          </div>
+        )}
+
         <label className="field">
           <span>
-            Score
+            {abandon ? "Score" : "Score du vainqueur"}
             <button
               type="button"
               ref={aideBoutonRef}
@@ -363,15 +399,13 @@ export function ScoreEntryForm({
               ?
             </button>
           </span>
-          <div className="score-order-hint">
-            {vainqueur && perdant ? (
-              <>
-                {vainqueur.nom} <span className="sub">puis</span> {perdant.nom}
-              </>
-            ) : (
-              "Sélectionnez d'abord le vainqueur"
-            )}
-          </div>
+          <p className="text-note">
+            {abandon
+              ? "Score au moment de l'abandon."
+              : vainqueur && perdant
+                ? `Jeux de ${vainqueur.nom} d'abord, puis ceux de ${perdant.nom}.`
+                : "Choisissez d'abord qui a gagné : le score se saisit de son point de vue."}
+          </p>
           <input
             value={score}
             onChange={(e) => {
@@ -380,7 +414,7 @@ export function ScoreEntryForm({
               setErreur(null);
               // Le score vient de devenir complet pendant qu'"Abandon" était
               // coché : les deux sont incompatibles, on décoche.
-              if (abandon && scoreErreur(valeur.trim(), formatJeuSaisi) === null) {
+              if (abandon && scoreErreur(valeur.trim(), formatPourValidation) === null) {
                 setAbandon(false);
                 setAbandonParId(null);
               }
@@ -399,7 +433,7 @@ export function ScoreEntryForm({
               role="tooltip"
               style={{ top: aideCoords.top, left: aideCoords.left }}
             >
-              {scoreFormatHelp(formatJeuSaisi)}
+              {scoreFormatHelp(formatPourValidation)}
             </div>,
             document.body
           )}
@@ -453,10 +487,11 @@ export function ScoreEntryForm({
               <p>
                 Victoire de <strong>{vainqueur.nom}</strong> sur <strong>{perdant.nom}</strong>{" "}
                 {abandon ? (
-                  <>par abandon (<span className="score-nowrap">{scoreTrim}</span>)</>
+                  <>par abandon (<span className="score-nowrap">{scoreCanon}</span>)</>
                 ) : (
-                  <span className="score-nowrap">{scoreTrim}</span>
+                  <span className="score-nowrap">{scoreCanon}</span>
                 )}
+                {exceptionEnvoyee ? " — 3e set joué en super tie-break, d'un commun accord" : ""}
                 {" — le "}
                 {formatDate(dateJouee)}
               </p>
@@ -466,7 +501,8 @@ export function ScoreEntryForm({
                 </button>
                 <form action={action}>
                   {matchId ? <input type="hidden" name="match_id" value={matchId} /> : null}
-                  <input type="hidden" name="score" value={scoreTrim} />
+                  <input type="hidden" name="score" value={scoreCanon} />
+                  {exceptionEnvoyee && <input type="hidden" name="troisieme_set_super_tie_break" value="1" />}
                   <input type="hidden" name="vainqueur_id" value={vainqueur.id} />
                   <input type="hidden" name="date_jouee" value={dateJouee} />
                   {formatJeuModifiable && <input type="hidden" name="format_jeu" value={formatJeuSaisi} />}

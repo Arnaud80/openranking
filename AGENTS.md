@@ -903,13 +903,17 @@ recomputed. The ranking is computed **inside the security-definer RPC
 victoires, then confrontation directe (only when exactly two players are tied), then set difference,
 then game difference, then `user_id` (deterministic; sets/games are parsed from `score_propose`
 tokens, unreadable tokens — legacy pre-2026-07-29 scores, lenient abandon formats — are skipped
-rather than failing the closure). The RPC is idempotent (returns `true` only for the call that
+rather than failing the closure). A super tie-break (the winner has at least 10, which no games
+set reaches) counts as 1 set and 1 game, not its points (migration `043_super_tie_break_poule.sql`,
+same rule as `ecartSetPoule` in `src/lib/score.ts`). Already-closed pools keep their stored
+`classement_poule`. The RPC is idempotent (returns `true` only for the call that
 actually closed the pool), guarded by `est_appel_service_role()` OR organizer OR
 tournament-participant, has the 019 `revoke`/`grant` pair, and the `classement_poule` column is
 protected by the extended `trg_protege_seeding_participant` trigger (transaction-local flag
-`app.autoriser_classement_poule`) so no direct update can set it. **There is deliberately no TS
-reimplementation of the tie-break rule** — the UI and emails read the persisted ranking, the SQL
-function is the single source of truth (no ELO_INITIAL-style hand-sync pair to maintain).
+`app.autoriser_classement_poule`) so no direct update can set it. **The official order stays in
+SQL** — the UI and emails read the persisted ranking. The provisional ±S/±J columns use
+`ecartSetPoule`, which must stay in step with the SQL set/game reading (including the super
+tie-break rule).
 `src/lib/pools.ts` wraps it: `cloturerPouleSiTerminee` calls the RPC and, only when the pool was
 closed by that call, emails the final ranking to every pool participant plus the organizer (winner
 highlighted) and re-runs `awardTrophies` for **every pool participant** — `applyEloAndClose` only
@@ -931,9 +935,10 @@ badge, 🥇🥈🥉 medals, winner row highlighted (`.pool-standings-row--winner
 shows a "Tournoi terminé" banner with each pool's winner once **all** pools are closed. The
 standings table also shows **±S/±J columns** (set and game differences, added 2026-09-06 so the
 tie-break is visible) — `diffsSetsJeux` in `tournament-pools.tsx` parses `score_propose` tokens
-with the same reading rules as the SQL (joueur1-first order, unreadable tokens skipped), but this
-is **display only** and a secondary key of the *provisional* in-progress sort: a finished pool's
-order still comes exclusively from the persisted `classement_poule`, never re-derived in TS.
+with the same reading rules as the SQL (`ecartSetPoule`: joueur1-first order, unreadable tokens
+skipped, a super tie-break counts as 1 set and 1 game), but this is **display only** and a
+secondary key of the *provisional* in-progress sort: a finished pool's order still comes
+exclusively from the persisted `classement_poule`, never re-derived in TS.
 
 **Phase finale** (migration `040_phase_finale_poules.sql`, assouplie par `042_phase_finale_modifiable.sql`): at pool-tournament creation the organizer chooses a knockout stage (`tournaments.phase_finale`). New rows default to true (direct elimination); tournaments created before 042 keep the value already stored (the column was added with default false). The organizer can still change it from the edit panel on `/tournaments/[id]` (`modifierPhaseFinale`) until every pool is finished — each pool has at least one match and every one of those matches is `valide`, `valide_auto` or `annule` — or until a bracket match exists. `trg_protege_phase_finale_tournoi` enforces that (service_role still bypasses); the same predicate is `phaseFinaleModifiable` in `src/lib/phase-finale.ts`. Qualification uses each pool's ranked headcount (players with `classement_poule`): 3 or fewer, only 1st; 4 or 5, the top 2. When every pool is settled (ranked, or every match cancelled), `tenterPhaseFinale` in `pools.ts` builds the bracket with the pure `tiragePhaseFinale` (`tournament-seeding.ts`, unit-tested): deterministic, the two qualifiers of one pool sit in opposite halves, byes go to the best-ranked 1sts in each half, and a first-round match is a 1st against a 2nd from another pool when both exist. A single pool of 4 or 5 is just their final. Fewer than two qualifiers produces no matches; the tournament page says so. Persistence is `generer_phase_finale`, executable by `service_role` only: it recomputes the qualifier set and rejects any other set, or a first-round same-pool pairing when more than two players qualify. Following rounds still come from `advance_tournament_bracket`. Called best-effort after a pool closure and again by `runPoolClosureBatch` for any opted-in tournament that has no bracket yet (`dryRun` logs and does not write or email). Qualifiers and the organizer get "La phase finale est lancée". Same score path and ELO as other tournament matches. Pool trophies are unchanged. On the page, a finished pool badges "Qualifié", and the bracket reuses `TournamentBracket`.
 
@@ -1289,10 +1294,12 @@ reason as `.player-card-popover`/`.modal-card`, cf. below: `.page`'s `rise` anim
 "jeux de {nomA} puis jeux de {nomB}" entry order, and claimed the winner was "déterminé
 automatiquement à partir du score, inutile de le sélectionner" — both predated the 2026-07-31
 "Qui a gagné ?" convention (cf. below) and directly contradicted the mandatory winner toggle and the
-dynamic `.score-order-hint` shown on the very same form. `scoreFormatHelp()` no longer takes player
-names — it states the vainqueur-perdant rule generically, since `.score-order-hint` already shows
-the actual names dynamically right below it. **When this help text needs touching again, keep it in
-sync with the current entry rule** — the whole point of this fix is that it had silently drifted.
+dynamic hint shown on the very same form. `scoreFormatHelp()` no longer takes player
+names — it states the vainqueur-perdant rule generically. The field is labeled « Score du vainqueur »
+and a `.text-note` names the two players (« Jeux de {vainqueur} d'abord, puis ceux de {perdant}. »).
+A slash is accepted as well as a hyphen and canonicalized to a hyphen before validation
+(`canoniserScore`). **When this help text needs touching again, keep it in sync with the current
+entry rule** — the whole point of this fix is that it had silently drifted.
 **The winner is always derived from the score itself, never presumed** (`vainqueurScore(score,
 joueurAId, joueurBId)`, also in `score.ts`) — fixed 2026-07-29, replacing a design flaw where whoever
 submitted a score (self-entry, counter-propose) or was picked via a manual winner toggle (organizer
@@ -1323,15 +1330,21 @@ selector on:
   classic for every tournament, including every one that already existed in preprod/prod before
   migration 024, via the column's `not null default 'deux_sets_gagnants'` (same backfill-by-default
   mechanism as `tournaments.mixite`, migration 018 — no separate backfill statement needed).
+  On a classic tournament, the score form offers one extra checkbox, « 3e set joué en super
+  tie-break »: the two players (or the organizer, when they enter the score) record that the
+  deciding set was a super tie-break. The tournament format does not change. The flag is a boolean
+  (`troisieme_set_super_tie_break`), honored only when the tournament is classic, and
+  `matches.format_jeu` is set to `deux_sets_gagnants_super_tie_break` only when the stored score
+  actually has a 3rd set. A counter-proposal can check or clear it. A 2-set score ignores the box.
+  The proposal email says so. A slash is accepted at entry (`6/4`) and stored as a hyphen.
 - **Matches with no tournament** (challenge-born, or declared via `declarerMatchNonPlanifie` — no
   creation-time step exists for either): the format is chosen on `ScoreEntryForm` at the *first* score
   entry ("Mes matchs à jouer" → `proposerScore`), via the `formatJeuModifiable` prop (a "Format de
   jeu" pill toggle, defaulting to classic) — sent as the `format_jeu` form field and persisted to the
-  new nullable `matches.format_jeu` (migration 025; `null` means "not chosen yet", or "irrelevant,
-  it's a tournament match"). Once set, it's **locked for that match**: `contreProposer` reads
-  `matches.format_jeu` but never rewrites it (`ScoreEntryForm`'s counter-proposal call site passes
-  `formatJeuModifiable={false}`, no toggle rendered), same "fixed after first choice" posture as a
-  tournament's. `declarerMatchNonPlanifie`/`createChallenge`/`acceptChallenge` don't collect a format
+  nullable `matches.format_jeu` (migration 025; `null` means "not chosen yet"). Once set, it's
+  **locked for that match**: `contreProposer` reads `matches.format_jeu` but never rewrites it
+  (`ScoreEntryForm`'s counter-proposal call site passes `formatJeuModifiable={false}`, no toggle
+  rendered). `declarerMatchNonPlanifie`/`createChallenge`/`acceptChallenge` don't collect a format
   at all — there's no format-agnostic step to attach it to before a score exists.
 
 **Tie-break score dropped from set entry** (changed 2026-09-12, same day): a normal set at 7-6/6-7
@@ -1350,18 +1363,14 @@ entered as a plain points score with no parentheses (e.g. `10-6`, cf. "Two game 
 there was nothing to drop there — it's the actual deciding set's score, not a supplementary detail
 on top of a regular set.
 
-`formatJeuDuMatch(supabase, tournamentId, matchFormatJeu)` (`matches.ts`, private) is the single place
-that resolves a match's format: the tournament's `format_jeu` if `tournament_id` is set (ignoring
-`matchFormatJeu` entirely — a tournament's format isn't renegotiated match by match), else
-`matchFormatJeu` (`matches.format_jeu`, or the client's freshly-chosen value on the very first
-`proposerScore` call before the column is written) if set, else the default. Called by
-`proposerScore` (resolves from the client's choice, then writes it to `matches.format_jeu` — `null`
-for a tournament match, since that column is never the source of truth there), `contreProposer` (reads
-the already-stored `matches.format_jeu`, writes nothing), `saisirScoreOrganisateur` (tournament-only,
-`matchFormatJeu` always ignored in practice), and `validerScore`/`relancerOuValiderAuto` (read the
-stored value to recompute the winner before the match is finalized) — every one of these previously
-called `scoreErreur`/`vainqueurScore` with the implicit classic-only default, which would have wrongly
-rejected a legal super-tie-break score once either format-choosing path could produce one.
+`formatJeuDuMatch(supabase, tournamentId, matchFormatJeu)` (`matches.ts`, private) resolves the
+format already stored on a match: `matches.format_jeu` when set (a non-tournament choice, or a
+tournament 3rd-set exception), else the tournament's `format_jeu`, else the default. Validation and
+auto-validation use it, so a stored `10-8` is not re-read as a games set. A new entry goes through
+`formatPourSaisie` instead: the client's format only applies outside a tournament; on a tournament
+the only accepted override is the boolean above. `contreProposer` rewrites `matches.format_jeu` for
+a tournament match (set or cleared with the new score) and still leaves a non-tournament format
+untouched.
 
 **Once a match is terminal** (`matches.vainqueur_id` set), display never recomputes the *winner* from
 the score — it reads `vainqueur_id` directly and only reorders the stored score via

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  canoniserScore,
+  ecartSetPoule,
   isScoreValide,
+  scoreCompteTroisSets,
   scoreDuPointDeVue,
   scoreErreur,
   scoreErreurAbandon,
@@ -53,8 +56,9 @@ describe("isScoreValide", () => {
     expect(isScoreValide("j'ai gagné facile")).toBe(false);
   });
 
-  it("refuse un séparateur de set incorrect", () => {
-    expect(isScoreValide("6/4 6/3")).toBe(false);
+  it("accepte une barre à la place du tiret, y compris mélangée", () => {
+    expect(isScoreValide("6/4 6/3")).toBe(true);
+    expect(isScoreValide("6/4 3-6 7/5")).toBe(true);
   });
 
   it("refuse plus de 3 sets", () => {
@@ -215,7 +219,25 @@ describe("scoreErreur — format super tie-break", () => {
   });
 
   it("le format par défaut refuse un 3e set écrit en points façon super tie-break", () => {
-    expect(scoreErreur("6-4 3-6 10-6")).toMatch(/n'est pas un score de set possible/);
+    expect(scoreErreur("6-4 3-6 10-6")).toMatch(/super tie-break/);
+    expect(scoreErreur("6/4 3/6 10/8")).toMatch(/super tie-break/);
+  });
+
+  it("canonise la barre en tiret avant de stocker ou d'inverser", () => {
+    expect(canoniserScore("  6/4  3/6 10/8 ")).toBe("6-4 3-6 10-8");
+    expect(scoreDuPointDeVue("6/4 3/6", false)).toBe("4-6 6-3");
+    expect(scoreCompteTroisSets("6/4 6/3")).toBe(false);
+    expect(scoreCompteTroisSets("6/4 3-6 10/8")).toBe(true);
+    expect(scoreErreurAbandon("6/2 2/0")).toBeNull();
+    expect(scoreErreur("6/4 3/6 10/8", SUPER_TIE_BREAK)).toBeNull();
+  });
+
+  it("compte un super tie-break comme 1 set et 1 jeu dans une poule", () => {
+    expect(ecartSetPoule(6, 4)).toEqual({ sets: 1, jeux: 2 });
+    expect(ecartSetPoule(6, 7)).toEqual({ sets: -1, jeux: -1 });
+    expect(ecartSetPoule(10, 0)).toEqual({ sets: 1, jeux: 1 });
+    expect(ecartSetPoule(8, 10)).toEqual({ sets: -1, jeux: -1 });
+    expect(ecartSetPoule(7, 6)).toEqual({ sets: 1, jeux: 1 });
   });
 });
 
