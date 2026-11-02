@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { computeNewRatings, deltaDepuisHistorique, derniersPointsParProfil, expectedScore, kFactorFor } from "./elo";
+import {
+  computeNewRatings,
+  deltaDepuisHistorique,
+  derniersPointsParProfil,
+  expectedScore,
+  kFactorFor,
+  meilleurEloConnu,
+  serieCourbeElo,
+} from "./elo";
 
 describe("expectedScore", () => {
   it("retourne 0.5 pour deux joueurs de même niveau", () => {
@@ -78,6 +86,35 @@ describe("deltaDepuisHistorique", () => {
 
   it("retombe sur les deux derniers points si la cote d'avant manque", () => {
     expect(deltaDepuisHistorique([{ elo: 1100 }, { elo: 1116 }])).toBe(16);
+  });
+});
+
+describe("serieCourbeElo", () => {
+  it("commence par la cote d'avant le plus ancien match", () => {
+    expect(
+      serieCourbeElo([
+        { elo: 1110, eloAvant: 1100 },
+        { elo: 1096, eloAvant: 1110 },
+        { elo: 1118, eloAvant: 1096 },
+      ])
+    ).toEqual([1100, 1110, 1096, 1118]);
+  });
+
+  it("affiche la cote initiale et le premier match dès deux sommets", () => {
+    expect(serieCourbeElo([{ elo: 1118, eloAvant: 1100 }])).toEqual([1100, 1118]);
+  });
+
+  it("omet le point de départ quand la cote d'avant manque", () => {
+    expect(serieCourbeElo([{ elo: 1110 }, { elo: 1118, eloAvant: 1110 }])).toEqual([1110, 1118]);
+    expect(serieCourbeElo([])).toEqual([]);
+  });
+});
+
+describe("meilleurEloConnu", () => {
+  it("retient le plus haut entre la cote actuelle et l'historique", () => {
+    expect(meilleurEloConnu(1118, 1204, 1100)).toBe(1204);
+    expect(meilleurEloConnu(1118, 1090, 1150)).toBe(1150);
+    expect(meilleurEloConnu(1118, null, null)).toBe(1118);
   });
 });
 
