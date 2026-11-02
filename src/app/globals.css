@@ -868,6 +868,9 @@ input[autocomplete="postal-code"]:-webkit-autofill {
   gap: 14px;
   margin-bottom: 36px;
 }
+.stats-grid--quatre {
+  grid-template-columns: repeat(4, 1fr);
+}
 .stat-tile {
   text-align: center;
 }
@@ -877,8 +880,18 @@ input[autocomplete="postal-code"]:-webkit-autofill {
   line-height: 1;
   font-feature-settings: "tnum";
 }
+.stat-value--score {
+  font-size: 22px;
+  line-height: 1.15;
+}
 .stat-label {
   margin-top: 6px;
+}
+.stat-label--match {
+  letter-spacing: 0;
+  text-transform: none;
+  font-weight: 600;
+  line-height: 1.35;
 }
 
 /* ---------- Accueil : rangée héros ---------- */
@@ -936,9 +949,15 @@ input[autocomplete="postal-code"]:-webkit-autofill {
   padding: 4px 10px;
   border-radius: 999px;
 }
-.elo-spark {
+.elo-spark-wrap {
+  position: relative;
   width: 100%;
   height: 52px;
+}
+.elo-spark {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 .elo-meta {
   display: flex;
@@ -1676,7 +1695,8 @@ details.counter form {
   .tournament-grid {
     grid-template-columns: 1fr;
   }
-  .stats-grid {
+  .stats-grid,
+  .stats-grid.stats-grid--quatre {
     grid-template-columns: repeat(2, 1fr);
   }
   .challenge-received {

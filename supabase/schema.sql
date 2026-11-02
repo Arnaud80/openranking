@@ -805,7 +805,7 @@ create policy "Historique ELO lisible publiquement"
   on public.elo_history for select
   using (true);
 
--- Derniers points de chaque profil (delta = 2, courbe d'accueil = 12).
+-- Derniers points de chaque profil (delta = 2, courbe d'accueil = 24 matchs).
 -- security invoker : elo_history est déjà lisible par tous, la fonction ne
 -- fait que borner le volume. Plafond 500 profils / 24 points.
 create or replace function public.derniers_points_elo(p_profile_ids uuid[], p_limite integer default 2)

@@ -529,6 +529,16 @@ validation delay) rather than hardcoding them:
   The homepage "Mes défis" card lists **both** received challenges (accept/refuse in one click) and
   sent ones still awaiting a reply; before 2026-09-06 only a single received challenge was shown and
   sent ones were visible as a bare slot count.
+  **Homepage counters** (`.stats-grid`, above the card grid) depend on the session. A logged-in
+  player sees their own record: victories, defeats, win percentage (rounded; `valide` /
+  `valide_auto` only, same filter as `/challenges`), matches played (`nb_matchs_joues`), and best
+  ELO — the highest of the current rating, `elo_history.elo_rating` and `elo_history.elo_avant`
+  over the whole career, with the federal-ranking tooltip used on every other ELO. An anonymous
+  visitor sees site-wide figures: active players (`count_active_players`), validated matches,
+  tournaments created (public and private), and the latest validated match, labeled
+  « Dernière rencontre » (winner-first score, both names). `.stats-grid--quatre` is that four-column row. Under 900px both variants are two
+  columns; the media rule must name the modifier, or the four-column declaration wins on mobile
+  (same trap as `.hero-grid`).
   **The homepage is one grid, not two** (reworked 2026-09-06): `.main-grid` holds a `.main-col`
   (the `.hero-grid` pair — Mon ELO + Prochaines rencontres — then the `.ranking-card`) and the
   existing `.side-col` (Mes défis, Tournois, Un classement transparent). Before this, the three top
@@ -964,7 +974,7 @@ keeps "—".
 
 **Lecture bornée de l'historique** (migration `037_index_et_historique_elo.sql`) : le classement
 n'a besoin que des 2 derniers points (`elo_avant` du dernier, sinon l'écart avec le précédent) et
-la courbe d'accueil des 12 derniers. `derniers_points_elo(uuid[], int)` est `security invoker`
+la courbe d'accueil des 24 derniers matchs. Le premier sommet est la cote d'avant le plus ancien de ces matchs (l'ELO initial tant que la carrière tient dans la fenêtre), puis la cote après chaque match. La courbe s'affiche dès deux sommets. `derniers_points_elo(uuid[], int)` est `security invoker`
 (la table est déjà lisible publiquement), plafonnée à 500 profils et 24 points, et renvoie les
 points du plus ancien au plus récent dans cette fenêtre. `lireHistoriqueElo` l'appelle et, si la
 fonction n'est pas encore déployée, relit `elo_history` puis tronque. La même migration indexe
