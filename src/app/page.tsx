@@ -5,7 +5,8 @@ import { createClient, utilisateurCourant } from "@/lib/supabase/server";
 import { fenetreClassement, getProximite, lireHistoriqueElo, lireRangClassement } from "@/lib/classement";
 import { hrefClassement, lirePage, nbPages, offsetCentre, TAILLE_PAGE_ACCUEIL, tranche } from "@/lib/classement-page";
 import { PaginationClassement } from "@/components/pagination-classement";
-import { deltaDepuisHistorique } from "@/lib/elo";
+import { deltaDepuisHistorique, LIMITE_COURBE_ELO, meilleurEloConnu, serieCourbeElo } from "@/lib/elo";
+import { scoreDuPointDeVue } from "@/lib/score";
 import { RankingTable } from "@/components/ranking-table";
 import { FiltresRayon } from "@/components/filtres-rayon";
 import { rayonKm } from "@/lib/geo";
@@ -27,20 +28,26 @@ import {
 
 export const metadata = canonique("/");
 
-/** Polyline de l'historique ELO, projetée dans le viewBox 200×60 du design. */
-function sparklinePoints(values: number[]): string {
-  const w = 200;
-  const h = 60;
-  const pad = 4;
+const SPARK_W = 200;
+const SPARK_H = 60;
+const SPARK_PAD = 4;
+
+/** Sommets de la courbe, dans le viewBox 200×60. L'abscisse est répartie
+ * sur toute la largeur, l'ordonnée sur l'écart min/max de la série. */
+function coordsCourbe(values: number[]): { x: number; y: number }[] {
   const min = Math.min(...values);
   const max = Math.max(...values);
   const span = max - min || 1;
-  return values
-    .map((v, i) => {
-      const x = values.length === 1 ? w / 2 : (i / (values.length - 1)) * w;
-      const y = h - pad - ((v - min) / span) * (h - 2 * pad);
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
+  return values.map((v, i) => {
+    const x = values.length === 1 ? SPARK_W / 2 : (i / (values.length - 1)) * SPARK_W;
+    const y = SPARK_H - SPARK_PAD - ((v - min) / span) * (SPARK_H - 2 * SPARK_PAD);
+    return { x, y };
+  });
+}
+
+function sparklinePoints(values: number[]): string {
+  return coordsCourbe(values)
+    .map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`)
     .join(" ");
 }
 
@@ -154,14 +161,46 @@ async function chargerAccueilPersonnel(userId: string) {
   const rencontres = matchs.data ?? [];
   const matchsEnValidation = enValidation.data ?? [];
   const p = profil.data;
-  const [monPoints, profils] = await Promise.all([
-    p ? lireHistoriqueElo(supabase, [p.id], 12) : Promise.resolve([]),
+  const [monPoints, profils, victoiresRes, defaitesRes, maxApres, maxAvant] = await Promise.all([
+    p ? lireHistoriqueElo(supabase, [p.id], LIMITE_COURBE_ELO) : Promise.resolve([]),
     getPublicProfiles([
       ...defisRecus.map((c) => c.challenger_id),
       ...defisEnvoyes.map((c) => c.opponent_id),
       ...rencontres.flatMap((m) => [m.joueur1_id, m.joueur2_id]),
       ...matchsEnValidation.flatMap((m) => [m.joueur1_id, m.joueur2_id]),
     ]),
+    supabase
+      .from("matches")
+      .select("id", { count: "exact", head: true })
+      .or(`joueur1_id.eq.${userId},joueur2_id.eq.${userId}`)
+      .in("statut", ["valide", "valide_auto"])
+      .eq("vainqueur_id", userId),
+    supabase
+      .from("matches")
+      .select("id", { count: "exact", head: true })
+      .or(`joueur1_id.eq.${userId},joueur2_id.eq.${userId}`)
+      .in("statut", ["valide", "valide_auto"])
+      .not("vainqueur_id", "is", null)
+      .neq("vainqueur_id", userId),
+    p
+      ? supabase
+          .from("elo_history")
+          .select("elo_rating")
+          .eq("sport_profile_id", p.id)
+          .order("elo_rating", { ascending: false })
+          .limit(1)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+    p
+      ? supabase
+          .from("elo_history")
+          .select("elo_avant")
+          .eq("sport_profile_id", p.id)
+          .not("elo_avant", "is", null)
+          .order("elo_avant", { ascending: false })
+          .limit(1)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
   ]);
 
   return {
@@ -177,12 +216,72 @@ async function chargerAccueilPersonnel(userId: string) {
         }
       : null,
     monPoints,
+    victoires: victoiresRes.count ?? 0,
+    defaites: defaitesRes.count ?? 0,
+    meilleurElo: p
+      ? meilleurEloConnu(
+          Number(p.elo_rating),
+          maxApres.data?.elo_rating == null ? null : Number(maxApres.data.elo_rating),
+          maxAvant.data?.elo_avant == null ? null : Number(maxAvant.data.elo_avant)
+        )
+      : null,
     defisEnvoyes,
     defisRecus,
     rencontres,
     matchsEnValidation,
     propositionsMatch: propsMatch.data ?? [],
     profils,
+  };
+}
+
+type DernierMatchPublic = {
+  score: string;
+  vainqueurId: string;
+  perdantId: string;
+  nomVainqueur: string;
+  nomPerdant: string;
+  abandon: boolean;
+};
+
+/** Compteurs du site, visiteur non connecté. Le dernier match validé est
+ * lu dans `matches` (table publique) ; les noms passent par
+ * `get_public_profiles`. */
+async function chargerCompteursPublics(supabase: Awaited<ReturnType<typeof createClient>>) {
+  const [joueurs, matchs, tournois, dernier] = await Promise.all([
+    supabase.rpc("count_active_players", { p_sport: "tennis" }),
+    supabase.from("matches").select("id", { count: "exact", head: true }).in("statut", ["valide", "valide_auto"]),
+    supabase.from("tournaments").select("id", { count: "exact", head: true }).eq("sport", "tennis"),
+    supabase
+      .from("matches")
+      .select("joueur1_id, joueur2_id, score_propose, vainqueur_id, abandon_par_id")
+      .in("statut", ["valide", "valide_auto"])
+      .not("vainqueur_id", "is", null)
+      .not("score_propose", "is", null)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
+
+  const ligne = dernier.data;
+  let dernierMatch: DernierMatchPublic | null = null;
+  if (ligne?.score_propose && ligne.vainqueur_id && ligne.joueur1_id && ligne.joueur2_id) {
+    const perdantId = ligne.vainqueur_id === ligne.joueur1_id ? ligne.joueur2_id : ligne.joueur1_id;
+    const noms = await getPublicProfiles([ligne.vainqueur_id, perdantId]);
+    dernierMatch = {
+      score: scoreDuPointDeVue(ligne.score_propose, ligne.joueur1_id === ligne.vainqueur_id),
+      vainqueurId: ligne.vainqueur_id,
+      perdantId,
+      nomVainqueur: nomAffiche(noms.get(ligne.vainqueur_id)),
+      nomPerdant: nomAffiche(noms.get(perdantId)),
+      abandon: ligne.abandon_par_id != null,
+    };
+  }
+
+  return {
+    joueurs: Number(joueurs.data ?? 0),
+    matchs: matchs.count ?? 0,
+    tournois: tournois.count ?? 0,
+    dernierMatch,
   };
 }
 
@@ -240,27 +339,13 @@ export default async function HomePage(props: {
     return query;
   });
 
-  const [monRang, perso, classement, proximite, tournoisRes, compteurs] = await Promise.all([
+  const [monRang, perso, classement, proximite, tournoisRes, compteursPublics] = await Promise.all([
     rangPromise,
     persoPromise,
     fenetrePromise,
     proximitePromise,
     tournoisPromise,
-    Promise.all([
-      supabase.rpc("count_active_players", { p_sport: "tennis" }),
-      supabase
-        .from("challenges")
-        .select("id", { count: "exact", head: true })
-        .eq("sport", "tennis")
-        .eq("statut", "accepted"),
-      supabase
-        .from("challenges")
-        .select("id", { count: "exact", head: true })
-        .eq("sport", "tennis")
-        .eq("statut", "pending"),
-      supabase.from("tournaments").select("id", { count: "exact", head: true }).eq("sport", "tennis").eq("type", "ouvert"),
-      supabase.from("tournaments").select("id", { count: "exact", head: true }).eq("sport", "tennis").eq("type", "prive"),
-    ]),
+    user ? Promise.resolve(null) : chargerCompteursPublics(supabase),
   ]);
 
   if (classement && page != null && page > nbPages(classement.total, TAILLE_PAGE_ACCUEIL)) {
@@ -280,7 +365,11 @@ export default async function HomePage(props: {
   const profilIncomplet = perso?.profilIncomplet ?? false;
   const monProfil = perso?.monProfil ?? null;
   const monPoints = perso?.monPoints ?? [];
-  const monHisto = monPoints.map((point) => point.elo);
+  const monHisto = serieCourbeElo(monPoints);
+  const victoires = perso?.victoires ?? 0;
+  const defaites = perso?.defaites ?? 0;
+  const matchsTermines = victoires + defaites;
+  const pctVictoire = matchsTermines > 0 ? Math.round((victoires / matchsTermines) * 100) : 0;
   const defisEnvoyes = perso?.defisEnvoyes ?? [];
   const defisRecus = perso?.defisRecus ?? [];
   const rencontres = perso?.rencontres ?? [];
@@ -289,13 +378,6 @@ export default async function HomePage(props: {
   const profils = perso?.profils ?? new Map();
   const monClassementFederal = perso?.monClassementFederal ?? null;
   const { data: tournois } = tournoisRes;
-  const [
-    { data: joueursCount },
-    { count: defisRealisesCount },
-    { count: defisEnCoursCount },
-    { count: tournoisPublicsCount },
-    { count: tournoisPrivesCount },
-  ] = compteurs;
 
   const monDelta = deltaDepuisHistorique(monPoints);
 
@@ -345,28 +427,80 @@ export default async function HomePage(props: {
         </div>
       )}
 
-      <div className="stats-grid">
-        <div className="stat-tile">
-          <div className="stat-value">{joueursCount ?? 0}</div>
-          <div className="eyebrow stat-label">Joueurs OpenRanking</div>
+      {user ? (
+        <div className="stats-grid">
+          <div className="stat-tile">
+            <div className="stat-value" style={{ color: "var(--up)" }}>
+              {victoires}
+            </div>
+            <div className="eyebrow stat-label">Victoire{victoires > 1 ? "s" : ""}</div>
+          </div>
+          <div className="stat-tile">
+            <div className="stat-value" style={{ color: "var(--down)" }}>
+              {defaites}
+            </div>
+            <div className="eyebrow stat-label">Défaite{defaites > 1 ? "s" : ""}</div>
+          </div>
+          <div className="stat-tile">
+            <div className="stat-value">{pctVictoire}%</div>
+            <div className="eyebrow stat-label">de victoires</div>
+          </div>
+          <div className="stat-tile">
+            <div className="stat-value">{monProfil?.matchs ?? 0}</div>
+            <div className="eyebrow stat-label">Match{(monProfil?.matchs ?? 0) > 1 ? "s" : ""} joué{(monProfil?.matchs ?? 0) > 1 ? "s" : ""}</div>
+          </div>
+          <div className="stat-tile">
+            <div
+              className="stat-value"
+              title={
+                perso?.meilleurElo != null && monClassementFederal
+                  ? `Classement fédéral : ${monClassementFederal}`
+                  : undefined
+              }
+            >
+              {perso?.meilleurElo != null ? formatElo(perso.meilleurElo) : "—"}
+            </div>
+            <div className="eyebrow stat-label">Meilleur ELO</div>
+          </div>
         </div>
-        <div className="stat-tile">
-          <div className="stat-value">{defisRealisesCount ?? 0}</div>
-          <div className="eyebrow stat-label">Défis réalisés</div>
+      ) : (
+        <div className="stats-grid stats-grid--quatre">
+          <div className="stat-tile">
+            <div className="stat-value">{compteursPublics?.joueurs ?? 0}</div>
+            <div className="eyebrow stat-label">Joueurs OpenRanking</div>
+          </div>
+          <div className="stat-tile">
+            <div className="stat-value">{compteursPublics?.matchs ?? 0}</div>
+            <div className="eyebrow stat-label">Matchs joués</div>
+          </div>
+          <div className="stat-tile">
+            <div className="stat-value">{compteursPublics?.tournois ?? 0}</div>
+            <div className="eyebrow stat-label">Tournois créés</div>
+          </div>
+          <div className="stat-tile">
+            {compteursPublics?.dernierMatch ? (
+              <div className="stat-value stat-value--score">
+                <span className="score-nowrap">{compteursPublics.dernierMatch.score}</span>
+              </div>
+            ) : (
+              <div className="stat-value">—</div>
+            )}
+            <div className="eyebrow stat-label">Dernière rencontre</div>
+            {compteursPublics?.dernierMatch && (
+              <div className="stat-label stat-label--match">
+                <PlayerHoverCard userId={compteursPublics.dernierMatch.vainqueurId}>
+                  {compteursPublics.dernierMatch.nomVainqueur}
+                </PlayerHoverCard>
+                {" bat "}
+                <PlayerHoverCard userId={compteursPublics.dernierMatch.perdantId}>
+                  {compteursPublics.dernierMatch.nomPerdant}
+                </PlayerHoverCard>
+                {compteursPublics.dernierMatch.abandon ? " par abandon" : ""}
+              </div>
+            )}
+          </div>
         </div>
-        <div className="stat-tile">
-          <div className="stat-value">{defisEnCoursCount ?? 0}</div>
-          <div className="eyebrow stat-label">Défis en cours</div>
-        </div>
-        <div className="stat-tile">
-          <div className="stat-value">{tournoisPublicsCount ?? 0}</div>
-          <div className="eyebrow stat-label">Tournois publics</div>
-        </div>
-        <div className="stat-tile">
-          <div className="stat-value">{tournoisPrivesCount ?? 0}</div>
-          <div className="eyebrow stat-label">Tournois privés</div>
-        </div>
-      </div>
+      )}
 
       {/* Une seule grille : colonne principale (ELO + prochaines rencontres,
           puis le classement public) et colonne latérale (défis, tournois,
@@ -399,16 +533,18 @@ export default async function HomePage(props: {
                       )}
                     </div>
                     {monHisto.length >= 2 && (
-                      <svg className="elo-spark" viewBox="0 0 200 60" preserveAspectRatio="none">
-                        <polyline
-                          points={sparklinePoints(monHisto)}
-                          fill="none"
-                          stroke="var(--accent)"
-                          strokeWidth="2.5"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
+                      <div className="elo-spark-wrap">
+                        <svg className="elo-spark" viewBox="0 0 200 60" preserveAspectRatio="none" aria-hidden="true">
+                          <polyline
+                            points={sparklinePoints(monHisto)}
+                            fill="none"
+                            stroke="var(--accent)"
+                            strokeWidth="2.5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                      </div>
                     )}
                     <div className="elo-meta">
                       {monRang && <span>{monRang === 1 ? "1ᵉʳ" : `${monRang}ᵉ`} national</span>}
