@@ -76,6 +76,31 @@ export type PointHistoriqueElo = {
   eloAvant?: number | null;
 };
 
+/** Autant de matchs que le plafond de `derniers_points_elo`. */
+export const LIMITE_COURBE_ELO = 24;
+
+/**
+ * Sommets de la courbe d'accueil, du plus ancien au plus récent.
+ * L'entrée est déjà la fenêtre des derniers matchs (un point = un match
+ * validé). La cote d'avant le plus ancien est le premier sommet : l'ELO
+ * initial tant que la carrière tient dans la fenêtre. Sans elle, seulement
+ * les cotes d'après.
+ */
+export function serieCourbeElo(points: PointHistoriqueElo[]): number[] {
+  if (points.length === 0) return [];
+  const apres = points.map((point) => point.elo);
+  const depart = points[0].eloAvant;
+  return depart == null ? apres : [depart, ...apres];
+}
+
+/**
+ * Plus haute cote connue : la cote actuelle, ou un sommet d'historique
+ * (après un match, ou juste avant).
+ */
+export function meilleurEloConnu(actuel: number, plusHautApres: number | null, plusHautAvant: number | null): number {
+  return Math.max(actuel, plusHautApres ?? Number.NEGATIVE_INFINITY, plusHautAvant ?? Number.NEGATIVE_INFINITY);
+}
+
 /**
  * Écart du dernier match validé. `eloAvant` du dernier point est la source
  * (présent dès le premier match une fois la colonne renseignée). Sans elle,
