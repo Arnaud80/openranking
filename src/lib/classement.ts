@@ -69,7 +69,7 @@ function pointsDepuisLignes(
 
 /**
  * Historique borné. `limite` ne garde que les derniers points de chaque
- * profil (2 suffisent au delta du classement, 12 à la courbe d'accueil) :
+ * profil (2 suffisent au delta du classement, 24 à la courbe d'accueil) :
  * la RPC `derniers_points_elo` évite de rapatrier toute la carrière.
  * Sans la fonction (migration pas encore appliquée), on relit la table
  * et on tronque ici.
