@@ -652,7 +652,7 @@ export default async function ChallengesPage(props: {
         })}
       </div>
 
-      <h2 className="list-heading">Mes matchs à jouer</h2>
+      <h2 id="matchs-a-jouer" className="list-heading">Mes matchs à jouer</h2>
       <div className="section-gap">
         {(aJouer ?? []).length === 0 && <p className="text-note">Aucun match à jouer pour le moment.</p>}
         {(aJouer ?? []).map((m: any) => {
