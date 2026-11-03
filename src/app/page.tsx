@@ -604,6 +604,9 @@ export default async function HomePage(props: {
                               "À confirmer"
                             )}
                           </div>
+                          <div className="meet-meta">
+                            <Link href="/challenges#matchs-a-jouer">Saisir le score →</Link>
+                          </div>
                         </div>
                       </div>
                     );
@@ -832,7 +835,7 @@ export default async function HomePage(props: {
                             <PlayerHoverCard userId={adversaireId}>{prenomAdversaire}</PlayerHoverCard>
                           </div>
                           <div className="expiry">
-                            <Link href="/challenges">Saisir le score →</Link>
+                            <Link href="/challenges#matchs-a-jouer">Saisir le score →</Link>
                           </div>
                         </div>
                         <AnnulerDefiAccepteButton
