@@ -478,6 +478,9 @@ main > div:not(.page) {
   text-transform: uppercase;
   color: var(--text-3);
 }
+#matchs-a-jouer {
+  scroll-margin-top: 84px;
+}
 
 /* ---------- Cartes ---------- */
 
