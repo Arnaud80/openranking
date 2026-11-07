@@ -1610,8 +1610,8 @@ sur l'utilisateur, y compris `club` et `club_id`, et **laisse la ligne `clubs`**
 Distance : Haversine dans `distance_km` (SQL, `revoke` de `public`, `anon` et `authenticated`,
 `grant` uniquement à `service_role` — les RPC `security definer` l'appellent en tant que
 propriétaire) et le même calcul dans `src/lib/geo.ts` (`distanceKm`,
-rayon 6371, `Math.round`). `distances_joueurs(uuid[])` (plafond 200) et `joueurs_a_proximite(int, text, uuid)`
-(rayons 10/25/50/100, plafond 100, même filtre d'inactivité que `get_classement_tennis`,
+rayon 6371, `Math.round`). `distances_joueurs(uuid[])` (plafond 200) et `joueurs_a_proximite(int, text, uuid, text)`
+(rayons 10/25/50/100, plafond 100 en ordre distance, 200 en ordre classement, même filtre d'inactivité que `get_classement_tennis`,
 **joueur connecté inclus**, distance 0) sont `security definer`, `revoke` de `public` et `anon`, `grant` à `authenticated` et
 `service_role`. Les deux derniers arguments, `p_commune` et `p_club_id`, sont optionnels et se
 cumulent au rayon (égalité sans accent sur la commune de rattachement, club ou domicile ; uuid du
@@ -1625,10 +1625,8 @@ Affichage : `libelleLieu` + `libelleDistance` sous le nom (`RankingTable`, fiche
 survol) ; 0 km → « à moins d'1 km » ; domicile → « Sans club · {commune} ». Pour une ancre club,
 la ligne publique est le nom du club seul. Sur l'accueil, une liste
 « Distance » (Nationale, 10/25/50/100 km) et un champ Ville ou club remplacent les
-pastilles. La distance se cumule avec le lieu choisi (`?rayon=`, `?ville=` ou `?club=` uuid).
-La suggestion précise « ville » ou « club ». Choisir une ligne filtre ; une saisie non choisie ne filtre pas. Avec une distance, l'ordre est la
-proximité et le joueur connecté est surligné, sans distance sous son nom. Sans distance, l'ordre
-reste l'ELO et le numéro est le rang dans la liste filtrée (pas de centrage, pas de « Ma position »).
+pastilles. Choisir une ville ou un club remet la distance sur Nationale (`?ville=` ou `?club=` uuid, sans `?rayon=`).
+La suggestion précise « ville » ou « club ». Choisir une ligne filtre ; une saisie non choisie ne filtre pas. Trois classements, toujours dans l'ordre ELO, le numéro repartant de 1 dans la liste affichée : « Classement national », « Classement dans un rayon de x km », « Classement de {ville} » ou « Classement de {club} ». Choisir une ville ou un club remet la distance sur Nationale. Le joueur connecté est dans son rayon, centré, surligné, sans distance sous son nom. Une ville ou un club seuls ne centrent pas et n'ont pas « Ma position ».
 Sans session, le lieu fonctionne ; une distance mène à `/login?next=`. Sans ancre, le bloc distance renvoie vers `/profile`. La recherche d'adversaire
 (`PlayerSearchPicker`) montre la distance quand elle existe, sans retri. Sur « Lancer un défi »
 (`/challenges/new`), les rayons 10/25/50/100 km listent `joueurs_a_proximite(100)` filtré
