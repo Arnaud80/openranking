@@ -121,7 +121,6 @@ export async function ecrireLieuDuJoueur(userId: string, saisie: SaisieLieu): Pr
 
 function invaliderPagesLieu() {
   revalidatePath("/");
-  revalidatePath("/classement");
   revalidatePath("/profile");
   revalidatePath("/players/[id]", "page");
 }

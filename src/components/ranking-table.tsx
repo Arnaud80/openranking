@@ -5,8 +5,8 @@ import { PlayerHoverCard } from "@/components/player-hover-card";
 import { Avatar } from "@/components/avatar";
 
 /**
- * Corps du classement public (colonnes + lignes), partagé entre l'accueil
- * et la page /classement. Les colonnes Δ / mouvement sont masquées quand
+ * Corps du classement (colonnes + lignes), sur l'accueil.
+ * Les colonnes Δ / mouvement sont masquées quand
  * aucun historique ELO n'existe (plutôt que d'afficher des zéros).
  *
  * `col-secondaire` marque les colonnes retirées sous 620px (Δ, K, Matchs) :

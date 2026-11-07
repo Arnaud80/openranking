@@ -1129,11 +1129,107 @@ input[autocomplete="postal-code"]:-webkit-autofill {
   text-decoration: none;
   white-space: nowrap;
 }
-.filtres-rayon {
+.filtres-classement {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+}
+.filtres-classement .field {
+  flex: 1 1 160px;
+  max-width: 220px;
+  min-width: 0;
+}
+.filtres-classement .filtre-lieu {
+  flex: 2 1 240px;
+  max-width: 360px;
+}
+.filtres-classement--page {
   margin-bottom: 16px;
 }
 .ranking-filters {
   padding: 0 24px 12px;
+}
+.filtre-etiquette {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.filtre-recherche {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-3);
+}
+.filtre-saisie {
+  position: relative;
+}
+.filtre-saisie input {
+  width: 100%;
+  padding-right: 32px;
+}
+.filtre-effacer {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  border: none;
+  background: none;
+  color: var(--text-3);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 4px;
+}
+.filtre-suggestions {
+  position: fixed;
+  z-index: 200;
+  max-height: 240px;
+  overflow: auto;
+  background: #fff;
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.18);
+  padding: 4px;
+}
+.filtre-suggestion {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+.filtre-suggestion:hover,
+.filtre-suggestion:focus-visible {
+  background: var(--primary-soft);
+  outline: none;
+}
+.filtre-suggestion-detail {
+  flex: none;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+.filtre-suggestion-vide {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+@media (max-width: 700px) {
+  .filtres-classement .field input,
+  .filtres-classement .field select {
+    font-size: 16px;
+  }
 }
 .ranking-note {
   margin: 0;

@@ -62,7 +62,7 @@ async function repondre(formData: FormData) {
       redirect(`/challenges?erreur=${encodeURIComponent(libelle)}`);
     }
     revalidatePath("/challenges");
-    revalidatePath("/classement");
+    revalidatePath("/");
     redirect("/challenges");
   }
   // Défi : le jeton est réclamé (opponent_id posé). Accepter ou refuser

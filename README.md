@@ -300,7 +300,7 @@ Les fondations SEO sont générées par Next à partir de `src/lib/seo.ts` (cons
 - Metadata : le layout racine porte le gabarit de titre, la description, Open Graph et Twitter ;
   **chaque page déclare son propre `canonique("/son-chemin")`** (cf. AGENTS.md).
 - `src/components/json-ld.tsx` — données structurées schema.org : `WebSite`/`SportsOrganization`
-  (layout), `FAQPage` (`/aide`), `ItemList` (`/classement`), `ProfilePage` (fiches joueur),
+  (layout), `FAQPage` (`/aide`), `ItemList` (accueil), `ProfilePage` (fiches joueur),
   `SportsEvent` (tournois ouverts).
 - Les pages réservées aux comptes connectés (`/profile`, `/challenges`, `/login`…) sont en
   `noindex`, tout comme les profils de comptes supprimés et les tournois privés.
@@ -349,8 +349,9 @@ Côté performance (les Core Web Vitals sont un critère de classement) :
   du domicile sans club. Une fois enregistré, le club ou la ville s'affiche seul ; « Modifier »
   rouvre la saisie. Le nom du club et la commune sont publics ; le code postal et les
   coordonnées ne le sont pas. Distance à vol d'oiseau dans le classement pour un visiteur connecté
-  qui a lui-même un lieu, et liste par rayon (10/25/50/100 km) sur l'accueil, `/classement`
-  et « Lancer un défi »
+  qui a lui-même un lieu. Sur l'accueil, une liste Distance (Nationale ou
+  10/25/50/100 km) se cumule avec un champ ville ou club ; le joueur connecté figure
+  dans son rayon. « Lancer un défi » garde les rayons 10/25/50/100 km, sans se proposer soi-même
 - Page de profil public par joueur (`/players/[id]`) et carte d'identification au survol de son nom
   (classement, tournois, défis) avec lien de contact cliquable et copie en un clic des coordonnées
 - Classement ELO public avec K-factor transparent (page d'accueil). Un inscrit sans match validé
