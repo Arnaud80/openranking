@@ -908,6 +908,7 @@ export async function sendTournamentMatchReminders(
             messageHtml: `Vous avez un match à jouer contre <strong>${echapperHtml(autreNom)}</strong>${lieu}. Une fois joué, saisissez le score sur Openranking.`,
             url: `${(await siteOrigin())}/tournaments/${match.tournament_id}`,
             cta: "Voir le tournoi",
+            ...(autreId ? { reponseA: { userId: autreId, nom: autreNom } } : {}),
           },
           dryRun
         );

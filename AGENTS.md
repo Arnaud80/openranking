@@ -357,7 +357,19 @@ banner itself stays phone-width only (`max-width: 900px`). Which surface is show
 `deleteAccount` removes the rows, because anonymisation does not delete `public.users`.
 `getUserEmail(userId)` reads `public.users.email` via `createAdminClient()` (service-role, same
 bypass-RLS pattern as `inviteByEmail` below) since that table isn't publicly readable — never fetch
-another user's email any other way. `src/lib/site.ts` holds the shared `siteOrigin()` helper (used
+another user's email any other way. `notifierJoueur` accepts an optional `reponseA: { userId, nom }`.
+It reads that login email and sets Resend `reply_to` after `adresseReponse` (strips CR/LF, drops an
+empty address or one that is no longer a single email). The mail body gains « Répondre à cet email
+écrit à {nom}. » ; the push payload keeps the short sentence without that line. From stays
+`no-reply@openranking.fr`. Wired for a new challenge between registered players
+(`createChallengeVersInscrit`, the challenger's address) and, both ways, for a tournament match:
+the daily reminder (`sendTournamentMatchReminders`, the opponent) and the score emails that
+`notifierAdversaire` sends when `tournament_id` is set (propose, counter-propose, validate, dispute,
+validation reminder). Not set for challenge cancel/refuse/expiry, automatic score validation,
+organizer-entered scores, draw/invite/pool/final phase/tournament deletion, invites to someone
+without an account, or the same score emails on a match that has no tournament.
+
+`src/lib/site.ts` holds the shared `siteOrigin()` helper (used
 to build the CTA links in these emails) — it used to be a private copy inside `tournaments.ts`
 only, now shared since `challenges.ts`/`matches.ts` need it too. Wired into: `createChallenge`/
 `acceptChallenge`/`refuseChallenge`/`cancelChallenge` (`challenges.ts`), `annulerDefiAccepte`
@@ -1914,8 +1926,9 @@ redirect `?erreur=` perdrait la saisie et les captures). Les deux libs sont test
   `next.config.mjs` porte `experimental.serverActions.bodySizeLimit: "8mb"` (le défaut est
   **1 Mo**, tout envoi avec image échouerait sinon en 500 opaque) — réglage **global** faute de
   granularité par action.
-- **`sendEmail` étendu** (`src/lib/email.ts`) : 5e paramètre optionnel `{replyTo?, attachments?}`
-  et retour `Promise<boolean>` (`true` = envoyé ou dry-run). Toujours fail-soft, jamais de throw —
+- **`sendEmail` étendu** (`src/lib/email.ts`) : 5e paramètre optionnel `{replyTo?, attachments?}`.
+  `replyTo` passe par `adresseReponse` (retours à la ligne retirés, adresse vide ou invalide
+  omise). Retour `Promise<boolean>` (`true` = envoyé ou dry-run). Toujours fail-soft, jamais de throw —
   les ~15 appelants existants ignorent le retour, seul le formulaire de contact l'exploite pour
   afficher un échec avec repli mailto plutôt que de perdre un message en silence. **En dev local
   sans `RESEND_API_KEY`, le formulaire affiche donc « L'envoi a échoué »** — comportement attendu
@@ -2080,7 +2093,8 @@ redirect `?erreur=` perdrait la saisie et les captures). Les deux libs sont test
   2024-05-21). The site operator is published there under the non-professional anonymity regime
   (identity known to the host — Vercel — but not shown publicly); the public contact/RGPD address
   is `contact@openranking.fr`. If Ko-fi's account or URL ever changes, or if Buy Me a Coffee/Stripe
-  is adopted later per the PRD's original wording, update both the footer link and the "Dons via
+  is adopted later per the PRD's original wording, update the footer link, the same link at the
+  bottom of `emailTemplate` (« Soutenir le projet : ☕ Payer un café »), and the "Dons via
   Ko-fi" section of that page together. **More generally: any future change that adds, removes, or
   changes a third-party processor, hosting provider, or category of personal data collected must
   update this page in the same change** — e.g. a new email/analytics/payment provider, a new

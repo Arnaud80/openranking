@@ -396,6 +396,7 @@ async function createChallengeVersInscrit(params: {
     url: `${(await siteOrigin())}/challenges`,
     cta: "Voir le défi",
     apresCtaHtml: blocMessagePersonnel(params.message, challengerNom),
+    reponseA: { userId: params.challengerId, nom: challengerNom },
   });
 
   return data;

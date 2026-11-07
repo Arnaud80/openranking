@@ -135,6 +135,15 @@ export default function MentionsLegalesPage() {
         adresse, et elle n&apos;est pas indexée.
       </p>
       <p>
+        Lorsque vous envoyez un défi à un joueur déjà inscrit, la notification qu&apos;il reçoit a
+        votre email de connexion comme adresse de réponse : lui répondre depuis sa boîte mail vous
+        écrit directement. Il en va de même, dans les deux sens, pour les notifications d&apos;un
+        match de tournoi qui concernent votre adversaire : le rappel tant que le match n&apos;est pas
+        joué, puis le score saisi, la contre-proposition, la validation, le litige et le rappel de
+        validation. Cette adresse est celle déjà visible sur votre fiche par un joueur connecté. La
+        réponse ne passe pas par Openranking.
+      </p>
+      <p>
         Si vous ne souhaitez pas apparaître publiquement, écrivez à{" "}
         <a href="mailto:contact@openranking.fr">contact@openranking.fr</a> ou supprimez votre compte
         depuis la page « Mon profil » : votre nom est alors remplacé par « Joueur supprimé » et votre

@@ -19,11 +19,14 @@ const FROM = "Openranking <no-reply@openranking.fr>";
  * challenges.ts/matches.ts/tournaments.ts) sont, elles aussi, simulées.
  *
  * `options` (ajouté pour le formulaire de contact, /contact) : `replyTo` pose
- * l'adresse de réponse (celle de l'expéditeur du formulaire), `attachments`
- * des pièces jointes en base64 nu (format de l'API Resend). Le retour booléen
- * (`true` = envoyé ou dry-run) permet à ce même formulaire d'afficher un échec
- * plutôt que de perdre un message en silence — les notifications existantes
- * continuent d'ignorer ce retour, le comportement fail-soft est inchangé.
+ * l'adresse de réponse (celle de l'expéditeur du formulaire, ou celle d'un
+ * joueur via `notifierJoueur`), `attachments` des pièces jointes en base64 nu
+ * (format de l'API Resend). Le retour booléen (`true` = envoyé ou dry-run)
+ * permet à ce même formulaire d'afficher un échec plutôt que de perdre un
+ * message en silence — les notifications existantes continuent d'ignorer ce
+ * retour, le comportement fail-soft est inchangé. `replyTo` passe par
+ * `adresseReponse` : une adresse vide ou qui n'en est plus une après retrait
+ * des retours à la ligne n'est pas mise dans l'en-tête.
  */
 export async function sendEmail(
   to: string | null | undefined,
@@ -41,6 +44,7 @@ export async function sendEmail(
     console.warn(`[email] RESEND_API_KEY absente, email non envoyé : "${subject}" -> ${to}`);
     return false;
   }
+  const replyTo = adresseReponse(options?.replyTo);
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -50,7 +54,7 @@ export async function sendEmail(
         to,
         subject,
         html,
-        ...(options?.replyTo ? { reply_to: options.replyTo } : {}),
+        ...(replyTo ? { reply_to: replyTo } : {}),
         ...(options?.attachments?.length ? { attachments: options.attachments } : {}),
       }),
     });
@@ -78,7 +82,46 @@ export type ContenuNotification = {
   url: string;
   cta: string;
   apresCtaHtml?: string;
+  /**
+   * Reply-To = email de connexion de ce joueur, lu ici par `getUserEmail`.
+   * La phrase « Répondre à cet email… » est ajoutée au corps de l'e-mail
+   * seulement. La notification du téléphone garde `messageHtml` tel quel.
+   */
+  reponseA?: { userId: string; nom: string };
 };
+
+const EMAIL_ADRESSE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Adresse utilisable en Reply-To. Les retours à la ligne sont retirés
+ * (injection d'en-tête). Une adresse vide, trop longue, ou qui n'en est plus
+ * une après ce retrait, ne produit aucun en-tête.
+ */
+export function adresseReponse(email: string | null | undefined): string | undefined {
+  if (!email) return undefined;
+  const nettoyee = email.replace(/[\r\n]/g, "").trim();
+  if (!nettoyee || nettoyee.length > 254 || !EMAIL_ADRESSE.test(nettoyee)) return undefined;
+  return nettoyee;
+}
+
+/** Phrase ajoutée au corps quand un Reply-To joueur est réellement posé. */
+export function phraseReponseJoueur(nom: string): string {
+  return ` Répondre à cet email écrit à ${echapperHtml(nom)}.`;
+}
+
+/**
+ * Corps d'e-mail et Reply-To. Sans adresse valide, le message reste tel quel
+ * et aucun en-tête n'est ajouté.
+ */
+export function preparerReponse(
+  messageHtml: string,
+  email: string | null | undefined,
+  nom: string
+): { messageHtml: string; replyTo?: string } {
+  const replyTo = adresseReponse(email);
+  if (!replyTo) return { messageHtml };
+  return { messageHtml: `${messageHtml}${phraseReponseJoueur(nom)}`, replyTo };
+}
 
 export type ResultatNotification = { emailOk: boolean; push: ResultatPush };
 
@@ -93,15 +136,17 @@ export async function notifierJoueur(
   contenu: ContenuNotification,
   dryRun = false
 ): Promise<ResultatNotification> {
+  const emailReponse = contenu.reponseA ? await getUserEmail(contenu.reponseA.userId) : null;
+  const reponse = preparerReponse(contenu.messageHtml, emailReponse, contenu.reponseA?.nom ?? "");
   const html = emailTemplate(
     contenu.titre,
-    contenu.messageHtml,
+    reponse.messageHtml,
     contenu.url,
     contenu.cta,
     contenu.apresCtaHtml ?? ""
   );
   const email = await getUserEmail(userId);
-  const emailOk = await sendEmail(email, contenu.sujet, html, dryRun);
+  const emailOk = await sendEmail(email, contenu.sujet, html, dryRun, reponse.replyTo ? { replyTo: reponse.replyTo } : undefined);
   let push: ResultatPush = { envoyes: 0, echecs: 0, abonnes: 0 };
   try {
     push = await sendPush(
@@ -203,5 +248,6 @@ export function emailTemplate(
   </p>
   ${apresCtaHtml}
   <p style="margin-top: 32px; font-size: 12px; color: #888;">Openranking v${packageJson.version} — classement ELO communautaire, mixte, gratuit et transparent.</p>
+  <p style="margin-top: 8px; font-size: 12px; color: #888;">Soutenir le projet : <a href="https://ko-fi.com/openranking" target="_blank" rel="noopener noreferrer" style="color:#1c3d2e;">☕ Payer un café</a></p>
 </div>`;
 }
