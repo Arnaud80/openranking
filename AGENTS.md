@@ -2086,3 +2086,14 @@ redirect `?erreur=` perdrait la saisie et les captures). Les deux libs sont test
   update this page in the same change** — e.g. a new email/analytics/payment provider, a new
   Supabase table holding personal data, or a change of hosting — same doc-sync discipline as the
   README/PRD/AGENTS.md rule above, applied specifically to this legally-required page.
+
+- **Mesure d'audience** (2026-11-07) : Vercel Web Analytics, sans bandeau et sans cookie.
+  `<MesureAudience />` (`src/components/mesure-audience.tsx`, `@vercel/analytics/next`) n'est rendu
+  que lorsque `IS_INDEXABLE` est vrai, donc uniquement en production (`VERCEL_ENV === "production"`).
+  `mode="production"` charge `/_vercel/insights/script.js` sur le même domaine : la CSP n'a pas eu
+  à être ouverte. `beforeSend` passe par `urlMesuree` (`src/lib/mesure-audience.ts`) : les pages
+  `/i/…` ne partent pas, et seuls les paramètres `page`, `rayon`, `ville` et `club` restent.
+  Le refus est `openranking.mesure-audience=non` dans `localStorage` (lien « Ne pas mesurer ma
+  visite » sur `/mentions-legales`), lu dans `beforeSend` avant l'envoi. Offre Hobby : 50 000
+  pages vues par mois, historique d'un mois ; au-delà la collecte s'arrête, sans facture. Pas de
+  Web Analytics Plus ni de Speed Insights.
