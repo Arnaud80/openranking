@@ -8,8 +8,12 @@
  * ces routes restent statiques (et cachables).
  */
 
-/** Origine publique canonique du site. */
-export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://openranking.fr";
+/**
+ * Origine publique canonique du site.
+ * `openranking.fr` répond en 308 vers `www` : le canonical, le sitemap et les
+ * données structurées doivent nommer l'URL qui répond en 200.
+ */
+export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.openranking.fr";
 
 export const SITE_NAME = "Openranking";
 
