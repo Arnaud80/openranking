@@ -70,11 +70,11 @@
   seul ELO — expliqué aux joueurs sur `/aide`. Un vivier unique de joueurs facilite aussi la
   recherche d'un adversaire de niveau proche.
 - Le classement ELO est **public**, ainsi que la formule et le **K-factor**, affichés sur la page
-  d'aide centralisée (`/aide#classement-elo`). Il est paginé : 10 joueurs par page sur l'accueil,
-  25 sur `/classement`. Sans numéro de page, un joueur connecté est placé au centre de la liste ;
-  le bouton « Ma position » y ramène après navigation. La liste « autour de moi » de ces deux pages
-  est paginée de la même façon, sans ce centrage. Le rang national affiché sur l'accueil compte
-  aussi les joueurs au-delà de la première page.
+  d'aide centralisée (`/aide#classement-elo`). Il est sur l'accueil, paginé par 10. Sans numéro de page, un joueur connecté est placé au centre de la liste ;
+  le bouton « Ma position » y ramène après navigation. La distance (Nationale, 10/25/50/100 km) se cumule avec une ville ou un club. Avec une distance, la liste est celle des joueurs
+  autour du compte connecté — lui compris — paginée sans centrage. Sans distance, une ville ou un
+  club garde l'ordre ELO, le rang étant celui de cette liste. Le rang national affiché sur l'accueil compte
+  aussi les joueurs au-delà de la première page. `/classement` redirige vers l'accueil.
 - Formule ELO standard (K-factor à définir, ex. K=32 pour nouveaux joueurs, K=16 au-delà de N matchs).
 - **ELO initial calculé à partir du classement fédéral déclaré** par le joueur, choisi dans une liste
   déroulante (à l'inscription, ou depuis "Mon profil" tant qu'aucun match n'a encore été joué), via
@@ -91,7 +91,7 @@
 
 ### 4.3 Défis (matchmaking direct)
 - Un joueur peut défier un autre joueur visible dans le classement public.
-- Recherche par : classement ELO proche, et proximité géographique (distance à vol d'oiseau sous le nom dans le classement, la fiche et la recherche d'adversaire ; liste « autour de moi » sur l'accueil et `/classement` ; rayons 10/25/50/100 km sur « Lancer un défi », du plus proche au plus loin, cf. lieu de jeu en 4.1). La proximité ne filtre pas le top ELO.
+- Recherche par : classement ELO proche, et proximité géographique (distance à vol d'oiseau sous le nom dans le classement, la fiche et la recherche d'adversaire ; sur l'accueil, liste Distance (Nationale, 10/25/50/100 km) plus un champ ville ou club ; rayons 10/25/50/100 km sur « Lancer un défi », du plus proche au plus loin, le joueur connecté exclu de cette liste d'adversaires, cf. lieu de jeu en 4.1). La proximité ne filtre pas le top ELO tant qu'aucune distance, ville ou club n'est choisi.
 - Deux plafonds indépendants, tous deux fixés à 3 par défaut (configurable en back-office) :
   maximum de défis **envoyés en attente de réponse**, et maximum de **matchs de défi en attente de
   résultat** (score pas encore validé). Accepter un défi n'annule plus les autres défis en attente du

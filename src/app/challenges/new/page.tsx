@@ -117,8 +117,10 @@ export default async function NewChallengePage(props: {
     ...lignesProches.map((l) => l.userId),
     user.id,
   ]);
-  const moiCompat = { sexe: profils.get(user.id)?.sexe ?? null, preferenceMixite: profils.get(user.id)?.preference_mixite ?? "peu_importe" };
+  const moiId = user.id;
+  const moiCompat = { sexe: profils.get(moiId)?.sexe ?? null, preferenceMixite: profils.get(moiId)?.preference_mixite ?? "peu_importe" };
   function joueurAdmissible(userId: string) {
+    if (userId === moiId) return false;
     const profil = profils.get(userId);
     if (!profil || profil.is_deleted || adversairesDejaEngages.has(userId)) return false;
     return (

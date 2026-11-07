@@ -412,7 +412,7 @@ export async function validerScore(matchId: string, userId: string) {
     validateurId,
     (nom) => `${nom} a validé le score`,
     (nom) => `<strong>${nom}</strong> a validé le score <strong>${scoreAffiche}</strong>. Le classement ELO a été mis à jour.`,
-    { href: `${(await siteOrigin())}/classement`, label: "Voir mon classement" }
+    { href: `${(await siteOrigin())}/`, label: "Voir mon classement" }
   );
 }
 
@@ -476,7 +476,7 @@ export async function relancerOuValiderAuto(
             sujet: `Score validé automatiquement — match contre ${nom}`,
             titre: "Score validé automatiquement",
             messageHtml: `Personne n'a réagi au score <strong>${echapperHtml(scoreAffiche)}</strong> de votre match contre <strong>${nomHtml}</strong> dans le délai imparti (${delaiHeures}h) : il a été validé automatiquement et le classement ELO mis à jour.`,
-            url: `${(await siteOrigin())}/classement`,
+            url: `${(await siteOrigin())}/`,
             cta: "Voir mon classement",
           },
           dryRun
@@ -942,7 +942,7 @@ export async function saisirScoreOrganisateur(
         sujet: `Résultat enregistré contre ${nom}${tournamentNom ? ` — ${tournamentNom}` : ""}`,
         titre: "Résultat de match enregistré",
         messageHtml: `L'organisateur${tournamentNom ? ` du tournoi <strong>${tournamentNomEsc}</strong>` : ""} a déclaré le résultat de votre match contre <strong>${nomHtml}</strong> : victoire de <strong>${vainqueurNom}</strong> ${issue}.`,
-        url: `${(await siteOrigin())}/classement`,
+        url: `${(await siteOrigin())}/`,
         cta: "Voir mon classement",
         apresCtaHtml: blocMessagePersonnel(messagePropre, organisateurNom),
       });

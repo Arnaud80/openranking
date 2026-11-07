@@ -563,8 +563,8 @@ validation delay) rather than hardcoding them:
   `40px 1fr 74px`; the `--nodelta` variant carries its own template and must be redeclared alongside.
   The old `min-width: 620px` under 900px is gone — it existed only to force that scroll, and between
   620 and 900px the six columns fit natively. A new column added to this table has to decide whether
-  it is essential (rang, joueur, ELO) or secondary. This affects the homepage and `/classement`
-  alike, both rendering the same component.
+  it is essential (rang, joueur, ELO) or secondary. This affects the homepage ranking,
+  which renders this component.
 - `matches.ts` — score lifecycle: propose → validate / counter-propose / dispute, plus
   reminder-then-auto-validate after a time delay (`admin_settings.delai_validation_score_heures`,
   72h by default, counted from `matches.updated_at` — replaced a count-of-reminders rule via
@@ -1122,7 +1122,7 @@ the sidebar between the profile-summary card and Trophées: reuses `getPlayerRec
 separate query) plus `PlayerHoverCard` for the opponent name, `resultatBadge()`/`formatDate()` from
 `format.ts` — identical rendering to `/players/[id]` and to "Mes derniers matchs" on `/challenges`,
 just capped at 5 instead of 10. Its "Historique complet →" link (same inline-styled-`Link`-in-
-`card-head-row` pattern as the homepage's "Classement complet →"/"Tout voir →") points to
+`card-head-row` pattern as the homepage's "Tout voir →") points to
 `/players/{user.id}` — the user's own public profile — since that's the only surface that shows more
 than 5 matches (up to 10) today; there is no dedicated full match-history page.
 
@@ -1170,11 +1170,11 @@ before ordering/limiting. Filtering client-side after fetching a page was delibe
 since there'd be no way to backfill the players who'd have been pushed into the page otherwise.
 **Pagination** (migration `036_pagination_classement.sql`): each call stays capped at 500 rows
 and returns `total` (`count(*) over ()`). Order is `elo_rating desc, user_id` so a tie can't
-jump pages. The homepage ranking card pages by 10 (`/?page=`), `/classement` by 25
-(`/classement?page=`). With no `page` param, a logged-in ranked player is centered in that
+jump pages. The homepage ranking card pages by 10 (`/?page=`). `/classement` redirige
+vers l'accueil. With no `page` param, a logged-in ranked player is centered in that
 window (`offsetCentre` in `src/lib/classement-page.ts`); `?page=1` is then the top of the
 ranking, and the pager shows « Ma position » to return to the centered view.
-« Autour de moi » on those two pages slices the already-loaded proximity
+« Autour de moi » slices the already-loaded proximity
 list with the same pager (`src/components/pagination-classement.tsx`) and is not centered.
 `rang_classement_tennis(uuid)` is the logged-in player's national rank for the homepage badge
 and for that default window, including past the first page.
@@ -1202,7 +1202,7 @@ effacer le tampon. La fiche `/players/[id]` reste accessible par son lien.
 undefined}` on the element showing `formatElo(...)`, `undefined` (not an empty string) when not
 declared so no empty tooltip appears. Applied everywhere ELO is rendered: homepage hero card (own
 profile, fetched directly since it's self — RLS allows it — not via `get_public_profiles`),
-`RankingTable`/`classement.ts` (public ranking, home + `/classement`), tournament participant list,
+`RankingTable`/`classement.ts` (public ranking, on the homepage), tournament participant list,
 `TournamentBracket`/`TournamentPools` (via `BracketEntry`/`PoolParticipant`, both extended with
 `elo`/`classementFederal`), `PlayerSearchPicker`'s `SearchableJoueur` (invite panel + creation
 wizard), `/challenges/new`'s opponent `<select>` (as `title` on `<option>` — native `<select>`
@@ -1610,21 +1610,29 @@ sur l'utilisateur, y compris `club` et `club_id`, et **laisse la ligne `clubs`**
 Distance : Haversine dans `distance_km` (SQL, `revoke` de `public`, `anon` et `authenticated`,
 `grant` uniquement à `service_role` — les RPC `security definer` l'appellent en tant que
 propriétaire) et le même calcul dans `src/lib/geo.ts` (`distanceKm`,
-rayon 6371, `Math.round`). `distances_joueurs(uuid[])` (plafond 200) et `joueurs_a_proximite(int)`
-(rayons 10/25/50/100, plafond 100, même filtre d'inactivité que `get_classement_tennis`, soi
-exclu) sont `security definer`, `revoke` de `public` et `anon`, `grant` à `authenticated` et
-`service_role`. `get_public_profiles` expose `commune` et `ancre_geo` et **reste** appelable par
+rayon 6371, `Math.round`). `distances_joueurs(uuid[])` (plafond 200) et `joueurs_a_proximite(int, text, uuid)`
+(rayons 10/25/50/100, plafond 100, même filtre d'inactivité que `get_classement_tennis`,
+**joueur connecté inclus**, distance 0) sont `security definer`, `revoke` de `public` et `anon`, `grant` à `authenticated` et
+`service_role`. Les deux derniers arguments, `p_commune` et `p_club_id`, sont optionnels et se
+cumulent au rayon (égalité sans accent sur la commune de rattachement, club ou domicile ; uuid du
+club). `get_classement_tennis` accepte les mêmes filtres optionnels, ordre ELO inchangé, et reste
+appelable par `anon`. `suggerer_filtre_classement(kind, prefix)` (`commune` ou `club`, dès le
+premier caractère, le texte peut être au milieu du nom, 24 lignes, même visibilité) est une lecture publique (`anon`). L'affichage n'en garde que 8. Pas de code postal.
+`get_public_profiles` expose `commune` et `ancre_geo` et **reste** appelable par
 `anon` — pas le code postal, pas les coordonnées. `distancesParUtilisateur` (`src/lib/distances.ts`)
 échoue en douceur (log, map partielle) pour qu'un classement sans migration ne se vide pas.
 Affichage : `libelleLieu` + `libelleDistance` sous le nom (`RankingTable`, fiche, carte de
 survol) ; 0 km → « à moins d'1 km » ; domicile → « Sans club · {commune} ». Pour une ancre club,
-la ligne publique est le nom du club seul. « Autour de moi » est une liste à part sur
-`/classement` (`?rayon=`) et sur l'accueil (`/?rayon=`), pas un filtre du classement
-ELO paginé. Mêmes pastilles 10/25/50/100. Les deux listes (ELO et rayon) se paginent.
-Sans session, une pastille « Autour de moi » mène à la connexion. Sans ancre, le bloc renvoie vers `/profile`. La recherche d'adversaire
+la ligne publique est le nom du club seul. Sur l'accueil, une liste
+« Distance » (Nationale, 10/25/50/100 km) et un champ Ville ou club remplacent les
+pastilles. La distance se cumule avec le lieu choisi (`?rayon=`, `?ville=` ou `?club=` uuid).
+La suggestion précise « ville » ou « club ». Choisir une ligne filtre ; une saisie non choisie ne filtre pas. Avec une distance, l'ordre est la
+proximité et le joueur connecté est surligné, sans distance sous son nom. Sans distance, l'ordre
+reste l'ELO et le numéro est le rang dans la liste filtrée (pas de centrage, pas de « Ma position »).
+Sans session, le lieu fonctionne ; une distance mène à `/login?next=`. Sans ancre, le bloc distance renvoie vers `/profile`. La recherche d'adversaire
 (`PlayerSearchPicker`) montre la distance quand elle existe, sans retri. Sur « Lancer un défi »
 (`/challenges/new`), les rayons 10/25/50/100 km listent `joueurs_a_proximite(100)` filtré
-côté page (déjà engagés et mixité exclus), du plus proche au plus loin, dans le même
+côté page (déjà engagés, mixité, et le joueur lui-même exclus), du plus proche au plus loin, dans le même
 `RankingTable` que l'accueil (avatar, carte de survol sur le nom, club, distance, ELO, Δ, K,
 matchs). Un clic sur la ligne choisit l'adversaire ; le lien du nom garde la fiche et la carte.
 Sans ancre, le bloc renvoie vers `/profile`. JSON-LD `memberOf` =
@@ -1788,7 +1796,7 @@ le `Disallow` économise du budget de crawl, le `noindex` couvre une URL découv
 
 **`src/components/json-ld.tsx`** rend les données structurées schema.org côté serveur. Utilisé sur
 le layout racine (`WebSite` + `SportsOrganization`, dans un `@graph`), `/aide` (`FAQPage`),
-`/classement` (`ItemList` des joueurs classés), `/players/[id]` (`ProfilePage` + `Person`) et
+l'accueil (`ItemList` des joueurs classés, sans filtre), `/players/[id]` (`ProfilePage` + `Person`) et
 `/tournaments/[id]` (`SportsEvent`, **uniquement pour un tournoi `ouvert`** — un tournoi privé étant
 en `noindex`, le décrire n'aurait pas de sens). Les valeurs viennent toujours de la base, jamais
 d'une saisie non contrôlée, et `<` est échappé pour qu'une valeur contenant `</script>` ne puisse pas

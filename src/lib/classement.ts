@@ -133,7 +133,24 @@ export async function lireRangClassement(userId: string): Promise<number | null>
   return data == null ? null : Number(data);
 }
 
-export async function getClassement(offsetDemande: number, taille: number): Promise<Classement> {
+export type FiltreLieu = {
+  commune?: string | null;
+  clubId?: string | null;
+};
+
+function paramsLieu(filtre?: FiltreLieu): { p_commune?: string; p_club_id?: string } {
+  const params: { p_commune?: string; p_club_id?: string } = {};
+  const commune = filtre?.commune?.trim();
+  if (commune) params.p_commune = commune;
+  if (filtre?.clubId) params.p_club_id = filtre.clubId;
+  return params;
+}
+
+export async function getClassement(
+  offsetDemande: number,
+  taille: number,
+  filtre?: FiltreLieu
+): Promise<Classement> {
   const supabase = (await createClient());
   const taillePage = Math.min(Math.max(Math.floor(taille), 1), 500);
   const offset = Math.max(0, Math.floor(offsetDemande));
@@ -142,6 +159,7 @@ export async function getClassement(offsetDemande: number, taille: number): Prom
     const { data, error } = await supabase.rpc("get_classement_tennis", {
       p_limit: limite,
       p_offset: decalage,
+      ...paramsLieu(filtre),
     });
     if (error) throw error;
     return (data ?? []) as LigneRpc[];
@@ -241,12 +259,18 @@ type LigneProximite = {
  * Joueurs du classement dans un rayon, du plus proche au plus loin.
  * Distinct du classement ELO paginé : un joueur proche peut être loin dans le classement.
  */
-export async function getProximite(rayon: RayonKm): Promise<
+export async function getProximite(
+  rayon: RayonKm,
+  filtre?: FiltreLieu
+): Promise<
   | { ok: true; lignes: LigneClassement[]; hasHistory: boolean }
   | { ok: false; ancreManquante: boolean }
 > {
   const supabase = (await createClient());
-  const { data, error } = await supabase.rpc("joueurs_a_proximite", { p_rayon_km: rayon });
+  const { data, error } = await supabase.rpc("joueurs_a_proximite", {
+    p_rayon_km: rayon,
+    ...paramsLieu(filtre),
+  });
   if (error) {
     const message = typeof error.message === "string" ? error.message : "";
     return { ok: false, ancreManquante: message.toLowerCase().includes("lieu de jeu") };

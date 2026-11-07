@@ -2,14 +2,33 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient, utilisateurCourant } from "@/lib/supabase/server";
-import { fenetreClassement, getProximite, lireHistoriqueElo, lireRangClassement } from "@/lib/classement";
-import { hrefClassement, lirePage, nbPages, offsetCentre, TAILLE_PAGE_ACCUEIL, tranche } from "@/lib/classement-page";
+import { fenetreClassement, getClassement, getProximite, lireHistoriqueElo, lireRangClassement } from "@/lib/classement";
+import {
+  hrefClassement,
+  lireClubId,
+  lirePage,
+  lireVille,
+  nbPages,
+  offsetCentre,
+  TAILLE_PAGE_ACCUEIL,
+  titreListeClassement,
+  tranche,
+} from "@/lib/classement-page";
 import { PaginationClassement } from "@/components/pagination-classement";
 import { deltaDepuisHistorique, LIMITE_COURBE_ELO, meilleurEloConnu, serieCourbeElo } from "@/lib/elo";
 import { scoreDuPointDeVue } from "@/lib/score";
 import { RankingTable } from "@/components/ranking-table";
-import { FiltresRayon } from "@/components/filtres-rayon";
+import { JsonLd } from "@/components/json-ld";
+import { absoluteUrl } from "@/lib/seo";
+import { FiltresClassement } from "@/components/filtres-classement";
+import { suggererFiltreClassement } from "@/lib/filtre-classement";
+import { chargerClub } from "@/lib/clubs";
 import { rayonKm } from "@/lib/geo";
+
+async function suggererFiltre(prefixe: string) {
+  "use server";
+  return suggererFiltreClassement(prefixe);
+}
 import { PlayerHoverCard } from "@/components/player-hover-card";
 import { acceptChallenge, refuseChallenge } from "@/lib/challenges";
 import { annulerDefiAccepte } from "@/lib/matches";
@@ -286,16 +305,22 @@ async function chargerCompteursPublics(supabase: Awaited<ReturnType<typeof creat
 }
 
 export default async function HomePage(props: {
-  searchParams: Promise<{ erreur?: string; rayon?: string; page?: string }>;
+  searchParams: Promise<{ erreur?: string; rayon?: string; page?: string; ville?: string; club?: string }>;
 }) {
   const searchParams = await props.searchParams;
   const supabase = (await createClient());
   const user = await utilisateurCourant();
 
   const rayon = rayonKm(searchParams.rayon);
+  const ville = lireVille(searchParams.ville);
+  const clubId = lireClubId(searchParams.club);
   const autour = rayon != null;
+  const lieu = ville != null || clubId != null;
+  const centre = !autour && !lieu;
   const page = lirePage(searchParams.page);
   const pageRayon = page ?? 1;
+  const pageLieu = page ?? 1;
+  const lienFiltres = { ville, club: clubId };
 
   // Le rang, les cartes personnelles, les compteurs et la proximité partent
   // en même temps. La fenêtre du classement attend le rang, rien d'autre :
@@ -309,10 +334,15 @@ export default async function HomePage(props: {
         .eq("user_id", user.id)
         .neq("statut", "retire")
     : Promise.resolve({ data: [] as { tournament_id: string }[] });
-  const fenetrePromise = autour
-    ? Promise.resolve(null)
-    : rangPromise.then((rang) => fenetreClassement({ rang, page, taille: TAILLE_PAGE_ACCUEIL }));
-  const proximitePromise = rayon && user ? getProximite(rayon) : Promise.resolve(null);
+  const fenetrePromise = centre
+    ? rangPromise.then((rang) => fenetreClassement({ rang, page, taille: TAILLE_PAGE_ACCUEIL }))
+    : Promise.resolve(null);
+  const filtreEloPromise =
+    !autour && lieu
+      ? getClassement((pageLieu - 1) * TAILLE_PAGE_ACCUEIL, TAILLE_PAGE_ACCUEIL, { commune: ville, clubId })
+      : Promise.resolve(null);
+  const proximitePromise = rayon && user ? getProximite(rayon, { commune: ville, clubId }) : Promise.resolve(null);
+  const clubPromise = clubId ? chargerClub(clubId) : Promise.resolve(null);
   const today = new Date().toISOString().slice(0, 10);
   const tournoisPromise = participationsPromise.then(({ data: mesParticipations }) => {
     // Un tournoi privé n'est visible que pour son organisateur ou un
@@ -339,27 +369,38 @@ export default async function HomePage(props: {
     return query;
   });
 
-  const [monRang, perso, classement, proximite, tournoisRes, compteursPublics] = await Promise.all([
+  const [monRang, perso, classement, filtreElo, proximite, tournoisRes, compteursPublics, club] = await Promise.all([
     rangPromise,
     persoPromise,
     fenetrePromise,
+    filtreEloPromise,
     proximitePromise,
     tournoisPromise,
     user ? Promise.resolve(null) : chargerCompteursPublics(supabase),
+    clubPromise,
   ]);
 
   if (classement && page != null && page > nbPages(classement.total, TAILLE_PAGE_ACCUEIL)) {
     redirect(hrefClassement("/", nbPages(classement.total, TAILLE_PAGE_ACCUEIL), null, { pageUneExplicite: monRang != null }));
   }
-  const lignes = classement?.lignes ?? [];
-  const hasHistory = classement?.hasHistory ?? false;
+  if (filtreElo && pageLieu > nbPages(filtreElo.total, TAILLE_PAGE_ACCUEIL)) {
+    redirect(hrefClassement("/", nbPages(filtreElo.total, TAILLE_PAGE_ACCUEIL), null, lienFiltres));
+  }
+  const listeElo = classement ?? filtreElo;
+  const lignes = listeElo?.lignes ?? [];
+  const hasHistory = listeElo?.hasHistory ?? false;
   const lignesProximite = proximite?.ok ? proximite.lignes : [];
   if (autour && proximite?.ok && pageRayon > nbPages(lignesProximite.length, TAILLE_PAGE_ACCUEIL)) {
-    redirect(hrefClassement("/", nbPages(lignesProximite.length, TAILLE_PAGE_ACCUEIL), rayon));
+    redirect(hrefClassement("/", nbPages(lignesProximite.length, TAILLE_PAGE_ACCUEIL), rayon, lienFiltres));
   }
   const lignesRayon = tranche(lignesProximite, pageRayon, TAILLE_PAGE_ACCUEIL);
   const offsetCentreJoueur =
     monRang != null && classement ? offsetCentre(monRang, TAILLE_PAGE_ACCUEIL, classement.total) : null;
+  const clubNom = club?.nom ?? (clubId ? "ce club" : null);
+  const titreClassement = titreListeClassement({ rayon, ville, clubNom });
+  const listeVide = autour
+    ? proximite?.ok === true && proximite.lignes.length === 0
+    : lieu && (filtreElo?.lignes.length ?? 0) === 0;
 
   const prenom = perso?.prenom ?? null;
   const profilIncomplet = perso?.profilIncomplet ?? false;
@@ -503,7 +544,7 @@ export default async function HomePage(props: {
       )}
 
       {/* Une seule grille : colonne principale (ELO + prochaines rencontres,
-          puis le classement public) et colonne latérale (défis, tournois,
+          puis le classement national) et colonne latérale (défis, tournois,
           transparence). Auparavant les trois cartes du haut vivaient dans une
           .hero-grid séparée qui les étirait toutes à la hauteur de la plus
           haute — "Mes défis", devenue longue depuis qu'elle liste les défis
@@ -617,20 +658,45 @@ export default async function HomePage(props: {
             </div>
           )}
 
-          {/* Classement public, ou joueurs du rayon choisi. Le rayon remplace
-              le classement ELO, il ne le filtre pas. */}
+          {/* Classement national. La distance le remplace par la proximité.
+              Elle se cumule avec une ville ou un club. */}
           <section className="card ranking-card">
+            {centre && listeElo && (
+              <JsonLd
+                data={{
+                  "@context": "https://schema.org",
+                  "@type": "ItemList",
+                  name: "Classement national Openranking",
+                  numberOfItems: listeElo.total,
+                  itemListOrder: "https://schema.org/ItemListOrderDescending",
+                  itemListElement: lignes.map((l) => ({
+                    "@type": "ListItem",
+                    position: l.rang,
+                    url: absoluteUrl(`/players/${l.userId}`),
+                    name: l.nom,
+                  })),
+                }}
+              />
+            )}
             <div className="ranking-head">
-              <h2 className="section-title">
-                {autour ? `Joueurs dans un rayon de ${rayon} km` : "Classement public"}
-              </h2>
-              <Link href={autour ? `/classement?rayon=${rayon}` : "/classement"}>Classement complet →</Link>
+              <h2 className="section-title">{titreClassement}</h2>
             </div>
-            <FiltresRayon base="/" rayon={rayon} connecte={!!user} className="ranking-filters" />
+            <FiltresClassement
+              base="/"
+              rayon={rayon}
+              ville={ville}
+              clubId={clubId}
+              clubNom={club?.nom ?? null}
+              connecte={!!user}
+              suggerer={suggererFiltre}
+              className="ranking-filters"
+            />
             {autour && !user && (
               <p className="text-note ranking-note">
-                <Link href={`/signup?next=${encodeURIComponent(`/?rayon=${rayon}`)}`}>Créez un compte</Link> pour
-                voir les joueurs autour de vous.
+                <Link href={`/signup?next=${encodeURIComponent(hrefClassement("/", 1, rayon, lienFiltres))}`}>
+                  Créez un compte
+                </Link>{" "}
+                pour voir les joueurs autour de vous.
               </p>
             )}
             {autour && user && proximite && !proximite.ok && proximite.ancreManquante && (
@@ -642,10 +708,11 @@ export default async function HomePage(props: {
             {autour && user && proximite && !proximite.ok && !proximite.ancreManquante && (
               <p className="text-note ranking-note">Impossible de charger les joueurs autour de vous pour le moment.</p>
             )}
-            {autour && user && proximite?.ok && proximite.lignes.length === 0 && (
+            {listeVide && (
               <p className="text-note ranking-note">
-                Aucun joueur avec un lieu de jeu dans ce rayon. Élargissez la distance, ou attendez que d&apos;autres
-                joueurs renseignent le leur.
+                {autour && !lieu
+                  ? "Aucun joueur avec un lieu de jeu dans ce rayon. Élargissez la distance, ou attendez que d'autres joueurs renseignent le leur."
+                  : "Aucun joueur ne correspond à ces filtres."}
               </p>
             )}
             {autour && user && proximite?.ok && lignesRayon.length > 0 && (
@@ -658,19 +725,23 @@ export default async function HomePage(props: {
                 taille={TAILLE_PAGE_ACCUEIL}
                 base="/"
                 rayon={rayon}
+                ville={ville}
+                club={clubId}
               />
             )}
-            {!autour && <RankingTable lignes={lignes} meUserId={user?.id} hasHistory={hasHistory} />}
-            {!autour && classement && (
+            {!autour && !listeVide && <RankingTable lignes={lignes} meUserId={user?.id} hasHistory={hasHistory} />}
+            {!autour && listeElo && (
               <PaginationClassement
-                offset={classement.offset}
-                total={classement.total}
+                offset={centre ? listeElo.offset : (pageLieu - 1) * TAILLE_PAGE_ACCUEIL}
+                total={listeElo.total}
                 taille={TAILLE_PAGE_ACCUEIL}
                 base="/"
                 rayon={null}
-                pageUneExplicite={monRang != null}
+                ville={ville}
+                club={clubId}
+                pageUneExplicite={centre && monRang != null}
                 retourPosition={
-                  offsetCentreJoueur != null && classement.offset !== offsetCentreJoueur ? "/" : null
+                  centre && offsetCentreJoueur != null && listeElo.offset !== offsetCentreJoueur ? "/" : null
                 }
               />
             )}
