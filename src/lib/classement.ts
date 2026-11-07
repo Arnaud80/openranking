@@ -253,15 +253,19 @@ type LigneProximite = {
   club: string | null;
   commune: string | null;
   ancre_geo: AncreGeo | null;
+  rang: number;
 };
 
 /**
- * Joueurs du classement dans un rayon, du plus proche au plus loin.
- * Distinct du classement ELO paginé : un joueur proche peut être loin dans le classement.
+ * Joueurs dans un rayon.
+ * `classement` (accueil) garde l'ordre ELO et numérote 1, 2, 3… dans ce rayon :
+ * le 15e national peut être 7e à 10 km. `distance` sert à « Lancer un défi »,
+ * du plus proche au plus loin.
  */
 export async function getProximite(
   rayon: RayonKm,
-  filtre?: FiltreLieu
+  filtre?: FiltreLieu,
+  ordre: "classement" | "distance" = "distance"
 ): Promise<
   | { ok: true; lignes: LigneClassement[]; hasHistory: boolean }
   | { ok: false; ancreManquante: boolean }
@@ -269,6 +273,7 @@ export async function getProximite(
   const supabase = (await createClient());
   const { data, error } = await supabase.rpc("joueurs_a_proximite", {
     p_rayon_km: rayon,
+    p_ordre: ordre,
     ...paramsLieu(filtre),
   });
   if (error) {
@@ -291,7 +296,11 @@ export async function getProximite(
     liste.push({ elo: h.elo, eloAvant: h.eloAvant });
     parProfil.set(h.sportProfileId, liste);
   }
-  const lignes: LigneClassement[] = rows.map((r, i) => {
+  const tries =
+    ordre === "classement"
+      ? [...rows].sort((a, b) => Number(a.rang) - Number(b.rang) || a.user_id.localeCompare(b.user_id))
+      : rows;
+  const lignes: LigneClassement[] = tries.map((r, i) => {
     const profil = profils.get(r.user_id);
     return {
       profileId: r.profile_id,

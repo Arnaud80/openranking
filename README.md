@@ -349,8 +349,9 @@ Côté performance (les Core Web Vitals sont un critère de classement) :
   du domicile sans club. Une fois enregistré, le club ou la ville s'affiche seul ; « Modifier »
   rouvre la saisie. Le nom du club et la commune sont publics ; le code postal et les
   coordonnées ne le sont pas. Distance à vol d'oiseau dans le classement pour un visiteur connecté
-  qui a lui-même un lieu. Sur l'accueil, une liste Distance (Nationale ou
-  10/25/50/100 km) se cumule avec un champ ville ou club ; le joueur connecté figure
+  qui a lui-même un lieu. Sur l'accueil, le classement national, celui d'un rayon
+  (« Classement dans un rayon de x km ») ou celui d'une ville ou d'un club. L'ordre
+  reste l'ELO et le numéro repart de 1 dans la liste choisie. Le joueur connecté figure
   dans son rayon. « Lancer un défi » garde les rayons 10/25/50/100 km, sans se proposer soi-même
 - Page de profil public par joueur (`/players/[id]`) et carte d'identification au survol de son nom
   (classement, tournois, défis) avec lien de contact cliquable et copie en un clic des coordonnées
