@@ -1,4 +1,4 @@
-# Openranking — MVP (Tennis)
+# Openranking — V1 (tennis)
 
 Application de classement ELO communautaire et mixte (tous les joueurs classés ensemble, sans
 catégorie séparée) pour joueurs amateurs de tennis, avec défis directs et tournois entre amis.
@@ -327,7 +327,7 @@ Google Search Console, vérifier via `GOOGLE_SITE_VERIFICATION` (scope Productio
 puis soumettre `https://www.openranking.fr/sitemap.xml`. La vérification ne peut se faire que
 sur la production : préprod et previews sont derrière le SSO Vercel.
 
-## Périmètre de cette itération (Itération 1)
+## Périmètre v1
 
 - Authentification Google, Facebook et X, ou email/mot de passe via Supabase Auth (confirmation d'adresse email obligatoire pour cette
   dernière, politique de mot de passe 12+ caractères avec majuscule/minuscule/chiffre/caractère
@@ -387,8 +387,8 @@ sur la production : préprod et previews sont derrière le SSO Vercel.
 - Trophées et gamification (paliers défis/victoires/tournois créés/participations/distance/
   victoires de poule/podiums de poule, attribués automatiquement après chaque action concernée,
   affichés sur `/profile`)
-- Back-office minimal via la table `admin_settings` (interface d'administration graphique prévue
-  en itération suivante)
+- Réglages (plafond de défis, délais) lus dans la table `admin_settings`. L'écran d'administration
+  et le blocage d'un joueur sont en v2.
 - Don libre via Ko-fi (bouton "☕ Payer un café" dans le footer) et page `/mentions-legales`
 - Fondations de référencement naturel : `robots.txt` et `sitemap.xml` générés, metadata/Open
   Graph par page, URL canoniques, image de partage, favicon et manifest (cf. section
@@ -403,8 +403,15 @@ sur la production : préprod et previews sont derrière le SSO Vercel.
   minimal et quota par IP) — le tout envoyé par email à contact@openranking.fr avec réponse directe
   possible (Reply-To)
 
-## Prochaines itérations prévues
+## V2
 
-- Interface d'administration graphique (actuellement configurable uniquement via la table `admin_settings`)
-- Monétisation complémentaire (Google Ads)
-- Extension badminton / ping-pong (V2), sponsors et nouvelles disciplines (V3)
+- Back-office : écran pour lire et modifier `admin_settings` (plafond de défis, délais).
+- Modération : bloquer un joueur et afficher un message (`is_blocked` / `blocked_message` sont déjà en base, sans écran).
+- Google Ads aux quatre moments clés (création d'un défi, création d'un tournoi, saisie d'un score, validation d'un résultat). Le don Ko-fi est déjà en v1.
+- Badminton et ping-pong : un ELO par sport, thème de l'interface selon le sport.
+
+## V3
+
+- Récupération automatique du classement fédéral.
+- Sponsoring de tournois par des marques.
+- Autres disciplines (padel, pétanque).
