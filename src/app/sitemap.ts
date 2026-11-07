@@ -10,7 +10,6 @@ const MAX_JOUEURS = 5000;
 
 const PAGES_STATIQUES: { path: string; priority: number; changeFrequency: "daily" | "weekly" | "monthly" | "yearly" }[] = [
   { path: "/", priority: 1, changeFrequency: "daily" },
-  { path: "/classement", priority: 0.9, changeFrequency: "daily" },
   { path: "/aide", priority: 0.8, changeFrequency: "monthly" },
   // Pages éditoriales (src/app/(marketing)) — toute nouvelle page publique
   // doit être ajoutée ici, cf. AGENTS.md.

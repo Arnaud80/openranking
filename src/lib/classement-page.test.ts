@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   hrefClassement,
+  lireClubId,
   lirePage,
+  lireVille,
   nbPages,
   offsetCentre,
   pagePrecedente,
   pageSuivante,
   pagesAffichees,
+  titreListeClassement,
   tranche,
 } from "./classement-page";
 
@@ -99,5 +102,32 @@ describe("hrefClassement", () => {
   it("écrit ?page=1 quand l'URL nue centre le joueur", () => {
     expect(hrefClassement("/", 1, null, { pageUneExplicite: true })).toBe("/?page=1");
     expect(hrefClassement("/classement", 1, null, { pageUneExplicite: true })).toBe("/classement?page=1");
+  });
+
+  it("conserve la ville et le club, et revient à la page 1 sans paramètre", () => {
+    expect(hrefClassement("/", 1, 100, { ville: "Croix", club: "11111111-1111-1111-1111-111111111111" })).toBe(
+      "/?rayon=100&ville=Croix&club=11111111-1111-1111-1111-111111111111"
+    );
+    expect(hrefClassement("/classement", 2, null, { ville: "Croix" })).toBe("/classement?ville=Croix&page=2");
+  });
+});
+
+describe("filtres lieu", () => {
+  it("lit une ville et refuse un identifiant de club illisible", () => {
+    expect(lireVille("  Croix ")).toBe("Croix");
+    expect(lireVille("")).toBeNull();
+    expect(lireClubId("11111111-1111-1111-1111-111111111111")).toBe("11111111-1111-1111-1111-111111111111");
+    expect(lireClubId("croix")).toBeNull();
+  });
+
+  it("nomme la liste selon les filtres actifs", () => {
+    expect(titreListeClassement({ rayon: 100, ville: "Croix", clubNom: "TC Croix" })).toBe(
+      "Joueurs dans un rayon de 100 km"
+    );
+    expect(titreListeClassement({ rayon: null, ville: "Croix", clubNom: null })).toBe("Joueurs à Croix");
+    expect(titreListeClassement({ rayon: null, ville: "Croix", clubNom: "TC Croix" })).toBe(
+      "Joueurs de TC Croix à Croix"
+    );
+    expect(titreListeClassement({ rayon: null, ville: null, clubNom: null })).toBe("Classement national");
   });
 });
