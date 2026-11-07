@@ -158,8 +158,9 @@ export function SignupForm({
         facebookArriveBientot={facebookArriveBientot}
         invitation={next.startsWith("/i/")}
         intention="inscription"
+        marquerDerniere={false}
       />
-      <SeparateurAuth>ou avec un email</SeparateurAuth>
+      <SeparateurAuth marquerDerniere={false}>ou avec un email</SeparateurAuth>
       <form
         onSubmit={handleSubmit}
         style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}
