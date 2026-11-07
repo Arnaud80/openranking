@@ -160,7 +160,11 @@ appel direct à l'API Resend — pas via Supabase Auth. Nécessite la variable d
 SMTP ci-dessus (même domaine `openranking.fr`, même scope "Sending access") ou une clé dédiée
 séparée. Sans cette variable, ces emails sont simplement loggés au lieu d'être envoyés — pratique en
 dev local, mais à bien renseigner sur Vercel (Preview **et** Production, cf. note sur le scope des
-variables d'env plus bas) pour qu'ils partent réellement en préprod/prod.
+variables d'env plus bas) pour qu'ils partent réellement en préprod/prod. L'expéditeur reste
+`no-reply@openranking.fr`. Répondre à l'email d'un nouveau défi entre inscrits, ou à une
+notification de match de tournoi qui concerne l'adversaire (rappel pour jouer, score saisi,
+contre-proposition, validation, litige, rappel de validation), écrit à l'autre joueur : son email
+de connexion est l'adresse de réponse.
 
 Les mêmes alertes, pour un compte déjà inscrit, partent aussi en notification du
 navigateur — ordinateur ou téléphone — si le joueur l'a activée (`VAPID_PUBLIC_KEY` et
