@@ -327,6 +327,14 @@ Google Search Console, vérifier via `GOOGLE_SITE_VERIFICATION` (scope Productio
 puis soumettre `https://www.openranking.fr/sitemap.xml`. La vérification ne peut se faire que
 sur la production : préprod et previews sont derrière le SSO Vercel.
 
+## Mesure d'audience
+
+Vercel Web Analytics compte les pages vues de la production (`www.openranking.fr`), sans cookie
+et sans bandeau. La préprod et le développement local ne sont pas mesurés. Les jetons
+d'invitation (`/i/…`) ne sont pas transmis. Le plafond de l'offre gratuite est de 50 000 pages
+vues par mois, avec un historique d'un mois. Le refus se fait depuis les mentions légales
+(« Ne pas mesurer ma visite ») et reste dans le navigateur.
+
 ## Périmètre v1
 
 - Authentification Google, Facebook et X, ou email/mot de passe via Supabase Auth (confirmation d'adresse email obligatoire pour cette
@@ -390,6 +398,8 @@ sur la production : préprod et previews sont derrière le SSO Vercel.
 - Réglages (plafond de défis, délais) lus dans la table `admin_settings`. L'écran d'administration
   et le blocage d'un joueur sont en v2.
 - Don libre via Ko-fi (bouton "☕ Payer un café" dans le footer) et page `/mentions-legales`
+- Mesure d'audience Vercel en production (pages vues, sans cookie ni bandeau ; refus depuis les
+  mentions légales)
 - Fondations de référencement naturel : `robots.txt` et `sitemap.xml` générés, metadata/Open
   Graph par page, URL canoniques, image de partage, favicon et manifest (cf. section
   "Référencement (SEO)" ci-dessus)
