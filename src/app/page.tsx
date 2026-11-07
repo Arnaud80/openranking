@@ -10,9 +10,9 @@ import {
   lireVille,
   nbPages,
   offsetCentre,
+  offsetDansListe,
   TAILLE_PAGE_ACCUEIL,
   titreListeClassement,
-  tranche,
 } from "@/lib/classement-page";
 import { PaginationClassement } from "@/components/pagination-classement";
 import { deltaDepuisHistorique, LIMITE_COURBE_ELO, meilleurEloConnu, serieCourbeElo } from "@/lib/elo";
@@ -318,7 +318,6 @@ export default async function HomePage(props: {
   const lieu = ville != null || clubId != null;
   const centre = !autour && !lieu;
   const page = lirePage(searchParams.page);
-  const pageRayon = page ?? 1;
   const pageLieu = page ?? 1;
   const lienFiltres = { ville, club: clubId };
 
@@ -341,7 +340,9 @@ export default async function HomePage(props: {
     !autour && lieu
       ? getClassement((pageLieu - 1) * TAILLE_PAGE_ACCUEIL, TAILLE_PAGE_ACCUEIL, { commune: ville, clubId })
       : Promise.resolve(null);
-  const proximitePromise = rayon && user ? getProximite(rayon, { commune: ville, clubId }) : Promise.resolve(null);
+  const proximitePromise = rayon && user
+    ? getProximite(rayon, { commune: ville, clubId }, "classement")
+    : Promise.resolve(null);
   const clubPromise = clubId ? chargerClub(clubId) : Promise.resolve(null);
   const today = new Date().toISOString().slice(0, 10);
   const tournoisPromise = participationsPromise.then(({ data: mesParticipations }) => {
@@ -390,10 +391,19 @@ export default async function HomePage(props: {
   const lignes = listeElo?.lignes ?? [];
   const hasHistory = listeElo?.hasHistory ?? false;
   const lignesProximite = proximite?.ok ? proximite.lignes : [];
-  if (autour && proximite?.ok && pageRayon > nbPages(lignesProximite.length, TAILLE_PAGE_ACCUEIL)) {
+  const indexMoi = user ? lignesProximite.findIndex((l) => l.userId === user.id) : -1;
+  const offsetCentreRayon =
+    indexMoi >= 0 ? offsetCentre(indexMoi + 1, TAILLE_PAGE_ACCUEIL, lignesProximite.length) : 0;
+  const offsetRayon = offsetDansListe(indexMoi, page, TAILLE_PAGE_ACCUEIL, lignesProximite.length);
+  if (
+    autour &&
+    proximite?.ok &&
+    page != null &&
+    page > nbPages(lignesProximite.length, TAILLE_PAGE_ACCUEIL)
+  ) {
     redirect(hrefClassement("/", nbPages(lignesProximite.length, TAILLE_PAGE_ACCUEIL), rayon, lienFiltres));
   }
-  const lignesRayon = tranche(lignesProximite, pageRayon, TAILLE_PAGE_ACCUEIL);
+  const lignesRayon = lignesProximite.slice(offsetRayon, offsetRayon + TAILLE_PAGE_ACCUEIL);
   const offsetCentreJoueur =
     monRang != null && classement ? offsetCentre(monRang, TAILLE_PAGE_ACCUEIL, classement.total) : null;
   const clubNom = club?.nom ?? (clubId ? "ce club" : null);
@@ -658,8 +668,8 @@ export default async function HomePage(props: {
             </div>
           )}
 
-          {/* Classement national. La distance le remplace par la proximité.
-              Elle se cumule avec une ville ou un club. */}
+          {/* Classement national, ou celui du rayon, de la ville ou du club.
+              L'ordre reste l'ELO. Le numéro recommence à 1 dans la liste filtrée. */}
           <section className="card ranking-card">
             {centre && listeElo && (
               <JsonLd
@@ -720,13 +730,19 @@ export default async function HomePage(props: {
             )}
             {autour && user && proximite?.ok && (
               <PaginationClassement
-                offset={(pageRayon - 1) * TAILLE_PAGE_ACCUEIL}
+                offset={offsetRayon}
                 total={lignesProximite.length}
                 taille={TAILLE_PAGE_ACCUEIL}
                 base="/"
                 rayon={rayon}
                 ville={ville}
                 club={clubId}
+                pageUneExplicite={indexMoi >= 0}
+                retourPosition={
+                  indexMoi >= 0 && offsetRayon !== offsetCentreRayon
+                    ? hrefClassement("/", 1, rayon, lienFiltres)
+                    : null
+                }
               />
             )}
             {!autour && !listeVide && <RankingTable lignes={lignes} meUserId={user?.id} hasHistory={hasHistory} />}
