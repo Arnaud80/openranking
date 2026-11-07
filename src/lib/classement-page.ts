@@ -1,10 +1,42 @@
 import type { RayonKm } from "@/lib/geo";
 
-/** Carte « Classement public » de l'accueil : assez courte pour laisser la place aux autres cartes. */
+const UUID_CLUB =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Carte « Classement national » de l'accueil : assez courte pour laisser la place aux autres cartes. */
 export const TAILLE_PAGE_ACCUEIL = 10;
 
-/** Page dédiée `/classement`. */
-export const TAILLE_PAGE_CLASSEMENT = 25;
+/** Commune choisie dans les suggestions. Le code postal n'y figure pas. */
+export function lireVille(raw: string | undefined | null): string | null {
+  if (raw == null) return null;
+  const v = raw.trim().replace(/\s+/g, " ");
+  if (v.length < 1 || v.length > 120) return null;
+  if (/[\u0000-\u001f]/.test(v)) return null;
+  return v;
+}
+
+/** Identifiant de club dans l'URL. Une valeur illisible est ignorée. */
+export function lireClubId(raw: string | undefined | null): string | null {
+  if (raw == null) return null;
+  const v = raw.trim();
+  return UUID_CLUB.test(v) ? v : null;
+}
+
+/**
+ * Titre de la liste. Une distance prime : ville et club ne font que la
+ * réduire. Sans distance, la ville et le club nomment la liste.
+ */
+export function titreListeClassement(args: {
+  rayon: RayonKm | null;
+  ville: string | null;
+  clubNom: string | null;
+}): string {
+  if (args.rayon != null) return `Joueurs dans un rayon de ${args.rayon} km`;
+  if (args.clubNom && args.ville) return `Joueurs de ${args.clubNom} à ${args.ville}`;
+  if (args.ville) return `Joueurs à ${args.ville}`;
+  if (args.clubNom) return `Joueurs de ${args.clubNom}`;
+  return "Classement national";
+}
 
 /**
  * `?page=` explicite : entier ≥ 1, borné. Absent ou vide → `null`, pour que
@@ -83,10 +115,12 @@ export function hrefClassement(
   base: "/" | "/classement",
   page: number,
   rayon: RayonKm | null,
-  options?: { pageUneExplicite?: boolean }
+  options?: { pageUneExplicite?: boolean; ville?: string | null; club?: string | null }
 ): string {
   const params = new URLSearchParams();
   if (rayon != null) params.set("rayon", String(rayon));
+  if (options?.ville) params.set("ville", options.ville);
+  if (options?.club) params.set("club", options.club);
   if (page > 1 || (page === 1 && options?.pageUneExplicite)) params.set("page", String(page));
   const query = params.toString();
   return query ? `${base}?${query}` : base;

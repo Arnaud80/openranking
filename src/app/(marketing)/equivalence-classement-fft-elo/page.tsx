@@ -121,7 +121,7 @@ export default async function EquivalencePage() {
           Pour le détail du calcul, de la valeur des points gagnés à la gestion des litiges,{" "}
           <Link href="/aide#classement-elo">consultez la page d&apos;aide</Link> ou{" "}
           <Link href="/classement-elo-tennis">la présentation du classement ELO au tennis</Link>.
-          Le <Link href="/classement">classement public</Link> est consultable librement, sans
+          Le <Link href="/">classement</Link> est consultable librement, sans
           compte.
         </p>
       </section>

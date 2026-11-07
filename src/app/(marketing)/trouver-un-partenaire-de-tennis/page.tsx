@@ -42,7 +42,7 @@ export default function TrouverPartenairePage() {
           l&apos;écart de score <em>est</em> une estimation de l&apos;écart de niveau.
         </p>
         <p>
-          Le <Link href="/classement">classement public</Link> est consultable librement, sans
+          Le <Link href="/">classement</Link> est consultable librement, sans
           compte. Le nombre de matchs joués et le K-factor y figurent aussi, ce qui permet de
           distinguer un classement bien établi d&apos;un classement encore en train de se caler.{" "}
           <Link href="/classement-elo-tennis">Comment le score est calculé</Link>.
@@ -55,7 +55,7 @@ export default function TrouverPartenairePage() {
           Le niveau ne suffit pas si le trajet est trop long. Depuis « Mon profil », chaque joueur
           peut indiquer son club de rattachement, ou simplement le code postal de son domicile
           s&apos;il n&apos;a pas de club. Le{" "}
-          <Link href="/classement">classement</Link> affiche alors, pour un joueur connecté qui a
+          <Link href="/">classement</Link> affiche alors, pour un joueur connecté qui a
           lui-même indiqué un lieu, une distance approximative à vol d&apos;oiseau, et propose des
           rayons de 10, 25, 50 et 100 km.
         </p>

@@ -79,7 +79,7 @@ export default function ClassementEloTennisPage() {
         </p>
         <p>
           Ce K-factor est affiché publiquement à côté de chaque joueur dans le{" "}
-          <Link href="/classement">classement</Link> : il n&apos;y a rien de caché dans le calcul.
+          <Link href="/">classement</Link> : il n&apos;y a rien de caché dans le calcul.
         </p>
       </section>
 

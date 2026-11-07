@@ -1238,10 +1238,35 @@ $$;
 revoke all on function public.distances_joueurs(uuid[]) from public, anon;
 grant execute on function public.distances_joueurs(uuid[]) to authenticated, service_role;
 
+-- Pliage d'accents pour les filtres ville/club. Même alphabet que la
+-- migration 034. Réservée au propriétaire : les RPC security definer
+-- l'appellent, elle n'est pas une lecture publique.
+create or replace function public.texte_sans_accent(p_texte text)
+returns text
+language sql
+immutable
+strict
+set search_path = public
+as $$
+  select lower(translate(
+    p_texte,
+    'ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØÙÚÛÜÝŸàáâãäåæçèéêëìíîïðñòóôõöøùúûüýÿ',
+    'AAAAAAACEEEEIIIIDNOOOOOOUUUUYYaaaaaaaceeeeiiiidnoooooouuuuyy'
+  ));
+$$;
+
+revoke all on function public.texte_sans_accent(text) from public, anon, authenticated;
+grant execute on function public.texte_sans_accent(text) to service_role;
+
 -- Joueurs du classement dans un rayon (10/25/50/100 km), du plus proche au
--- plus loin. Même filtre d'inactivité que get_classement_tennis. Le visiteur
--- sans coordonnées reçoit une erreur, pas la liste entière.
-create or replace function public.joueurs_a_proximite(p_rayon_km integer)
+-- plus loin, joueur connecté compris (distance 0). Même filtre d'inactivité
+-- que get_classement_tennis. p_commune et p_club_id se cumulent au rayon.
+-- Le visiteur sans coordonnées reçoit une erreur, pas la liste entière.
+create or replace function public.joueurs_a_proximite(
+  p_rayon_km integer,
+  p_commune text default null,
+  p_club_id uuid default null
+)
 returns table (
   profile_id uuid,
   user_id uuid,
@@ -1261,12 +1286,17 @@ as $$
 declare
   v_lat double precision;
   v_lon double precision;
+  v_commune text;
 begin
   if auth.uid() is null then
     raise exception 'Connexion requise';
   end if;
   if p_rayon_km is null or p_rayon_km not in (10, 25, 50, 100) then
     raise exception 'Rayon invalide';
+  end if;
+  v_commune := nullif(btrim(coalesce(p_commune, '')), '');
+  if v_commune is not null and char_length(v_commune) > 120 then
+    return;
   end if;
   select u.latitude, u.longitude into v_lat, v_lon
   from public.users u
@@ -1299,9 +1329,13 @@ begin
     where sp.sport = 'tennis'
       and u.is_deleted = false
       and public.email_confirme(u.id)
-      and u.id <> auth.uid()
       and u.latitude is not null
       and u.longitude is not null
+      and (p_club_id is null or u.club_id = p_club_id)
+      and (
+        v_commune is null
+        or public.texte_sans_accent(btrim(u.commune)) = public.texte_sans_accent(v_commune)
+      )
       and (
         sp.nb_matchs_joues > 0
         or u.created_at > now() - d.duree
@@ -1334,8 +1368,8 @@ begin
 end;
 $$;
 
-revoke all on function public.joueurs_a_proximite(integer) from public, anon;
-grant execute on function public.joueurs_a_proximite(integer) to authenticated, service_role;
+revoke all on function public.joueurs_a_proximite(integer, text, uuid) from public, anon;
+grant execute on function public.joueurs_a_proximite(integer, text, uuid) to authenticated, service_role;
 
 -- ============================================================
 -- DATES DE LA FICHE JOUEUR (inscription, dernière connexion)
@@ -1402,7 +1436,12 @@ grant execute on function public.get_joueur_activite(uuid) to anon, authenticate
 -- Pagination : p_offset (défaut 0) et colonne total. Tri stable
 -- (elo desc, user_id) pour qu'une égalité ne fasse pas sauter une ligne
 -- d'une page à l'autre. p_limit reste plafonné à 500 (faille L1).
-create or replace function public.get_classement_tennis(p_limit integer, p_offset integer default 0)
+create or replace function public.get_classement_tennis(
+  p_limit integer,
+  p_offset integer default 0,
+  p_commune text default null,
+  p_club_id uuid default null
+)
 returns table (
   profile_id uuid,
   user_id uuid,
@@ -1435,6 +1474,15 @@ as $$
   where sp.sport = 'tennis'
     and u.is_deleted = false
     and public.email_confirme(u.id)
+    and (p_club_id is null or u.club_id = p_club_id)
+    and (
+      p_commune is null
+      or btrim(p_commune) = ''
+      or (
+        char_length(btrim(p_commune)) <= 120
+        and public.texte_sans_accent(btrim(u.commune)) = public.texte_sans_accent(btrim(p_commune))
+      )
+    )
     and (
       sp.nb_matchs_joues > 0
       or u.created_at > now() - d.duree
@@ -1454,7 +1502,125 @@ as $$
   offset greatest(coalesce(p_offset, 0), 0);
 $$;
 
-grant execute on function public.get_classement_tennis(integer, integer) to anon, authenticated, service_role;
+revoke all on function public.get_classement_tennis(integer, integer, text, uuid) from public;
+grant execute on function public.get_classement_tennis(integer, integer, text, uuid) to anon, authenticated, service_role;
+
+-- Suggestions de ville ou de club pour le champ unique du classement.
+-- Le texte peut être au milieu du nom (« cr » trouve « TC Croix »),
+-- 24 lignes par type, même visibilité que le classement. Pas de code
+-- postal, pas de coordonnées. L'affichage n'en garde que 8.
+create or replace function public.suggerer_filtre_classement(p_kind text, p_prefix text)
+returns table (
+  id uuid,
+  libelle text,
+  detail text
+)
+language plpgsql
+security definer
+set search_path = public
+stable
+as $$
+declare
+  v_prefix text;
+begin
+  if p_kind is null or p_kind not in ('commune', 'club') then
+    return;
+  end if;
+  v_prefix := public.texte_sans_accent(
+    regexp_replace(btrim(coalesce(p_prefix, '')), '[%_\\]', '', 'g')
+  );
+  if v_prefix is null or char_length(v_prefix) < 1 or char_length(v_prefix) > 60 then
+    return;
+  end if;
+
+  if p_kind = 'commune' then
+    return query
+    with delai as (
+      select make_interval(months => coalesce(
+        (select (valeur #>> '{}')::integer from public.admin_settings where cle = 'delai_sans_match_mois'),
+        3
+      )) as duree
+    )
+    select
+      null::uuid,
+      min(btrim(u.commune)),
+      null::text
+    from public.sport_profiles sp
+    join public.users u on u.id = sp.user_id
+    cross join delai d
+    where sp.sport = 'tennis'
+      and u.is_deleted = false
+      and public.email_confirme(u.id)
+      and u.commune is not null
+      and btrim(u.commune) <> ''
+      and public.texte_sans_accent(btrim(u.commune)) like '%' || v_prefix || '%'
+      and (
+        sp.nb_matchs_joues > 0
+        or u.created_at > now() - d.duree
+        or exists (
+          select 1 from public.challenges c
+          where c.challenger_id = u.id
+            and c.created_at > now() - d.duree
+        )
+        or exists (
+          select 1 from public.challenges c
+          where c.opponent_id = u.id
+            and c.created_at > now() - d.duree
+        )
+      )
+    group by public.texte_sans_accent(btrim(u.commune))
+    order by min(btrim(u.commune))
+    limit 24;
+    return;
+  end if;
+
+  return query
+  with delai as (
+    select make_interval(months => coalesce(
+      (select (valeur #>> '{}')::integer from public.admin_settings where cle = 'delai_sans_match_mois'),
+      3
+    )) as duree
+  )
+  select
+    c.id,
+    c.nom,
+    c.commune
+  from public.clubs c
+  where (
+      public.texte_sans_accent(c.nom) like '%' || v_prefix || '%'
+      or public.texte_sans_accent(btrim(c.commune)) like '%' || v_prefix || '%'
+    )
+    and exists (
+      select 1
+      from public.sport_profiles sp
+      join public.users u on u.id = sp.user_id
+      cross join delai d
+      where u.club_id = c.id
+        and sp.sport = 'tennis'
+        and u.is_deleted = false
+        and public.email_confirme(u.id)
+        and (
+          sp.nb_matchs_joues > 0
+          or u.created_at > now() - d.duree
+          or exists (
+            select 1 from public.challenges ch
+            where ch.challenger_id = u.id
+              and ch.created_at > now() - d.duree
+          )
+          or exists (
+            select 1 from public.challenges ch
+            where ch.opponent_id = u.id
+              and ch.created_at > now() - d.duree
+          )
+        )
+    )
+  order by c.nom, c.commune
+  limit 24;
+end;
+$$;
+
+revoke all on function public.suggerer_filtre_classement(text, text) from public;
+grant execute on function public.suggerer_filtre_classement(text, text) to anon, authenticated, service_role;
 
 -- Rang national, même filtre et même départage que get_classement_tennis.
 -- Null si le joueur n'est pas dans le classement.

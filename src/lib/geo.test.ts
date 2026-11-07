@@ -12,6 +12,7 @@ import {
   codePostalNouveau,
   normaliserNomClub,
   normaliserRechercheClub,
+  prefixeFiltre,
   rayonKm,
 } from "./geo";
 
@@ -69,6 +70,14 @@ describe("identifiants", () => {
     expect(codeCommuneValide("2A004")).toBe(true);
     expect(codeCommuneValide("2a004")).toBe(true);
     expect(codeCommuneValide("7100")).toBe(false);
+  });
+
+  it("accepte un préfixe dès le premier caractère, sans joker", () => {
+    expect(prefixeFiltre("c")).toBe("c");
+    expect(prefixeFiltre("  TC ")).toBe("TC");
+    expect(prefixeFiltre("a%_")).toBe("a");
+    expect(prefixeFiltre("")).toBeNull();
+    expect(prefixeFiltre("   ")).toBeNull();
   });
 
   it("n'accepte que les rayons proposés", () => {
