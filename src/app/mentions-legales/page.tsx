@@ -1,4 +1,5 @@
 import { canonique } from "@/lib/seo";
+import { OppositionMesure } from "@/components/opposition-mesure";
 
 export const metadata = {
   ...canonique("/mentions-legales"),
@@ -95,7 +96,8 @@ export default function MentionsLegalesPage() {
           n&apos;est transmis.
         </li>
         <li>
-          <strong>Vercel Inc.</strong> — hébergement et déploiement du site
+          <strong>Vercel Inc.</strong> — hébergement, déploiement du site, et mesure
+          d&apos;audience (voir ci-dessous)
         </li>
         <li>
           <strong>Ko-fi Labs Limited</strong> — traitement des dons (voir ci-dessous)
@@ -159,14 +161,25 @@ export default function MentionsLegalesPage() {
         collecte, ne voit et ne stocke aucune donnée de paiement.
       </p>
 
+      <h2>Mesure d&apos;audience</h2>
+      <p>
+        Vercel mesure les pages consultées sur openranking.fr : la page, la source de la visite,
+        un pays approximatif et le navigateur. Aucun cookie n&apos;est déposé pour cela. Un
+        visiteur est reconnu par un identifiant calculé sur la requête et jeté au bout de 24
+        heures, sans suivi d&apos;un jour à l&apos;autre ni d&apos;un site à l&apos;autre. Ces
+        statistiques agrégées sont traitées par Vercel Inc. aux États-Unis. Les adresses
+        d&apos;invitation ne sont pas transmises.
+      </p>
+      <OppositionMesure />
+
       <h2>Cookies</h2>
       <p>
         Ce site utilise uniquement des cookies techniques nécessaires à
-        l&apos;authentification (session Supabase). Aucun cookie publicitaire ou traceur
-        n&apos;est utilisé. Le navigateur mémorise aussi, sur cet appareil seulement, la dernière
-        méthode de connexion (email, Google, Facebook ou X) pour l&apos;indiquer à la visite
-        suivante. Cette indication reste dans le navigateur : elle n&apos;est pas envoyée au
-        serveur.
+        l&apos;authentification (session Supabase). Aucun cookie publicitaire n&apos;est utilisé.
+        La mesure d&apos;audience ci-dessus n&apos;en dépose pas. Le navigateur mémorise aussi, sur
+        cet appareil seulement, la dernière méthode de connexion (email, Google, Facebook ou X)
+        pour l&apos;indiquer à la visite suivante, et le choix de ne pas être mesuré. Ces
+        indications restent dans le navigateur : elles ne sont pas envoyées au serveur.
       </p>
 
       <h2>Responsabilité</h2>

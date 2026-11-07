@@ -12,6 +12,7 @@ import { JsonLd } from "@/components/json-ld";
 import { PhotoProfil } from "@/components/avatar";
 import { InstallerApplication } from "@/components/installer-application";
 import { MemoriserMethodeAuth } from "@/components/derniere-methode-auth";
+import { MesureAudience } from "@/components/mesure-audience";
 import { methodeDepuisIdentites } from "@/lib/methode-auth";
 import packageJson from "../../package.json";
 import "./globals.css";
@@ -200,6 +201,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </div>
         </header>
         <MemoriserMethodeAuth methode={methodeAuth} />
+        {isProduction ? <MesureAudience /> : null}
         <InstallerApplication
           variante="bandeau"
           clePublique={process.env.VAPID_PUBLIC_KEY ?? ""}
