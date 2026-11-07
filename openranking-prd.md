@@ -65,7 +65,7 @@
 - Suppression de compte en libre-service depuis "Mon profil" : anonymisation des données personnelles + bannissement du compte, jamais une suppression physique de la ligne — l'historique de matchs/défis/tournois des autres joueurs reste intact (affiché sous "Joueur supprimé"). Bloquée tant que le joueur organise un tournoi non terminé ; ses défis en attente et matchs en cours sont annulés/refusés automatiquement à la suppression. Le compte supprimé disparaît du classement public et n'est plus compté dans le total de joueurs Openranking (`get_classement_tennis`/`count_active_players`, RPC security definer, cf. `supabase/schema.sql`) — seul son historique de matchs déjà validés reste visible chez ses anciens adversaires.
 
 ### 4.2 Système de classement ELO
-- Un ELO indépendant par sport (tennis pour le MVP ; badminton / ping-pong en V2).
+- Un ELO indépendant par sport (tennis en v1 ; badminton / ping-pong en v2).
 - **Classement mixte** : tous les joueurs sont classés ensemble, sans catégorie séparée, selon leur
   seul ELO — expliqué aux joueurs sur `/aide`. Un vivier unique de joueurs facilite aussi la
   recherche d'un adversaire de niveau proche.
@@ -201,6 +201,7 @@
 - Paliers : défis (1, 5, 10, 20, 50, 100), victoires (1, 5→100), tournois créés (1, 5→100), participations à un tournoi (1, 5→100), défis longue distance (5, 10, 50, 100, 200, 500, 1000 km), victoires de poule (1, 5→100 — classé 1er au classement final d'une poule) et podiums de poule (1, 5→100 — classé dans les 3 premiers).
 
 ### 4.7 Administration
+Prévu en v2. Les réglages existent déjà dans `admin_settings` ; il n'y a pas encore d'écran.
 - Back-office de configuration (ex. nombre de défis simultanés par sport).
 - Modération : blocage d'utilisateur avec message d'avertissement affiché.
 
@@ -209,7 +210,7 @@
   contrairement à Buy Me a Coffee/Stripe envisagés initialement), lien dans le footer de toutes
   les pages. Une page `/mentions-legales` accompagne cette fonctionnalité (obligation légale liée
   à la publication d'un lien de paiement tiers).
-- Google Ads affichée à 4 moments clés : création de défi, création de tournoi, saisie de score, validation de résultat. Non implémenté.
+- Google Ads affichée à 4 moments clés : création de défi, création de tournoi, saisie de score, validation de résultat. Prévu en v2.
 
 ### 4.9 Design
 - Style sportif, moderne, épuré.
@@ -280,27 +281,21 @@
 
 ---
 
-## 8. Découpage en releases (proposition)
+## 8. Découpage en releases
 
-### MVP (V1) — Tennis uniquement
-- Authentification Google (+ email/mdp en secours)
-- Profil utilisateur, discipline unique : tennis
-- Classement ELO public (K-factor transparent), ELO initial dérivé du classement fédéral déclaré
-- Défis (sans trophées liés à la distance)
-- Validation de score avec logique de rappels/contre-proposition/litige
-- Tournois en mode poule uniquement
-- Home page basique
-- Back-office minimal (config nombre de défis simultanés, blocage utilisateur)
+### V1 — Tennis, publique (1.0.0, 2026-11-07)
+
+Le site de production (`https://www.openranking.fr`) est la v1. Le périmètre livré est celui de la section 4 et du README (« Périmètre v1 ») : tennis uniquement, classement ELO public, défis, scores, tournois (poules, élimination directe, phase finale), profil, lieu, trophées, notifications, pages d'aide et de contact, dons Ko-fi, fondations SEO.
+
+Les réglages (plafond de défis, délais) vivent dans la table `admin_settings`. Il n'y a pas d'écran d'administration, et le blocage d'un joueur n'est pas exposé : ces deux points sont en v2.
+
+Déclarée publique le 2026-11-07 (Search Console, vérification DNS du domaine).
 
 ### V2
-- Ajout badminton et ping-pong, thématisation dynamique de l'UI par sport
-- Monétisation (dons + Google Ads)
-
-✅ Livré en avance sur le plan initial (déjà en production) : trophées complets, incl. distance
-(section 4.6), authentification Facebook/X (section 4.1), tournois en mode élimination directe
-avec génération de tableau + invitations par joueur déjà inscrit / email / lien partageable
-(section 4.4), et le volet don de la monétisation via Ko-fi (section 4.8 — Google Ads reste à
-faire).
+- **Back-office** : écran pour lire et modifier `admin_settings` (plafond de défis, délais de réponse, de validation, de sortie du classement).
+- **Modération** : bloquer un joueur et lui afficher un message. Les colonnes `is_blocked` et `blocked_message` existent déjà et sont réservées au service-role ; aucun écran ne s'en sert.
+- **Google Ads** aux quatre moments clés : création d'un défi, création d'un tournoi, saisie d'un score, validation d'un résultat (section 4.8). Le don Ko-fi est déjà en v1.
+- **Badminton et ping-pong** : un ELO par sport, thématisation de l'interface selon le sport choisi.
 
 ### V3 / Vision long terme
 - Récupération automatique du classement fédéral
@@ -336,7 +331,7 @@ faire).
 
 Fait :
 1. ✅ Architecture technique proposée et retenue (section 11).
-2. ✅ MVP itération 1 développé (cf. README, section "Périmètre de cette itération") : auth OAuth,
+2. ✅ MVP itération 1 développé (cf. README, section "Périmètre v1") : auth OAuth,
    profil + ELO initial, classement public, défis, validation de score, tournois en poule. Vérifié
    de bout en bout sur un projet Supabase réel (login Google → callback → création de profil →
    déclaration classement fédéral → ELO initial → apparition dans le classement).
@@ -471,5 +466,8 @@ Connu, pas encore corrigé :
   manuelle est possible au cas par cas ; aucun correctif automatique en masse n'a été appliqué (risque
   de casser les lignes déjà correctes créées après le 2026-07-29).
 
-Prochaines étapes (cf. README, section "Prochaines itérations prévues") :
-- Interface d'administration graphique, monétisation (V2/V3 selon la section 8).
+Prochaines étapes (v2, cf. section 8 et README « V2 ») :
+- Back-office graphique sur `admin_settings`.
+- Modération : blocage d'un joueur avec message.
+- Google Ads.
+- Badminton et ping-pong, avec thématisation par sport.
