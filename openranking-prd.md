@@ -357,7 +357,9 @@ Fait :
    (SMTP)".
 8. ✅ Notifications par email applicatives (section 4.10) : nouveau défi, défi accepté/refusé, score
    proposé/validé/contesté, résultat saisi par l'organisateur, invitation à un tournoi — cf. README,
-   section "Emails applicatifs (défis, matchs, tournois)".
+   section "Emails applicatifs (défis, matchs, tournois)". L'expéditeur reste
+   `no-reply@openranking.fr`. Répondre à l'email d'un nouveau défi entre inscrits, ou à une
+   notification de match de tournoi qui concerne l'adversaire, écrit à l'autre joueur.
 9. ✅ Annulation d'un défi envoyé par le challenger, tant qu'il est encore en attente de réponse
    (section 4.3), avec notification email à l'adversaire. Une fois accepté, les deux joueurs
    peuvent annuler le match tant qu'aucun score n'est saisi, avec notification à l'autre.
