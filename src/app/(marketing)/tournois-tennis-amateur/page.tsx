@@ -97,7 +97,7 @@ export default async function TournoisAmateurPage() {
         <p>
           Un rappel quotidien est envoyé aux joueurs ayant encore un match à disputer. Le tableau ou
           le classement des poules se met à jour tout seul à chaque score validé, et les résultats
-          alimentent le <Link href="/classement">classement ELO général</Link> : un match de tournoi
+          alimentent le <Link href="/">classement ELO général</Link> : un match de tournoi
           compte exactement comme un défi.
         </p>
       </section>

@@ -66,6 +66,16 @@ export function cleNomClub(nom: string): string {
   return nom.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
 
+/** Préfixe d'un filtre ville ou club : dès le premier caractère, sans joker LIKE. */
+export function prefixeFiltre(valeur: string): string | null {
+  const v = valeur
+    .trim()
+    .replace(/["'%_\\;,]/g, "")
+    .replace(/\s+/g, " ");
+  if (v.length < 1 || v.length > 60) return null;
+  return v;
+}
+
 /** Motif ILIKE sur clubs.nom_normalise. */
 export function motifRechercheClub(valeur: string): string | null {
   const q = normaliserRechercheClub(valeur);

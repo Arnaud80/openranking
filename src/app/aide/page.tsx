@@ -37,7 +37,7 @@ const FAQ: { question: string; reponse: string }[] = [
   {
     question: "Comment trouver des joueurs près de chez moi ?",
     reponse:
-      "Le club ou la ville est demandé à l'inscription par email, et juste après une inscription Google, Facebook ou X. Vous pouvez le modifier ensuite depuis « Mon profil », carte « Lieu de jeu » : un club déjà enregistré par un joueur, ou le vôtre s'il n'est pas encore dans la liste, ou, si vous n'en avez pas, le code postal de votre domicile. Dès que ce code compte 5 chiffres, la commune est recherchée. Une fois enregistré, le club ou la ville s'affiche seul : les champs restent cachés jusqu'à « Modifier ». Le nom du club et la commune sont visibles dans le classement. Le code postal et les coordonnées ne le sont pas. La distance, arrondie et à vol d'oiseau, n'apparaît que pour un joueur connecté qui a lui aussi indiqué un lieu. Sur l'accueil, la page Classement, et « Lancer un défi », les rayons 10, 25, 50 et 100 km listent les joueurs autour de vous. Ce lieu est obligatoire, comme le prénom, le nom et le genre. Il n'est pas exigé pour apparaître dans le classement ELO.",
+      "Le club ou la ville est demandé à l'inscription par email, et juste après une inscription Google, Facebook ou X. Vous pouvez le modifier ensuite depuis « Mon profil », carte « Lieu de jeu » : un club déjà enregistré par un joueur, ou le vôtre s'il n'est pas encore dans la liste, ou, si vous n'en avez pas, le code postal de votre domicile. Dès que ce code compte 5 chiffres, la commune est recherchée. Une fois enregistré, le club ou la ville s'affiche seul : les champs restent cachés jusqu'à « Modifier ». Le nom du club et la commune sont visibles dans le classement. Le code postal et les coordonnées ne le sont pas. La distance, arrondie et à vol d'oiseau, n'apparaît que pour un joueur connecté qui a lui aussi indiqué un lieu. Sur l'accueil, une liste propose le classement national ou un rayon de 10, 25, 50 ou 100 km, et un champ cherche une ville ou un club : les suggestions apparaissent dès le premier caractère et indiquent s'il s'agit d'une ville ou d'un club. La distance se cumule avec ce lieu. Vous apparaissez dans le rayon autour de vous. Sur « Lancer un défi », les mêmes rayons listent les autres joueurs, du plus proche au plus loin. Ce lieu est obligatoire, comme le prénom, le nom et le genre. Il n'est pas exigé pour apparaître dans le classement ELO.",
   },
   {
     question: "Où se déroulent les matchs ?",
@@ -559,8 +559,10 @@ export default async function AidePage() {
             et les coordonnées restent privés. Une fois le lieu enregistré, il s&apos;affiche clairement
             et les champs de saisie restent cachés jusqu&apos;à « Modifier ». On peut le remplacer, pas
             le retirer. La distance affichée aux autres joueurs connectés est approximative, à vol
-            d&apos;oiseau. Depuis l&apos;accueil, le classement, et « Lancer un défi », vous pouvez lister les
-            joueurs dans un rayon de 10, 25, 50 ou 100 km.
+            d&apos;oiseau. Depuis l&apos;accueil, une liste propose le classement national ou un rayon de 10, 25, 50
+            ou 100 km, et un champ cherche une ville ou un club. La distance se cumule avec ce lieu, et vous
+            figurez dans le rayon autour de vous. « Lancer un défi » garde les mêmes rayons pour les
+            autres joueurs.
           </li>
           <li>
             Renseigner vos coordonnées de contact (téléphone, WhatsApp, Facebook) et choisir votre

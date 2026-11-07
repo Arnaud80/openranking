@@ -26,6 +26,11 @@ const nextConfig = {
         destination: "/aide#classement-elo",
         permanent: true,
       },
+      {
+        source: "/classement",
+        destination: "/",
+        permanent: true,
+      },
     ];
   },
   async headers() {

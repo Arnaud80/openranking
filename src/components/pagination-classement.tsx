@@ -3,9 +3,9 @@ import type { RayonKm } from "@/lib/geo";
 import { hrefClassement, nbPages, pagePrecedente, pageSuivante, pagesAffichees } from "@/lib/classement-page";
 
 /**
- * Pagination des deux surfaces du classement (accueil et `/classement`),
+ * Pagination du classement sur l'accueil,
  * classement ELO comme liste par rayon. Les liens réinitialisent la page
- * quand on change de pastille : `FiltresRayon` ne reprend pas `page`.
+ * quand on change un filtre : les filtres ne reprennent pas `page`.
  *
  * Sans `?page=`, un joueur classé est centré dans la fenêtre. `retourPosition`
  * ramène à cette vue après une navigation explicite. La page 1 est alors
@@ -17,6 +17,8 @@ export function PaginationClassement({
   taille,
   base,
   rayon,
+  ville = null,
+  club = null,
   retourPosition,
   pageUneExplicite = false,
 }: {
@@ -25,6 +27,8 @@ export function PaginationClassement({
   taille: number;
   base: "/" | "/classement";
   rayon: RayonKm | null;
+  ville?: string | null;
+  club?: string | null;
   /** Lien « Ma position », absent sur la vue déjà centrée et sans session. */
   retourPosition?: string | null;
   /**
@@ -43,7 +47,7 @@ export function PaginationClassement({
   const visibles = pagesAffichees(pageCourante ?? pageDebut, pages);
   const precedente = pagePrecedente(offset, taille);
   const suivante = pageSuivante(offset, taille, total);
-  const hrefPage = (page: number) => hrefClassement(base, page, rayon, { pageUneExplicite });
+  const hrefPage = (page: number) => hrefClassement(base, page, rayon, { pageUneExplicite, ville, club });
 
   return (
     <nav className="ranking-pagination" aria-label="Pagination du classement">

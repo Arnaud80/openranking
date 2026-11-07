@@ -94,7 +94,7 @@ export default async function PlayerProfilePage(props: {
         <div className="card">
           <div className="list-heading">Joueur introuvable</div>
           <p className="text-note">Ce profil n&apos;existe pas ou plus.</p>
-          <Link href="/classement" className="pill pill--outline pill--sm" style={{ marginTop: 12, display: "inline-flex" }}>
+          <Link href="/" className="pill pill--outline pill--sm" style={{ marginTop: 12, display: "inline-flex" }}>
             ← Classement
           </Link>
         </div>
@@ -115,7 +115,7 @@ export default async function PlayerProfilePage(props: {
             <Avatar url={profile.avatar_url} nom={nom} size={44} />
             <h1 className="player-profile-name">{nom}</h1>
           </div>
-          <Link href="/classement" className="pill pill--outline pill--sm">
+          <Link href="/" className="pill pill--outline pill--sm">
             ← Classement
           </Link>
         </div>
@@ -177,7 +177,7 @@ export default async function PlayerProfilePage(props: {
             )}
           </div>
         </div>
-        <Link href="/classement" className="pill pill--outline pill--sm">
+        <Link href="/" className="pill pill--outline pill--sm">
           ← Classement
         </Link>
       </div>

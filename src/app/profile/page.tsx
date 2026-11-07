@@ -51,7 +51,6 @@ async function modifierPrenom(prenom: string): Promise<SaveResult> {
   if (error) return { ok: false, erreur: "Impossible d'enregistrer le prénom." };
   revalidatePath("/profile");
   revalidatePath("/");
-  revalidatePath("/classement");
   return { ok: true };
 }
 
@@ -70,7 +69,6 @@ async function modifierNom(nom: string): Promise<SaveResult> {
   if (error) return { ok: false, erreur: "Impossible d'enregistrer le nom." };
   revalidatePath("/profile");
   revalidatePath("/");
-  revalidatePath("/classement");
   return { ok: true };
 }
 
@@ -349,7 +347,6 @@ async function terminerInscription(saisie: SaisieInscription): Promise<
 
   revalidatePath("/profile");
   revalidatePath("/");
-  revalidatePath("/classement");
   redirect(cheminInterneSur(saisie.suite));
 }
 
