@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { SITE_URL } from "@/lib/seo";
 
 /** Origine publique du site — `NEXT_PUBLIC_SITE_URL` si définie, sinon déduite
  * de l'en-tête Host de la requête courante (utilisable dans un Server
@@ -13,7 +14,7 @@ export async function siteOrigin(): Promise<string> {
   if (process.env.NEXT_PUBLIC_SITE_URL) return process.env.NEXT_PUBLIC_SITE_URL;
   if (process.env.VERCEL_ENV === "production") {
     console.error("[site] NEXT_PUBLIC_SITE_URL manquante en production — repli sur le domaine canonique.");
-    return "https://openranking.fr";
+    return SITE_URL;
   }
   const host = (await headers()).get("host") ?? "localhost:3000";
   const proto = host.startsWith("localhost") ? "http" : "https";
