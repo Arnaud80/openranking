@@ -22,13 +22,20 @@ export function BadgeDerniereMethode({ visible }: { visible: boolean }) {
 }
 
 /** Le séparateur « ou » est le choix email : le badge s'y pose quand c'est
- * cette méthode qui a servi la dernière fois sur cet appareil. */
-export function SeparateurAuth({ children }: { children: string }) {
+ * cette méthode qui a servi la dernière fois sur cet appareil.
+ * `marquerDerniere` reste faux sur l'inscription : la pastille n'y a pas de sens. */
+export function SeparateurAuth({
+  children,
+  marquerDerniere = true,
+}: {
+  children: string;
+  marquerDerniere?: boolean;
+}) {
   const derniere = useDerniereMethode();
   return (
     <p className="auth-sep">
       <span>{children}</span>
-      <BadgeDerniereMethode visible={derniere === "email"} />
+      <BadgeDerniereMethode visible={marquerDerniere && derniere === "email"} />
     </p>
   );
 }
