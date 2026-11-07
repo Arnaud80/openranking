@@ -99,10 +99,13 @@ export function AuthOAuth({
   facebookArriveBientot,
   invitation = false,
   intention,
+  marquerDerniere = true,
 }: {
   facebookArriveBientot: boolean;
   invitation?: boolean;
   intention: keyof typeof libelles;
+  /** La pastille « Dernière utilisée » ne concerne que la connexion. */
+  marquerDerniere?: boolean;
 }) {
   const supabase = createClient();
   const derniere = useDerniereMethode();
@@ -142,7 +145,7 @@ export function AuthOAuth({
             {enCours === id ? <span className="spinner" aria-hidden="true" /> : logo(id)}
             {libelles[intention][id]}
           </button>
-          <BadgeDerniereMethode visible={derniere === id} />
+          <BadgeDerniereMethode visible={marquerDerniere && derniere === id} />
         </div>
       ))}
     </div>
