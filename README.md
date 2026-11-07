@@ -260,10 +260,11 @@ environnements Preview et Production :
   mail Resend). Absent, ces lectures/écritures admin échouent en production (le build passe
   quand même, la variable n'étant lue qu'à l'exécution).
 - `NEXT_PUBLIC_SITE_URL` — optionnel pour les liens d'email (sinon déduit de l'en-tête `Host`),
-  mais **fortement recommandé en Production** : c'est lui qui fixe le domaine canonique utilisé
-  par `metadataBase`, les balises `<link rel="canonical">` et le `sitemap.xml`
-  (`src/lib/seo.ts`). Sans lui, ces URLs retombent sur la valeur par défaut
-  `https://openranking.fr` — à aligner sur le domaine réellement servi (apex ou `www`).
+  mais **à définir en Production** sur `https://www.openranking.fr` : c'est lui qui fixe le
+  domaine canonique utilisé par `metadataBase`, les balises `<link rel="canonical">` et le
+  `sitemap.xml` (`src/lib/seo.ts`). `openranking.fr` redirige en 308 vers `www`. Sans la
+  variable, ces URLs retombent sur ce même `https://www.openranking.fr`. Ne pas la poser sur
+  Preview : la préprod doit garder l'hôte de la requête pour les liens d'email.
 - `GOOGLE_SITE_VERIFICATION` — optionnel, code de vérification Google Search Console (méthode
   « balise HTML »), injecté dans `<meta name="google-site-verification">`. À définir sur le
   scope Production uniquement : préprod et previews sont en `noindex` (cf. section
@@ -318,13 +319,13 @@ Côté performance (les Core Web Vitals sont un critère de classement) :
   sont listés une seule fois dans `src/lib/image-hosts.mjs`, partagé avec `next.config.mjs`.
 - `Cache-Control` explicite sur les ressources statiques de `public/`.
 
-À faire une fois côté dashboard, hors dépôt :
+Le domaine canonique est `https://www.openranking.fr`. La redirection 308 de l'apex vers `www`
+est déjà en place côté Vercel. `NEXT_PUBLIC_SITE_URL` porte cette même valeur en Production.
 
-1. Fixer le domaine canonique dans Vercel (redirection 308 entre `openranking.fr` et
-   `www.openranking.fr`) et aligner `NEXT_PUBLIC_SITE_URL` dessus.
-2. Déclarer le site dans Google Search Console, vérifier via `GOOGLE_SITE_VERIFICATION`, puis
-   soumettre `https://openranking.fr/sitemap.xml`. La vérification ne peut se faire que sur la
-   production : préprod et previews sont derrière le SSO Vercel.
+À faire une fois côté Google, hors dépôt : déclarer `https://www.openranking.fr` dans
+Google Search Console, vérifier via `GOOGLE_SITE_VERIFICATION` (scope Production uniquement),
+puis soumettre `https://www.openranking.fr/sitemap.xml`. La vérification ne peut se faire que
+sur la production : préprod et previews sont derrière le SSO Vercel.
 
 ## Périmètre de cette itération (Itération 1)
 

@@ -1735,7 +1735,7 @@ not null default 'mixte'` on an existing table already retro-fills every existin
 statement.
 
 **SEO — fondations** (ajoutées 2026-08-28) : `src/lib/seo.ts` centralise `SITE_URL`
-(`NEXT_PUBLIC_SITE_URL`, sinon `https://openranking.fr`), `SITE_NAME`, `IS_INDEXABLE`
+(`NEXT_PUBLIC_SITE_URL`, sinon `https://www.openranking.fr` — l'apex redirige en 308 vers `www`), `SITE_NAME`, `IS_INDEXABLE`
 (`process.env.VERCEL_ENV === "production"` — même condition que le badge PRÉPROD du layout),
 `absoluteUrl()` et `canonique()`. **Ne pas y utiliser `siteOrigin()`** (`src/lib/site.ts`) : celui-ci
 lit `headers()`, ce qui basculerait `sitemap.ts`/`robots.ts` en rendu dynamique — ces deux routes
