@@ -114,7 +114,9 @@ function phraseSuperTieBreak(actif: boolean): string {
 /** Notifie l'adversaire (l'autre joueur du match) d'un évènement lié au
  * score — pattern partagé par proposerScore/contreProposer/mettreEnLitige/
  * validerScore. CTA "Voir le match" vers /challenges par défaut,
- * surchageable (ex. validerScore renvoie plutôt vers le classement). */
+ * surchageable (ex. validerScore renvoie plutôt vers le classement).
+ * `repondreAuteur` pose le Reply-To sur l'email de connexion de l'auteur :
+ * réservé aux matchs de tournoi (les deux joueurs ont un compte). */
 async function notifierAdversaire(
   destinataireId: string,
   auteurId: string,
@@ -122,7 +124,8 @@ async function notifierAdversaire(
   message: (nomAuteur: string) => string,
   cta?: { href: string; label: string },
   dryRun = false,
-  extraHtml = ""
+  extraHtml = "",
+  repondreAuteur = false
 ) {
   const lien = cta ?? { href: `${await siteOrigin()}/challenges`, label: "Voir le match" };
   const profils = await getPublicProfiles([auteurId]);
@@ -138,6 +141,7 @@ async function notifierAdversaire(
       url: lien.href,
       cta: lien.label,
       apresCtaHtml: extraHtml,
+      ...(repondreAuteur ? { reponseA: { userId: auteurId, nom: nomAuteur } } : {}),
     },
     dryRun
   );
@@ -369,7 +373,8 @@ export async function proposerScore(
         : `<strong>${nom}</strong> a saisi le score <strong>${echapperHtml(scoreSaisi)}</strong> — victoire de <strong>${vainqueurNom}</strong>.${phraseSuperTieBreak(formatStocke === "deux_sets_gagnants_super_tie_break")} Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`,
     { href: `${(await siteOrigin())}/challenges`, label: "Voir le match" },
     false,
-    blocMessagePersonnel(messagePropre, nomAffiche(profils.get(proposePar)))
+    blocMessagePersonnel(messagePropre, nomAffiche(profils.get(proposePar))),
+    Boolean(matchAvant.tournament_id)
   );
 }
 
@@ -412,7 +417,10 @@ export async function validerScore(matchId: string, userId: string) {
     validateurId,
     (nom) => `${nom} a validé le score`,
     (nom) => `<strong>${nom}</strong> a validé le score <strong>${scoreAffiche}</strong>. Le classement ELO a été mis à jour.`,
-    { href: `${(await siteOrigin())}/`, label: "Voir mon classement" }
+    { href: `${(await siteOrigin())}/`, label: "Voir mon classement" },
+    false,
+    "",
+    Boolean(match.tournament_id)
   );
 }
 
@@ -492,7 +500,9 @@ export async function relancerOuValiderAuto(
       (nom) =>
         `<strong>${nom}</strong> attend toujours votre validation au score <strong>${echapperHtml(scoreAffiche)}</strong>. Validez, contre-proposez ou signalez un litige — sans validation sous ${delaiHeures}h depuis la proposition, il sera validé automatiquement.`,
       { href: `${(await siteOrigin())}/challenges`, label: "Voir le match" },
-      dryRun
+      dryRun,
+      "",
+      Boolean(match.tournament_id)
     );
 
     if (dryRun) {
@@ -828,7 +838,8 @@ export async function contreProposer(
         : `<strong>${nom}</strong> a fait une contre-proposition : <strong>${echapperHtml(scoreSaisi)}</strong> — victoire de <strong>${vainqueurNom}</strong>.${phraseSuperTieBreak(formatStocke === "deux_sets_gagnants_super_tie_break")} Validez, contre-proposez ou signalez un litige. Sans réaction sous ${delaiHeures}h, le score sera validé automatiquement.`,
     { href: `${(await siteOrigin())}/challenges`, label: "Voir le match" },
     false,
-    blocMessagePersonnel(messagePropre, nomAffiche(profils.get(proposePar)))
+    blocMessagePersonnel(messagePropre, nomAffiche(profils.get(proposePar))),
+    Boolean(matchAvant.tournament_id)
   );
 }
 
@@ -959,7 +970,7 @@ export async function mettreEnLitige(matchId: string, userId: string) {
 
   const { data: match, error: fetchError } = await supabase
     .from("matches")
-    .select("joueur1_id, joueur2_id, propose_par_id, pool_id")
+    .select("joueur1_id, joueur2_id, propose_par_id, pool_id, tournament_id")
     .eq("id", matchId)
     .single();
   if (fetchError || !match) throw fetchError ?? new Error("Match introuvable");
@@ -985,7 +996,11 @@ export async function mettreEnLitige(matchId: string, userId: string) {
     match.propose_par_id,
     contestataireId,
     (nom) => `${nom} a mis le match en litige`,
-    (nom) => `<strong>${nom}</strong> conteste le score et a mis le match en litige. Il est annulé et exclu du classement ELO.`
+    (nom) => `<strong>${nom}</strong> conteste le score et a mis le match en litige. Il est annulé et exclu du classement ELO.`,
+    undefined,
+    false,
+    "",
+    Boolean(match.tournament_id)
   );
 
   // Un match de poule annulé par litige peut être le dernier match non
