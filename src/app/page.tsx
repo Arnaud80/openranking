@@ -354,6 +354,8 @@ export default async function HomePage(props: {
         "id, nom, format, type, organisateur_id, date_debut, date_fin, max_participants, tournament_participants(count)"
       )
       .eq("sport", "tennis")
+      // Même compte que la fiche tournoi : participants encore inscrits ou invités.
+      .neq("tournament_participants.statut", "retire")
       .or(`date_fin.gte.${today},inscriptions_ouvertes.eq.true`)
       .order("created_at", { ascending: false })
       .limit(3);
