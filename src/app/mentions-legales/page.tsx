@@ -169,6 +169,14 @@ export default function MentionsLegalesPage() {
         serveur.
       </p>
 
+      <h2>Responsabilité</h2>
+      <p>
+        Openranking met en relation des joueurs et affiche un classement. Le site n&apos;organise pas
+        les rencontres et n&apos;est pas présent sur le terrain. openranking.fr se décharge de toute
+        responsabilité pour ce qui pourrait arriver pendant une partie, notamment une blessure, un
+        accident, ou tout autre dommage.
+      </p>
+
       <h2>Droit applicable</h2>
       <p>Les présentes mentions légales sont soumises au droit français.</p>
     </div>
