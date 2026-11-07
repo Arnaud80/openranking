@@ -591,7 +591,10 @@ export default async function AidePage() {
           d&apos;une phase finale, sortie
           du classement public faute de match et de défi récent, et suppression d&apos;un tournoi resté sans match
           après sa date de fin. Ces emails contiennent un lien direct vers l&apos;action à
-          effectuer.
+          effectuer. Répondre à l&apos;email d&apos;un nouveau défi, ou à celui d&apos;un match de
+          tournoi (rappel pour le jouer, score saisi, contre-proposition, validation, litige ou
+          rappel de validation), écrit directement à l&apos;autre joueur. L&apos;expéditeur affiché
+          reste Openranking.
         </p>
         <p>
           Le même message peut arriver dans ce navigateur, sur votre ordinateur ou votre
