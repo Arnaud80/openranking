@@ -182,18 +182,17 @@ first.
 directly (`import { version } from "../../package.json"`) and displays "Openranking v{version} —
 …" — bumping `package.json` is what changes the number shown in production, nothing else to wire.
 
-Scheme, as defined by the user 2026-07-23: `v[Major].[Minor].[Patch]`, starting at `v0.x.x`.
+Scheme, as defined by the user 2026-07-23: `v[Major].[Minor].[Patch]`. The public
+production site was declared on 2026-11-07 and the version moved to **1.0.0** at the user's
+request the same day. The 0.x line is closed.
 
-- **Stay on major `0`** until the user explicitly says the production URL is being made public —
-  don't bump to `1.0.0` on your own judgment even for a large change.
 - **Bug fix** (no behavior change beyond restoring intended behavior) → bump **patch**.
 - **New feature with no breaking change** → bump **minor**.
-- **Breaking change** → would bump major, but see the major-0 rule above; treat these as needing
-  explicit user sign-off before shipping rather than just a version bump. Breaking = a major new
+- **Breaking change** → bump **major**, only with explicit user sign-off. Breaking = a major new
   feature, a significant user-journey change that needs its own communication to users, or a
   database schema change.
 - Bump `package.json` **and** `package-lock.json`'s two `version` fields together — a manual edit to
-  only one leaves them out of sync. `npm --no-git-tag-version version <patch|minor>` updates both in
+  only one leaves them out of sync. `npm --no-git-tag-version version <patch|minor|major>` updates both in
   one step and is the safer option over hand-editing.
 - Bump the version as part of the same commit/PR as the change it describes, not as an afterthought
   audit later — same principle as the doc-sync rule below.
@@ -265,9 +264,9 @@ the account lives only on `/signup`. The X app itself is dashboard-side, same po
 Authentication → Providers → X / Twitter (OAuth 2.0). « Request email from users » has to be on,
 otherwise Supabase receives no address and the sign-in fails.
 
-**Dernière méthode utilisée** (`src/lib/methode-auth.ts`) : sur `/login` et `/signup`, le bouton
+**Dernière méthode utilisée** (`src/lib/methode-auth.ts`) : sur `/login` seulement, le bouton
 Google, Facebook ou X qui a servi la dernière fois sur cet appareil, ou le séparateur email, porte
-la pastille « Dernière utilisée ». La valeur vit dans `localStorage` (`openranking.methode-auth`),
+la pastille « Dernière utilisée ». `/signup` ne l'affiche pas (`marquerDerniere={false}`). La valeur vit dans `localStorage` (`openranking.methode-auth`),
 pas sur le compte. Elle est écrite après un email/mot de passe réussi (connexion ou inscription) et,
 dès qu'une session existe, depuis l'identité utilisée le plus récemment
 (`MemoriserMethodeAuth` dans le layout — un `twitter` historique compte comme X).
