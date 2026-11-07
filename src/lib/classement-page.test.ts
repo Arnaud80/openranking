@@ -9,6 +9,7 @@ import {
   pagePrecedente,
   pageSuivante,
   pagesAffichees,
+  offsetDansListe,
   titreListeClassement,
   tranche,
 } from "./classement-page";
@@ -122,12 +123,31 @@ describe("filtres lieu", () => {
 
   it("nomme la liste selon les filtres actifs", () => {
     expect(titreListeClassement({ rayon: 100, ville: "Croix", clubNom: "TC Croix" })).toBe(
-      "Joueurs dans un rayon de 100 km"
+      "Classement dans un rayon de 100 km"
     );
-    expect(titreListeClassement({ rayon: null, ville: "Croix", clubNom: null })).toBe("Joueurs à Croix");
+    expect(titreListeClassement({ rayon: 10, ville: null, clubNom: null })).toBe(
+      "Classement dans un rayon de 10 km"
+    );
+    expect(titreListeClassement({ rayon: null, ville: "Croix", clubNom: null })).toBe("Classement de Croix");
+    expect(titreListeClassement({ rayon: null, ville: null, clubNom: "TC Croix" })).toBe(
+      "Classement de TC Croix"
+    );
     expect(titreListeClassement({ rayon: null, ville: "Croix", clubNom: "TC Croix" })).toBe(
-      "Joueurs de TC Croix à Croix"
+      "Classement de TC Croix à Croix"
     );
     expect(titreListeClassement({ rayon: null, ville: null, clubNom: null })).toBe("Classement national");
+  });
+});
+
+describe("offsetDansListe", () => {
+  it("centre le joueur tant qu'aucune page n'est demandée", () => {
+    expect(offsetDansListe(9, null, 10, 40)).toBe(5);
+    expect(offsetDansListe(0, null, 10, 40)).toBe(0);
+  });
+
+  it("respecte la page demandée, et part du haut s'il n'est pas dans la liste", () => {
+    expect(offsetDansListe(9, 1, 10, 40)).toBe(0);
+    expect(offsetDansListe(9, 2, 10, 40)).toBe(10);
+    expect(offsetDansListe(-1, null, 10, 40)).toBe(0);
   });
 });

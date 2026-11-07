@@ -10,9 +10,9 @@ import { libelleTypeLieu, type SuggestionLieu } from "@/lib/suggestion-lieu";
 type Suggerer = (prefixe: string) => Promise<SuggestionLieu[]>;
 
 /**
- * Distance et lieu du classement. La distance se cumule avec une ville ou
- * un club. Changer l'un d'eux revient à la première page. Sans session, une
- * distance mène à la connexion ; le lieu reste utilisable.
+ * Distance, ou ville, ou club. Choisir une ville ou un club remet la
+ * distance sur Nationale. Changer un filtre revient à la première page.
+ * Sans session, une distance mène à la connexion ; le lieu reste utilisable.
  */
 export function FiltresClassement({
   base,
@@ -70,10 +70,10 @@ export function FiltresClassement({
         onChoisir={(ligne) => {
           if (ligne.kind === "club") {
             if (!ligne.id) return;
-            aller({ rayon, ville: null, club: ligne.id });
+            aller({ rayon: null, ville: null, club: ligne.id });
             return;
           }
-          aller({ rayon, ville: ligne.libelle, club: null });
+          aller({ rayon: null, ville: ligne.libelle, club: null });
         }}
         onEffacer={() => aller({ rayon, ville: null, club: null })}
       />

@@ -23,19 +23,36 @@ export function lireClubId(raw: string | undefined | null): string | null {
 }
 
 /**
- * Titre de la liste. Une distance prime : ville et club ne font que la
- * réduire. Sans distance, la ville et le club nomment la liste.
+ * Trois classements. Le rayon prime : « Classement dans un rayon de x km ».
+ * Une ville ou un club : « Classement de » suivi du nom choisi.
+ * Sans filtre : le classement national.
  */
 export function titreListeClassement(args: {
   rayon: RayonKm | null;
   ville: string | null;
   clubNom: string | null;
 }): string {
-  if (args.rayon != null) return `Joueurs dans un rayon de ${args.rayon} km`;
-  if (args.clubNom && args.ville) return `Joueurs de ${args.clubNom} à ${args.ville}`;
-  if (args.ville) return `Joueurs à ${args.ville}`;
-  if (args.clubNom) return `Joueurs de ${args.clubNom}`;
+  if (args.rayon != null) return `Classement dans un rayon de ${args.rayon} km`;
+  if (args.clubNom && args.ville) return `Classement de ${args.clubNom} à ${args.ville}`;
+  if (args.ville) return `Classement de ${args.ville}`;
+  if (args.clubNom) return `Classement de ${args.clubNom}`;
   return "Classement national";
+}
+
+/**
+ * Décalage dans une liste déjà ordonnée comme le classement national.
+ * Sans `page`, le joueur connecté (index 0 = premier de la liste) est centré.
+ * Absent de la liste : la page 1.
+ */
+export function offsetDansListe(
+  index: number,
+  page: number | null,
+  taille: number,
+  total: number
+): number {
+  if (page == null && index >= 0) return offsetCentre(index + 1, taille, total);
+  const demandee = page == null ? 1 : page;
+  return (Math.max(demandee, 1) - 1) * taille;
 }
 
 /**
