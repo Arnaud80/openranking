@@ -1597,8 +1597,14 @@ la résolution parte quand même. Un club
 saisi à la main part quand le nom est aussi renseigné (fin de saisie du nom, ou code postal
 complété ensuite). Plusieurs communes : le choix dans la liste relance la résolution. Il n'y
 a plus de bouton « Enregistrer » / « Utiliser cette ville » sur ces champs. `resoudreLieu`
-(`src/lib/geocodage.ts`) n'appelle que `geo.api.gouv.fr/communes?codePostal=` et stocke le
-centroïde. Un défi, un match déclaré ou une inscription à un tournoi est refusé tant que
+(`src/lib/geocodage.ts`) lit d'abord la copie locale `communes_geo` (migration 047).
+Le script `scripts/importer-communes-geo.mjs` la remplit une fois par environnement,
+juste après la migration : préprod pendant la mise en place, production seulement
+au « pousse en prod ». `communes_geo_etat.prete` passe à vrai à la fin de l'import.
+Tant que c'est faux, `resoudreLieu` appelle `geo.api.gouv.fr/communes?codePostal=`
+(15 s, puis un second essai) et stocke le centroïde. Une copie prête qui ne connaît
+pas le code postal répond tout de suite qu'aucune commune ne correspond, sans
+rappeler l'API. Un défi, un match déclaré ou une inscription à un tournoi est refusé tant que
 l'ancre, le prénom, le nom et le genre manquent (`raisonProfilIncomplet`). « Retirer ce lieu » n'existe
 plus : on remplace le club ou la ville, on ne l'efface pas (`enregistrerLieu` refuse `ancre: null`).
 `rechercherClubs` / `assurerClub` / `chargerClub` (`src/lib/clubs.ts`) lisent et
