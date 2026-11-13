@@ -1,5 +1,8 @@
 import type { RayonKm } from "@/lib/geo";
 
+/** Pages qui affichent le classement filtrable. */
+export type PageClassement = "/" | "/classement" | "/challenges/new";
+
 const UUID_CLUB =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -129,7 +132,7 @@ export function pagesAffichees(page: number, pages: number): (number | "…")[] 
  * `page` est réservée au centrage du joueur connecté (`pageUneExplicite`).
  */
 export function hrefClassement(
-  base: "/" | "/classement",
+  base: PageClassement,
   page: number,
   rayon: RayonKm | null,
   options?: { pageUneExplicite?: boolean; ville?: string | null; club?: string | null }

@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { RAYONS_KM, type RayonKm } from "@/lib/geo";
-import { hrefClassement } from "@/lib/classement-page";
+import { hrefClassement, type PageClassement } from "@/lib/classement-page";
 import { libelleTypeLieu, type SuggestionLieu } from "@/lib/suggestion-lieu";
 
 type Suggerer = (prefixe: string) => Promise<SuggestionLieu[]>;
@@ -24,7 +24,7 @@ export function FiltresClassement({
   suggerer,
   className,
 }: {
-  base: "/" | "/classement";
+  base: PageClassement;
   rayon: RayonKm | null;
   ville: string | null;
   clubId: string | null;
@@ -248,10 +248,9 @@ function ChampFiltre({
             if (saisie.trim() !== (valeur ?? "")) setSaisie(valeur ?? "");
           }}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && suggestions[0]) {
-              event.preventDefault();
-              choisir(suggestions[0]);
-            }
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            if (suggestions[0]) choisir(suggestions[0]);
           }}
         />
         {valeur && (
