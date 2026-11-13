@@ -91,9 +91,10 @@ export default function MentionsLegalesPage() {
         </li>
         <li>
           <strong>Direction interministérielle du numérique</strong> — géocodage public
-          (geo.api.gouv.fr). Le code postal est envoyé pour obtenir la ou les communes
-          correspondantes et le centre de la commune retenue. Aucun identifiant de compte
-          n&apos;est transmis.
+          (geo.api.gouv.fr). Le code postal est comparé à une copie locale du référentiel
+          des communes. Cette API n&apos;est appelée que tant que la copie n&apos;est pas
+          importée, pour obtenir la ou les communes correspondantes et le centre de la
+          commune retenue. Aucun identifiant de compte n&apos;est transmis.
         </li>
         <li>
           <strong>Vercel Inc.</strong> — hébergement, déploiement du site, et mesure
