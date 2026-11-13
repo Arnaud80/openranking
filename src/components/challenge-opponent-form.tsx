@@ -4,91 +4,160 @@ import { useState } from "react";
 import Link from "next/link";
 import { PlayerSearchPicker, type SearchableJoueur } from "@/components/player-search-picker";
 import { RankingTable } from "@/components/ranking-table";
+import { FiltresClassement } from "@/components/filtres-classement";
+import { PaginationClassement } from "@/components/pagination-classement";
 import { MESSAGE_DEFI_MAX } from "@/lib/challenge-message";
 import { EMAIL_INVITE_MAX } from "@/lib/invite-email";
 import type { LigneClassement } from "@/lib/classement";
-import { RAYONS_KM, type RayonKm } from "@/lib/geo";
+import type { RayonKm } from "@/lib/geo";
+import type { SuggestionLieu } from "@/lib/suggestion-lieu";
 
 export function ChallengeOpponentForm({
   joueurs,
-  proches,
-  lignesProximite,
+  lignes,
+  hasHistory,
+  meUserId,
+  afficherTable,
   ancreManquante,
   distanceIndisponible,
+  listeVide,
+  autour,
+  lieu,
+  titre,
+  rayon,
+  ville,
+  clubId,
+  clubNom,
+  page,
+  suggerer,
+  offset,
+  total,
+  taille,
+  pageUneExplicite,
+  retourPosition,
+  indisponibles,
   envoyerDefi,
 }: {
   joueurs: SearchableJoueur[];
-  proches: SearchableJoueur[];
-  lignesProximite: LigneClassement[];
+  lignes: LigneClassement[];
+  hasHistory: boolean;
+  meUserId: string;
+  afficherTable: boolean;
   ancreManquante: boolean;
   distanceIndisponible: boolean;
+  listeVide: boolean;
+  autour: boolean;
+  lieu: boolean;
+  titre: string;
+  rayon: RayonKm | null;
+  ville: string | null;
+  clubId: string | null;
+  clubNom: string | null;
+  /** `?page=` tel qu'il est dans l'URL, vide quand la vue centre le joueur. */
+  page: string;
+  suggerer: (prefixe: string) => Promise<SuggestionLieu[]>;
+  offset: number;
+  total: number;
+  taille: number;
+  pageUneExplicite: boolean;
+  retourPosition: string | null;
+  indisponibles: { userId: string; raison: string }[];
   envoyerDefi: (formData: FormData) => void;
 }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
-  const [rayon, setRayon] = useState<RayonKm | null>(null);
+  const [blocage, setBlocage] = useState<string | null>(null);
+  const raisons = new Map(indisponibles.map((ligne) => [ligne.userId, ligne.raison]));
   const parId = new Map<string, SearchableJoueur>();
   for (const joueur of joueurs) parId.set(joueur.userId, joueur);
-  for (const joueur of proches) {
-    const deja = parId.get(joueur.userId);
-    parId.set(joueur.userId, deja ? { ...deja, ...joueur } : joueur);
+  for (const ligne of lignes) {
+    if (ligne.userId === meUserId || raisons.has(ligne.userId) || parId.has(ligne.userId)) continue;
+    parId.set(ligne.userId, {
+      userId: ligne.userId,
+      nom: ligne.nom,
+      elo: ligne.elo,
+      classementFederal: ligne.classementFederal,
+      sexe: ligne.sexe,
+      avatarUrl: ligne.avatarUrl,
+      distanceKm: ligne.distanceKm,
+    });
   }
   const tous = [...parId.values()];
   const adversaire = parId.get(selected[0] ?? "");
   const emailSaisi = email.trim().length > 0;
   const peutEnvoyer = selected.length > 0 || emailSaisi;
-  const dansLeRayon =
-    rayon == null
-      ? []
-      : lignesProximite
-          .filter((l) => l.distanceKm != null && l.distanceKm <= rayon)
-          .map((l, i) => ({ ...l, rang: i + 1 }));
-  const avecHistorique = dansLeRayon.some((l) => l.delta !== null);
+
+  function choisir(userId: string) {
+    const raison = raisons.get(userId);
+    if (raison) {
+      setSelected([]);
+      setBlocage(raison);
+      return;
+    }
+    setBlocage(null);
+    setSelected([userId]);
+  }
 
   return (
     <form action={envoyerDefi} className="stack-col">
       <input type="hidden" name="opponent_id" value={selected[0] ?? ""} />
-      <div className="field">
-        <span>Joueurs à proximité</span>
-        {ancreManquante ? (
+      <input type="hidden" name="filtre_rayon" value={rayon ?? ""} />
+      <input type="hidden" name="filtre_ville" value={ville ?? ""} />
+      <input type="hidden" name="filtre_club" value={clubId ?? ""} />
+      <input type="hidden" name="filtre_page" value={page} />
+      <div className="stack-col">
+        <h2 className="section-title">{titre}</h2>
+        <FiltresClassement
+          base="/challenges/new"
+          rayon={rayon}
+          ville={ville}
+          clubId={clubId}
+          clubNom={clubNom}
+          connecte
+          suggerer={suggerer}
+        />
+        {ancreManquante && (
           <p className="text-note">
-            Indiquez votre club ou votre ville dans <Link href="/profile">Mon profil</Link> pour chercher un
-            adversaire par distance.
+            Indiquez votre club ou votre ville dans <Link href="/profile">Mon profil</Link> pour voir les
+            joueurs autour de vous.
           </p>
-        ) : distanceIndisponible ? (
-          <p className="text-note">La recherche par distance est indisponible pour le moment.</p>
-        ) : (
-          <>
-            <div className="pill-toggle">
-              {RAYONS_KM.map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  className={`pill pill--sm ${rayon === r ? "pill--primary" : "pill--outline"}`}
-                  onClick={() => setRayon(rayon === r ? null : r)}
-                >
-                  {r} km
-                </button>
-              ))}
-            </div>
-            <p className="text-note">
-              Distance approximative, à vol d&apos;oiseau. Du plus proche au plus loin.
-            </p>
-            {rayon != null && dansLeRayon.length === 0 && (
-              <p className="text-note">Aucun joueur avec un lieu de jeu dans ce rayon.</p>
-            )}
-            {dansLeRayon.length > 0 && (
-              <div className="distance-classement">
-                <RankingTable
-                  lignes={dansLeRayon}
-                  hasHistory={avecHistorique}
-                  selectedUserId={selected[0] ?? null}
-                  onSelect={(userId) => setSelected([userId])}
-                />
-              </div>
-            )}
-          </>
+        )}
+        {distanceIndisponible && (
+          <p className="text-note">Impossible de charger les joueurs autour de vous pour le moment.</p>
+        )}
+        {listeVide && (
+          <p className="text-note">
+            {autour && !lieu
+              ? "Aucun joueur avec un lieu de jeu dans ce rayon. Élargissez la distance, ou attendez que d'autres joueurs renseignent le leur."
+              : "Aucun joueur ne correspond à ces filtres."}
+          </p>
+        )}
+        {afficherTable && (
+          <div className="distance-classement">
+            <RankingTable
+              lignes={lignes}
+              meUserId={meUserId}
+              hasHistory={hasHistory}
+              selectedUserId={selected[0] ?? null}
+              onSelect={choisir}
+            />
+            <PaginationClassement
+              offset={offset}
+              total={total}
+              taille={taille}
+              base="/challenges/new"
+              rayon={rayon}
+              ville={ville}
+              club={clubId}
+              pageUneExplicite={pageUneExplicite}
+              retourPosition={retourPosition}
+            />
+          </div>
+        )}
+        {blocage && <p className="text-note">{blocage}</p>}
+        {afficherTable && lignes.length > 0 && !blocage && (
+          <p className="text-note">Un clic sur une ligne choisit l&apos;adversaire. Le lien du nom ouvre sa fiche.</p>
         )}
       </div>
       <label className="field">
@@ -96,7 +165,15 @@ export function ChallengeOpponentForm({
         {tous.length === 0 ? (
           <p className="text-note">Aucun joueur Openranking disponible pour un défi pour le moment.</p>
         ) : (
-          <PlayerSearchPicker joueurs={tous} selected={selected} onChange={setSelected} single />
+          <PlayerSearchPicker
+            joueurs={tous}
+            selected={selected}
+            onChange={(ids) => {
+              setBlocage(null);
+              setSelected(ids);
+            }}
+            single
+          />
         )}
       </label>
 
@@ -119,7 +196,7 @@ export function ChallengeOpponentForm({
       </label>
 
       <label className="field">
-        <span>Message personnel (optionnel)</span>
+        <span>Message personnel (facultatif)</span>
         <textarea
           name="message"
           rows={3}
