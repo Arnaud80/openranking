@@ -1,12 +1,14 @@
 /**
- * Résolution d'un lieu de jeu à partir d'un code postal. Source unique :
- * l'API Découpage administratif (geo.api.gouv.fr), qui renvoie le centroïde
- * de la commune. Aucun répertoire de clubs externe.
+ * Résolution d'un lieu de jeu à partir d'un code postal. La copie locale
+ * (`communes_geo`) répond quand l'import est prêt. Sinon, et seulement alors,
+ * l'API Découpage administratif (geo.api.gouv.fr) renvoie le centroïde.
+ * Aucun répertoire de clubs externe.
  *
  * Le navigateur n'envoie jamais de latitude. Cette fonction la recalcule.
  * Un club déjà présent dans le catalogue est relu par src/lib/clubs.ts, pas ici.
  */
 
+import { lireCommunesLocales, type LectureLocale } from "@/lib/communes-geo";
 import {
   codeCommuneValide,
   coordonneesEnFrance,
@@ -16,7 +18,8 @@ import {
 } from "@/lib/geo";
 
 const GEO_API = "https://geo.api.gouv.fr/communes";
-const DELAI_MS = 4000;
+export const DELAI_GEOCODAGE_MS = 15_000;
+export const ESSAIS_GEOCODAGE = 2;
 
 export type CommuneTrouvee = {
   code: string;
@@ -75,16 +78,56 @@ export function lireCommunesGeo(json: unknown): CommuneGeo[] {
   return communes;
 }
 
-async function lireJson(url: string): Promise<unknown> {
-  const response = await fetch(url, { signal: AbortSignal.timeout(DELAI_MS) });
-  if (!response.ok) throw new Error(`géocodage ${response.status}`);
-  return response.json();
+export function messageEchecGeocodage(err: unknown): string {
+  if (err instanceof Error) {
+    if (err.name === "TimeoutError" || err.name === "AbortError") return "délai dépassé";
+    return err.message;
+  }
+  return String(err);
+}
+
+/** Réponse locale si l'import est prêt, même vide. L'API ne sert que tant que la copie n'est pas prête. */
+export function suiteApresReferentiel(
+  lecture: LectureLocale
+): { api: true } | { api: false; communes: CommuneGeo[] } {
+  if (!lecture.prete) return { api: true };
+  return { api: false, communes: lecture.communes };
+}
+
+export async function lireJsonGeo(
+  url: string,
+  fetchImpl: typeof fetch = fetch,
+  delaiMs = DELAI_GEOCODAGE_MS,
+  essais = ESSAIS_GEOCODAGE
+): Promise<unknown> {
+  let dernier: unknown;
+  for (let essai = 0; essai < essais; essai++) {
+    try {
+      const response = await fetchImpl(url, { signal: AbortSignal.timeout(delaiMs) });
+      if (!response.ok) throw new Error(`géocodage ${response.status}`);
+      return response.json();
+    } catch (err) {
+      dernier = err;
+      console.error("[géocodage]", messageEchecGeocodage(err));
+    }
+  }
+  throw dernier instanceof Error ? dernier : new Error("géocodage");
 }
 
 async function communesDuCodePostal(codePostal: string): Promise<CommuneGeo[] | null> {
-  const url = `${GEO_API}?codePostal=${codePostal}&fields=nom,code,centre,codesPostaux`;
+  let lecture: LectureLocale;
   try {
-    return lireCommunesGeo(await lireJson(url));
+    lecture = await lireCommunesLocales(codePostal);
+  } catch (err) {
+    console.error("[géocodage] référentiel", messageEchecGeocodage(err));
+    lecture = { prete: false };
+  }
+  const suite = suiteApresReferentiel(lecture);
+  if (!suite.api) return suite.communes;
+
+  const url = `${GEO_API}?codePostal=${encodeURIComponent(codePostal)}&fields=nom,code,centre,codesPostaux`;
+  try {
+    return lireCommunesGeo(await lireJsonGeo(url));
   } catch {
     return null;
   }
