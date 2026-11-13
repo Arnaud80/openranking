@@ -80,6 +80,19 @@ When opening a PR with `gh pr create`, always pass `--base develop` unless the u
 for a `develop` → `main` production promotion. `main` should only ever receive merges from `develop`,
 never a direct feature-branch merge.
 
+**Before starting a new feature or a version bump, warn and stop** (confirmed 2026-11-13, after
+the défi-filter work left uncommitted by its own session was shipped inside the SemVer change).
+Check, in this order, and tell the user what is still open before editing, committing, or bumping
+`package.json`:
+
+1. Open pull requests: `gh pr list --state open`.
+2. A session that was not closed: `git status` and `git stash list`. Uncommitted files, or a stash,
+   that this request did not create are unfinished work from another session. `supabase/.temp/`
+   does not count.
+3. Do not fold that work into the new feature or the new version number. Wait for the user to say
+   what to do with it (finish it, leave it, or discard it). A later "pousse en préprod" does not
+   authorize committing those leftover files.
+
 **"Pousse en préprod" means the full chain, not just opening a PR**: branch → commit → push →
 `gh pr create --base develop` → wait for CI/Vercel checks to pass → `gh pr merge --merge` →
 `git checkout develop && git pull`. Do this end-to-end without stopping to ask for merge
