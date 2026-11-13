@@ -182,20 +182,27 @@ first.
 directly (`import { version } from "../../package.json"`) and displays "Openranking v{version} —
 …" — bumping `package.json` is what changes the number shown in production, nothing else to wire.
 
-Scheme, as defined by the user 2026-07-23: `v[Major].[Minor].[Patch]`. The public
-production site was declared on 2026-11-07 and the version moved to **1.0.0** at the user's
-request the same day. The 0.x line is closed.
+Since **1.0.0** (public production, 2026-11-07) every release follows
+[SemVer](https://semver.org) : `MAJOR.MINOR.PATCH`. The 0.x line is closed. Confirmed
+2026-11-13: the number describes compatibility for players already on the site, not the size of
+the diff. V2 and V3 in `openranking-prd.md` are product generations; shipping one of those items
+does not by itself mean `2.0.0`.
 
-- **Bug fix** (no behavior change beyond restoring intended behavior) → bump **patch**.
-- **New feature with no breaking change** → bump **minor**.
-- **Breaking change** → bump **major**, only with explicit user sign-off. Breaking = a major new
-  feature, a significant user-journey change that needs its own communication to users, or a
-  database schema change.
+Take the version already on `develop` (preprod can sit ahead of production) and bump once, in the
+same commit as the change:
+
+- **Patch** — a bug fix. Behavior returns to what was already intended. No new capability.
+- **Minor** — a backwards-compatible addition: a new feature, or an improvement an existing player
+  can ignore. An additive migration (new column, new RPC) stays minor when the journeys already
+  shipped still work.
+- **Major** — an incompatible change: a journey removed or rewritten so the old way no longer
+  works, or stored data that can no longer be read as before. Only with explicit user sign-off.
+  A schema change is not automatically major.
+- A pull request that mixes a fix and a feature takes the higher bump (minor over patch, major
+  over minor).
 - Bump `package.json` **and** `package-lock.json`'s two `version` fields together — a manual edit to
   only one leaves them out of sync. `npm --no-git-tag-version version <patch|minor|major>` updates both in
   one step and is the safer option over hand-editing.
-- Bump the version as part of the same commit/PR as the change it describes, not as an afterthought
-  audit later — same principle as the doc-sync rule below.
 
 ## Architecture
 
@@ -1646,11 +1653,13 @@ pastilles. Choisir une ville ou un club remet la distance sur Nationale (`?ville
 La suggestion précise « ville » ou « club ». Choisir une ligne filtre ; une saisie non choisie ne filtre pas. Trois classements, toujours dans l'ordre ELO, le numéro repartant de 1 dans la liste affichée : « Classement national », « Classement dans un rayon de x km », « Classement de {ville} » ou « Classement de {club} ». Choisir une ville ou un club remet la distance sur Nationale. Le joueur connecté est dans son rayon, centré, surligné, sans distance sous son nom. Une ville ou un club seuls ne centrent pas et n'ont pas « Ma position ».
 Sans session, le lieu fonctionne ; une distance mène à `/login?next=`. Sans ancre, le bloc distance renvoie vers `/profile`. La recherche d'adversaire
 (`PlayerSearchPicker`) montre la distance quand elle existe, sans retri. Sur « Lancer un défi »
-(`/challenges/new`), les rayons 10/25/50/100 km listent `joueurs_a_proximite(100)` filtré
-côté page (déjà engagés, mixité, et le joueur lui-même exclus), du plus proche au plus loin, dans le même
-`RankingTable` que l'accueil (avatar, carte de survol sur le nom, club, distance, ELO, Δ, K,
-matchs). Un clic sur la ligne choisit l'adversaire ; le lien du nom garde la fiche et la carte.
-Sans ancre, le bloc renvoie vers `/profile`. JSON-LD `memberOf` =
+(`/challenges/new`), les filtres sont ceux de l'accueil (`FiltresClassement`, `?rayon=`, `?ville=`,
+`?club=`, pagination de 10) : classement national, rayon, ou ville/club, ordre ELO, numéro
+repartant de 1. Le joueur connecté figure dans son rayon, centré et surligné. Un clic sur une
+autre ligne choisit l'adversaire dans le même `RankingTable` ; soi-même, un joueur déjà engagé
+ou incompatible (mixité) affiche la raison et n'est pas choisi. Le lien du nom garde la fiche et
+la carte. La recherche par nom reste à côté (30 premiers ELO et joueurs à 100 km encore
+défivables). Sans ancre, un rayon renvoie vers `/profile`. JSON-LD `memberOf` =
 nom du club seul. Pas de carte : publier un point. Sur `/profile`, un lieu déjà enregistré
 s'affiche seul (club ou ville) avec « Modifier » ; les champs restent cachés. Le lieu ne se retire
 pas. `scripts/preprod-ancres-aleatoires.mjs` pose

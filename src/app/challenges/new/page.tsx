@@ -7,13 +7,49 @@ import { getPublicProfiles } from "@/lib/public-profiles";
 import { MESSAGE_PROFIL_INCOMPLET, raisonProfilIncomplet } from "@/lib/profil-complet";
 import { verifierCompatibiliteDefi } from "@/lib/matching-preferences";
 import { avecDistances } from "@/lib/distances";
-import { getProximite, type LigneClassement } from "@/lib/classement";
+import { fenetreClassement, getClassement, getProximite, lireRangClassement, type LigneClassement } from "@/lib/classement";
 import { ChallengeOpponentForm } from "@/components/challenge-opponent-form";
 import type { SearchableJoueur } from "@/components/player-search-picker";
+import { suggererFiltreClassement } from "@/lib/filtre-classement";
+import { chargerClub } from "@/lib/clubs";
+import { rayonKm } from "@/lib/geo";
+import {
+  hrefClassement,
+  lireClubId,
+  lirePage,
+  lireVille,
+  nbPages,
+  offsetCentre,
+  offsetDansListe,
+  TAILLE_PAGE_ACCUEIL,
+  titreListeClassement,
+} from "@/lib/classement-page";
+
+async function suggererFiltre(prefixe: string) {
+  "use server";
+  return suggererFiltreClassement(prefixe);
+}
+
+function hrefDefiErreur(formData: FormData, erreur: string): string {
+  const rayon = rayonKm(String(formData.get("filtre_rayon") ?? ""));
+  const ville = lireVille(String(formData.get("filtre_ville") ?? ""));
+  const club = lireClubId(String(formData.get("filtre_club") ?? ""));
+  const pageBrute = String(formData.get("filtre_page") ?? "");
+  const page = lirePage(pageBrute === "" ? undefined : pageBrute);
+  const autour = rayon != null;
+  const centre = !autour && ville == null && club == null;
+  const href = hrefClassement("/challenges/new", page ?? 1, rayon, {
+    ville,
+    club,
+    pageUneExplicite: page != null && (centre || autour),
+  });
+  const sep = href.includes("?") ? "&" : "?";
+  return `${href}${sep}erreur=${encodeURIComponent(erreur)}`;
+}
 
 async function envoyerDefi(formData: FormData) {
   "use server";
-  const supabase = (await createClient());
+  const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -33,11 +69,8 @@ async function envoyerDefi(formData: FormData) {
       message,
     });
   } catch (error) {
-    // Erreur métier attendue (ex. limite de défis en attente atteinte) :
-    // affichée sur la page plutôt que de laisser planter le rendu du Server
-    // Action, cf. redirect ci-dessous.
     const libelle = error instanceof Error ? error.message : "Impossible d'envoyer le défi.";
-    redirect(`/challenges/new?erreur=${encodeURIComponent(libelle)}`);
+    redirect(hrefDefiErreur(formData, libelle));
   }
   redirect("/challenges");
 }
@@ -45,49 +78,65 @@ async function envoyerDefi(formData: FormData) {
 export const metadata = { robots: { index: false, follow: false } };
 
 export default async function NewChallengePage(props: {
-  searchParams: Promise<{ erreur?: string }>;
+  searchParams: Promise<{ erreur?: string; rayon?: string; page?: string; ville?: string; club?: string }>;
 }) {
   const searchParams = await props.searchParams;
-  const supabase = (await createClient());
+  const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) redirect("/login?next=%2Fchallenges%2Fnew");
+  const rayon = rayonKm(searchParams.rayon);
+  const ville = lireVille(searchParams.ville);
+  const clubId = lireClubId(searchParams.club);
+  const autour = rayon != null;
+  const lieu = ville != null || clubId != null;
+  const centre = !autour && !lieu;
+  const page = lirePage(searchParams.page);
+  const pageLieu = page ?? 1;
+  const lienFiltres = { ville, club: clubId };
+  const ici = hrefClassement("/challenges/new", page ?? 1, rayon, {
+    ville,
+    club: clubId,
+    pageUneExplicite: page != null && (centre || autour),
+  });
+  if (!user) redirect(`/login?next=${encodeURIComponent(ici)}`);
+  const moiId = user.id;
 
-  // Vérifié en amont pour ne pas afficher le formulaire quand la limite est
-  // déjà atteinte (cf. getChallengeSlotsInfo) — createChallenge revérifie
-  // quand même la règle au moment de l'envoi, en garde-fou contre une
-  // soumission concurrente (deux onglets, retry réseau).
   const { max: maxDefis, count: defisEnAttente } = await getChallengeSlotsInfo(user.id);
   const limiteAtteinte = defisEnAttente >= maxDefis;
 
-  // Suggestions : joueurs de niveau ELO proche (classement public déjà accessible sur la home).
-  // Pas besoin d'interroger la liste si la limite est déjà atteinte, le
-  // formulaire ne sera de toute façon pas affiché.
-  const [joueursQuery, proximite] = limiteAtteinte
-    ? ([
-        { data: [] as { user_id: string; elo_rating: number }[] },
-        { ok: true as const, lignes: [] as LigneClassement[], hasHistory: false },
+  const rangPromise = limiteAtteinte ? Promise.resolve(null) : lireRangClassement(user.id);
+  const fenetrePromise =
+    !limiteAtteinte && centre
+      ? rangPromise.then((rang) => fenetreClassement({ rang, page, taille: TAILLE_PAGE_ACCUEIL }))
+      : Promise.resolve(null);
+  const filtreEloPromise =
+    !limiteAtteinte && !autour && lieu
+      ? getClassement((pageLieu - 1) * TAILLE_PAGE_ACCUEIL, TAILLE_PAGE_ACCUEIL, { commune: ville, clubId })
+      : Promise.resolve(null);
+  const proximitePromise =
+    !limiteAtteinte && rayon
+      ? getProximite(rayon, { commune: ville, clubId }, "classement")
+      : Promise.resolve(null);
+  const clubPromise = !limiteAtteinte && clubId ? chargerClub(clubId) : Promise.resolve(null);
+  const topPromise = limiteAtteinte
+    ? Promise.resolve({ data: [] as { user_id: string; elo_rating: number }[] })
+    : supabase
+        .from("sport_profiles")
+        .select("user_id, elo_rating")
+        .eq("sport", "tennis")
+        .neq("user_id", user.id)
+        .order("elo_rating", { ascending: false })
+        .limit(30);
+  const prochesNomPromise = limiteAtteinte
+    ? Promise.resolve({ ok: true as const, lignes: [] as LigneClassement[], hasHistory: false })
+    : getProximite(100);
+  const engagementsPromise = limiteAtteinte
+    ? Promise.resolve([
+        { data: [] as { challenger_id: string; opponent_id: string | null }[] },
+        { data: [] as { joueur1_id: string; joueur2_id: string }[] },
       ] as const)
-    : await Promise.all([
-        supabase
-          .from("sport_profiles")
-          .select("user_id, elo_rating")
-          .eq("sport", "tennis")
-          .neq("user_id", user.id)
-          .order("elo_rating", { ascending: false })
-          .limit(30),
-        getProximite(100),
-      ]);
-  const joueursData = joueursQuery.data;
-
-  // Pas plus d'un défi/match actif à la fois avec la même personne (cf.
-  // createChallenge, qui bloque quand même l'envoi côté serveur) : on
-  // retire ces adversaires-là de la liste plutôt que de laisser l'utilisateur
-  // tomber sur l'erreur après coup.
-  const [{ data: defisEnCours }, { data: matchsActifs }] = limiteAtteinte
-    ? [{ data: [] as { challenger_id: string; opponent_id: string }[] }, { data: [] as { joueur1_id: string; joueur2_id: string }[] }]
-    : await Promise.all([
+    : Promise.all([
         supabase
           .from("challenges")
           .select("challenger_id, opponent_id")
@@ -100,6 +149,64 @@ export default async function NewChallengePage(props: {
           .in("statut", ["en_attente", "contre_proposition", "litige"])
           .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`),
       ]);
+
+  const [monRang, classement, filtreElo, proximite, club, joueursQuery, prochesNom, engagements] = await Promise.all([
+    rangPromise,
+    fenetrePromise,
+    filtreEloPromise,
+    proximitePromise,
+    clubPromise,
+    topPromise,
+    prochesNomPromise,
+    engagementsPromise,
+  ]);
+
+  if (classement && page != null && page > nbPages(classement.total, TAILLE_PAGE_ACCUEIL)) {
+    redirect(
+      hrefClassement("/challenges/new", nbPages(classement.total, TAILLE_PAGE_ACCUEIL), null, {
+        pageUneExplicite: monRang != null,
+      })
+    );
+  }
+  if (filtreElo && pageLieu > nbPages(filtreElo.total, TAILLE_PAGE_ACCUEIL)) {
+    redirect(hrefClassement("/challenges/new", nbPages(filtreElo.total, TAILLE_PAGE_ACCUEIL), null, lienFiltres));
+  }
+  const listeElo = classement ?? filtreElo;
+  const lignesNationales = listeElo?.lignes ?? [];
+  const hasHistoryNational = listeElo?.hasHistory ?? false;
+  const lignesProximite = proximite?.ok ? proximite.lignes : [];
+  const indexMoi = lignesProximite.findIndex((l) => l.userId === user.id);
+  const offsetCentreRayon =
+    indexMoi >= 0 ? offsetCentre(indexMoi + 1, TAILLE_PAGE_ACCUEIL, lignesProximite.length) : 0;
+  const offsetRayon = offsetDansListe(indexMoi, page, TAILLE_PAGE_ACCUEIL, lignesProximite.length);
+  if (autour && proximite?.ok && page != null && page > nbPages(lignesProximite.length, TAILLE_PAGE_ACCUEIL)) {
+    redirect(
+      hrefClassement("/challenges/new", nbPages(lignesProximite.length, TAILLE_PAGE_ACCUEIL), rayon, lienFiltres)
+    );
+  }
+  const lignesRayon = lignesProximite.slice(offsetRayon, offsetRayon + TAILLE_PAGE_ACCUEIL);
+  const offsetCentreJoueur =
+    monRang != null && classement ? offsetCentre(monRang, TAILLE_PAGE_ACCUEIL, classement.total) : null;
+  const clubNom = club?.nom ?? null;
+  const titre = titreListeClassement({ rayon, ville, clubNom: clubNom ?? (clubId ? "ce club" : null) });
+  const listeVide = autour
+    ? proximite?.ok === true && proximite.lignes.length === 0
+    : lieu && (filtreElo?.lignes.length ?? 0) === 0;
+  const lignes = autour ? lignesRayon : lignesNationales;
+  const hasHistory = autour ? (proximite?.ok ? proximite.hasHistory : false) : hasHistoryNational;
+  const afficherTable = autour ? proximite?.ok === true && lignesRayon.length > 0 : !listeVide;
+  const offset = autour ? offsetRayon : centre ? (listeElo?.offset ?? 0) : (pageLieu - 1) * TAILLE_PAGE_ACCUEIL;
+  const total = autour ? lignesProximite.length : (listeElo?.total ?? 0);
+  const pageUneExplicite = autour ? indexMoi >= 0 : centre && monRang != null;
+  const retourPosition = autour
+    ? indexMoi >= 0 && offsetRayon !== offsetCentreRayon
+      ? hrefClassement("/challenges/new", 1, rayon, lienFiltres)
+      : null
+    : centre && offsetCentreJoueur != null && listeElo != null && listeElo.offset !== offsetCentreJoueur
+      ? "/challenges/new"
+      : null;
+
+  const [{ data: defisEnCours }, { data: matchsActifs }] = engagements;
   const adversairesDejaEngages = new Set([
     ...(defisEnCours ?? [])
       .map((c) => (c.challenger_id === user.id ? c.opponent_id : c.challenger_id))
@@ -107,34 +214,30 @@ export default async function NewChallengePage(props: {
     ...(matchsActifs ?? []).map((m) => (m.joueur1_id === user.id ? m.joueur2_id : m.joueur1_id)),
   ]);
 
-  // Lecture publique du pseudo/nom via get_public_profiles : une jointure
-  // imbriquée classique sur public.users renvoie null pour quiconque n'est
-  // pas soi-même (RLS self-only), cf. supabase/schema.sql. On y inclut aussi
-  // son propre profil pour évaluer la compatibilité de mixité ci-dessous.
-  const lignesProches = proximite.ok ? proximite.lignes : [];
+  const lignesProchesNom = prochesNom.ok ? prochesNom.lignes : [];
   const profils = await getPublicProfiles([
-    ...(joueursData ?? []).map((j) => j.user_id),
-    ...lignesProches.map((l) => l.userId),
+    ...(joueursQuery.data ?? []).map((j) => j.user_id),
+    ...lignesProchesNom.map((l) => l.userId),
+    ...lignes.map((l) => l.userId),
     user.id,
   ]);
-  const moiId = user.id;
-  const moiCompat = { sexe: profils.get(moiId)?.sexe ?? null, preferenceMixite: profils.get(moiId)?.preference_mixite ?? "peu_importe" };
-  function joueurAdmissible(userId: string) {
-    if (userId === moiId) return false;
+  const moiCompat = {
+    sexe: profils.get(user.id)?.sexe ?? null,
+    preferenceMixite: profils.get(user.id)?.preference_mixite ?? "peu_importe",
+  };
+  function raisonNonDefiable(userId: string): string | null {
+    if (userId === moiId) return "Vous ne pouvez pas vous défier vous-même.";
     const profil = profils.get(userId);
-    if (!profil || profil.is_deleted || adversairesDejaEngages.has(userId)) return false;
-    return (
-      verifierCompatibiliteDefi(moiCompat, {
-        sexe: profil.sexe,
-        preferenceMixite: profil.preference_mixite,
-      }) === null
-    );
+    if (!profil || profil.is_deleted) return "Ce compte a été supprimé.";
+    if (adversairesDejaEngages.has(userId)) {
+      return "Vous avez déjà un défi ou un match en cours avec ce joueur.";
+    }
+    return verifierCompatibiliteDefi(moiCompat, {
+      sexe: profil.sexe,
+      preferenceMixite: profil.preference_mixite,
+    });
   }
-  const versJoueur = (
-    userId: string,
-    elo: number,
-    distanceKm: number | null
-  ): SearchableJoueur => ({
+  const versJoueur = (userId: string, elo: number, distanceKm: number | null): SearchableJoueur => ({
     userId,
     nom: nomAffiche(profils.get(userId)),
     elo,
@@ -143,13 +246,18 @@ export default async function NewChallengePage(props: {
     avatarUrl: profils.get(userId)?.avatar_url ?? null,
     distanceKm,
   });
-  const joueurs = await avecDistances(
-    (joueursData ?? []).filter((j) => joueurAdmissible(j.user_id)).map((j) => versJoueur(j.user_id, Number(j.elo_rating), null))
-  );
-  const lignesProximite = lignesProches
-    .filter((l) => joueurAdmissible(l.userId))
-    .map((l, i) => ({ ...l, rang: i + 1 }));
-  const proches = lignesProximite.map((l) => versJoueur(l.userId, l.elo, l.distanceKm));
+  const parRecherche = new Map<string, SearchableJoueur>();
+  for (const joueur of await avecDistances(
+    (joueursQuery.data ?? [])
+      .filter((j) => raisonNonDefiable(j.user_id) === null)
+      .map((j) => versJoueur(j.user_id, Number(j.elo_rating), null))
+  )) {
+    parRecherche.set(joueur.userId, joueur);
+  }
+  for (const ligne of lignesProchesNom) {
+    if (raisonNonDefiable(ligne.userId) !== null || parRecherche.has(ligne.userId)) continue;
+    parRecherche.set(ligne.userId, versJoueur(ligne.userId, ligne.elo, ligne.distanceKm));
+  }
 
   return (
     <div className="page page--narrow">
@@ -168,7 +276,7 @@ export default async function NewChallengePage(props: {
         {raisonProfilIncomplet(profils.get(user.id)) ? (
           <p className="text-note">
             {MESSAGE_PROFIL_INCOMPLET}{" "}
-            <Link href="/profile?next=%2Fchallenges%2Fnew">Compléter mon profil</Link>
+            <Link href={`/profile?next=${encodeURIComponent(ici)}`}>Compléter mon profil</Link>
           </p>
         ) : limiteAtteinte ? (
           <p className="text-note">
@@ -177,11 +285,32 @@ export default async function NewChallengePage(props: {
           </p>
         ) : (
           <ChallengeOpponentForm
-            joueurs={joueurs}
-            proches={proches}
-            lignesProximite={lignesProximite}
-            ancreManquante={!proximite.ok && proximite.ancreManquante}
-            distanceIndisponible={!proximite.ok && !proximite.ancreManquante}
+            joueurs={[...parRecherche.values()]}
+            lignes={lignes}
+            hasHistory={hasHistory}
+            meUserId={user.id}
+            afficherTable={afficherTable}
+            ancreManquante={autour && proximite != null && !proximite.ok && proximite.ancreManquante}
+            distanceIndisponible={autour && proximite != null && !proximite.ok && !proximite.ancreManquante}
+            listeVide={listeVide}
+            autour={autour}
+            lieu={lieu}
+            titre={titre}
+            rayon={rayon}
+            ville={ville}
+            clubId={clubId}
+            clubNom={clubNom}
+            page={searchParams.page ?? ""}
+            suggerer={suggererFiltre}
+            offset={offset}
+            total={total}
+            taille={TAILLE_PAGE_ACCUEIL}
+            pageUneExplicite={pageUneExplicite}
+            retourPosition={retourPosition}
+            indisponibles={lignes.flatMap((ligne) => {
+              const raison = raisonNonDefiable(ligne.userId);
+              return raison ? [{ userId: ligne.userId, raison }] : [];
+            })}
             envoyerDefi={envoyerDefi}
           />
         )}
