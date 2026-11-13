@@ -1,6 +1,13 @@
 import Link from "next/link";
 import type { RayonKm } from "@/lib/geo";
-import { hrefClassement, nbPages, pagePrecedente, pageSuivante, pagesAffichees } from "@/lib/classement-page";
+import {
+  hrefClassement,
+  nbPages,
+  pagePrecedente,
+  pageSuivante,
+  pagesAffichees,
+  type PageClassement,
+} from "@/lib/classement-page";
 
 /**
  * Pagination du classement sur l'accueil,
@@ -25,7 +32,7 @@ export function PaginationClassement({
   offset: number;
   total: number;
   taille: number;
-  base: "/" | "/classement";
+  base: PageClassement;
   rayon: RayonKm | null;
   ville?: string | null;
   club?: string | null;

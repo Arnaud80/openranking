@@ -93,6 +93,7 @@ describe("hrefClassement", () => {
   it("omet la query sur la première page du classement ELO", () => {
     expect(hrefClassement("/", 1, null)).toBe("/");
     expect(hrefClassement("/classement", 1, null)).toBe("/classement");
+    expect(hrefClassement("/challenges/new", 1, null)).toBe("/challenges/new");
   });
 
   it("conserve le rayon et la page", () => {
@@ -110,6 +111,9 @@ describe("hrefClassement", () => {
       "/?rayon=100&ville=Croix&club=11111111-1111-1111-1111-111111111111"
     );
     expect(hrefClassement("/classement", 2, null, { ville: "Croix" })).toBe("/classement?ville=Croix&page=2");
+    expect(hrefClassement("/challenges/new", 1, 25, { ville: "Croix" })).toBe(
+      "/challenges/new?rayon=25&ville=Croix"
+    );
   });
 });
 

@@ -258,9 +258,9 @@ type LigneProximite = {
 
 /**
  * Joueurs dans un rayon.
- * `classement` (accueil) garde l'ordre ELO et numérote 1, 2, 3… dans ce rayon :
- * le 15e national peut être 7e à 10 km. `distance` sert à « Lancer un défi »,
- * du plus proche au plus loin.
+ * `classement` (accueil et « Lancer un défi ») garde l'ordre ELO et numérote
+ * 1, 2, 3… dans ce rayon : le 15e national peut être 7e à 10 km. `distance`
+ * trie du plus proche au plus loin.
  */
 export async function getProximite(
   rayon: RayonKm,
