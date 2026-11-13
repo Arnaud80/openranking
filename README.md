@@ -246,6 +246,18 @@ Vercel, avec `main` comme branche de production), pas par GitHub Actions — plu
 secret de déploiement à gérer. GitHub Actions ne sert qu'à la vérification (lint/test/build) avant
 merge.
 
+## Numéros de version
+
+Depuis la 1.0.0 (site public, 2026-11-07), chaque livraison suit SemVer : `MAJOR.MINOR.PATCH`.
+Le numéro dans le pied de page vient de `package.json`. On le monte dans la même livraison que
+le changement, à partir de la version déjà sur `develop`.
+
+- **Correctif** — le comportement prévu est rétabli. Pas de possibilité nouvelle. Exemple : 1.3.0 → 1.3.1.
+- **Mineure** — fonction nouvelle, les parcours déjà en place continuent de marcher. Une migration qui ajoute une colonne ou une fonction, sans retirer l'existant, reste mineure. Exemple : 1.3.1 → 1.4.0.
+- **Majeure** — un parcours disparaît ou ne se fait plus comme avant, ou une donnée déjà stockée ne se lit plus de la même façon. Seulement avec un accord explicite. Exemple : 1.4.0 → 2.0.0.
+
+Une livraison qui mélange un correctif et une fonction prend le cran le plus haut. V2 et V3 du cahier des charges sont des générations de produit : les livrer ne veut pas dire passer en 2.0.0. Les deux champs `version` de `package-lock.json` suivent `package.json` (`npm --no-git-tag-version version patch|minor|major`).
+
 ## Secrets à configurer
 
 **GitHub Actions** (Settings > Secrets and variables > Actions du dépôt GitHub) — utilisés
@@ -366,7 +378,7 @@ vues par mois, avec un historique d'un mois. Le refus se fait depuis les mention
   qui a lui-même un lieu. Sur l'accueil, le classement national, celui d'un rayon
   (« Classement dans un rayon de x km ») ou celui d'une ville ou d'un club. L'ordre
   reste l'ELO et le numéro repart de 1 dans la liste choisie. Le joueur connecté figure
-  dans son rayon. « Lancer un défi » garde les rayons 10/25/50/100 km, sans se proposer soi-même
+  dans son rayon. « Lancer un défi » reprend ces mêmes filtres pour choisir un adversaire
 - Page de profil public par joueur (`/players/[id]`) et carte d'identification au survol de son nom
   (classement, tournois, défis) avec lien de contact cliquable et copie en un clic des coordonnées
 - Classement ELO public avec K-factor transparent (page d'accueil). Un inscrit sans match validé
@@ -377,8 +389,8 @@ vues par mois, avec un historique d'un mois. Le refus se fait depuis les mention
 - Défis directs (limite de 3 défis en attente + 3 matchs en cours en parallèle, annulation par le
   challenger, pas de double invitation à la même personne, délai de réponse 72h), lançables depuis
   la page dédiée, une fiche joueur ou la carte de survol, avec message personnel facultatif joint à
-  la notification. « Lancer un défi » propose aussi les joueurs dans un rayon de 10, 25, 50 ou
-  100 km, du plus proche au plus loin, si le joueur a indiqué un lieu
+  la notification. « Lancer un défi » propose le même classement filtré que l'accueil
+  (national, rayon, ville ou club, ordre ELO) pour choisir l'adversaire, si le joueur a indiqué un lieu
 - Déclaration d'un match déjà joué sans être passé par un défi (`/challenges/new-match`) : même
   plafond de 3 matchs actifs et mêmes règles de compatibilité qu'un défi. Adversaire déjà inscrit
   ou pas encore inscrit, c'est le même écran : un sélecteur à côté de la recherche remplace celle-ci
