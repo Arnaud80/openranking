@@ -361,7 +361,8 @@ vues par mois, avec un historique d'un mois. Le refus se fait depuis les mention
   clubs déjà enregistrés par les joueurs, ou ajouté par son nom et son code postal) ou code postal
   du domicile sans club. Une fois enregistré, le club ou la ville s'affiche seul ; « Modifier »
   rouvre la saisie. Le nom du club et la commune sont publics ; le code postal et les
-  coordonnées ne le sont pas. Distance à vol d'oiseau dans le classement pour un visiteur connecté
+  coordonnées ne le sont pas. Le centre de la commune vient d'une copie locale du
+  référentiel public ; geo.api.gouv.fr n'est appelé que tant que cette copie n'est pas importée. Distance à vol d'oiseau dans le classement pour un visiteur connecté
   qui a lui-même un lieu. Sur l'accueil, le classement national, celui d'un rayon
   (« Classement dans un rayon de x km ») ou celui d'une ville ou d'un club. L'ordre
   reste l'ELO et le numéro repart de 1 dans la liste choisie. Le joueur connecté figure
