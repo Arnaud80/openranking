@@ -1522,11 +1522,14 @@ grant execute on function public.get_joueur_activite(uuid) to anon, authenticate
 -- Pagination : p_offset (défaut 0) et colonne total. Tri stable
 -- (elo desc, user_id) pour qu'une égalité ne fasse pas sauter une ligne
 -- d'une page à l'autre. p_limit reste plafonné à 500 (faille L1).
+-- p_user_id restreint la page à ce joueur s'il figure dans le classement.
+-- Le numéro affiché (place nationale) est relu par l'application.
 create or replace function public.get_classement_tennis(
   p_limit integer,
   p_offset integer default 0,
   p_commune text default null,
-  p_club_id uuid default null
+  p_club_id uuid default null,
+  p_user_id uuid default null
 )
 returns table (
   profile_id uuid,
@@ -1560,6 +1563,7 @@ as $$
   where sp.sport = 'tennis'
     and u.is_deleted = false
     and public.email_confirme(u.id)
+    and (p_user_id is null or u.id = p_user_id)
     and (p_club_id is null or u.club_id = p_club_id)
     and (
       p_commune is null
@@ -1588,10 +1592,12 @@ as $$
   offset greatest(coalesce(p_offset, 0), 0);
 $$;
 
-revoke all on function public.get_classement_tennis(integer, integer, text, uuid) from public;
-grant execute on function public.get_classement_tennis(integer, integer, text, uuid) to anon, authenticated, service_role;
+revoke all on function public.get_classement_tennis(integer, integer, text, uuid, uuid) from public;
+grant execute on function public.get_classement_tennis(integer, integer, text, uuid, uuid) to anon, authenticated, service_role;
 
--- Suggestions de ville ou de club pour le champ unique du classement.
+-- Suggestions pour les champs du classement. commune et club alimentent
+-- le champ « Ville ou club ». joueur alimente le champ « Joueur » :
+-- prénom, nom, ou les deux à la suite, dans un sens comme dans l'autre.
 -- Le texte peut être au milieu du nom (« cr » trouve « TC Croix »),
 -- 24 lignes par type, même visibilité que le classement. Pas de code
 -- postal, pas de coordonnées. L'affichage n'en garde que 8.
@@ -1609,7 +1615,7 @@ as $$
 declare
   v_prefix text;
 begin
-  if p_kind is null or p_kind not in ('commune', 'club') then
+  if p_kind is null or p_kind not in ('commune', 'club', 'joueur') then
     return;
   end if;
   v_prefix := public.texte_sans_accent(
@@ -1656,6 +1662,72 @@ begin
       )
     group by public.texte_sans_accent(btrim(u.commune))
     order by min(btrim(u.commune))
+    limit 24;
+    return;
+  end if;
+
+  if p_kind = 'joueur' then
+    return query
+    with delai as (
+      select make_interval(months => coalesce(
+        (select (valeur #>> '{}')::integer from public.admin_settings where cle = 'delai_sans_match_mois'),
+        3
+      )) as duree
+    ),
+    candidats as (
+      select
+        u.id,
+        (btrim(u.prenom) || ' ' || btrim(u.nom)) as libelle,
+        case
+          when u.ancre_geo = 'club' and nullif(btrim(u.club), '') is not null then btrim(u.club)
+          else nullif(btrim(u.commune), '')
+        end as detail,
+        public.texte_sans_accent(btrim(u.prenom) || ' ' || btrim(u.nom)) as direct,
+        public.texte_sans_accent(btrim(u.nom) || ' ' || btrim(u.prenom)) as inverse
+      from public.sport_profiles sp
+      join public.users u on u.id = sp.user_id
+      cross join delai d
+      where sp.sport = 'tennis'
+        and u.is_deleted = false
+        and public.email_confirme(u.id)
+        and nullif(btrim(u.prenom), '') is not null
+        and nullif(btrim(u.nom), '') is not null
+        and (
+          public.texte_sans_accent(btrim(u.prenom) || ' ' || btrim(u.nom)) like '%' || v_prefix || '%'
+          or public.texte_sans_accent(btrim(u.nom) || ' ' || btrim(u.prenom)) like '%' || v_prefix || '%'
+        )
+        and (
+          sp.nb_matchs_joues > 0
+          or u.created_at > now() - d.duree
+          or exists (
+            select 1 from public.challenges c
+            where c.challenger_id = u.id
+              and c.created_at > now() - d.duree
+          )
+          or exists (
+            select 1 from public.challenges c
+            where c.opponent_id = u.id
+              and c.created_at > now() - d.duree
+          )
+        )
+    )
+    select c.id, c.libelle, c.detail
+    from candidats c
+    order by
+      least(
+        case
+          when c.direct like v_prefix || '%' then 0
+          when c.direct like '% ' || v_prefix || '%' or c.direct like '%-' || v_prefix || '%' then 1
+          else 2
+        end,
+        case
+          when c.inverse like v_prefix || '%' then 0
+          when c.inverse like '% ' || v_prefix || '%' or c.inverse like '%-' || v_prefix || '%' then 1
+          else 2
+        end
+      ),
+      c.libelle,
+      c.id
     limit 24;
     return;
   end if;

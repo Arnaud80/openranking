@@ -136,13 +136,16 @@ export async function lireRangClassement(userId: string): Promise<number | null>
 export type FiltreLieu = {
   commune?: string | null;
   clubId?: string | null;
+  /** Un joueur précis. La place affichée est alors son rang national. */
+  userId?: string | null;
 };
 
-function paramsLieu(filtre?: FiltreLieu): { p_commune?: string; p_club_id?: string } {
-  const params: { p_commune?: string; p_club_id?: string } = {};
+function paramsLieu(filtre?: FiltreLieu): { p_commune?: string; p_club_id?: string; p_user_id?: string } {
+  const params: { p_commune?: string; p_club_id?: string; p_user_id?: string } = {};
   const commune = filtre?.commune?.trim();
   if (commune) params.p_commune = commune;
   if (filtre?.clubId) params.p_club_id = filtre.clubId;
+  if (filtre?.userId) params.p_user_id = filtre.userId;
   return params;
 }
 
@@ -215,6 +218,11 @@ export async function getClassement(
       delta,
     };
   });
+
+  if (filtre?.userId && lignes.length === 1 && lignes[0].userId === filtre.userId) {
+    const rang = await lireRangClassement(filtre.userId);
+    if (rang != null) lignes[0].rang = rang;
+  }
 
   return {
     lignes,

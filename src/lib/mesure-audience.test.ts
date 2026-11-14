@@ -15,6 +15,9 @@ describe("urlMesuree", () => {
   });
 
   it("ne compte pas une invitation", () => {
+    expect(
+      urlMesuree("https://www.openranking.fr/?joueur=11111111-1111-1111-1111-111111111111")
+    ).toBe("https://www.openranking.fr/");
     expect(urlMesuree("https://www.openranking.fr/i/jeton-secret")).toBeNull();
     expect(urlMesuree("https://www.openranking.fr/i")).toBeNull();
   });
