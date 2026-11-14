@@ -10,9 +10,11 @@ import { libelleTypeLieu, type SuggestionLieu } from "@/lib/suggestion-lieu";
 type Suggerer = (prefixe: string) => Promise<SuggestionLieu[]>;
 
 /**
- * Distance, ou ville, ou club. Choisir une ville ou un club remet la
- * distance sur Nationale. Changer un filtre revient à la première page.
- * Sans session, une distance mène à la connexion ; le lieu reste utilisable.
+ * Distance, ville ou club, ou joueur. Choisir une ville, un club ou un
+ * joueur retire les autres filtres. Le joueur se cherche par son prénom,
+ * son nom, ou les deux à la suite. Changer un filtre revient à la première
+ * page. Sans session, une distance mène à la connexion ; le lieu et le
+ * joueur restent utilisables.
  */
 export function FiltresClassement({
   base,
@@ -20,8 +22,11 @@ export function FiltresClassement({
   ville,
   clubId,
   clubNom,
+  joueurId,
+  joueurNom,
   connecte,
   suggerer,
+  suggererJoueur,
   className,
 }: {
   base: PageClassement;
@@ -29,15 +34,27 @@ export function FiltresClassement({
   ville: string | null;
   clubId: string | null;
   clubNom: string | null;
+  joueurId: string | null;
+  joueurNom: string | null;
   connecte: boolean;
   suggerer: Suggerer;
+  suggererJoueur: Suggerer;
   className?: string;
 }) {
   const router = useRouter();
 
-  function aller(suivant: { rayon: RayonKm | null; ville: string | null; club: string | null }) {
-    const href = hrefClassement(base, 1, suivant.rayon, { ville: suivant.ville, club: suivant.club });
-    if (!connecte && suivant.rayon != null) {
+  function aller(suivant: {
+    rayon: RayonKm | null;
+    ville: string | null;
+    club: string | null;
+    joueur: string | null;
+  }) {
+    const href = hrefClassement(base, 1, suivant.rayon, {
+      ville: suivant.ville,
+      club: suivant.club,
+      joueur: suivant.joueur,
+    });
+    if (!connecte && suivant.rayon != null && suivant.joueur == null) {
       router.push(`/login?next=${encodeURIComponent(href)}`);
       return;
     }
@@ -53,7 +70,7 @@ export function FiltresClassement({
           onChange={(event) => {
             const valeur = event.target.value;
             const prochain = valeur === "" ? null : RAYONS_KM.find((r) => String(r) === valeur) ?? null;
-            aller({ rayon: prochain, ville, club: clubId });
+            aller({ rayon: prochain, ville, club: clubId, joueur: null });
           }}
         >
           <option value="">Nationale</option>
@@ -65,30 +82,59 @@ export function FiltresClassement({
         </select>
       </label>
       <ChampFiltre
+        className="filtre-lieu"
+        etiquette="Ville ou club"
+        placeholder="Nom de la ville ou du club"
+        libelleEffacer="Retirer le lieu"
         valeur={clubId ? clubNom : ville}
         suggerer={suggerer}
+        detail={(ligne) => libelleTypeLieu(ligne.kind)}
         onChoisir={(ligne) => {
           if (ligne.kind === "club") {
             if (!ligne.id) return;
-            aller({ rayon: null, ville: null, club: ligne.id });
+            aller({ rayon: null, ville: null, club: ligne.id, joueur: null });
             return;
           }
-          aller({ rayon: null, ville: ligne.libelle, club: null });
+          aller({ rayon: null, ville: ligne.libelle, club: null, joueur: null });
         }}
-        onEffacer={() => aller({ rayon, ville: null, club: null })}
+        onEffacer={() => aller({ rayon, ville: null, club: null, joueur: joueurId })}
+      />
+      <ChampFiltre
+        className="filtre-joueur"
+        etiquette="Joueur"
+        placeholder="Prénom ou nom"
+        libelleEffacer="Retirer le joueur"
+        valeur={joueurId ? joueurNom : null}
+        suggerer={suggererJoueur}
+        detail={(ligne) => ligne.detail?.trim() || "joueur"}
+        onChoisir={(ligne) => {
+          if (!ligne.id) return;
+          aller({ rayon: null, ville: null, club: null, joueur: ligne.id });
+        }}
+        onEffacer={() => aller({ rayon, ville, club: clubId, joueur: null })}
       />
     </div>
   );
 }
 
 function ChampFiltre({
+  className,
+  etiquette,
+  placeholder,
+  libelleEffacer,
   valeur,
   suggerer,
+  detail,
   onChoisir,
   onEffacer,
 }: {
+  className: string;
+  etiquette: string;
+  placeholder: string;
+  libelleEffacer: string;
   valeur: string | null;
   suggerer: Suggerer;
+  detail: (ligne: SuggestionLieu) => string;
   onChoisir: (ligne: SuggestionLieu) => void;
   onEffacer: () => void;
 }) {
@@ -202,7 +248,7 @@ function ChampFiltre({
                   onClick={() => choisir(ligne)}
                 >
                   <span>{ligne.libelle}</span>
-                  <span className="filtre-suggestion-detail">{libelleTypeLieu(ligne.kind)}</span>
+                  <span className="filtre-suggestion-detail">{detail(ligne)}</span>
                 </button>
               ))
             )}
@@ -212,9 +258,9 @@ function ChampFiltre({
       : null;
 
   return (
-    <label className="field filtre-lieu">
+    <label className={`field ${className}`}>
       <span className="filtre-etiquette">
-        Ville ou club
+        {etiquette}
         {chargement && (
           <span className="statut-chargement filtre-recherche">
             <span className="spinner" aria-hidden="true" />
@@ -232,7 +278,7 @@ function ChampFiltre({
           aria-controls={listeId}
           aria-autocomplete="list"
           autoComplete="off"
-          placeholder="Nom de la ville ou du club"
+          placeholder={placeholder}
           onChange={(event) => {
             setSaisie(event.target.value);
             setOuvert(true);
@@ -254,7 +300,7 @@ function ChampFiltre({
           }}
         />
         {valeur && (
-          <button type="button" className="filtre-effacer" aria-label="Retirer le lieu" onClick={onEffacer}>
+          <button type="button" className="filtre-effacer" aria-label={libelleEffacer} onClick={onEffacer}>
             ×
           </button>
         )}

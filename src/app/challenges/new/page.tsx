@@ -10,12 +10,13 @@ import { avecDistances } from "@/lib/distances";
 import { fenetreClassement, getClassement, getProximite, lireRangClassement, type LigneClassement } from "@/lib/classement";
 import { ChallengeOpponentForm } from "@/components/challenge-opponent-form";
 import type { SearchableJoueur } from "@/components/player-search-picker";
-import { suggererFiltreClassement } from "@/lib/filtre-classement";
+import { suggererFiltreClassement, suggererJoueursClassement } from "@/lib/filtre-classement";
 import { chargerClub } from "@/lib/clubs";
 import { rayonKm } from "@/lib/geo";
 import {
   hrefClassement,
   lireClubId,
+  lireJoueurId,
   lirePage,
   lireVille,
   nbPages,
@@ -30,17 +31,24 @@ async function suggererFiltre(prefixe: string) {
   return suggererFiltreClassement(prefixe);
 }
 
+async function suggererJoueur(prefixe: string) {
+  "use server";
+  return suggererJoueursClassement(prefixe);
+}
+
 function hrefDefiErreur(formData: FormData, erreur: string): string {
   const rayon = rayonKm(String(formData.get("filtre_rayon") ?? ""));
   const ville = lireVille(String(formData.get("filtre_ville") ?? ""));
   const club = lireClubId(String(formData.get("filtre_club") ?? ""));
+  const joueur = lireJoueurId(String(formData.get("filtre_joueur") ?? ""));
   const pageBrute = String(formData.get("filtre_page") ?? "");
   const page = lirePage(pageBrute === "" ? undefined : pageBrute);
-  const autour = rayon != null;
-  const centre = !autour && ville == null && club == null;
+  const autour = rayon != null && joueur == null;
+  const centre = !autour && ville == null && club == null && joueur == null;
   const href = hrefClassement("/challenges/new", page ?? 1, rayon, {
     ville,
     club,
+    joueur,
     pageUneExplicite: page != null && (centre || autour),
   });
   const sep = href.includes("?") ? "&" : "?";
@@ -78,25 +86,30 @@ async function envoyerDefi(formData: FormData) {
 export const metadata = { robots: { index: false, follow: false } };
 
 export default async function NewChallengePage(props: {
-  searchParams: Promise<{ erreur?: string; rayon?: string; page?: string; ville?: string; club?: string }>;
+  searchParams: Promise<{ erreur?: string; rayon?: string; page?: string; ville?: string; club?: string; joueur?: string }>;
 }) {
   const searchParams = await props.searchParams;
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  const joueurId = lireJoueurId(searchParams.joueur);
   const rayon = rayonKm(searchParams.rayon);
   const ville = lireVille(searchParams.ville);
   const clubId = lireClubId(searchParams.club);
+  if (joueurId && (rayon || ville || clubId)) {
+    redirect(hrefClassement("/challenges/new", 1, null, { joueur: joueurId }));
+  }
   const autour = rayon != null;
   const lieu = ville != null || clubId != null;
-  const centre = !autour && !lieu;
+  const centre = !autour && !lieu && joueurId == null;
   const page = lirePage(searchParams.page);
   const pageLieu = page ?? 1;
-  const lienFiltres = { ville, club: clubId };
+  const lienFiltres = { ville, club: clubId, joueur: joueurId };
   const ici = hrefClassement("/challenges/new", page ?? 1, rayon, {
     ville,
     club: clubId,
+    joueur: joueurId,
     pageUneExplicite: page != null && (centre || autour),
   });
   if (!user) redirect(`/login?next=${encodeURIComponent(ici)}`);
@@ -113,6 +126,10 @@ export default async function NewChallengePage(props: {
   const filtreEloPromise =
     !limiteAtteinte && !autour && lieu
       ? getClassement((pageLieu - 1) * TAILLE_PAGE_ACCUEIL, TAILLE_PAGE_ACCUEIL, { commune: ville, clubId })
+      : Promise.resolve(null);
+  const filtreJoueurPromise =
+    !limiteAtteinte && joueurId
+      ? getClassement((pageLieu - 1) * TAILLE_PAGE_ACCUEIL, TAILLE_PAGE_ACCUEIL, { userId: joueurId })
       : Promise.resolve(null);
   const proximitePromise =
     !limiteAtteinte && rayon
@@ -150,10 +167,11 @@ export default async function NewChallengePage(props: {
           .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`),
       ]);
 
-  const [monRang, classement, filtreElo, proximite, club, joueursQuery, prochesNom, engagements] = await Promise.all([
+  const [monRang, classement, filtreElo, filtreJoueur, proximite, club, joueursQuery, prochesNom, engagements] = await Promise.all([
     rangPromise,
     fenetrePromise,
     filtreEloPromise,
+    filtreJoueurPromise,
     proximitePromise,
     clubPromise,
     topPromise,
@@ -171,7 +189,10 @@ export default async function NewChallengePage(props: {
   if (filtreElo && pageLieu > nbPages(filtreElo.total, TAILLE_PAGE_ACCUEIL)) {
     redirect(hrefClassement("/challenges/new", nbPages(filtreElo.total, TAILLE_PAGE_ACCUEIL), null, lienFiltres));
   }
-  const listeElo = classement ?? filtreElo;
+  if (filtreJoueur && pageLieu > nbPages(filtreJoueur.total, TAILLE_PAGE_ACCUEIL)) {
+    redirect(hrefClassement("/challenges/new", nbPages(filtreJoueur.total, TAILLE_PAGE_ACCUEIL), null, { joueur: joueurId }));
+  }
+  const listeElo = classement ?? filtreElo ?? filtreJoueur;
   const lignesNationales = listeElo?.lignes ?? [];
   const hasHistoryNational = listeElo?.hasHistory ?? false;
   const lignesProximite = proximite?.ok ? proximite.lignes : [];
@@ -188,10 +209,24 @@ export default async function NewChallengePage(props: {
   const offsetCentreJoueur =
     monRang != null && classement ? offsetCentre(monRang, TAILLE_PAGE_ACCUEIL, classement.total) : null;
   const clubNom = club?.nom ?? null;
-  const titre = titreListeClassement({ rayon, ville, clubNom: clubNom ?? (clubId ? "ce club" : null) });
+  let joueurNom: string | null = null;
+  if (joueurId) {
+    joueurNom = filtreJoueur?.lignes.find((ligne) => ligne.userId === joueurId)?.nom ?? null;
+    if (!joueurNom && filtreJoueur) {
+      const nom = nomAffiche((await getPublicProfiles([joueurId])).get(joueurId));
+      joueurNom = nom === "Joueur" || nom === "Joueur supprimé" ? null : nom;
+    }
+    if (!joueurNom) joueurNom = "ce joueur";
+  }
+  const titre = titreListeClassement({
+    rayon,
+    ville,
+    clubNom: clubNom ?? (clubId ? "ce club" : null),
+    joueurNom,
+  });
   const listeVide = autour
     ? proximite?.ok === true && proximite.lignes.length === 0
-    : lieu && (filtreElo?.lignes.length ?? 0) === 0;
+    : (lieu || joueurId != null) && (listeElo?.lignes.length ?? 0) === 0;
   const lignes = autour ? lignesRayon : lignesNationales;
   const hasHistory = autour ? (proximite?.ok ? proximite.hasHistory : false) : hasHistoryNational;
   const afficherTable = autour ? proximite?.ok === true && lignesRayon.length > 0 : !listeVide;
@@ -300,8 +335,11 @@ export default async function NewChallengePage(props: {
             ville={ville}
             clubId={clubId}
             clubNom={clubNom}
+            joueurId={joueurId}
+            joueurNom={joueurNom}
             page={searchParams.page ?? ""}
             suggerer={suggererFiltre}
+            suggererJoueur={suggererJoueur}
             offset={offset}
             total={total}
             taille={TAILLE_PAGE_ACCUEIL}

@@ -25,8 +25,14 @@ export function lireClubId(raw: string | undefined | null): string | null {
   return UUID_CLUB.test(v) ? v : null;
 }
 
+/** Joueur choisi dans les suggestions. Même forme qu'un identifiant de club. */
+export function lireJoueurId(raw: string | undefined | null): string | null {
+  return lireClubId(raw);
+}
+
 /**
- * Trois classements. Le rayon prime : « Classement dans un rayon de x km ».
+ * Le joueur choisi prime : « Classement de Camille Martin », avec son
+ * numéro national. Sinon le rayon : « Classement dans un rayon de x km ».
  * Une ville ou un club : « Classement de » suivi du nom choisi.
  * Sans filtre : le classement national.
  */
@@ -34,7 +40,9 @@ export function titreListeClassement(args: {
   rayon: RayonKm | null;
   ville: string | null;
   clubNom: string | null;
+  joueurNom?: string | null;
 }): string {
+  if (args.joueurNom) return `Classement de ${args.joueurNom}`;
   if (args.rayon != null) return `Classement dans un rayon de ${args.rayon} km`;
   if (args.clubNom && args.ville) return `Classement de ${args.clubNom} à ${args.ville}`;
   if (args.ville) return `Classement de ${args.ville}`;
@@ -135,12 +143,16 @@ export function hrefClassement(
   base: PageClassement,
   page: number,
   rayon: RayonKm | null,
-  options?: { pageUneExplicite?: boolean; ville?: string | null; club?: string | null }
+  options?: { pageUneExplicite?: boolean; ville?: string | null; club?: string | null; joueur?: string | null }
 ): string {
   const params = new URLSearchParams();
-  if (rayon != null) params.set("rayon", String(rayon));
-  if (options?.ville) params.set("ville", options.ville);
-  if (options?.club) params.set("club", options.club);
+  if (options?.joueur) {
+    params.set("joueur", options.joueur);
+  } else {
+    if (rayon != null) params.set("rayon", String(rayon));
+    if (options?.ville) params.set("ville", options.ville);
+    if (options?.club) params.set("club", options.club);
+  }
   if (page > 1 || (page === 1 && options?.pageUneExplicite)) params.set("page", String(page));
   const query = params.toString();
   return query ? `${base}?${query}` : base;
