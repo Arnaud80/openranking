@@ -6,6 +6,7 @@ import { fenetreClassement, getClassement, getProximite, lireHistoriqueElo, lire
 import {
   hrefClassement,
   lireClubId,
+  lireJoueurId,
   lirePage,
   lireVille,
   nbPages,
@@ -21,13 +22,18 @@ import { RankingTable } from "@/components/ranking-table";
 import { JsonLd } from "@/components/json-ld";
 import { absoluteUrl } from "@/lib/seo";
 import { FiltresClassement } from "@/components/filtres-classement";
-import { suggererFiltreClassement } from "@/lib/filtre-classement";
+import { suggererFiltreClassement, suggererJoueursClassement } from "@/lib/filtre-classement";
 import { chargerClub } from "@/lib/clubs";
 import { rayonKm } from "@/lib/geo";
 
 async function suggererFiltre(prefixe: string) {
   "use server";
   return suggererFiltreClassement(prefixe);
+}
+
+async function suggererJoueur(prefixe: string) {
+  "use server";
+  return suggererJoueursClassement(prefixe);
 }
 import { PlayerHoverCard } from "@/components/player-hover-card";
 import { acceptChallenge, refuseChallenge } from "@/lib/challenges";
@@ -305,21 +311,25 @@ async function chargerCompteursPublics(supabase: Awaited<ReturnType<typeof creat
 }
 
 export default async function HomePage(props: {
-  searchParams: Promise<{ erreur?: string; rayon?: string; page?: string; ville?: string; club?: string }>;
+  searchParams: Promise<{ erreur?: string; rayon?: string; page?: string; ville?: string; club?: string; joueur?: string }>;
 }) {
   const searchParams = await props.searchParams;
   const supabase = (await createClient());
   const user = await utilisateurCourant();
 
+  const joueurId = lireJoueurId(searchParams.joueur);
   const rayon = rayonKm(searchParams.rayon);
   const ville = lireVille(searchParams.ville);
   const clubId = lireClubId(searchParams.club);
+  if (joueurId && (rayon || ville || clubId)) {
+    redirect(hrefClassement("/", 1, null, { joueur: joueurId }));
+  }
   const autour = rayon != null;
   const lieu = ville != null || clubId != null;
-  const centre = !autour && !lieu;
+  const centre = !autour && !lieu && joueurId == null;
   const page = lirePage(searchParams.page);
   const pageLieu = page ?? 1;
-  const lienFiltres = { ville, club: clubId };
+  const lienFiltres = { ville, club: clubId, joueur: joueurId };
 
   // Le rang, les cartes personnelles, les compteurs et la proximité partent
   // en même temps. La fenêtre du classement attend le rang, rien d'autre :
@@ -340,6 +350,9 @@ export default async function HomePage(props: {
     !autour && lieu
       ? getClassement((pageLieu - 1) * TAILLE_PAGE_ACCUEIL, TAILLE_PAGE_ACCUEIL, { commune: ville, clubId })
       : Promise.resolve(null);
+  const filtreJoueurPromise = joueurId
+    ? getClassement((pageLieu - 1) * TAILLE_PAGE_ACCUEIL, TAILLE_PAGE_ACCUEIL, { userId: joueurId })
+    : Promise.resolve(null);
   const proximitePromise = rayon && user
     ? getProximite(rayon, { commune: ville, clubId }, "classement")
     : Promise.resolve(null);
@@ -372,11 +385,12 @@ export default async function HomePage(props: {
     return query;
   });
 
-  const [monRang, perso, classement, filtreElo, proximite, tournoisRes, compteursPublics, club] = await Promise.all([
+  const [monRang, perso, classement, filtreElo, filtreJoueur, proximite, tournoisRes, compteursPublics, club] = await Promise.all([
     rangPromise,
     persoPromise,
     fenetrePromise,
     filtreEloPromise,
+    filtreJoueurPromise,
     proximitePromise,
     tournoisPromise,
     user ? Promise.resolve(null) : chargerCompteursPublics(supabase),
@@ -389,7 +403,10 @@ export default async function HomePage(props: {
   if (filtreElo && pageLieu > nbPages(filtreElo.total, TAILLE_PAGE_ACCUEIL)) {
     redirect(hrefClassement("/", nbPages(filtreElo.total, TAILLE_PAGE_ACCUEIL), null, lienFiltres));
   }
-  const listeElo = classement ?? filtreElo;
+  if (filtreJoueur && pageLieu > nbPages(filtreJoueur.total, TAILLE_PAGE_ACCUEIL)) {
+    redirect(hrefClassement("/", nbPages(filtreJoueur.total, TAILLE_PAGE_ACCUEIL), null, { joueur: joueurId }));
+  }
+  const listeElo = classement ?? filtreElo ?? filtreJoueur;
   const lignes = listeElo?.lignes ?? [];
   const hasHistory = listeElo?.hasHistory ?? false;
   const lignesProximite = proximite?.ok ? proximite.lignes : [];
@@ -409,10 +426,19 @@ export default async function HomePage(props: {
   const offsetCentreJoueur =
     monRang != null && classement ? offsetCentre(monRang, TAILLE_PAGE_ACCUEIL, classement.total) : null;
   const clubNom = club?.nom ?? (clubId ? "ce club" : null);
-  const titreClassement = titreListeClassement({ rayon, ville, clubNom });
+  let joueurNom: string | null = null;
+  if (joueurId) {
+    joueurNom = filtreJoueur?.lignes.find((ligne) => ligne.userId === joueurId)?.nom ?? null;
+    if (!joueurNom && filtreJoueur) {
+      const nom = nomAffiche((await getPublicProfiles([joueurId])).get(joueurId));
+      joueurNom = nom === "Joueur" || nom === "Joueur supprimé" ? null : nom;
+    }
+    if (!joueurNom) joueurNom = "ce joueur";
+  }
+  const titreClassement = titreListeClassement({ rayon, ville, clubNom, joueurNom });
   const listeVide = autour
     ? proximite?.ok === true && proximite.lignes.length === 0
-    : lieu && (filtreElo?.lignes.length ?? 0) === 0;
+    : (lieu || joueurId != null) && (listeElo?.lignes.length ?? 0) === 0;
 
   const prenom = perso?.prenom ?? null;
   const profilIncomplet = perso?.profilIncomplet ?? false;
@@ -670,8 +696,9 @@ export default async function HomePage(props: {
             </div>
           )}
 
-          {/* Classement national, ou celui du rayon, de la ville ou du club.
-              L'ordre reste l'ELO. Le numéro recommence à 1 dans la liste filtrée. */}
+          {/* Classement national, ou celui du rayon, de la ville, du club ou
+              d'un joueur. L'ordre reste l'ELO. Le numéro recommence à 1 dans
+              une ville, un club ou un rayon. Un joueur garde son numéro national. */}
           <section className="card ranking-card">
             {centre && listeElo && (
               <JsonLd
@@ -699,8 +726,11 @@ export default async function HomePage(props: {
               ville={ville}
               clubId={clubId}
               clubNom={club?.nom ?? null}
+              joueurId={joueurId}
+              joueurNom={joueurNom}
               connecte={!!user}
               suggerer={suggererFiltre}
+              suggererJoueur={suggererJoueur}
               className="ranking-filters"
             />
             {autour && !user && (
@@ -739,6 +769,7 @@ export default async function HomePage(props: {
                 rayon={rayon}
                 ville={ville}
                 club={clubId}
+                joueur={joueurId}
                 pageUneExplicite={indexMoi >= 0}
                 retourPosition={
                   indexMoi >= 0 && offsetRayon !== offsetCentreRayon
@@ -757,6 +788,7 @@ export default async function HomePage(props: {
                 rayon={null}
                 ville={ville}
                 club={clubId}
+                joueur={joueurId}
                 pageUneExplicite={centre && monRang != null}
                 retourPosition={
                   centre && offsetCentreJoueur != null && listeElo.offset !== offsetCentreJoueur ? "/" : null

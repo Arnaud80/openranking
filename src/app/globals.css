@@ -1140,7 +1140,8 @@ input[autocomplete="postal-code"]:-webkit-autofill {
   max-width: 220px;
   min-width: 0;
 }
-.filtres-classement .filtre-lieu {
+.filtres-classement .filtre-lieu,
+.filtres-classement .filtre-joueur {
   flex: 2 1 240px;
   max-width: 360px;
 }
