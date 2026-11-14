@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { prefixeFiltre } from "@/lib/geo";
 import {
+  ordonnerSuggestionsJoueur,
   ordonnerSuggestionsLieu,
   type SuggestionLieu,
 } from "@/lib/suggestion-lieu";
@@ -39,6 +40,32 @@ export async function suggererFiltreClassement(prefixe: string): Promise<Suggest
   return ordonnerSuggestionsLieu(net, lignes);
 }
 
+/**
+ * Joueurs du classement dont le prénom, le nom, ou les deux à la suite
+ * contiennent le texte. « Jean Dupont » répond à « jean », « dupont » et
+ * « dupont jean ». Une recherche vide ou une erreur de lecture ne renvoie rien.
+ */
+export async function suggererJoueursClassement(prefixe: string): Promise<SuggestionLieu[]> {
+  const net = prefixeFiltre(prefixe);
+  if (!net) return [];
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("suggerer_filtre_classement", {
+    p_kind: "joueur",
+    p_prefix: net,
+  });
+  if (error || !Array.isArray(data)) return [];
+
+  const lignes: SuggestionLieu[] = [];
+  for (const row of data) {
+    const libelle = libelleDe(row);
+    const id = idDe(row);
+    if (!libelle || !id) continue;
+    lignes.push({ kind: "joueur", id, libelle, detail: detailDe(row) });
+  }
+  return ordonnerSuggestionsJoueur(net, lignes);
+}
+
 function libelleDe(row: unknown): string {
   if (!row || typeof row !== "object" || !("libelle" in row) || typeof row.libelle !== "string") return "";
   return row.libelle.trim();
@@ -47,4 +74,10 @@ function libelleDe(row: unknown): string {
 function idDe(row: unknown): string | null {
   if (!row || typeof row !== "object" || !("id" in row) || typeof row.id !== "string") return null;
   return row.id;
+}
+
+function detailDe(row: unknown): string | null {
+  if (!row || typeof row !== "object" || !("detail" in row) || typeof row.detail !== "string") return null;
+  const detail = row.detail.trim();
+  return detail || null;
 }
