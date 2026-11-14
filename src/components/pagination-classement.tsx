@@ -26,6 +26,7 @@ export function PaginationClassement({
   rayon,
   ville = null,
   club = null,
+  joueur = null,
   retourPosition,
   pageUneExplicite = false,
 }: {
@@ -36,6 +37,7 @@ export function PaginationClassement({
   rayon: RayonKm | null;
   ville?: string | null;
   club?: string | null;
+  joueur?: string | null;
   /** Lien « Ma position », absent sur la vue déjà centrée et sans session. */
   retourPosition?: string | null;
   /**
@@ -54,7 +56,7 @@ export function PaginationClassement({
   const visibles = pagesAffichees(pageCourante ?? pageDebut, pages);
   const precedente = pagePrecedente(offset, taille);
   const suivante = pageSuivante(offset, taille, total);
-  const hrefPage = (page: number) => hrefClassement(base, page, rayon, { pageUneExplicite, ville, club });
+  const hrefPage = (page: number) => hrefClassement(base, page, rayon, { pageUneExplicite, ville, club, joueur });
 
   return (
     <nav className="ranking-pagination" aria-label="Pagination du classement">

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   hrefClassement,
   lireClubId,
+  lireJoueurId,
   lirePage,
   lireVille,
   nbPages,
@@ -115,6 +116,14 @@ describe("hrefClassement", () => {
       "/challenges/new?rayon=25&ville=Croix"
     );
   });
+
+  it("un joueur choisi retire la distance, la ville et le club", () => {
+    const id = "11111111-1111-1111-1111-111111111111";
+    expect(hrefClassement("/", 1, 25, { ville: "Croix", club: id, joueur: id })).toBe(`/?joueur=${id}`);
+    expect(hrefClassement("/challenges/new", 2, null, { joueur: id })).toBe(
+      `/challenges/new?joueur=${id}&page=2`
+    );
+  });
 });
 
 describe("filtres lieu", () => {
@@ -123,6 +132,8 @@ describe("filtres lieu", () => {
     expect(lireVille("")).toBeNull();
     expect(lireClubId("11111111-1111-1111-1111-111111111111")).toBe("11111111-1111-1111-1111-111111111111");
     expect(lireClubId("croix")).toBeNull();
+    expect(lireJoueurId("11111111-1111-1111-1111-111111111111")).toBe("11111111-1111-1111-1111-111111111111");
+    expect(lireJoueurId("camille")).toBeNull();
   });
 
   it("nomme la liste selon les filtres actifs", () => {
@@ -140,6 +151,9 @@ describe("filtres lieu", () => {
       "Classement de TC Croix à Croix"
     );
     expect(titreListeClassement({ rayon: null, ville: null, clubNom: null })).toBe("Classement national");
+    expect(
+      titreListeClassement({ rayon: 10, ville: "Croix", clubNom: "TC Croix", joueurNom: "Camille Martin" })
+    ).toBe("Classement de Camille Martin");
   });
 });
 

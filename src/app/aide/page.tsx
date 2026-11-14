@@ -37,7 +37,7 @@ const FAQ: { question: string; reponse: string }[] = [
   {
     question: "Comment trouver des joueurs près de chez moi ?",
     reponse:
-      "Le club ou la ville est demandé à l'inscription par email, et juste après une inscription Google, Facebook ou X. Vous pouvez le modifier ensuite depuis « Mon profil », carte « Lieu de jeu » : un club déjà enregistré par un joueur, ou le vôtre s'il n'est pas encore dans la liste, ou, si vous n'en avez pas, le code postal de votre domicile. Dès que ce code compte 5 chiffres, la commune est recherchée. Une fois enregistré, le club ou la ville s'affiche seul : les champs restent cachés jusqu'à « Modifier ». Le nom du club et la commune sont visibles dans le classement. Le code postal et les coordonnées ne le sont pas. La distance, arrondie et à vol d'oiseau, n'apparaît que pour un joueur connecté qui a lui aussi indiqué un lieu. Sur l'accueil, une liste propose le classement national ou un rayon de 10, 25, 50 ou 100 km, et un champ cherche une ville ou un club : les suggestions apparaissent dès le premier caractère et indiquent s'il s'agit d'une ville ou d'un club. Chaque choix est un classement : national, dans un rayon (« Classement dans un rayon de 10 km », par exemple), ou celui d'une ville ou d'un club (« Classement de Croix », « Classement de TC Croix »). Choisir une ville ou un club remet la distance sur Nationale. L'ordre reste l'ELO et le numéro recommence à 1 : un 15e national peut être 1er de son club et 7e à 10 km. Vous apparaissez dans le rayon autour de vous. Sur « Lancer un défi », les mêmes filtres servent à choisir l'adversaire : classement national, rayon, ou ville ou club, toujours dans l'ordre de l'ELO. Ce lieu est obligatoire, comme le prénom, le nom et le genre. Il n'est pas exigé pour apparaître dans le classement ELO.",
+      "Le club ou la ville est demandé à l'inscription par email, et juste après une inscription Google, Facebook ou X. Vous pouvez le modifier ensuite depuis « Mon profil », carte « Lieu de jeu » : un club déjà enregistré par un joueur, ou le vôtre s'il n'est pas encore dans la liste, ou, si vous n'en avez pas, le code postal de votre domicile. Dès que ce code compte 5 chiffres, la commune est recherchée. Une fois enregistré, le club ou la ville s'affiche seul : les champs restent cachés jusqu'à « Modifier ». Le nom du club et la commune sont visibles dans le classement. Le code postal et les coordonnées ne le sont pas. La distance, arrondie et à vol d'oiseau, n'apparaît que pour un joueur connecté qui a lui aussi indiqué un lieu. Sur l'accueil, une liste propose le classement national ou un rayon de 10, 25, 50 ou 100 km, et un champ cherche une ville ou un club, et un autre un joueur par son prénom, son nom ou les deux à la suite : les suggestions apparaissent dès le premier caractère et indiquent s'il s'agit d'une ville, d'un club, ou du club ou de la ville du joueur. Chaque choix est un classement : national, dans un rayon (« Classement dans un rayon de 10 km », par exemple), celui d'une ville ou d'un club (« Classement de Croix », « Classement de TC Croix »), ou la place nationale d'un joueur (« Classement de Camille Martin »). Choisir une ville, un club ou un joueur retire les autres filtres. L'ordre reste l'ELO. Dans une ville, un club ou un rayon, le numéro recommence à 1 : un 15e national peut être 1er de son club et 7e à 10 km. Le joueur cherché garde son numéro national. Vous apparaissez dans le rayon autour de vous. Sur « Lancer un défi », les mêmes filtres servent à choisir l'adversaire : classement national, rayon, ville ou club, ou un joueur par son prénom ou son nom, toujours dans l'ordre de l'ELO. Ce lieu est obligatoire, comme le prénom, le nom et le genre. Il n'est pas exigé pour apparaître dans le classement ELO.",
   },
   {
     question: "Où se déroulent les matchs ?",
@@ -306,9 +306,10 @@ export default async function AidePage() {
           </li>
           <li>
             Sur « Lancer un défi », les filtres sont ceux du classement : distance (nationale, 10,
-            25, 50 ou 100 km) et ville ou club. L&apos;ordre reste l&apos;ELO et le numéro recommence
-            à 1. Un clic sur une ligne choisit l&apos;adversaire. La recherche par nom reste
-            disponible. La distance est approximative, à vol d&apos;oiseau.
+            25, 50 ou 100 km), ville ou club, et un joueur par son prénom ou son nom. L&apos;ordre
+            reste l&apos;ELO. Le numéro recommence à 1 pour une ville, un club ou un rayon ; un joueur
+            garde son numéro national. Un clic sur une ligne choisit l&apos;adversaire. La recherche
+            par nom reste disponible. La distance est approximative, à vol d&apos;oiseau.
           </li>
           <li>
             Si vous (ou l&apos;adversaire) avez choisi de ne participer qu&apos;à des rencontres
@@ -561,9 +562,11 @@ export default async function AidePage() {
             et les champs de saisie restent cachés jusqu&apos;à « Modifier ». On peut le remplacer, pas
             le retirer. La distance affichée aux autres joueurs connectés est approximative, à vol
             d&apos;oiseau. Depuis l&apos;accueil, la liste propose le classement national, un rayon de 10, 25, 50
-            ou 100 km (« Classement dans un rayon de x km »), ou une ville ou un club
-            (« Classement de … »). Choisir une ville ou un club remet la distance sur Nationale. L&apos;ordre reste l&apos;ELO et le numéro
-            recommence à 1 dans la liste choisie. Vous figurez dans le rayon autour de vous. « Lancer un défi » reprend ces mêmes filtres pour choisir un adversaire.
+            ou 100 km (« Classement dans un rayon de x km »), une ville ou un club
+            (« Classement de … »), ou un joueur par son prénom ou son nom. Choisir une ville, un club
+            ou un joueur retire les autres filtres. L&apos;ordre reste l&apos;ELO. Le numéro recommence
+            à 1 dans une ville, un club ou un rayon ; un joueur garde son numéro national. Vous figurez
+            dans le rayon autour de vous. « Lancer un défi » reprend ces mêmes filtres pour choisir un adversaire.
           </li>
           <li>
             Renseigner vos coordonnées de contact (téléphone, WhatsApp, Facebook) et choisir votre

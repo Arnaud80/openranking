@@ -1653,22 +1653,22 @@ rayon 6371, `Math.round`). `distances_joueurs(uuid[])` (plafond 200) et `joueurs
 `service_role`. Les deux derniers arguments, `p_commune` et `p_club_id`, sont optionnels et se
 cumulent au rayon (égalité sans accent sur la commune de rattachement, club ou domicile ; uuid du
 club). `get_classement_tennis` accepte les mêmes filtres optionnels, ordre ELO inchangé, et reste
-appelable par `anon`. `suggerer_filtre_classement(kind, prefix)` (`commune` ou `club`, dès le
-premier caractère, le texte peut être au milieu du nom, 24 lignes, même visibilité) est une lecture publique (`anon`). L'affichage n'en garde que 8. Pas de code postal.
+appelable par `anon`. `suggerer_filtre_classement(kind, prefix)` (`commune`, `club` ou `joueur`, dès le
+premier caractère, le texte peut être au milieu du nom, 24 lignes, même visibilité) est une lecture publique (`anon`). Pour un joueur, le prénom, le nom, ou les deux à la suite (dans les deux sens) matchent ; le détail est le club, sinon la commune. L'affichage n'en garde que 8. Pas de code postal.
 `get_public_profiles` expose `commune` et `ancre_geo` et **reste** appelable par
 `anon` — pas le code postal, pas les coordonnées. `distancesParUtilisateur` (`src/lib/distances.ts`)
 échoue en douceur (log, map partielle) pour qu'un classement sans migration ne se vide pas.
 Affichage : `libelleLieu` + `libelleDistance` sous le nom (`RankingTable`, fiche, carte de
 survol) ; 0 km → « à moins d'1 km » ; domicile → « Sans club · {commune} ». Pour une ancre club,
 la ligne publique est le nom du club seul. Sur l'accueil, une liste
-« Distance » (Nationale, 10/25/50/100 km) et un champ Ville ou club remplacent les
-pastilles. Choisir une ville ou un club remet la distance sur Nationale (`?ville=` ou `?club=` uuid, sans `?rayon=`).
-La suggestion précise « ville » ou « club ». Choisir une ligne filtre ; une saisie non choisie ne filtre pas. Trois classements, toujours dans l'ordre ELO, le numéro repartant de 1 dans la liste affichée : « Classement national », « Classement dans un rayon de x km », « Classement de {ville} » ou « Classement de {club} ». Choisir une ville ou un club remet la distance sur Nationale. Le joueur connecté est dans son rayon, centré, surligné, sans distance sous son nom. Une ville ou un club seuls ne centrent pas et n'ont pas « Ma position ».
+« Distance » (Nationale, 10/25/50/100 km), un champ Ville ou club et un champ Joueur remplacent les
+pastilles. Choisir une ville, un club ou un joueur retire les autres filtres (`?ville=`, `?club=` uuid ou `?joueur=` uuid, sans `?rayon=`).
+La suggestion de lieu précise « ville » ou « club ». Celle du joueur précise son club ou sa commune. Choisir une ligne filtre ; une saisie non choisie ne filtre pas. Le joueur se cherche par prénom, nom, ou les deux à la suite. Quatre vues, toujours dans l'ordre ELO : « Classement national », « Classement dans un rayon de x km », « Classement de {ville} » ou « Classement de {club} » (le numéro repart de 1), et « Classement de {Prénom Nom} » (le numéro reste la place nationale). Le joueur connecté est dans son rayon, centré, surligné, sans distance sous son nom. Une ville, un club ou un joueur seuls ne centrent pas et n'ont pas « Ma position ».
 Sans session, le lieu fonctionne ; une distance mène à `/login?next=`. Sans ancre, le bloc distance renvoie vers `/profile`. La recherche d'adversaire
 (`PlayerSearchPicker`) montre la distance quand elle existe, sans retri. Sur « Lancer un défi »
 (`/challenges/new`), les filtres sont ceux de l'accueil (`FiltresClassement`, `?rayon=`, `?ville=`,
-`?club=`, pagination de 10) : classement national, rayon, ou ville/club, ordre ELO, numéro
-repartant de 1. Le joueur connecté figure dans son rayon, centré et surligné. Un clic sur une
+`?club=`, `?joueur=`, pagination de 10) : classement national, rayon, ville/club, ou un joueur, ordre ELO.
+Le numéro repart de 1 pour un rayon, une ville ou un club, et reste national pour un joueur. Le joueur connecté figure dans son rayon, centré et surligné. Un clic sur une
 autre ligne choisit l'adversaire dans le même `RankingTable` ; soi-même, un joueur déjà engagé
 ou incompatible (mixité) affiche la raison et n'est pas choisi. Le lien du nom garde la fiche et
 la carte. La recherche par nom reste à côté (30 premiers ELO et joueurs à 100 km encore

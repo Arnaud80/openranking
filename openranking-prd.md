@@ -70,7 +70,7 @@
   seul ELO — expliqué aux joueurs sur `/aide`. Un vivier unique de joueurs facilite aussi la
   recherche d'un adversaire de niveau proche.
 - Le classement ELO est **public**, ainsi que la formule et le **K-factor**, affichés sur la page
-  d'aide centralisée (`/aide#classement-elo`). Il est sur l'accueil, paginé par 10. Trois listes, même ordre ELO, numéro propre à chacune : classement national, classement dans un rayon (10/25/50/100 km), classement d'une ville ou d'un club. Choisir une ville ou un club remet la distance sur Nationale. Sans numéro de page, le joueur connecté est centré dans le national et dans son rayon ; « Ma position » y ramène. Une ville ou un club seuls partent du premier. `/classement` redirige vers l'accueil.
+  d'aide centralisée (`/aide#classement-elo`). Il est sur l'accueil, paginé par 10. Quatre vues, même ordre ELO : classement national, classement dans un rayon (10/25/50/100 km), classement d'une ville ou d'un club (le numéro repart de 1), et la place nationale d'un joueur cherché par son prénom ou son nom. Choisir une ville, un club ou un joueur retire les autres filtres. Sans numéro de page, le joueur connecté est centré dans le national et dans son rayon ; « Ma position » y ramène. Une ville ou un club seuls partent du premier. `/classement` redirige vers l'accueil.
 - Formule ELO standard (K-factor à définir, ex. K=32 pour nouveaux joueurs, K=16 au-delà de N matchs).
 - **ELO initial calculé à partir du classement fédéral déclaré** par le joueur, choisi dans une liste
   déroulante (à l'inscription, ou depuis "Mon profil" tant qu'aucun match n'a encore été joué), via
