@@ -28,8 +28,11 @@ export function ChallengeOpponentForm({
   ville,
   clubId,
   clubNom,
+  joueurId,
+  joueurNom,
   page,
   suggerer,
+  suggererJoueur,
   offset,
   total,
   taille,
@@ -53,9 +56,12 @@ export function ChallengeOpponentForm({
   ville: string | null;
   clubId: string | null;
   clubNom: string | null;
+  joueurId: string | null;
+  joueurNom: string | null;
   /** `?page=` tel qu'il est dans l'URL, vide quand la vue centre le joueur. */
   page: string;
   suggerer: (prefixe: string) => Promise<SuggestionLieu[]>;
+  suggererJoueur: (prefixe: string) => Promise<SuggestionLieu[]>;
   offset: number;
   total: number;
   taille: number;
@@ -105,6 +111,7 @@ export function ChallengeOpponentForm({
       <input type="hidden" name="filtre_rayon" value={rayon ?? ""} />
       <input type="hidden" name="filtre_ville" value={ville ?? ""} />
       <input type="hidden" name="filtre_club" value={clubId ?? ""} />
+      <input type="hidden" name="filtre_joueur" value={joueurId ?? ""} />
       <input type="hidden" name="filtre_page" value={page} />
       <div className="stack-col">
         <h2 className="section-title">{titre}</h2>
@@ -114,8 +121,11 @@ export function ChallengeOpponentForm({
           ville={ville}
           clubId={clubId}
           clubNom={clubNom}
+          joueurId={joueurId}
+          joueurNom={joueurNom}
           connecte
           suggerer={suggerer}
+          suggererJoueur={suggererJoueur}
         />
         {ancreManquante && (
           <p className="text-note">
@@ -150,6 +160,7 @@ export function ChallengeOpponentForm({
               rayon={rayon}
               ville={ville}
               club={clubId}
+              joueur={joueurId}
               pageUneExplicite={pageUneExplicite}
               retourPosition={retourPosition}
             />
