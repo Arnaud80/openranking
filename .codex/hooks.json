@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -c 'import json, subprocess; name = (subprocess.run([\"git\", \"branch\", \"--show-current\"], capture_output=True, text=True).stdout or \"\").strip(); print(json.dumps({\"systemMessage\": \"Rappel : une fois la branche « \" + name + \" » mergée dans develop, supprime la distante (`git push origin --delete \" + name + \"`) puis la copie locale (`git branch -d \" + name + \"`). GitHub ne supprime plus les branches distantes automatiquement.\"})) if name and name not in (\"main\", \"develop\") else None'"
+          }
+        ]
+      }
+    ]
+  }
+}
