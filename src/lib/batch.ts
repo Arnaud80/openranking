@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { runMatchInviteReminderBatch } from "@/lib/match-invite-reminders";
 import { autoRefuseExpiredChallenges } from "@/lib/challenges";
 import { expireStaleMatchProposals, runMatchNonJoueBatch, runScoreValidationBatch } from "@/lib/matches";
 import { runSortieClassementBatch } from "@/lib/classement-inactivite";
@@ -94,6 +95,7 @@ export async function runAllBatches(dryRun = false) {
     ["rappelsMatchsTournoi", () => sendTournamentMatchReminders(supabase, dryRun)],
     ["clotureDePoules", () => runPoolClosureBatch(supabase, dryRun)],
     ["invitationsMatchExpirees", () => expireStaleMatchProposals(supabase, dryRun)],
+    ["rappelsInvitationsMatch", () => runMatchInviteReminderBatch(supabase, dryRun)],
     ["sortieClassement", () => runSortieClassementBatch(supabase, dryRun)],
     ["tournoisVides", () => runTournoisVidesBatch(supabase, dryRun)],
   ];
