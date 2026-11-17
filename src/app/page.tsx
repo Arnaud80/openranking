@@ -894,7 +894,7 @@ export default async function HomePage(props: {
                   {propositionsMatch.map((p) => (
                     <div key={p.id} className="challenge-inline challenge-inline--sent">
                       <div>
-                        <div className="name">Score envoyé, en attente d&apos;inscription</div>
+                        <div className="name">Score envoyé à {p.invited_email}, en attente d&apos;inscription</div>
                         <div className="expiry">Expire dans {libelleDelaiRestant(p.expires_at)}</div>
                       </div>
                     </div>
@@ -990,7 +990,7 @@ export default async function HomePage(props: {
                       <div key={m.id} className="challenge-inline">
                         <div>
                           <div className="name">
-                            Match {enLitige ? "en litige" : "à valider"} avec{" "}
+                            {enLitige ? "Match en litige avec" : jeDoisReagir ? "Match à valider avec" : "Score envoyé à"}{" "}
                             <PlayerHoverCard userId={adversaireId}>{prenomAdversaire}</PlayerHoverCard>
                           </div>
                           <div className="expiry">
