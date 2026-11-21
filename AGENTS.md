@@ -4,6 +4,34 @@ This file provides guidance to Grok when working with code in this repository.
 It is the source of truth for project instructions (Claude Code still finds them via the
 short `CLAUDE.md` pointer).
 
+## Préprod locale — règle actuelle (2026-11-21)
+
+Cette section remplace les anciennes consignes de préprod hébergée ci-dessous ; les références
+à `dldrcvloqomuyovbwcem` et `preprod.openranking.fr` décrivent l'ancien environnement.
+La production reste sur `uydypocljqfjrloupiea`, sans changement.
+
+- Node 26 + Docker. `npm run preprod:start` configure `.env.local`, puis `npm run dev`.
+- API locale `http://127.0.0.1:54321`, Studio 54323, boîte mail Auth 54324.
+- Le bootstrap charge le snapshot `supabase/schema.sql` puis les seeds de démonstration.
+  Les deltas historiques ne sont pas rejoués (`db.migrations.enabled = false`). Ne jamais
+  utiliser cette configuration pour pousser le schéma sur un projet distant.
+- `npm run preprod:reset -- --confirm-local-reset` efface uniquement les données locales.
+  `npm run preprod:stop` conserve les volumes. `npm run preprod:check` vérifie Auth/RLS/API.
+- Les outils `scripts/preprod-*.mjs` refusent toute API hébergée ; comptes QA en local désormais.
+  Conserver les mots de passe dans `.tmp-accounts.json`, jamais en chat ou dans Git.
+- `preprod:start` sauvegarde l'ancien `.env.local` dans `.env.before-local-preprod` et vide
+  Resend et les clés VAPID. Ne pas les réinjecter dans les tests locaux.
+- CI : stack Docker éphémère, aucune dépendance aux secrets ou au projet Supabase hébergé.
+- Vercel : previews désactivées ; seule `main` garde le déploiement de production.
+  Branche de travail depuis `develop`, PR vers `develop`, validation locale, puis promotion
+  `develop` → `main`. « Pousse en préprod » conserve la chaîne commit/push/PR/CI/merge/nettoyage,
+  mais la validation locale remplace le déploiement/check Vercel Preview.
+- Toute nouvelle migration doit aussi être intégrée au snapshot, reconstruite et vérifiée
+  localement avant application en production dans la livraison correspondante.
+- L'ancien projet hébergé est conservé (pas supprimé) pour préserver ses données ; sa pause
+  ne doit intervenir qu'après validation locale. OAuth local exige une configuration fournisseur
+  distincte ; email/mot de passe est opérationnel sans ces identifiants.
+
 ## Agent files
 
 - `AGENTS.md` (this file) — project instructions.
@@ -73,8 +101,8 @@ Branching strategy (documented in README.md, restated here because it must never
 1. Every `feature/xxx` branch is created from `develop`.
 2. Every PR targets `develop` — never `main`. This is what triggers `.github/workflows/ci.yml`
    (lint, test, build).
-3. Merging to `develop` auto-deploys the Vercel staging environment.
-4. Once validated on staging, `develop` is merged into `main` to promote to production (auto-deploy).
+3. Merging to `develop` is validated on local staging; Vercel previews are disabled.
+4. Once validated locally, `develop` is merged into `main` to promote to production (auto-deploy).
 
 When opening a PR with `gh pr create`, always pass `--base develop` unless the user explicitly asks
 for a `develop` → `main` production promotion. `main` should only ever receive merges from `develop`,

@@ -473,3 +473,13 @@ Prochaines étapes (v2, cf. section 8 et README « V2 ») :
 - Modération : blocage d'un joueur avec message.
 - Google Ads.
 - Badminton et ping-pong, avec thématisation par sport.
+
+### Environnement de validation local (2026-11-21)
+
+La préprod utilise Supabase local avec Docker et Next.js local. La production reste sur
+Supabase hébergé et Vercel. La CI reconstruit une stack temporaire avec données fictives,
+vérifie Auth/RLS puis lint, tests et build. Les previews Vercel sont désactivées ; les
+changements passent toujours par `develop` avant une promotion vers `main`. L'ancien projet
+Supabase préprod est conservé en pause après validation, sans copie de ses données personnelles.
+OAuth local se configure séparément ; email/mot de passe et boîte de réception Auth locale
+permettent les tests sans email réel. Voir README « Installation locale ».
