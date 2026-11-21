@@ -15,22 +15,69 @@ catégorie séparée) pour joueurs amateurs de tennis, avec défis directs et to
 
 ## Installation locale
 
+Prérequis : Node.js 26 (comme la CI) et Docker en fonctionnement.
+
 ```bash
-npm install
-cp .env.example .env.local
-# Renseigner .env.local avec les clés de votre projet Supabase (dashboard > Project Settings > API)
+npm ci
+npm run preprod:start
 npm run dev
 ```
 
+- Site : http://localhost:3000
+- Supabase Studio : http://127.0.0.1:54323
+- Boîte mail Auth locale (confirmations, récupération) : http://127.0.0.1:54324
+- API : http://127.0.0.1:54321 ; PostgreSQL : port 54322
+
+`preprod:start` conserve les volumes existants et génère `.env.local` avec les clés locales.
+L'ancienne configuration est sauvegardée une seule fois dans `.env.before-local-preprod`
+(ignorée par Git). Les clés Resend et Web Push sont vidées pour ne pas notifier de vrais joueurs.
+Les emails Auth sont capturés localement, aucun SMTP externe n'est configuré.
+Un premier démarrage télécharge les images Docker et charge le schéma et 18 joueurs de démonstration.
+Aucune donnée personnelle de la production ou de l'ancienne préprod n'est copiée.
+
+```bash
+npm run preprod:check       # API publique, RLS, inscription et connexion réelles en local
+npm run preprod:stop        # arrêt, données conservées dans Docker
+npm run preprod:start       # reprise
+# Efface seulement la base LOCALE et recharge les données de démonstration :
+npm run preprod:reset -- --confirm-local-reset
+```
+
+Après un reset, les comptes de test doivent être recréés. Les joueurs de démonstration ne servent
+pas à se connecter. Créer un compte par `/signup`, ouvrir le mail dans la boîte locale et confirmer,
+ou utiliser `node scripts/preprod-temp-account.mjs create --pseudo Alice --sexe F`.
+Les mots de passe temporaires restent dans `.tmp-accounts.json` (ignoré par Git).
+Pour les parcours de lieu, le référentiel communes se charge avec
+`node scripts/importer-communes-geo.mjs` ; sinon l'application utilise l'API géographique publique.
+Les scripts de QA refusent maintenant toute cible hébergée.
+
+### OAuth, emails et tâches planifiées en local
+
+Email/mot de passe fonctionne sans configuration externe. Pour tester Google/Facebook/X,
+configurer les sections `auth.external` correspondantes dans `supabase/config.toml`, secrets par
+variables d'environnement (jamais dans Git), et enregistrer auprès du fournisseur le callback
+`http://127.0.0.1:54321/auth/v1/callback`. Les identifiants des projets hébergés ne sont pas
+recopiés automatiquement. Sans cette configuration, les boutons OAuth ne peuvent pas aboutir.
+Les instructions dashboard plus bas décrivent la production et l'ancienne préprod hébergée.
+Les modèles Auth locaux peuvent être raccordés via `auth.email.template.<type>.content_path`
+aux fichiers `supabase/email-templates/` ; les modèles production restent configurés chez Supabase.
+
+Les emails applicatifs Resend ne partent pas en local (le formulaire de contact indique donc
+un échec attendu). Web Push est désactivé. Le cron n'est pas automatique :
+`curl 'http://localhost:3000/api/cron?dryRun=1'` vérifie son fonctionnement sans mutation.
+
 ## Base de données
 
-Le schéma complet (tables, RLS, données de référence) est dans `supabase/schema.sql`, appliqué
-manuellement en collant son contenu dans l'éditeur SQL du dashboard Supabase (Supabase > SQL
-Editor) — il n'y a pas encore de `supabase db push` automatisé. Le dossier `supabase/migrations/`
-contient les évolutions incrémentales appliquées après coup sur une base déjà provisionnée (ex.
-`002_gamification_trophies.sql`, `003_email_password_auth.sql`, `004_tournament_management.sql`,
-`005_public_profile_lookup.sql`, `006_public_profile_lookup_club.sql`), à exécuter dans le même
-éditeur, sur chaque environnement (préprod puis prod) une fois validées.
+`supabase/schema.sql` est le schéma complet actuel (tables, RLS, fonctions et références).
+Le bootstrap local le charge avant `seed_preprod.sql` puis `seed_local.sql`.
+Les deltas historiques `supabase/migrations/002_…` à `048_…` sont déjà consolidés dans ce snapshot :
+`db.migrations.enabled = false` empêche de les rejouer sur une base neuve ou sur le snapshot.
+Cette configuration est réservée au bootstrap LOCAL ; ne pas l'utiliser pour un push distant.
+
+Pour un changement SQL, modifier le snapshot et ajouter la migration de production dans le même
+changement. Vérifier la reconstruction locale avec `preprod:reset`, puis `preprod:check`.
+La migration incrémentale reste à appliquer sur la production lors de la promotion de sa livraison.
+La CI ne touche aucune base hébergée : elle reconstruit sa propre stack Docker éphémère.
 
 ## Sécurité
 
@@ -232,19 +279,19 @@ qu'une fois le comportement vérifié en dry-run.
 
 | Branche | Environnement | Déploiement |
 |---|---|---|
-| `develop` | Staging (preview Vercel) | Automatique à chaque push, via l'intégration Git native de Vercel |
+| `develop` | Préprod locale | `npm run preprod:start` puis `npm run dev` |
 | `main` | Production | Automatique à chaque push, via l'intégration Git native de Vercel |
 
 Workflow recommandé pour chaque itération :
 1. Créer une branche `feature/xxx` depuis `develop`
 2. Ouvrir une Pull Request vers `develop` → déclenche `.github/workflows/ci.yml` (lint, tests, build)
-3. Merge dans `develop` → Vercel déploie automatiquement l'environnement staging
+3. Merge dans `develop` → valider sur la préprod locale
 4. Une fois validé, merge `develop` → `main` → Vercel déploie automatiquement en production
 
 Le déploiement est géré par l'intégration Git native de Vercel (connecter le repo dans le dashboard
 Vercel, avec `main` comme branche de production), pas par GitHub Actions — plus simple et sans
 secret de déploiement à gérer. GitHub Actions ne sert qu'à la vérification (lint/test/build) avant
-merge.
+merge. Les previews Git Vercel sont désactivées ; seule `main` se déploie.
 
 ## Numéros de version
 
@@ -260,13 +307,12 @@ Une livraison qui mélange un correctif et une fonction prend le cran le plus ha
 
 ## Secrets à configurer
 
-**GitHub Actions** (Settings > Secrets and variables > Actions du dépôt GitHub) — utilisés
-uniquement pour que `npm run build` réussisse pendant la CI :
-- `NEXT_PUBLIC_SUPABASE_URL`
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+**GitHub Actions** : aucun secret Supabase nécessaire. La CI utilise les clés de sa stack locale
+éphémère et exécute un test d'intégration Auth/RLS avant lint, tests et build.
+Les anciens secrets GitHub Supabase ne sont plus utilisés par ce workflow.
 
 **Vercel** (Project Settings > Environment Variables, dans le dashboard Vercel), pour les
-environnements Preview et Production :
+environnement Production (les anciennes valeurs Preview ne sont plus utilisées) :
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY` — contourne toute RLS, ne jamais préfixer `NEXT_PUBLIC_`. Requis en
@@ -299,7 +345,7 @@ environnements Preview et Production :
   à cette URL est bloqué avant d'atteindre l'app, protection ou pas côté `/api/cron`.
 
 Les migrations DB automatisées en CI/CD (`SUPABASE_DB_URL`) ne sont pas encore en place : le schéma
-reste appliqué manuellement (cf. section Base de données ci-dessus).
+reste appliqué manuellement en production (cf. section Base de données ci-dessus).
 
 ## Référencement (SEO)
 

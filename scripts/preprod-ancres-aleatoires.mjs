@@ -13,7 +13,7 @@ import { createClient } from "@supabase/supabase-js";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-const PREPROD_REF = "dldrcvloqomuyovbwcem";
+import { verifierCibleLocale } from "./local-target.mjs";
 const GEO_API = "https://geo.api.gouv.fr/communes";
 
 /** Codes postaux réels. La commune retenue est celle renvoyée par geo.api. */
@@ -68,9 +68,7 @@ function admin() {
   loadEnvLocal();
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
-  if (!url.includes(PREPROD_REF)) {
-    throw new Error(`Refus : NEXT_PUBLIC_SUPABASE_URL n'est pas la préprod (${PREPROD_REF}).`);
-  }
+  verifierCibleLocale(url);
   if (!key) throw new Error("SUPABASE_SERVICE_ROLE_KEY manquant.");
   return createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
 }

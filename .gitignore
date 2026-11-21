@@ -40,3 +40,8 @@ next-env.d.ts
 # agent local/personal settings (`.claude/launch.json` and `.grok/config.toml` are shared)
 .claude/settings.local.json
 
+
+# État local Supabase et sauvegarde de la configuration distante
+supabase/.temp/
+supabase/.branches/
+.env.before-local-*
