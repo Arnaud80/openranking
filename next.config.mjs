@@ -51,13 +51,16 @@ const nextConfig = {
       "https://pbs.twimg.com",
       "https://abs.twimg.com",
     ].join(" ");
+    const localSupabase = process.env.NEXT_PUBLIC_SUPABASE_URL === "http://127.0.0.1:54321"
+      || process.env.NEXT_PUBLIC_SUPABASE_URL === "http://localhost:54321";
+    const origineLocale = localSupabase ? " http://127.0.0.1:54321 http://localhost:54321" : "";
     const csp = [
       "default-src 'self'",
       "base-uri 'self'",
       "object-src 'none'",
       "frame-ancestors 'none'",
       "form-action 'self'",
-      `img-src 'self' data: ${hotesImages}`,
+      `img-src 'self' data: ${hotesImages}${origineLocale}`,
       "font-src 'self'",
       "style-src 'self' 'unsafe-inline'",
       // `next dev` évalue ses bundles via eval() (source maps) : sans
@@ -68,7 +71,7 @@ const nextConfig = {
       process.env.NODE_ENV === "development"
         ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
         : "script-src 'self' 'unsafe-inline'",
-      "connect-src 'self' https://*.supabase.co",
+      `connect-src 'self' https://*.supabase.co${origineLocale}`,
     ].join("; ");
 
     return [

@@ -15,7 +15,7 @@ import { createClient } from "@supabase/supabase-js";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-const PREPROD_REF = "PREPROD_PROJECT_REF";
+import { verifierCibleLocale } from "./local-target.mjs";
 const PROD_REF = "PROD_PROJECT_REF";
 const GEO_API = "https://geo.api.gouv.fr/communes?fields=nom,code,codesPostaux,centre";
 const DELAI_MS = 180_000;
@@ -41,9 +41,10 @@ function admin(prod) {
   loadEnvLocal();
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
-  const attendu = prod ? PROD_REF : PREPROD_REF;
-  if (!url.includes(attendu)) {
-    throw new Error(`Refus : NEXT_PUBLIC_SUPABASE_URL n'est pas ${prod ? "la production" : "la préprod"} (${attendu}).`);
+  if (prod) {
+    if (url !== `https://${PROD_REF}.supabase.co`) throw new Error("Refus : cible de production inattendue.");
+  } else {
+    verifierCibleLocale(url);
   }
   if (!key) throw new Error("SUPABASE_SERVICE_ROLE_KEY manquant.");
   return createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
