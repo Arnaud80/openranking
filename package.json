@@ -1,12 +1,13 @@
 {
   "name": "openranking",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "private": true,
   "engines": {
     "node": "26.x"
   },
   "scripts": {
     "dev": "next dev",
+    "updates:check": "node scripts/check-updates.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",

@@ -4,6 +4,23 @@ This file provides guidance to Grok when working with code in this repository.
 It is the source of truth for project instructions (Claude Code still finds them via the
 short `CLAUDE.md` pointer).
 
+## Contrôle des composants à chaque session (2026-11-22)
+
+- Au début de chaque session/feature, après le contrôle PR/status/stash, lancer
+  `npm run updates:check` et `node scripts/check-node-security.mjs`.
+- Vérifier les dépendances de production et de développement, le CLI Supabase (npm),
+  Node, les actions GitHub et la disponibilité de Docker/npm/git en local.
+- Traiter tout échec réseau comme un contrôle incomplet, jamais comme « à jour ».
+- Examiner la compatibilité, le lockfile, les peer dependencies et la configuration
+  avant toute mise à jour ; ne pas installer automatiquement les dernières majeures.
+- Le workflow `component-updates.yml` effectue le contrôle quotidien à 06:35 UTC
+  et alerte par Google Chat et email à contact@openranking.fr si une mise à jour
+  est disponible ou si une vérification échoue, avec les secrets déjà utilisés
+  par l'audit sécurité. Il doit être présent sur main pour que le cron soit actif.
+- Le contrôle ne couvre pas les mises à jour internes des services hébergés gérés
+  par leurs fournisseurs. Docker est vérifié localement ; sa mise à jour dépend
+  du gestionnaire de paquets de la machine.
+
 ## Préprod locale — règle actuelle (2026-11-21)
 
 Cette section remplace les anciennes consignes de préprod hébergée ci-dessous ; les références

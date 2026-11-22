@@ -45,3 +45,6 @@ next-env.d.ts
 supabase/.temp/
 supabase/.branches/
 .env.before-local-*
+
+# Rapport local des mises à jour
+updates-report.json
