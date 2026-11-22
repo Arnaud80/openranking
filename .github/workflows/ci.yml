@@ -21,11 +21,19 @@ jobs:
 
       - run: npm ci
 
+      # Stack éphémère : aucun secret ni projet Supabase hébergé en CI.
+      - name: Démarrer Supabase local
+        run: npm run preprod:start
+
+      - name: Vérifier Auth, RLS et les données locales
+        run: npm run preprod:check
+
       - run: npm run lint
 
       - run: npm test
 
       - run: npm run build
-        env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+
+      - name: Arrêter Supabase local
+        if: always()
+        run: npm run preprod:stop

@@ -1,6 +1,6 @@
 {
   "name": "openranking",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "private": true,
   "engines": {
     "node": "26.x"
@@ -10,7 +10,12 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "vitest run"
+    "test": "vitest run",
+    "preprod:start": "node scripts/preprod-local.mjs start",
+    "preprod:stop": "node scripts/preprod-local.mjs stop",
+    "preprod:reset": "node scripts/preprod-local.mjs reset",
+    "preprod:env": "node scripts/preprod-local.mjs env",
+    "preprod:check": "node scripts/preprod-smoke.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.4.0",
@@ -28,6 +33,7 @@
     "@types/react-dom": "18.3.0",
     "eslint": "8.57.0",
     "eslint-config-next": "15.5.28",
+    "supabase": "3.2.0",
     "typescript": "5.5.4",
     "vitest": "4.1.12"
   }

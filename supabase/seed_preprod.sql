@@ -19,6 +19,8 @@
 -- ton user_id réel.
 
 begin;
+-- Script de provisioning privilégié, même posture que les batchs service-role.
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
 
 create extension if not exists pgcrypto;
 
