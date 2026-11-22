@@ -58,47 +58,45 @@ async function envoyerEmail(cle, sujet, texte) {
   }
 }
 
-const production = rapport("audit-prod.json");
-const tout = rapport("audit-all.json");
-const codeNode = Number((lireTexte("node-check.exit") ?? "1").trim());
-const nodeOk = codeNode === 0;
-const decision = deciderAlerte({
-  failles: fusionnerFailles(production, tout),
+const updatesMode = process.env.UPDATES_NOTIFY === "1";
+const decision = updatesMode ? (() => {
+  const report = JSON.parse(lireTexte("updates-report.json") ?? "null");
+  if (!report || !Array.isArray(report.findings) || !Array.isArray(report.errors)) throw new Error("Rapport mises à jour absent ou invalide");
+  const lignes = [...report.findings, ...report.errors.map(e => `Contrôle impossible : ${e}`)];
+  return { envoyer: lignes.length > 0, empreinte: "", sujet: "Openranking — composants à mettre à jour / vérifier", texte: lignes.join("\n") };
+})() : deciderAlerte({
+  failles: fusionnerFailles(rapport("audit-prod.json"), rapport("audit-all.json")),
   empreintePrecedente: (lireTexte(FICHIER_EMPREINTE) ?? "").trim(),
-  nodeOk,
+  nodeOk: Number((lireTexte("node-check.exit") ?? "1").trim()) === 0,
   messageNode: lireTexte("node-check.log") ?? "",
 });
 
 if (!decision.envoyer) {
-  writeFileSync(FICHIER_EMPREINTE, `${decision.empreinte}\n`);
-  console.log("Alerte non envoyée : liste critique inchangée, Node.js à jour.");
+  if (!updatesMode) writeFileSync(FICHIER_EMPREINTE, `${decision.empreinte}\n`);
+  console.log("Aucune nouvelle alerte.");
   process.exit(0);
 }
 
 const texte = `${decision.sujet}\n\n${decision.texte}`;
 if (process.env.SECURITY_NOTIFY_DRY_RUN === "1") {
   console.log(texte);
-  writeFileSync(FICHIER_EMPREINTE, `${decision.empreinte}\n`);
+  if (!updatesMode) writeFileSync(FICHIER_EMPREINTE, `${decision.empreinte}\n`);
   process.exit(0);
 }
 
-const webhook = process.env.GOOGLE_CHAT_WEBHOOK_URL;
-if (!webhook) {
-  console.error("GOOGLE_CHAT_WEBHOOK_URL absente : alerte non envoyée.");
-  process.exit(1);
-}
+const results = await Promise.allSettled([
+  (async () => {
+    if (!process.env.GOOGLE_CHAT_WEBHOOK_URL) throw new Error("GOOGLE_CHAT_WEBHOOK_URL absente");
+    await envoyerGoogleChat(process.env.GOOGLE_CHAT_WEBHOOK_URL, texte);
+    console.log("Google Chat : message envoyé.");
+  })(),
+  (async () => {
+    if (!process.env.RESEND_API_KEY) throw new Error("RESEND_API_KEY absente");
+    await envoyerEmail(process.env.RESEND_API_KEY, decision.sujet, decision.texte);
+    console.log(`Email envoyé à ${DESTINATAIRE}.`);
+  })(),
+]);
+for (const result of results) if (result.status === "rejected") console.error(result.reason.message);
+if (results.some(result => result.status === "rejected")) process.exit(1);
 
-await envoyerGoogleChat(webhook, texte);
-console.log("Google Chat : message envoyé.");
-
-const cleResend = process.env.RESEND_API_KEY;
-if (!cleResend) {
-  console.warn(
-    `RESEND_API_KEY absente : email non envoyé à ${DESTINATAIRE}.`,
-  );
-} else {
-  await envoyerEmail(cleResend, decision.sujet, decision.texte);
-  console.log(`Email envoyé à ${DESTINATAIRE}.`);
-}
-
-writeFileSync(FICHIER_EMPREINTE, `${decision.empreinte}\n`);
+if (!updatesMode) writeFileSync(FICHIER_EMPREINTE, `${decision.empreinte}\n`);

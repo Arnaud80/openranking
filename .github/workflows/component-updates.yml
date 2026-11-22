@@ -1,0 +1,42 @@
+name: Component updates
+
+on:
+  schedule:
+    - cron: "35 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  updates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: package.json
+          check-latest: true
+      - name: Vérifier les mises à jour
+        id: check
+        continue-on-error: true
+        run: npm run updates:check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Alerter par email et Google Chat
+        if: always()
+        run: node scripts/security-notify.mjs
+        env:
+          UPDATES_NOTIFY: "1"
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          GOOGLE_CHAT_WEBHOOK_URL: ${{ secrets.GOOGLE_CHAT_WEBHOOK_URL }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: component-updates
+          path: updates-report.json
+          if-no-files-found: error
+      - name: Statut du contrôle
+        if: steps.check.outcome == 'failure'
+        run: exit 1
