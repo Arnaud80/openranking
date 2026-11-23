@@ -216,6 +216,25 @@ before cleaning up — check the commit status on the merge commit:
 and `"state": "success"`. Feature branches that fed that promotion should already have been deleted
 when they merged into `develop`; if one is still around, delete it the same way as above.
 
+### Synchronisation après une promotion en production
+
+Après chaque promotion `develop` → `main`, une fois le déploiement Vercel confirmé
+en succès, resynchroniser systématiquement `develop` avec `main` avant le nettoyage
+final (décision du 2026-11-22). Cette étape fait partie de « pousse en prod ».
+
+- Actualiser les références avec `git fetch origin`, puis revenir sur `develop`
+  avec un arbre de travail propre et le mettre à jour depuis `origin/develop`.
+- Si `develop` est un ancêtre de `origin/main`, exécuter
+  `git merge --ff-only origin/main`, puis `git push origin develop`. Cela récupère
+  les commits de promotion sans créer de commit ni changer les fichiers.
+- Si de nouveaux commits ont été ajoutés à `develop` pendant la livraison, conserver
+  ces commits et ouvrir une PR de synchronisation de `main` vers `develop`, avec
+  CI et fusion habituelles. En cas de conflit ou d'échec des checks, demander
+  l'arbitrage de l'utilisateur.
+- Ne jamais utiliser de reset ou de force-push pour cette synchronisation.
+- Vérifier ensuite que `origin/main` est un ancêtre de `origin/develop` et
+  recontrôler les bases des autres PR ouvertes comme indiqué ci-dessous.
+
 **Never delete `develop` or `main` themselves.** The repo's default branch is `main`, and this repo
 can't mark `develop` protected (GitHub Pro required, see the branch-protection note earlier in this
 file). When "Automatically delete head branches" was briefly on (2026-09-12, `PR #121`), GitHub
