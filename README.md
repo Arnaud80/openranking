@@ -81,6 +81,10 @@ La CI ne touche aucune base hébergée : elle reconstruit sa propre stack Docker
 
 ## Sécurité
 
+Next.js est épinglé en `15.5.29`. Un override npm limité à sa dépendance `postcss`
+impose `8.5.31` pour corriger les avis de sécurité de la version `8.4.31` encore
+déclarée par Next. Réexaminer cet override lors de la prochaine mise à jour de Next.
+
 La sécurité est **par défaut**, pas une étape finale. Modèle et règles à respecter pour tout
 nouveau développement (cf. `supabase/migrations/019_security_hardening.sql`, audit du 2026-08-30) :
 
