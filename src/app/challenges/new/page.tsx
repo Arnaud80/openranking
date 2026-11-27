@@ -28,12 +28,12 @@ import {
 
 async function suggererFiltre(prefixe: string) {
   "use server";
-  return suggererFiltreClassement(prefixe);
+  return suggererFiltreClassement(prefixe, true);
 }
 
 async function suggererJoueur(prefixe: string) {
   "use server";
-  return suggererJoueursClassement(prefixe);
+  return suggererJoueursClassement(prefixe, true);
 }
 
 function hrefDefiErreur(formData: FormData, erreur: string): string {
@@ -118,22 +118,22 @@ export default async function NewChallengePage(props: {
   const { max: maxDefis, count: defisEnAttente } = await getChallengeSlotsInfo(user.id);
   const limiteAtteinte = defisEnAttente >= maxDefis;
 
-  const rangPromise = limiteAtteinte ? Promise.resolve(null) : lireRangClassement(user.id);
+  const rangPromise = limiteAtteinte ? Promise.resolve(null) : lireRangClassement(user.id, true);
   const fenetrePromise =
     !limiteAtteinte && centre
-      ? rangPromise.then((rang) => fenetreClassement({ rang, page, taille: TAILLE_PAGE_ACCUEIL }))
+      ? rangPromise.then((rang) => fenetreClassement({ rang, page, taille: TAILLE_PAGE_ACCUEIL, adversaires: true }))
       : Promise.resolve(null);
   const filtreEloPromise =
     !limiteAtteinte && !autour && lieu
-      ? getClassement((pageLieu - 1) * TAILLE_PAGE_ACCUEIL, TAILLE_PAGE_ACCUEIL, { commune: ville, clubId })
+      ? getClassement((pageLieu - 1) * TAILLE_PAGE_ACCUEIL, TAILLE_PAGE_ACCUEIL, { commune: ville, clubId }, true)
       : Promise.resolve(null);
   const filtreJoueurPromise =
     !limiteAtteinte && joueurId
-      ? getClassement((pageLieu - 1) * TAILLE_PAGE_ACCUEIL, TAILLE_PAGE_ACCUEIL, { userId: joueurId })
+      ? getClassement((pageLieu - 1) * TAILLE_PAGE_ACCUEIL, TAILLE_PAGE_ACCUEIL, { userId: joueurId }, true)
       : Promise.resolve(null);
   const proximitePromise =
     !limiteAtteinte && rayon
-      ? getProximite(rayon, { commune: ville, clubId }, "classement")
+      ? getProximite(rayon, { commune: ville, clubId }, "classement", true)
       : Promise.resolve(null);
   const clubPromise = !limiteAtteinte && clubId ? chargerClub(clubId) : Promise.resolve(null);
   const topPromise = limiteAtteinte
@@ -147,7 +147,7 @@ export default async function NewChallengePage(props: {
         .limit(30);
   const prochesNomPromise = limiteAtteinte
     ? Promise.resolve({ ok: true as const, lignes: [] as LigneClassement[], hasHistory: false })
-    : getProximite(100);
+    : getProximite(100, undefined, "distance", true);
   const engagementsPromise = limiteAtteinte
     ? Promise.resolve([
         { data: [] as { challenger_id: string; opponent_id: string | null }[] },

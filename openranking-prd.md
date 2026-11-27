@@ -78,15 +78,13 @@
   classement fédéral (email ou OAuth), l'ELO de départ par défaut est **1100** (≈ "30/4").
 - Historique de progression (graphique). La colonne Δ du classement public montre l'écart du
   dernier match validé, y compris le premier (`elo_history.elo_avant`).
-- Un compte dont l'email n'est pas confirmé reste en base mais n'apparaît pas dans le classement public. Un inscrit confirmé sans match validé y figure pendant 3 mois
-  (`admin_settings.delai_sans_match_mois`) après la plus récente de ces deux dates : la création
-  du compte, et la dernière demande de défi où il est l'auteur ou l'adversaire. Il en sort ensuite.
-  Un email le prévient une fois. Le compte et l'ELO de départ restent. Une nouvelle demande de défi
-  le fait réapparaître pour un nouveau délai. Dès qu'un match est validé, il reste au classement.
-  Le compteur « Joueurs openranking » continue de compter ces comptes.
+- Le classement public inclut uniquement les comptes ouverts et confirmés ayant au moins un match validé. Aucune exclusion pour inactivité après ce premier match. Les nouveaux inscrits restent accessibles dans la recherche d’adversaires.
+- Sans premier match : relances à J+7/30/51/65/72/79 puis arrêt définitif à trois mois après le dernier défi envoyé ou reçu (inscription à défaut). Le dernier message laisse la porte ouverte. Un score en attente suspend et décale le calendrier ; un premier match validé l’arrête. Au lancement, tous les inscrits sans match bénéficient d’un nouveau calendrier.
+- Après un premier match : rappel mensuel à partir de 30 jours sans jouer, suspendu pendant l’attente de validation d’un nouveau score.
+- Le profil comporte deux préférences globales, email et navigateur. Toutes les notifications applicatives les respectent ; les emails d’accès au compte restent indépendants. Le rapport du batch distingue les campagnes, les canaux, les pauses et les échecs, et compte les inscriptions de la veille en Europe/Paris.
 
 ### 4.3 Défis (matchmaking direct)
-- Un joueur peut défier un autre joueur visible dans le classement public.
+- Un joueur peut défier un autre compte ouvert et confirmé, même avant son premier match.
 - Recherche par : classement ELO proche, et proximité géographique (distance à vol d'oiseau sous le nom dans le classement, la fiche et la recherche d'adversaire ; sur l'accueil, liste Distance (Nationale, 10/25/50/100 km) plus un champ ville ou club : chaque liste a son propre numéro, l'ordre reste l'ELO ; « Lancer un défi » reprend la même liste (national, rayon, ville ou club) pour choisir l'adversaire ; un clic sur soi-même est refusé, cf. lieu de jeu en 4.1). La proximité ne filtre pas le top ELO tant qu'aucune distance, ville ou club n'est choisi.
 - Deux plafonds indépendants, tous deux fixés à 3 par défaut (configurable en back-office) :
   maximum de défis **envoyés en attente de réponse**, et maximum de **matchs de défi en attente de

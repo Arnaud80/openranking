@@ -80,10 +80,19 @@ const FAQ: { question: string; reponse: string }[] = [
       "Oui : depuis la page Défis, « + Match déjà joué » demande l'adversaire et le score sur le même écran. S'il n'a pas encore de compte, indiquez-le à côté de la recherche : le champ email remplace la recherche, et le format, le vainqueur, le score et le message se saisissent pareil. Un joueur déjà inscrit reçoit le score à valider. Un joueur pas encore inscrit reçoit le score et un lien pour créer son compte, puis valider (l'ELO utilise sa cote de départ : classement fédéral déclaré, ou 1100). Sans réponse sous 7 jours, l'invitation expire et rien n'est enregistré.",
   },
   {
-    question: "Pourquoi je n'apparais plus dans le classement ?",
+    question: "Comment apparaître dans le classement ?",
     reponse:
-      "Sans match validé, vous restez dans le classement public pendant " +
-      `${DELAI_SANS_MATCH_MOIS_DEFAUT} mois après votre inscription, ou plus longtemps si une demande de défi vous concernant — envoyée par vous ou par un autre joueur — est plus récente. Passé ce délai, vous en sortez et un email vous le signale. Votre compte et votre ELO de départ ne changent pas. Une nouvelle demande de défi vous fait réapparaître. Dès qu'un match est validé, vous restez dans le classement.`,
+      "Il faut au moins un match validé pour apparaître dans le classement. Ensuite, vous y restez tant que votre compte reste ouvert, même si vous ne jouez plus pendant un certain temps. Les joueurs sans match restent trouvables pour leur lancer un défi.",
+  },
+  {
+    question: "Qu’est-ce qu’un joueur fantôme ?",
+    reponse:
+      "Sans premier match validé, vous recevez des encouragements à J+7, 30, 51, 65, 72 et 79. Chaque défi envoyé ou reçu redémarre ce calendrier. Après trois mois, un dernier message vous explique que les relances cessent définitivement : votre compte reste ouvert et vous êtes le bienvenu à tout moment. Un premier match validé vous fera rejoindre le classement. L’attente de validation d’un premier score met le calendrier en pause. Les inscrits déjà présents au lancement de ce programme bénéficient d’un nouveau calendrier complet.",
+  },
+  {
+    question: "Comment choisir mes notifications ?",
+    reponse:
+      "Dans Mon profil, la carte Notifications permet de choisir indépendamment les emails et les notifications navigateur, ou de désactiver les deux. Ce choix s’applique aux défis, scores, tournois et relances, y compris le dernier message. Chaque appareil doit aussi autoriser les notifications. Les emails d’accès au compte restent envoyés. Après votre premier match, un rappel mensuel vous encourage à rejouer si vous n’avez pas joué depuis 30 jours ; ce rappel est suspendu lorsqu’un score attend sa validation.",
   },
   {
     question: "Un tournoi sans match est-il conservé indéfiniment ?",
