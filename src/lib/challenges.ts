@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPublicProfiles, type PublicProfile } from "@/lib/public-profiles";
 import { formatDate, nomAffiche } from "@/lib/format";
-import { blocMessagePersonnel, echapperHtml, emailTemplate, findUserByEmail, notifierJoueur, sendEmail } from "@/lib/email";
+import { blocMessagePersonnel, echapperHtml, emailTemplate, findUserByEmail, notifierJoueur, sendPlayerEmail } from "@/lib/email";
 import { emailInviteErreur, normaliserEmailInvite } from "@/lib/invite-email";
 import {
   annulerInvitationRessource,
@@ -532,7 +532,7 @@ export async function cancelChallenge(challengeId: string, challengerId: string)
       cta: "Voir mes défis",
     });
   } else {
-    await sendEmail(
+    await sendPlayerEmail(
       challenge.invited_email,
       sujet,
       emailTemplate("Défi annulé", messageHtml, `${(await siteOrigin())}/challenges`, "Voir mes défis")
@@ -661,7 +661,7 @@ export async function autoRefuseExpiredChallenges(
         dryRun
       );
     } else if (challenge.invited_email) {
-      await sendEmail(
+      await sendPlayerEmail(
         challenge.invited_email,
         `Le défi de ${challengerNom} a expiré`,
         emailTemplate("Défi expiré", messageAdversaire, `${(await siteOrigin())}/challenges`, "Voir mes défis"),

@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { blocMessagePersonnel, echapperHtml, emailTemplate, notifierJoueur, sendEmail } from "@/lib/email";
+import { blocMessagePersonnel, echapperHtml, emailTemplate, notifierJoueur, sendPlayerEmail } from "@/lib/email";
 import { nomAffiche } from "@/lib/format";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { siteOrigin } from "@/lib/site";
@@ -176,7 +176,7 @@ export async function envoyerEmailInvitationDefi(params: {
   message: string | null;
   echeance: string | null;
 }) {
-  await sendEmail(
+  await sendPlayerEmail(
     params.to,
     `${params.challengerNom} vous défie sur Openranking`,
     emailTemplate(
@@ -200,7 +200,7 @@ export async function envoyerEmailInvitationMatch(params: {
   message: string | null;
   echeance: string | null;
 }) {
-  await sendEmail(
+  await sendPlayerEmail(
     params.to,
     `${params.auteurNom} a enregistré un match contre vous sur Openranking`,
     emailTemplate(
@@ -223,7 +223,7 @@ export async function envoyerEmailInvitationTournoi(params: {
   tournoiNom: string;
   inviteUrl: string;
 }) {
-  await sendEmail(
+  await sendPlayerEmail(
     params.to,
     `Invitation au tournoi ${params.tournoiNom}`.trim(),
     emailTemplate(

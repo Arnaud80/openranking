@@ -720,6 +720,7 @@ export default async function HomePage(props: {
             <div className="ranking-head">
               <h2 className="section-title">{titreClassement}</h2>
             </div>
+            <p className="text-note" style={{ padding: "0 24px", marginTop: 0 }}>Jouez au moins un match pour apparaître dans le classement.</p>
             <FiltresClassement
               base="/"
               rayon={rayon}

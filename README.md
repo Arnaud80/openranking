@@ -54,8 +54,12 @@ Les scripts de QA refusent maintenant toute cible hébergée.
 ### OAuth, emails et tâches planifiées en local
 
 Email/mot de passe fonctionne sans configuration externe. Pour tester Google/Facebook/X,
-configurer les sections `auth.external` correspondantes dans `supabase/config.toml`, secrets par
-variables d'environnement (jamais dans Git), et enregistrer auprès du fournisseur le callback
+pour Google, renseigner `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` et
+`SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET` dans `.env.local` (ignoré par Git), puis redémarrer
+avec `npm run preprod:stop` et `npm run preprod:start`. Le script active Google dans une copie
+temporaire du config ; le config versionné garde Google désactivé pour la CI sans secrets.
+Pour Facebook/X, configurer les sections `auth.external` correspondantes, secrets par variables
+d’environnement. Enregistrer auprès du fournisseur le callback
 `http://127.0.0.1:54321/auth/v1/callback`. Les identifiants des projets hébergés ne sont pas
 recopiés automatiquement. Sans cette configuration, les boutons OAuth ne peuvent pas aboutir.
 Les instructions dashboard plus bas décrivent la production et l'ancienne préprod hébergée.
@@ -234,7 +238,7 @@ attente de réaction, génération automatique du tirage des tournois dont la da
 est dépassée, expiration des invitations de tournoi non traitées, rappel quotidien aux joueurs
 ayant un match de tournoi à jouer, clôture des poules dont tous les matchs sont terminés (filet
 de sécurité de la clôture en temps réel effectuée à la validation du dernier score), email aux
-inscrits sans match ni demande de défi depuis 3 mois qui quittent le classement public, et suppression des
+campagnes de premier match et rappels mensuels des joueurs classés, et suppression des
 tournois sans match joué 3 mois après leur date de fin — cf. AGENTS.md,
 section "Scheduled batches", pour le détail de chaque fonction. Protégé par la variable d'env `CRON_SECRET` (voir `.env.example` et section
 "Secrets à configurer" ci-dessous) : Vercel Cron l'envoie automatiquement en
@@ -250,7 +254,7 @@ réelle.
 
 En exécution réelle uniquement (jamais en dry-run), un rapport récapitulatif (une ligne par batch,
 succès avec le détail des compteurs ou échec avec le message d'erreur) est envoyé à
-`contact@openranking.fr` une fois les six batches terminés, qu'ils aient réussi ou non.
+`contact@openranking.fr` une fois les traitements terminés, qu’ils aient réussi ou non. Le rapport détaille les relances de premier match, fins de campagne, rappels mensuels, envois par canal, suspensions, canaux ignorés et échecs. Il indique aussi les nouveaux comptes créés la veille, confirmés ou non, de minuit à minuit en Europe/Paris ; une erreur de comptage reste signalée comme indisponible.
 
 `staging.openranking.fr` et les URLs Vercel Preview sont protégées par le Deployment Protection
 (SSO) — un appel direct (curl, script) sans session Vercel se heurte à l'écran de connexion avant
@@ -431,11 +435,10 @@ vues par mois, avec un historique d'un mois. Le refus se fait depuis les mention
   dans son rayon. « Lancer un défi » reprend ces mêmes filtres pour choisir un adversaire
 - Page de profil public par joueur (`/players/[id]`) et carte d'identification au survol de son nom
   (classement, tournois, défis) avec lien de contact cliquable et copie en un clic des coordonnées
-- Classement ELO public avec K-factor transparent (page d'accueil). Un inscrit sans match validé
-  en sort quand son inscription et sa dernière demande de défi (envoyée ou reçue) datent de plus
-  de 3 mois (un email le prévient). Une nouvelle demande le fait revenir ; un match validé l'y
-  maintient. Un
-  tournoi public ou privé sans match joué est supprimé 3 mois après sa date de fin.
+- Classement ELO public réservé aux comptes ouverts ayant au moins un match validé. Les nouveaux joueurs restent trouvables pour les défier. Une fois classé, un joueur ne sort pas du classement pour inactivité.
+- Relances avant le premier match à J+7/30/51/65/72/79, puis arrêt définitif et message d’accueil à trois mois. Chaque défi envoyé ou reçu repousse le calendrier avant sa fin. Un premier score en attente suspend et décale les échéances. Au lancement, les inscrits sans match repartent sur un calendrier complet. Après un premier match, rappel mensuel dès 30 jours sans jouer, suspendu lorsqu’un score attend sa validation.
+- Préférences globales Email / Notifications navigateur dans le profil : tous les envois applicatifs les respectent, y compris le dernier rappel et les invitations à une adresse rattachée à un compte. Les emails d’accès au compte restent envoyés. Les autorisations propres à chaque appareil restent nécessaires.
+- Un tournoi public ou privé sans match joué est supprimé trois mois après sa date de fin ; ce délai reste réglable indépendamment des campagnes de relance.
 - Défis directs (limite de 3 défis en attente + 3 matchs en cours en parallèle, annulation par le
   challenger, pas de double invitation à la même personne, délai de réponse 72h), lançables depuis
   la page dédiée, une fiche joueur ou la carte de survol, avec message personnel facultatif joint à
@@ -492,3 +495,9 @@ vues par mois, avec un historique d'un mois. Le refus se fait depuis les mention
 - Récupération automatique du classement fédéral.
 - Sponsoring de tournois par des marques.
 - Autres disciplines (padel, pétanque).
+
+### Vérification des relances en local
+
+Migration : `supabase/migrations/20261126181340_classement_relances_notifications.sql`, intégrée au snapshot. Elle initialise une seule fois le calendrier des comptes existants au moment de son application. Les redéploiements ne réinitialisent pas les campagnes. Les tables privées `player_reminder_state` et `player_reminder_deliveries` conservent la pause et les événements traités par canal. Une réservation de dix minutes protège contre les exécutions concurrentes ; Resend reçoit une clé d’idempotence par événement. Un crash après réception d’un push mais avant son acquittement peut toujours conduire à sa réémission.
+
+`supabase/tests/player-reminders.sql` vérifie le classement, la découverte d’adversaires, les pauses, les reprises et les droits d’accès. L’exécuter dans une transaction annulée après la migration ou la reconstruction du snapshot. `GET /api/cron?dryRun=1` n’écrit rien et n’envoie rien. Les tests locaux gardent Resend et VAPID désactivés.

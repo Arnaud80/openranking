@@ -5,7 +5,7 @@ import { envoyerEmailInvitationTournoi, insererInvitation } from "@/lib/invitati
 import { createAdminClient } from "@/lib/supabase/admin";
 import { seedBracket, seedPools, type BracketResult, type Pool, type SeedablePlayer } from "@/lib/tournament-seeding";
 import { siteOrigin } from "@/lib/site";
-import { echapperHtml, emailTemplate, findUserByEmail, notifierJoueur, sendEmail } from "@/lib/email";
+import { echapperHtml, emailTemplate, findUserByEmail, notifierJoueur, sendPlayerEmail } from "@/lib/email";
 import { ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
 import { getPublicProfiles, type PublicProfile } from "@/lib/public-profiles";
 import { verifierCompatibiliteTournoi } from "@/lib/matching-preferences";
@@ -836,7 +836,7 @@ export async function expireStaleTournamentInvites(
         dryRun
       );
     } else {
-      await sendEmail(
+      await sendPlayerEmail(
         invite.invited_email,
         sujet,
         emailTemplate("Invitation expirée", messageHtml, `${(await siteOrigin())}/tournaments`, "Voir les tournois"),

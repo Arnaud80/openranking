@@ -45,6 +45,12 @@ export default function MentionsLegalesPage() {
 
       <h2>Données personnelles</h2>
       <p>
+        Vos préférences email et navigateur ainsi que les dates de relance, de pause et d’envoi sont
+        conservées pour respecter vos choix et éviter les rappels en double. Vous pouvez modifier
+        ces préférences dans Mon profil. Les emails d’accès au compte restent envoyés. Le suivi des
+        relances et les abonnements sont retirés lors de la suppression du compte.
+      </p>
+      <p>
         La création d&apos;un compte implique la collecte de votre prénom, de votre nom, de votre
         email, et éventuellement de votre classement fédéral déclaré, afin de calculer votre
         classement ELO et de vous permettre de défier d&apos;autres joueurs. Vous pouvez également
