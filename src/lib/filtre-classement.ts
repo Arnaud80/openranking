@@ -13,14 +13,14 @@ export type { SuggestionLieu };
  * Une recherche vide ou illisible ne renvoie rien. Une erreur de lecture non plus :
  * le champ reste utilisable, la liste est simplement vide.
  */
-export async function suggererFiltreClassement(prefixe: string): Promise<SuggestionLieu[]> {
+export async function suggererFiltreClassement(prefixe: string, adversaires = false): Promise<SuggestionLieu[]> {
   const net = prefixeFiltre(prefixe);
   if (!net) return [];
 
   const supabase = await createClient();
   const [communes, clubs] = await Promise.all([
-    supabase.rpc("suggerer_filtre_classement", { p_kind: "commune", p_prefix: net }),
-    supabase.rpc("suggerer_filtre_classement", { p_kind: "club", p_prefix: net }),
+    supabase.rpc(adversaires ? "suggerer_filtre_adversaires" : "suggerer_filtre_classement", { p_kind: "commune", p_prefix: net }),
+    supabase.rpc(adversaires ? "suggerer_filtre_adversaires" : "suggerer_filtre_classement", { p_kind: "club", p_prefix: net }),
   ]);
 
   const lignes: SuggestionLieu[] = [];
@@ -45,12 +45,12 @@ export async function suggererFiltreClassement(prefixe: string): Promise<Suggest
  * contiennent le texte. « Jean Dupont » répond à « jean », « dupont » et
  * « dupont jean ». Une recherche vide ou une erreur de lecture ne renvoie rien.
  */
-export async function suggererJoueursClassement(prefixe: string): Promise<SuggestionLieu[]> {
+export async function suggererJoueursClassement(prefixe: string, adversaires = false): Promise<SuggestionLieu[]> {
   const net = prefixeFiltre(prefixe);
   if (!net) return [];
 
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("suggerer_filtre_classement", {
+  const { data, error } = await supabase.rpc(adversaires ? "suggerer_filtre_adversaires" : "suggerer_filtre_classement", {
     p_kind: "joueur",
     p_prefix: net,
   });

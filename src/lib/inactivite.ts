@@ -1,13 +1,6 @@
-/**
- * Règle « sans match » (classement public et tournois vides).
- *
- * La même échéance, `admin_settings.delai_sans_match_mois` (défaut 3), est
- * appliquée en SQL par `get_classement_tennis`, `lister_joueurs_sortie_classement`
- * et `lister_tournois_vides_expires` (migrations 028 et 030). Pour le
- * classement, le délai court depuis la plus récente de l'inscription et de
- * la dernière demande de défi (envoyée ou reçue). Ce module ne recalcule
- * pas les mois : il porte le défaut affiché dans l'aide et le critère
- * « match joué », revérifié par le batch juste avant une suppression.
+/** Durée par défaut de conservation des tournois sans match joué.
+ * Les campagnes joueur utilisent leur propre calendrier dans reminder-schedule.ts.
+ * Le critère ci-dessous concerne les tournois vides ; le classement exige un match validé.
  */
 
 export const DELAI_SANS_MATCH_MOIS_DEFAUT = 3;
@@ -37,7 +30,7 @@ type ClientReglage = {
 };
 
 /** Lit `delai_sans_match_mois`. Un réglage absent ou illisible retombe sur
- * le défaut, pour que l'email décrive la même durée que le filtre SQL. */
+ * le défaut, pour que l’email de suppression de tournoi décrive la même durée que le filtre SQL. */
 export async function lireDelaiSansMatchMois(supabase: ClientReglage): Promise<number> {
   const { data } = await supabase
     .from("admin_settings")

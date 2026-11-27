@@ -1,3 +1,4 @@
+import { NotificationPreferences } from "@/components/notification-preferences";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
@@ -35,6 +36,18 @@ import {
 } from "@/lib/format";
 import { raisonProfilIncomplet } from "@/lib/profil-complet";
 import { cheminInterneSur } from "@/lib/safe-redirect";
+
+async function modifierNotifications(canal: "email" | "push", active: boolean): Promise<SaveResult> {
+  "use server";
+  if ((canal !== "email" && canal !== "push") || typeof active !== "boolean") return { ok: false, erreur: "Préférence invalide." };
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { ok: false, erreur: "Vous n’êtes plus connecté(e)." };
+  const { error } = await supabase.from("users").update({ [canal === "email" ? "notifications_email" : "notifications_push"]: active }).eq("id", user.id);
+  if (error) return { ok: false, erreur: "Impossible d’enregistrer les préférences." };
+  revalidatePath("/profile");
+  return { ok: true };
+}
 
 async function modifierPrenom(prenom: string): Promise<SaveResult> {
   "use server";
@@ -670,6 +683,7 @@ export default async function ProfilePage(props: {
             <h2 className="section-title section-title--sm" style={{ marginBottom: 8 }}>
               Notifications
             </h2>
+            <NotificationPreferences email={profil?.notifications_email ?? true} push={profil?.notifications_push ?? true} save={modifierNotifications} />
             <InstallerApplication
               variante="profil"
               clePublique={process.env.VAPID_PUBLIC_KEY ?? ""}

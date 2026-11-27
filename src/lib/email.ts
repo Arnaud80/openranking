@@ -28,12 +28,12 @@ const FROM = "Openranking <no-reply@openranking.fr>";
  * `adresseReponse` : une adresse vide ou qui n'en est plus une après retrait
  * des retours à la ligne n'est pas mise dans l'en-tête.
  */
-export async function sendEmail(
+async function envoyerEmailBrut(
   to: string | null | undefined,
   subject: string,
   html: string,
   dryRun = false,
-  options?: { replyTo?: string; attachments?: { filename: string; content: string }[] }
+  options?: { replyTo?: string; attachments?: { filename: string; content: string }[]; idempotencyKey?: string }
 ): Promise<boolean> {
   if (!to) return false;
   if (dryRun) {
@@ -48,7 +48,7 @@ export async function sendEmail(
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
-      headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json", ...(options?.idempotencyKey ? { "Idempotency-Key": options.idempotencyKey } : {}) },
       body: JSON.stringify({
         from: FROM,
         to,
@@ -65,6 +65,41 @@ export async function sendEmail(
     return true;
   } catch (err) {
     console.error("[email] échec envoi Resend :", err);
+    return false;
+  }
+}
+
+/** Envoi technique (rapport/contact), indépendant des préférences joueur. */
+export const sendEmail = envoyerEmailBrut;
+
+/** Les invitations peuvent désormais viser une adresse rattachée à un compte.
+ * Applique les deux préférences du compte avant tout envoi. */
+export async function sendPlayerEmail(
+  to: string | null | undefined, subject: string, html: string, dryRun = false
+): Promise<boolean> {
+  if (!to) return false;
+  try {
+    const admin = createAdminClient();
+    const motif = to.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
+    const { data, error } = await admin.from("users")
+      .select("id,is_deleted,notifications_email,notifications_push").ilike("email", motif).limit(1).maybeSingle();
+    if (error) throw error;
+    if (!data) return envoyerEmailBrut(to, subject, html, dryRun);
+    if (data.is_deleted) return true;
+    let pushOk = !data.notifications_push;
+    if (data.notifications_push) {
+      // Tous les appelants utilisent emailTemplate : premier lien = bouton métier.
+      const href = html.match(/<a href="([^"]+)"/i)?.[1];
+      const message = html.match(/<p style="font-size: 15px; line-height: 1.5;">([\s\S]*?)<\/p>/i)?.[1];
+      if (href && message) {
+        const push = await sendPush(data.id, { sujet: subject, messageHtml: message, url: href }, dryRun);
+        pushOk = push.echecs === 0;
+      }
+    }
+    const emailOk = !data.notifications_email || await envoyerEmailBrut(to, subject, html, dryRun);
+    return emailOk && pushOk;
+  } catch (error) {
+    console.error("[notification] préférences indisponibles, envoi suspendu", error);
     return false;
   }
 }
@@ -123,7 +158,7 @@ export function preparerReponse(
   return { messageHtml: `${messageHtml}${phraseReponseJoueur(nom)}`, replyTo };
 }
 
-export type ResultatNotification = { emailOk: boolean; push: ResultatPush };
+export type ResultatNotification = { emailOk: boolean; push: ResultatPush; emailIgnore: boolean; pushIgnore: boolean };
 
 /**
  * E-mail + notification du téléphone pour un compte inscrit. L'e-mail part
@@ -134,8 +169,21 @@ export type ResultatNotification = { emailOk: boolean; push: ResultatPush };
 export async function notifierJoueur(
   userId: string,
   contenu: ContenuNotification,
-  dryRun = false
+  dryRun = false,
+  canaux: { email?: boolean; push?: boolean; idempotencyKey?: string } = {}
 ): Promise<ResultatNotification> {
+  let preferences: { email: string | null; notifications_email: boolean; notifications_push: boolean; is_deleted: boolean };
+  try {
+    const { data, error } = await createAdminClient().from("users")
+      .select("email,notifications_email,notifications_push,is_deleted").eq("id", userId).single();
+    if (error || !data) throw error ?? new Error("Compte introuvable");
+    preferences = data;
+  } catch (error) {
+    console.error("[notification] lecture des préférences", error);
+    return { emailOk: false, push: {envoyes: 0, echecs: 1, abonnes: 0}, emailIgnore: false, pushIgnore: false };
+  }
+  const emailIgnore = preferences.is_deleted || !preferences.notifications_email || !preferences.email || canaux.email === false;
+  const pushIgnore = preferences.is_deleted || !preferences.notifications_push || canaux.push === false;
   const emailReponse = contenu.reponseA ? await getUserEmail(contenu.reponseA.userId) : null;
   const reponse = preparerReponse(contenu.messageHtml, emailReponse, contenu.reponseA?.nom ?? "");
   const html = emailTemplate(
@@ -145,11 +193,10 @@ export async function notifierJoueur(
     contenu.cta,
     contenu.apresCtaHtml ?? ""
   );
-  const email = await getUserEmail(userId);
-  const emailOk = await sendEmail(email, contenu.sujet, html, dryRun, reponse.replyTo ? { replyTo: reponse.replyTo } : undefined);
+  const emailOk = !emailIgnore && await envoyerEmailBrut(preferences.email, contenu.sujet, html, dryRun, { replyTo: reponse.replyTo, idempotencyKey: canaux.idempotencyKey });
   let push: ResultatPush = { envoyes: 0, echecs: 0, abonnes: 0 };
   try {
-    push = await sendPush(
+    if (!pushIgnore) push = await sendPush(
       userId,
       { sujet: contenu.sujet, messageHtml: contenu.messageHtml, url: contenu.url },
       dryRun
@@ -158,7 +205,7 @@ export async function notifierJoueur(
     console.error("[push] échec inattendu :", err);
     push = { envoyes: 0, echecs: 1, abonnes: 0 };
   }
-  return { emailOk, push };
+  return { emailOk, push, emailIgnore, pushIgnore };
 }
 
 export async function getUserEmail(userId: string): Promise<string | null> {

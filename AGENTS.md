@@ -47,7 +47,11 @@ La production reste sur `uydypocljqfjrloupiea`, sans changement.
   localement avant application en production dans la livraison correspondante.
 - L'ancien projet hébergé est conservé (pas supprimé) pour préserver ses données ; sa pause
   ne doit intervenir qu'après validation locale. OAuth local exige une configuration fournisseur
-  distincte ; email/mot de passe est opérationnel sans ces identifiants.
+  distincte ; email/mot de passe est opérationnel sans ces identifiants. Pour Google,
+  `npm run preprod:start` lit `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` et
+  `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET` dans `.env.local` ; `local-google-auth.mjs`
+  active le fournisseur dans une copie temporaire du config. Le config versionné reste
+  désactivé par défaut pour la CI sans secrets.
 
 ## Agent files
 
@@ -842,12 +846,7 @@ run with an active user session:
   — `match_proposals` encore `en_attente` passées `expires_at` (7 j) deviennent `expiree`, invitation
   associée aussi, l'auteur est notifié. Pas de validation auto : il n'y a pas encore de ligne
   `matches`. Per-row try/catch, `{ traites, echecs }`.
-- `runSortieClassementBatch` (`classement-inactivite.ts`, migrations `028` et `030`) — email
-  unique aux inscrits sans match validé dont l'inscription et la dernière demande de défi
-  (challenger ou adversaire, tout statut) dépassent `delai_sans_match_mois` (RPC
-  `lister_joueurs_sortie_classement`, service-role only). Pose
-  `classement_sortie_notifiee_at` seulement si l'email est parti. Un nouveau défi les réaffiche
-  sans second email. `{ notifies, echecs }`.
+- `runPlayerRemindersBatch` (`player-reminders.ts`, migration `20261126181340_classement_relances_notifications.sql`) remplace l’ancienne notification de sortie. Classement : comptes ouverts/confirmés avec `nb_matchs_joues > 0`. Les RPC `get_adversaires_tennis`, `adversaires_a_proximite`, `suggerer_filtre_adversaires` et `rang_adversaires_tennis` conservent les joueurs sans match dans la recherche de défis. Campagne premier match J+7/30/51/65/72/79, fin à trois mois, report par défi envoyé/reçu avant fin, pause et décalage dès score en attente. Après fin, aucun redémarrage par défi. Au lancement, reprise unique des comptes existants. Rappel mensuel après 30 jours sans jouer pour les joueurs déjà classés. État et journal privés service-role, réservation dix minutes, suivi par canal et clé Resend pour reprise. Les préférences `users.notifications_email` et `notifications_push` s’appliquent via `notifierJoueur` et `sendPlayerEmail` aux invitations directes. `sendEmail` reste technique (contact/rapport) ; Auth SMTP indépendant. Le rapport inclut les compteurs des campagnes et `inscriptions_veille` (journée Europe/Paris, création Auth, confirmation non requise). Aucun envoi ni mutation en dry-run.
 - `runTournoisVidesBatch` (`tournaments.ts`, migration `028`) — tournoi public ou privé avec une
   `date_fin`, aucun match joué (score saisi, ou statut `valide` / `valide_auto` / `litige` /
   `contre_proposition`) au-delà de `date_fin` + `delai_sans_match_mois`. RPC
@@ -1277,20 +1276,9 @@ The sitemap walks the RPC in chunks of 500.
 This only removes the deleted player themselves from ranking/count — their already-validated match
 history stays visible to their opponents under "Joueur supprimé" (`nomAffiche()`, unchanged).
 
-**Compte email non confirmé** (migration `039_classement_email_confirme.sql`) : la fiche `public.users` est créée à l'envoi du formulaire, avant le clic de confirmation. `email_confirme()` (security definer, `revoke` de `anon` et `authenticated`) lit `auth.users.email_confirmed_at`. `get_classement_tennis`, `rang_classement_tennis`, `count_active_players`, `joueurs_a_proximite`, `get_public_profiles`, `get_joueur_activite` et `lister_joueurs_sortie_classement` ignorent ces comptes. Ils ne sont pas supprimés. Une confirmation ultérieure les fait apparaître.
+**Compte email non confirmé** (migration `039_classement_email_confirme.sql`) : la fiche `public.users` est créée à l'envoi du formulaire, avant le clic de confirmation. `email_confirme()` (security definer, `revoke` de `anon` et `authenticated`) lit `auth.users.email_confirmed_at`. `get_classement_tennis`, `rang_classement_tennis`, `count_active_players`, `joueurs_a_proximite`, `get_public_profiles`, `get_joueur_activite` et `lister_joueurs_sortie_classement` ignorent ces comptes. Ils ne sont pas supprimés. Une confirmation ultérieure les rend visibles dans la recherche ; le classement exige aussi un match validé.
 
-**Inscrits sans match validé** (migrations `028_sortie_classement_et_tournois_vides.sql` et
-`030_compte_fantome_derniere_demande.sql`) : ils restent dans `get_classement_tennis` pendant
-`admin_settings.delai_sans_match_mois` (défaut 3 mois calendaires) après la plus récente de
-`users.created_at` et de la dernière ligne `challenges` où ils sont `challenger_id` ou
-`opponent_id` (tout statut, y compris refusé, expiré ou annulé). Sans aucune demande, seule
-l'inscription compte. Le sitemap, qui passe par cette RPC, les perd en même temps.
-`count_active_players` continue de les compter : le compte n'est pas supprimé. Le batch
-`runSortieClassementBatch` envoie un seul email (tampon `users.classement_sortie_notifiee_at`,
-protégé par `trg_protege_user`, réservé au service-role) ; un échec d'envoi ne pose pas le tampon.
-Une nouvelle demande de défi les réaffiche pour un nouveau délai, sans effacer le tampon et donc
-sans second email. Dès qu'un match est validé (`nb_matchs_joues > 0`), la RPC les garde, sans
-effacer le tampon. La fiche `/players/[id]` reste accessible par son lien.
+**Inscrits sans match validé** (migration `20261126181340_classement_relances_notifications.sql`) : ils ne figurent pas au classement dès l’inscription. La recherche d’adversaires, les suggestions de défi et leurs fiches publiques restent accessibles. `count_active_players` continue de compter les comptes ouverts/confirmés. Les campagnes et les préférences sont décrites dans « Scheduled batches » ci-dessus ; `delai_sans_match_mois` ne règle plus le classement ni les relances, seulement la suppression des tournois vides. Les anciennes colonnes/RPC de sortie sont conservées pour compatibilité mais ne pilotent plus le batch.
 
 **Convention: every ELO display gets a `classement_federal` hover tooltip** (established
 2026-07-25) — a plain `title={classementFederal ? \`Classement fédéral : ${classementFederal}\` :
