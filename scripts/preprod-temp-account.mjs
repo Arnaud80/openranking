@@ -163,6 +163,10 @@ async function cmdWipe() {
       if (upd) throw upd;
       const { error: pushError } = await supabase.from("push_subscriptions").delete().eq("user_id", row.id);
       if (pushError) throw pushError;
+      for (const table of ["player_reminder_deliveries", "player_reminder_state"]) {
+        const { error } = await supabase.from(table).delete().eq("user_id", row.id);
+        if (error) throw error;
+      }
       const { error: ban } = await supabase.auth.admin.updateUserById(row.id, {
         ban_duration: "876000h",
         email: `deleted+${row.id}@${EMAIL_DOMAINE}`,

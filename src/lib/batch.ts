@@ -2,10 +2,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { runMatchInviteReminderBatch } from "@/lib/match-invite-reminders";
 import { autoRefuseExpiredChallenges } from "@/lib/challenges";
 import { expireStaleMatchProposals, runMatchNonJoueBatch, runScoreValidationBatch } from "@/lib/matches";
-import { runSortieClassementBatch } from "@/lib/classement-inactivite";
+import { runPlayerRemindersBatch } from "@/lib/player-reminders";
 import { expireStaleTournamentInvites, runTournamentDrawBatch, runTournoisVidesBatch, sendTournamentMatchReminders } from "@/lib/tournaments";
 import { runPoolClosureBatch } from "@/lib/pools";
-import { emailTemplate, sendEmail } from "@/lib/email";
+import { echapperHtml, emailTemplate, sendEmail } from "@/lib/email";
 import { siteOrigin } from "@/lib/site";
 
 /** Adresse de contact/RGPD publique du site (cf. /mentions-legales) —
@@ -78,14 +78,7 @@ export async function runAllBatches(dryRun = false) {
 
   const taches: [
     string,
-    () => Promise<
-      | number
-      | { traites: number; echecs: number }
-      | { generes: number }
-      | { cloturees: number; echecs: number; phasesFinales?: number }
-      | { notifies: number; echecs: number }
-      | { supprimes: number; echecs: number }
-    >
+    () => Promise<number | Record<string, number | string>>
   ][] = [
     ["defisExpires", () => autoRefuseExpiredChallenges(supabase, dryRun)],
     ["scoresRelanceOuValidation", () => runScoreValidationBatch(supabase, dryRun)],
@@ -96,7 +89,13 @@ export async function runAllBatches(dryRun = false) {
     ["clotureDePoules", () => runPoolClosureBatch(supabase, dryRun)],
     ["invitationsMatchExpirees", () => expireStaleMatchProposals(supabase, dryRun)],
     ["rappelsInvitationsMatch", () => runMatchInviteReminderBatch(supabase, dryRun)],
-    ["sortieClassement", () => runSortieClassementBatch(supabase, dryRun)],
+    ["relancesJoueurs", () => runPlayerRemindersBatch(supabase, dryRun)],
+    ["inscriptionsVeille", async () => {
+      const { data, error } = await supabase.rpc("inscriptions_veille");
+      if (error) throw error;
+      if (!data?.[0]) throw new Error("Comptage des inscriptions indisponible");
+      return { jour: data[0].jour, inscriptions: Number(data[0].inscriptions) };
+    }],
     ["tournoisVides", () => runTournoisVidesBatch(supabase, dryRun)],
   ];
 
@@ -127,11 +126,11 @@ async function envoyerRapportExecution(
     if (resultat.ok) {
       const { ok: _ok, ...details } = resultat;
       const detailTexte = Object.entries(details)
-        .map(([cle, valeur]) => `${cle}: ${valeur}`)
+        .map(([cle, valeur]) => `${echapperHtml(cle)}: ${echapperHtml(String(valeur))}`)
         .join(", ");
-      return `<li>✅ <strong>${nom}</strong> — ${detailTexte}</li>`;
+      return `<li>✅ <strong>${echapperHtml(nom)}</strong> — ${detailTexte}</li>`;
     }
-    return `<li>❌ <strong>${nom}</strong> — ${resultat.erreur}</li>`;
+    return `<li>❌ <strong>${echapperHtml(nom)}</strong> — ${echapperHtml(resultat.erreur)}</li>`;
   });
 
   const dateExecution = new Date().toISOString();

@@ -37,15 +37,7 @@ export type Classement = {
   hasHistory: boolean;
 };
 
-/**
- * Une page du classement public tennis, via la RPC get_classement_tennis
- * (security definer, cf. supabase/schema.sql). Elle exclut déjà les comptes
- * supprimés (is_deleted = true) et les inscrits sans match validé dont
- * l'inscription et la dernière demande de défi datent de plus de
- * `delai_sans_match_mois` — le filtre reste en SQL pour que la pagination
- * ne se décale pas quand un compte sort du classement. Enrichi des deltas
- * ELO calculés depuis elo_history (elo_avant du dernier point, cf. migration 029).
- */
+/** Historique ELO utilisé pour enrichir les pages du classement et les listes d’adversaires. */
 export type PointHistoriqueLu = {
   sportProfileId: string;
   elo: number;
@@ -126,9 +118,9 @@ type LigneRpc = {
 };
 
 /** Rang national, null si le joueur n'est pas dans le classement. */
-export async function lireRangClassement(userId: string): Promise<number | null> {
+export async function lireRangClassement(userId: string, adversaires = false): Promise<number | null> {
   const supabase = (await createClient());
-  const { data, error } = await supabase.rpc("rang_classement_tennis", { p_user_id: userId });
+  const { data, error } = await supabase.rpc(adversaires ? "rang_adversaires_tennis" : "rang_classement_tennis", { p_user_id: userId });
   if (error) throw error;
   return data == null ? null : Number(data);
 }
@@ -152,14 +144,15 @@ function paramsLieu(filtre?: FiltreLieu): { p_commune?: string; p_club_id?: stri
 export async function getClassement(
   offsetDemande: number,
   taille: number,
-  filtre?: FiltreLieu
+  filtre?: FiltreLieu,
+  adversaires = false
 ): Promise<Classement> {
   const supabase = (await createClient());
   const taillePage = Math.min(Math.max(Math.floor(taille), 1), 500);
   const offset = Math.max(0, Math.floor(offsetDemande));
 
   const lire = async (limite: number, decalage: number) => {
-    const { data, error } = await supabase.rpc("get_classement_tennis", {
+    const { data, error } = await supabase.rpc(adversaires ? "get_adversaires_tennis" : "get_classement_tennis", {
       p_limit: limite,
       p_offset: decalage,
       ...paramsLieu(filtre),
@@ -220,7 +213,7 @@ export async function getClassement(
   });
 
   if (filtre?.userId && lignes.length === 1 && lignes[0].userId === filtre.userId) {
-    const rang = await lireRangClassement(filtre.userId);
+    const rang = await lireRangClassement(filtre.userId, adversaires);
     if (rang != null) lignes[0].rang = rang;
   }
 
@@ -241,14 +234,15 @@ export async function fenetreClassement(args: {
   rang: number | null;
   page: number | null;
   taille: number;
+  adversaires?: boolean;
 }): Promise<Classement> {
   const offsetInitial =
     args.page == null ? offsetCentre(args.rang ?? 0, args.taille) : (args.page - 1) * args.taille;
-  const premier = await getClassement(offsetInitial, args.taille);
+  const premier = await getClassement(offsetInitial, args.taille, undefined, args.adversaires);
   if (args.page != null || args.rang == null) return premier;
   const cible = offsetCentre(args.rang, args.taille, premier.total);
   if (cible === premier.offset) return premier;
-  return getClassement(cible, args.taille);
+  return getClassement(cible, args.taille, undefined, args.adversaires);
 }
 
 type LigneProximite = {
@@ -273,13 +267,14 @@ type LigneProximite = {
 export async function getProximite(
   rayon: RayonKm,
   filtre?: FiltreLieu,
-  ordre: "classement" | "distance" = "distance"
+  ordre: "classement" | "distance" = "distance",
+  adversaires = false
 ): Promise<
   | { ok: true; lignes: LigneClassement[]; hasHistory: boolean }
   | { ok: false; ancreManquante: boolean }
 > {
   const supabase = (await createClient());
-  const { data, error } = await supabase.rpc("joueurs_a_proximite", {
+  const { data, error } = await supabase.rpc(adversaires ? "adversaires_a_proximite" : "joueurs_a_proximite", {
     p_rayon_km: rayon,
     p_ordre: ordre,
     ...paramsLieu(filtre),

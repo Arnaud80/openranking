@@ -1,5 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { echapperHtml, emailTemplate, sendEmail } from "@/lib/email";
+import { echapperHtml, emailTemplate, sendPlayerEmail } from "@/lib/email";
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { formatDate, nomAffiche } from "@/lib/format";
 import { urlInvitation } from "@/lib/invitations";
@@ -41,7 +41,7 @@ export async function runMatchInviteReminderBatch(
       const profils = await getPublicProfiles([proposal.auteur_id]);
       const nom = nomAffiche(profils.get(proposal.auteur_id));
       const score = scoreInviteAffiche(proposal.score_propose, proposal.vainqueur_est_auteur);
-      const sent = await sendEmail(
+      const sent = await sendPlayerEmail(
         proposal.invited_email,
         `Rappel : ${nom} attend votre validation`,
         emailTemplate(

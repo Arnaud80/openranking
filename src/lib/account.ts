@@ -119,6 +119,10 @@ export async function deleteAccount(userId: string): Promise<void> {
   // resteraient branchées sur ce compte. On les retire explicitement.
   const { error: pushError } = await admin.from("push_subscriptions").delete().eq("user_id", userId);
   if (pushError) throw pushError;
+  for (const table of ["player_reminder_deliveries", "player_reminder_state"]) {
+    const { error } = await admin.from(table).delete().eq("user_id", userId);
+    if (error) throw error;
+  }
 
   // e. Bannissement du compte auth (pas de suppression, cf. commentaire
   // ci-dessus) — email remplacé par une adresse .invalid (RFC 2606, non

@@ -2,14 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
 vi.mock("@/lib/email", () => ({
-  sendEmail: vi.fn().mockResolvedValue(true),
+  sendPlayerEmail: vi.fn().mockResolvedValue(true),
   echapperHtml: (s: string) => s.replaceAll("<", "&lt;"),
   emailTemplate: (_title: string, body: string, url: string) => `${body} ${url}`,
 }));
 vi.mock("@/lib/public-profiles", () => ({ getPublicProfiles: vi.fn().mockResolvedValue(new Map()) }));
 vi.mock("@/lib/invitations", () => ({ urlInvitation: async (token: string) => `https://example.test/i/${token}` }));
 
-import { sendEmail } from "@/lib/email";
+import { sendPlayerEmail } from "@/lib/email";
 import { runMatchInviteReminderBatch } from "@/lib/match-invite-reminders";
 
 const proposal = {
@@ -32,7 +32,7 @@ function database(proposals = [proposal], invitations: unknown[] = [{ token: "or
 }
 
 describe("rappels des invitations de match", () => {
-  beforeEach(() => { vi.clearAllMocks(); vi.mocked(sendEmail).mockResolvedValue(true); });
+  beforeEach(() => { vi.clearAllMocks(); vi.mocked(sendPlayerEmail).mockResolvedValue(true); });
 
   it("filtre les invitations en attente âgées de 24h et non expirées", async () => {
     const db = database();
@@ -40,20 +40,20 @@ describe("rappels des invitations de match", () => {
     expect(db.calls).toContainEqual(["match_proposals", "eq", "statut", "en_attente"]);
     expect(db.calls).toContainEqual(["match_proposals", "lte", "created_at", expect.any(String)]);
     expect(db.calls).toContainEqual(["match_proposals", "gt", "expires_at", expect.any(String)]);
-    expect(sendEmail).toHaveBeenCalledWith(proposal.invited_email, expect.stringContaining("Rappel"), expect.stringContaining("/i/original"), true);
+    expect(sendPlayerEmail).toHaveBeenCalledWith(proposal.invited_email, expect.stringContaining("Rappel"), expect.stringContaining("/i/original"), true);
   });
 
   it("n'envoie rien lorsque le lien a été réclamé ou annulé", async () => {
     const db = database([proposal], [null]);
     expect(await runMatchInviteReminderBatch(db.client)).toEqual({ traites: 0, echecs: 0 });
-    expect(sendEmail).not.toHaveBeenCalled();
+    expect(sendPlayerEmail).not.toHaveBeenCalled();
     expect(db.calls).toContainEqual(["invitations", "eq", "statut", "en_attente"]);
   });
 
   it("compte les échecs d'envoi et continue les autres invitations", async () => {
-    vi.mocked(sendEmail).mockResolvedValueOnce(false);
+    vi.mocked(sendPlayerEmail).mockResolvedValueOnce(false);
     const db = database([proposal, { ...proposal, id: "p2" }], [{ token: "t1" }, { token: "t2" }]);
     expect(await runMatchInviteReminderBatch(db.client)).toEqual({ traites: 1, echecs: 1 });
-    expect(sendEmail).toHaveBeenCalledTimes(2);
+    expect(sendPlayerEmail).toHaveBeenCalledTimes(2);
   });
 });
