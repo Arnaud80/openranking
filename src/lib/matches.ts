@@ -5,7 +5,7 @@ import { awardTrophies } from "@/lib/trophies";
 import { cloturerPouleSiTerminee } from "@/lib/pools";
 import { getPublicProfiles, type PublicProfile } from "@/lib/public-profiles";
 import { formatDate, nomAffiche } from "@/lib/format";
-import { blocMessagePersonnel, echapperHtml, emailTemplate, findUserByEmail, notifierJoueur, sendEmail } from "@/lib/email";
+import { blocMessagePersonnel, echapperHtml, emailTemplate, findUserByEmail, notifierJoueur, sendPlayerEmail } from "@/lib/email";
 import { siteOrigin } from "@/lib/site";
 import {
   FORMAT_JEU_PAR_DEFAUT,
@@ -442,7 +442,7 @@ export async function validerScore(matchId: string, userId: string) {
  * garde createClient() en valeur par défaut pour un éventuel appel
  * session-scopé. `dryRun` (propagé depuis `?dryRun=1` sur `/api/cron`, cf.
  * `runScoreValidationBatch`) simule sans rien écrire ni envoyer aucun email
- * réel — délégué à `applyEloAndClose`/`sendEmail`/`notifierAdversaire`, qui
+ * réel — délégué à `applyEloAndClose`/`sendPlayerEmail`/`notifierAdversaire`, qui
  * savent chacun se comporter en dry-run.
  */
 export async function relancerOuValiderAuto(
@@ -1347,7 +1347,7 @@ export async function annulerPropositionMatch(proposalId: string, auteurId: stri
 
   const profils = await getPublicProfiles([auteurId]);
   const auteurNom = nomAffiche(profils.get(auteurId));
-  await sendEmail(
+  await sendPlayerEmail(
     proposal.invited_email,
     `${auteurNom} a annulé l'invitation à enregistrer un match`,
     emailTemplate(
