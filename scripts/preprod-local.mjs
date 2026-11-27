@@ -3,11 +3,14 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync, existsSync, copyFileSync, unlinkSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { verifierCibleLocale } from './local-target.mjs';
+import { configGoogleLocale } from './local-google-auth.mjs';
+let runtime;
 
 const cli = resolve('node_modules/.bin/supabase');
 const action = process.argv[2] ?? 'start';
 function run(args, capture = false) {
-  const result = spawnSync(cli, args, { encoding: 'utf8', stdio: capture ? ['ignore', 'pipe', 'inherit'] : 'inherit' });
+  const effectiveArgs = runtime?.workdir ? [...args, '--workdir', runtime.workdir] : args;
+  const result = spawnSync(cli, effectiveArgs, { env: runtime?.env ?? process.env, encoding: 'utf8', stdio: capture ? ['ignore', 'pipe', 'inherit'] : 'inherit' });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`Supabase ${args[0]} a échoué (${result.status}).`);
   return result.stdout;
@@ -40,6 +43,7 @@ function configure() {
   console.log('Les clés Resend et Web Push sont désactivées. Lancez npm run dev.');
 }
 try {
+  runtime = configGoogleLocale();
   // Ne transmettre aucun argument libre : ces commandes ne ciblent jamais un projet distant.
   if (action === 'start') { run(['start'], true); configure(); }
   else if (action === 'env') configure();
@@ -51,3 +55,4 @@ try {
     configure();
   } else throw new Error('Action attendue : start, stop, env ou reset.');
 } catch (error) { console.error(error.message); process.exitCode = 1; }
+finally { runtime?.cleanup(); }

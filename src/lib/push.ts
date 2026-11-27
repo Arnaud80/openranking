@@ -43,14 +43,14 @@ export async function sendPush(
   const admin = createAdminClient();
   const { data: joueur, error: joueurError } = await admin
     .from("users")
-    .select("is_deleted")
+    .select("is_deleted,notifications_push")
     .eq("id", userId)
     .maybeSingle();
   if (joueurError) {
     console.error("[push] lecture du joueur :", joueurError.message);
     return { ...vide, echecs: 1 };
   }
-  if (!joueur || joueur.is_deleted) return vide;
+  if (!joueur || joueur.is_deleted || !joueur.notifications_push) return vide;
 
   const { data: abonnements, error } = await admin
     .from("push_subscriptions")
