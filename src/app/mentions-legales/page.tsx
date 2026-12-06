@@ -167,6 +167,46 @@ export default function MentionsLegalesPage() {
         vos autres droits.
       </p>
 
+      <h2>Annuaire collaboratif des clubs</h2>
+      <p>
+        L’annuaire, la recherche et les fiches clubs sont publics et peuvent être indexés par les
+        moteurs de recherche. Les fiches regroupent l’adresse du club, ses contacts publics,
+        ses installations.
+        Ne renseignez que des informations destinées à être publiques et concernant l’activité du club.
+      </p>
+      <p>
+        Les joueurs dont l’email est confirmé et dont le prénom et le nom sont renseignés peuvent
+        contribuer. Leur nom et la date de leur dernière contribution sont affichés publiquement.
+        En contribuant, ils autorisent Openranking à publier, modifier et conserver leurs contributions
+        pour le fonctionnement du service, dans le respect des droits des personnes et des licences
+        des sources utilisées. Cette autorisation n’attribue pas à Openranking une propriété générale
+        sur les faits, les données personnelles ou les données des référentiels publics.
+      </p>
+      <p>
+        Openranking utilise les informations de l’annuaire pour faciliter la recherche de clubs,
+        et les traces de contribution pour prévenir et corriger les abus. Le traitement de ces
+        informations repose sur l’intérêt légitime au fonctionnement et à la modération de cet annuaire.
+        Les révisions (valeurs avant et après modification, auteur et date) sont accessibles uniquement
+        à l’administration et conservées douze mois. Les signalements sont enregistrés, transmis par
+        email à contact@openranking.fr et conservés jusqu’à leur traitement, puis au maximum douze mois.
+        Les informations courantes restent publiées tant que la fiche est utile et que leur publication
+        reste justifiée. Les restrictions de contribution sont conservées tant qu’elles sont nécessaires
+        à la prévention des abus et réexaminées par l’administration lors d’une demande de levée.
+      </p>
+      <p>
+        Les données sont hébergées par Supabase et Vercel ; les notifications de signalement sont
+        acheminées par Resend. Le texte saisi pour rechercher une adresse est transmis à l’IGN
+        (Géoplateforme / Base Adresse Nationale), sans identifiant de compte. Les adresses sont issues
+        de la Base Adresse Nationale, sous Licence Ouverte 2.0.
+      </p>
+      <p>
+        Pour demander une information sur vos données, leur rectification, leur effacement ou vous
+        opposer à leur utilisation, utilisez le signalement de la fiche ou écrivez à{" "}
+        <a href="mailto:contact@openranking.fr">contact@openranking.fr</a>, même sans compte.
+        Une demande portant sur une information personnelle est traitée également dans les révisions
+        conservées. Vous pouvez saisir la CNIL si vous estimez que vos droits ne sont pas respectés.
+      </p>
+
       <h2>Dons via Ko-fi</h2>
       <p>
         Le bouton « ☕ Payer un café » redirige vers Ko-fi, un service tiers indépendant

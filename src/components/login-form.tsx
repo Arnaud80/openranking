@@ -31,7 +31,7 @@ function CallbackError() {
   if (searchParams.get("error") !== "auth_callback_failed") {
     return null;
   }
-  return <p style={{ color: "var(--down)" }}>La confirmation a échoué, réessayez.</p>;
+  return <p className="field-error" role="alert">La confirmation a échoué, réessayez.</p>;
 }
 
 /** Lu directement depuis window.location (plutôt que useSearchParams) pour
@@ -75,9 +75,9 @@ export function LoginForm({ facebookArriveBientot }: { facebookArriveBientot: bo
   }
 
   return (
-    <div>
+    <div className="page">
       <div className="auth-page">
-      <h1>Connexion</h1>
+      <h1 className="page-title auth-title">Connexion</h1>
       <Suspense fallback={null}>
         <CallbackError />
       </Suspense>
@@ -88,11 +88,12 @@ export function LoginForm({ facebookArriveBientot }: { facebookArriveBientot: bo
 
       <form
         onSubmit={handlePasswordLogin}
-        style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}
+        className="form-stack"
       >
         <label htmlFor="login-email">Email</label>
         <input
           id="login-email"
+          autoComplete="username"
           type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
@@ -102,19 +103,21 @@ export function LoginForm({ facebookArriveBientot }: { facebookArriveBientot: bo
         <label htmlFor="password">Mot de passe</label>
         <input
           id="password"
+          autoComplete="current-password"
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           required
         />
 
-        {error && <p style={{ color: "var(--down)" }}>{error}</p>}
+        {error && <p className="field-error" role="alert">{error}</p>}
 
-        <button className="btn-primary" type="submit" disabled={loading}>
+        <button className={`cta cta--accent${loading ? " pill--loading" : ""}`} type="submit" disabled={loading} aria-busy={loading}>
+          {loading && <span className="spinner" aria-hidden="true" />}
           {loading ? "Connexion en cours…" : "Se connecter"}
         </button>
       </form>
-      <p style={{ marginTop: "0.75rem" }}>
+      <p className="auth-followup">
         Pas encore de compte ?{" "}
         <Suspense fallback={<Link href="/signup">Créer un compte</Link>}>
           <LienSignup />

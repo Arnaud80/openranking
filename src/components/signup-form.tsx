@@ -127,9 +127,9 @@ export function SignupForm({
 
   if (success) {
     return (
-      <div>
+      <div className="page">
         <div className="auth-page">
-        <h1>Vérifiez votre boîte mail</h1>
+        <h1 className="page-title auth-title">Vérifiez votre boîte mail</h1>
         <p>
           Un email de confirmation a été envoyé à <strong>{email}</strong>. Cliquez sur le lien
           qu&apos;il contient pour activer votre compte
@@ -147,9 +147,9 @@ export function SignupForm({
   }
 
   return (
-    <div>
+    <div className="page">
       <div className="auth-page">
-      <h1>Créer un compte</h1>
+      <h1 className="page-title auth-title">Créer un compte</h1>
       <p className="auth-lead">
         Un clic sur l&apos;un de ces boutons crée votre compte. Vous indiquerez ensuite votre club
         ou votre ville.
@@ -163,7 +163,7 @@ export function SignupForm({
       <SeparateurAuth marquerDerniere={false}>ou avec un email</SeparateurAuth>
       <form
         onSubmit={handleSubmit}
-        style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}
+        className="form-stack"
       >
         <h2 className="section-title section-title--sm">Identité</h2>
 
@@ -196,7 +196,7 @@ export function SignupForm({
               Masculin
             </button>
           </div>
-          <p style={{ color: "var(--text-3)", fontSize: "0.85rem" }}>
+          <p className="text-note">
             Cette information est utilisée uniquement pour indiquer à vos partenaires s&apos;il
             s&apos;agit d&apos;une rencontre mixte ou non.
           </p>
@@ -260,7 +260,7 @@ export function SignupForm({
           required
         />
 
-        <p style={{ color: "var(--text-3)", fontSize: "0.85rem" }}>
+        <p className="text-note">
           Le mot de passe doit contenir au moins 12 caractères, une majuscule, une minuscule, un
           chiffre et un caractère spécial.
         </p>
@@ -277,25 +277,26 @@ export function SignupForm({
             </option>
           ))}
         </select>
-        <p style={{ color: "var(--text-3)", fontSize: "0.85rem", marginTop: "-0.4rem" }}>
+        <p className="text-note form-help">
           {next.startsWith("/i/")
             ? "Sert de cote de départ pour le match que vous allez valider (sinon 1100). Modifiable plus tard depuis « Mon profil » tant que vous n'avez pas encore joué de match."
             : "Sert uniquement à calculer votre ELO de départ — modifiable plus tard depuis « Mon profil » tant que vous n'avez pas encore joué de match."}
         </p>
 
         {errors.length > 0 && (
-          <ul style={{ color: "var(--down)", margin: 0, paddingLeft: "1.2rem" }}>
+          <ul className="form-errors" role="alert">
             {errors.map((err) => (
               <li key={err}>{err}</li>
             ))}
           </ul>
         )}
 
-        <button className="btn-primary" type="submit" disabled={loading}>
+        <button className={`cta cta--accent${loading ? " pill--loading" : ""}`} type="submit" disabled={loading} aria-busy={loading}>
+          {loading && <span className="spinner" aria-hidden="true" />}
           {loading ? "Création en cours…" : "Créer mon compte"}
         </button>
       </form>
-      <p style={{ marginTop: "1rem" }}>
+      <p className="auth-followup">
         Déjà un compte ?{" "}
         <Link href={next && next !== "/" ? `/login?next=${encodeURIComponent(next)}` : "/login"}>
           Se connecter
