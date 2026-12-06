@@ -375,7 +375,8 @@ export function ContactForm({
           )}
 
           <div>
-            <button className="btn-primary" type="submit" disabled={loading}>
+            <button className={`pill pill--accent${loading ? " pill--loading" : ""}`} type="submit" disabled={loading} aria-busy={loading}>
+              {loading && <span className="spinner" aria-hidden="true" />}
               {loading ? "Envoi en cours…" : "Envoyer"}
             </button>
           </div>

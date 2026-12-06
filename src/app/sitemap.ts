@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { absoluteUrl } from "@/lib/seo";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createPublicClient } from "@/lib/supabase/public";
 
 /** Revalidation horaire : le classement et les tournois bougent lentement. */
@@ -17,6 +18,7 @@ const PAGES_STATIQUES: { path: string; priority: number; changeFrequency: "daily
   { path: "/equivalence-classement-fft-elo", priority: 0.8, changeFrequency: "monthly" },
   { path: "/trouver-un-partenaire-de-tennis", priority: 0.7, changeFrequency: "monthly" },
   { path: "/tournois-tennis-amateur", priority: 0.7, changeFrequency: "monthly" },
+  { path: "/clubs", priority: 0.7, changeFrequency: "weekly" },
   { path: "/tournaments", priority: 0.7, changeFrequency: "daily" },
   { path: "/signup", priority: 0.6, changeFrequency: "yearly" },
   { path: "/contact", priority: 0.4, changeFrequency: "yearly" },
@@ -57,7 +59,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     .eq("type", "ouvert");
   if (erreurTournois) console.error("[sitemap] tournois", erreurTournois);
 
+  const clubs: {id:string;updated_at:string}[] = [];
+  const admin = createAdminClient();
+  for(let offset=0;offset<40000;offset+=500) {
+    const {data,error} = await admin.from("clubs").select("id,updated_at").eq("archived",false).order("id").range(offset,offset+499);
+    if(error) {console.error("[sitemap] clubs",error.code);break;}
+    clubs.push(...(data ?? []));
+    if(!data || data.length<500) break;
+  }
   return [
+    ...clubs.map(c=>({url:absoluteUrl(`/clubs/${c.id}`),lastModified:new Date(c.updated_at),changeFrequency:"monthly" as const,priority:0.5})),
     ...PAGES_STATIQUES.map((p) => ({
       url: absoluteUrl(p.path),
       lastModified: maintenant,
