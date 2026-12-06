@@ -1,5 +1,9 @@
 # Audit UI #264 — comparaison visuelle
 
+Les visuels ci-dessous sont les propositions historiques. Lors du traitement de
+l’issue, le demandeur a explicitement dispensé de refaire les captures avant/après
+(6 décembre 2026). Les vérifications navigateur se font sans nouvelles images.
+
 Captures du 6 décembre 2026 sur la préprod locale, page `/signup`, sans connexion.
 Ordinateur : fenêtre 1440 × 1000 ; mobile : 390 × 844. Images recadrées sur le
 formulaire, mêmes données vides et même largeur pour chaque paire.

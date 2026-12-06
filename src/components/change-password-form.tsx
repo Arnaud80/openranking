@@ -54,12 +54,13 @@ export function ChangePasswordForm() {
   return (
     <form
       onSubmit={handleSubmit}
-      style={{ display: "flex", flexDirection: "column", gap: "0.5rem", maxWidth: 320 }}
+      className="form-stack form-stack--compact"
     >
       <label htmlFor="new-password">Nouveau mot de passe</label>
       <input
         id="new-password"
         type="password"
+        autoComplete="new-password"
         value={password}
         onChange={(e) => setPassword(e.target.value)}
         required
@@ -69,25 +70,27 @@ export function ChangePasswordForm() {
       <input
         id="confirm-new-password"
         type="password"
+        autoComplete="new-password"
         value={confirmPassword}
         onChange={(e) => setConfirmPassword(e.target.value)}
         required
       />
 
-      <p style={{ color: "var(--text-3)", fontSize: "0.85rem" }}>
+      <p className="text-note">
         Au moins 12 caractères, une majuscule, une minuscule, un chiffre et un caractère spécial.
       </p>
 
       {errors.length > 0 && (
-        <ul style={{ color: "var(--down)", margin: 0, paddingLeft: "1.2rem" }}>
+        <ul className="form-errors" role="alert">
           {errors.map((err) => (
             <li key={err}>{err}</li>
           ))}
         </ul>
       )}
-      {success && <p style={{ color: "var(--up)" }}>Mot de passe mis à jour.</p>}
+      {success && <p className="form-success" role="status">Mot de passe mis à jour.</p>}
 
-      <button className="btn-primary" type="submit" disabled={loading}>
+      <button className={`cta cta--accent${loading ? " pill--loading" : ""}`} type="submit" disabled={loading} aria-busy={loading}>
+        {loading && <span className="spinner" aria-hidden="true" />}
         {loading ? "Enregistrement…" : "Changer le mot de passe"}
       </button>
     </form>

@@ -4,7 +4,7 @@ vi.mock("@/lib/email", () => ({notifierJoueur: notifier}));
 vi.mock("@/lib/site", () => ({siteOrigin: async () => "http://localhost:3000"}));
 import { runPlayerRemindersBatch } from "./player-reminders";
 import type { createAdminClient } from "./supabase/admin";
-const row = {user_id:"u",base_at:new Date(Date.now()-8*86400000).toISOString(),paused_at:null,paused_ms:0,stopped_at:null,step:0,monthly_at:null,nb_matchs:0,last_played:null};
+const row = {user_id:"u",base_at:new Date(Date.now()-8*86400000).toISOString(),paused_at:null as string | null,paused_ms:0,stopped_at:null,step:0,monthly_at:null,nb_matchs:0,last_played:null};
 function db(rows = [row], reservation = {id:"event",lease_token:"lease",email_done:false,push_done:false}) {
   const rpc = vi.fn(async (name: string) => {
     if(name === "lister_etats_relances") return {data: rows,error:null};

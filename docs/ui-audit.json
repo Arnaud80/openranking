@@ -1,0 +1,256 @@
+{
+  "date": "2026-12-06",
+  "method": "Inventaire statique de toutes les pages applicatives et des composants TSX de premier niveau. Les styles inline dynamiques ne sont pas assimilés automatiquement à une incohérence.",
+  "routes": [
+    {
+      "file": "src/app/(marketing)/classement-elo-tennis/page.tsx",
+      "inlineStyles": 0,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/app/(marketing)/equivalence-classement-fft-elo/page.tsx",
+      "inlineStyles": 1,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/app/(marketing)/tournois-tennis-amateur/page.tsx",
+      "inlineStyles": 0,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/app/(marketing)/trouver-un-partenaire-de-tennis/page.tsx",
+      "inlineStyles": 0,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/app/aide/page.tsx",
+      "inlineStyles": 0,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/app/challenges/new/page.tsx",
+      "inlineStyles": 1,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/app/challenges/new-match/page.tsx",
+      "inlineStyles": 1,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/app/challenges/page.tsx",
+      "inlineStyles": 8,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/app/clubs/[id]/modifier/page.tsx",
+      "inlineStyles": 0,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/app/clubs/[id]/page.tsx",
+      "inlineStyles": 0,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/app/clubs/nouveau/page.tsx",
+      "inlineStyles": 0,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/app/clubs/page.tsx",
+      "inlineStyles": 0,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/app/compte-supprime/page.tsx",
+      "inlineStyles": 0,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/app/contact/page.tsx",
+      "inlineStyles": 0,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/app/i/[token]/page.tsx",
+      "inlineStyles": 5,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/app/login/page.tsx",
+      "inlineStyles": 0,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/app/mentions-legales/page.tsx",
+      "inlineStyles": 0,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/app/page.tsx",
+      "inlineStyles": 8,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/app/players/[id]/page.tsx",
+      "inlineStyles": 11,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/app/profile/page.tsx",
+      "inlineStyles": 18,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/app/signup/page.tsx",
+      "inlineStyles": 0,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/app/tournaments/[id]/page.tsx",
+      "inlineStyles": 42,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/app/tournaments/join/[token]/page.tsx",
+      "inlineStyles": 0,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/app/tournaments/new/page.tsx",
+      "inlineStyles": 1,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/app/tournaments/page.tsx",
+      "inlineStyles": 3,
+      "legacyButtons": 0
+    }
+  ],
+  "componentsWithSignals": [
+    {
+      "file": "src/components/annuler-defi-accepte-button.tsx",
+      "inlineStyles": 1,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/components/avatar-upload-card.tsx",
+      "inlineStyles": 6,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/components/challenge-opponent-form.tsx",
+      "inlineStyles": 2,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/components/change-password-form.tsx",
+      "inlineStyles": 4,
+      "legacyButtons": 1
+    },
+    {
+      "file": "src/components/choix-lieu.tsx",
+      "inlineStyles": 4,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/components/contact-form.tsx",
+      "inlineStyles": 5,
+      "legacyButtons": 1
+    },
+    {
+      "file": "src/components/coordonnees-autosave.tsx",
+      "inlineStyles": 2,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/components/filtres-classement.tsx",
+      "inlineStyles": 1,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/components/genre-preferences-card.tsx",
+      "inlineStyles": 2,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/components/identity-card.tsx",
+      "inlineStyles": 2,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/components/license-card.tsx",
+      "inlineStyles": 1,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/components/lieu-jeu-card.tsx",
+      "inlineStyles": 10,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/components/lieu-tournoi-champs.tsx",
+      "inlineStyles": 2,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/components/login-form.tsx",
+      "inlineStyles": 4,
+      "legacyButtons": 1
+    },
+    {
+      "file": "src/components/notification-preferences.tsx",
+      "inlineStyles": 1,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/components/phase-finale-choix.tsx",
+      "inlineStyles": 1,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/components/player-hover-card.tsx",
+      "inlineStyles": 2,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/components/profile-status.tsx",
+      "inlineStyles": 1,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/components/score-entry-form.tsx",
+      "inlineStyles": 3,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/components/signup-form.tsx",
+      "inlineStyles": 6,
+      "legacyButtons": 1
+    },
+    {
+      "file": "src/components/terminer-inscription.tsx",
+      "inlineStyles": 3,
+      "legacyButtons": 1
+    },
+    {
+      "file": "src/components/tournament-generate-panel.tsx",
+      "inlineStyles": 1,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/components/tournament-invite-panel.tsx",
+      "inlineStyles": 1,
+      "legacyButtons": 0
+    },
+    {
+      "file": "src/components/tournament-pools.tsx",
+      "inlineStyles": 2,
+      "legacyButtons": 0
+    }
+  ],
+  "routeCount": 25,
+  "routesWithInlineStyles": 11,
+  "componentCount": 51
+}

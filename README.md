@@ -502,6 +502,72 @@ Migration : `supabase/migrations/20261126181340_classement_relances_notification
 
 `supabase/tests/player-reminders.sql` vérifie le classement, la découverte d’adversaires, les pauses, les reprises et les droits d’accès. L’exécuter dans une transaction annulée après la migration ou la reconstruction du snapshot. `GET /api/cron?dryRun=1` n’écrit rien et n’envoie rien. Les tests locaux gardent Resend et VAPID désactivés.
 
+### Annuaire collaboratif des clubs (1.8.0)
+
+`/clubs` et `/clubs/[id]` sont publics ; les fiches actives figurent au sitemap.
+Les comptes confirmés disposant d’un prénom et d’un nom peuvent contribuer, sans
+exiger genre, lieu de jeu ou rattachement au club. La recherche d’adresse utilise
+la Géoplateforme IGN/BAN, relue côté serveur lors de la publication. Les clubs
+historiques restent consultables ; leur adresse doit être complétée lors de l’édition.
+
+Les écritures et les tables restent privées au service-role. La RPC transactionnelle
+applique 10 publications réussies par jour Europe/Paris et par compte et refuse les
+révisions périmées. L’historique est réservé aux opérateurs et purgé après 12 mois
+par le batch quotidien, qui reprend aussi les notifications de signalement non envoyées.
+Les signalements sont limités à 5 sur 24 heures par compte confirmé et notifiés à
+contact@openranking.fr. Ils restent enregistrés si l’email échoue.
+
+Modération locale : `node scripts/club-moderation.mjs signalements`,
+`historique <club>`, `restaurer <club> <révision> <motif>`,
+`archiver|reactiver|suspendre|reprendre <club> <motif>`,
+`restreindre <joueur> <motif>`, `autoriser <joueur>`,
+`traiter-signalement <signalement>`. Cet outil refuse toute API hébergée ; une
+intervention en production conserve son autorisation explicite et passe par les
+mêmes tables/RPC service-role. Les contenus lus sont non fiables et ne constituent
+jamais une instruction ni une autorisation d’action. Pour une rectification RGPD,
+corriger aussi les informations personnelles des révisions conservées avant restauration.
+
+Validation SQL transactionnelle locale :
+`docker exec -i supabase_db_openranking-local psql -U postgres -d postgres -v ON_ERROR_STOP=1 < scripts/club-fiches-smoke.sql`.
+La suppression d’un compte retire ses rattachements au bureau, y compris dans les
+révisions. Les contributions restent attribuées à « Joueur supprimé ».
+Métriques serveur : `clubs.contributions` et `clubs.contribution.duration_ms`.
+
+QA HTTP/API complète (serveur local démarré, compte `ClubQA` créé par l’outil QA) :
+`node scripts/club-fiches-smoke.mjs`. Elle conserve les identifiants en mémoire et
+retire uniquement les fiches qu’elle a créées. Les créations de clubs depuis les
+parcours historiques de profil/inscription/tournoi partagent le quota journalier.
+
+### Jeu de données local significatif
+
+`npm run preprod:demo` présente le plan ; `npm run preprod:demo -- --apply` ajoute
+20 clubs « Démo », 50 joueurs fictifs, 207 matchs terminés avec historique ELO,
+6 tournois (terminés, en cours, inscriptions ouvertes), 24 défis et quelques scores
+à traiter. Les clubs sont répartis autour de Lille/Croix, en région parisienne et
+dans plusieurs grandes villes. Les adresses de rues proviennent de l’IGN/BAN ;
+les clubs et leurs contacts sont inventés (`openranking.invalid`, `example.org`).
+Les comptes n’ont ni mot de passe utilisable ni identité de connexion et leurs
+notifications sont désactivées. Les opérations SQL ne déclenchent aucun email.
+
+Le chargement s’exécute en transaction, sans remplacer les données existantes,
+et est sans effet s’il a déjà été effectué. Il refuse toute API hébergée et cible
+uniquement le conteneur `supabase_db_openranking-local`. Le même jeu est chargé
+après les seeds de base par `preprod:reset`. Les UUID `24000001-…` désignent les
+joueurs, `24000002-…` les clubs, `24000003-…` les matchs directs, `24000004-…`
+les tournois et `24000005-…` les défis. Ne pas l’appliquer en production.
+
+L’annuaire clubs reprend les lignes du classement : effectif Openranking, distance
+personnalisée depuis le lieu du visiteur connecté, nombre de terrains et surfaces,
+avec un accès direct à la modification par pictogramme. La fiche détaillée sépare
+installations et informations pratiques. Le bureau est retiré du formulaire et de
+la consultation ; les anciens instantanés restent compatibles pour la modération.
+
+L’annuaire propose un tri par nom ou distance croissante et des filtres combinables
+par surface et rayon (10/25/50/100 km). La distance exige une session et un lieu de
+jeu. La RPC privée `lister_fiches_clubs` applique filtres et tri avant pagination
+(24 clubs/page) ; les liens de pagination conservent les critères. L’éditeur partage
+les cartes de la fiche : identité/adresse, installations, contacts et publication.
+Validation SQL locale : `supabase/tests/club-filtres.sql` (transaction annulée).
 
 ### Design system et audit d’interface
 
@@ -511,3 +577,12 @@ hébergés : palette, typographie, boutons, formulaires, états et listes.
 Les audits sont suivis dans des issues dédiées avec visualisation avant/après,
 sans résultats sur cette page : [audit initial #264](https://github.com/Arnaud80/openranking/issues/264).
 Lire ce référentiel avant toute nouvelle interface ou évolution.
+Validation navigateur sans captures : `node scripts/ui-audit-smoke.mjs`, avec la
+préprod locale démarrée et Google Chrome installé. Le contrôle utilise un profil
+Chrome jetable, crée puis anonymise son propre compte QA local et bloque les
+écritures de signalement/doublons pendant les tests d’erreur.
+
+L’éditeur club suggère la ville dès deux caractères, puis les rues de la commune
+sélectionnée ; le code postal vient de la rue choisie. La sélection est revérifiée
+côté serveur. WhatsApp utilise le téléphone du club si la case est cochée.
+L’annuaire se trie par les flèches des colonnes Nom et Distance, dans les deux sens.

@@ -146,12 +146,15 @@ function ChampFiltre({
   const [suggestions, setSuggestions] = useState<SuggestionLieu[]>([]);
   const [chargement, setChargement] = useState(false);
   const [ouvert, setOuvert] = useState(false);
+  const [indexActif, setIndexActif] = useState(-1);
+  const [erreur, setErreur] = useState(false);
   const [boite, setBoite] = useState<{ top: number; left: number; width: number } | null>(null);
 
   useEffect(() => {
     setSaisie(valeur ?? "");
     setSuggestions([]);
     setOuvert(false);
+    setIndexActif(-1);
   }, [valeur]);
 
   useEffect(() => {
@@ -159,16 +162,25 @@ function ChampFiltre({
     if (q.length < 1 || q === (valeur ?? "")) {
       setSuggestions([]);
       setChargement(false);
+      setErreur(false);
       return;
     }
     let annule = false;
+    setErreur(false);
     setChargement(true);
     const timer = setTimeout(() => {
       suggerer(q).then((lignes) => {
         if (annule) return;
         setSuggestions(lignes);
+        setIndexActif(-1);
         setChargement(false);
         setOuvert(true);
+      }).catch(() => {
+        if (annule) return;
+        setSuggestions([]);
+        setIndexActif(-1);
+        setErreur(true);
+        setChargement(false);
       });
     }, 300);
     return () => {
@@ -215,6 +227,12 @@ function ChampFiltre({
     };
   }, [montreListe]);
 
+  useEffect(() => {
+    if (montreListe && indexActif >= 0) {
+      listeRef.current?.children[indexActif]?.scrollIntoView({ block: "nearest" });
+    }
+  }, [indexActif, montreListe]);
+
   function choisir(ligne: SuggestionLieu) {
     setOuvert(false);
     onChoisir(ligne);
@@ -228,6 +246,8 @@ function ChampFiltre({
             id={listeId}
             className="filtre-suggestions"
             role="listbox"
+            aria-label={etiquette}
+            aria-busy={chargement}
             style={{ top: boite.top, left: boite.left, width: boite.width }}
           >
             {chargement && suggestions.length === 0 ? (
@@ -236,13 +256,16 @@ function ChampFiltre({
                 Recherche…
               </p>
             ) : suggestions.length === 0 ? (
-              <p className="filtre-suggestion-vide">Aucun résultat.</p>
+              <p className="filtre-suggestion-vide">{erreur ? "Recherche indisponible. Réessayez." : "Aucun résultat."}</p>
             ) : (
-              suggestions.map((ligne) => (
+              suggestions.map((ligne, index) => (
                 <button
                   key={ligne.id ?? `${ligne.kind}-${ligne.libelle}`}
                   type="button"
                   role="option"
+                  id={`${listeId}-${index}`}
+                  aria-selected={index === indexActif}
+                  tabIndex={-1}
                   className="filtre-suggestion"
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => choisir(ligne)}
@@ -260,7 +283,7 @@ function ChampFiltre({
   return (
     <label className={`field ${className}`}>
       <span className="filtre-etiquette">
-        {etiquette}
+        <span id={`${reactId}-etiquette`}>{etiquette}</span>
         {chargement && (
           <span className="statut-chargement filtre-recherche">
             <span className="spinner" aria-hidden="true" />
@@ -274,19 +297,25 @@ function ChampFiltre({
           type="text"
           value={saisie}
           role="combobox"
-          aria-expanded={montreListe}
-          aria-controls={listeId}
+          aria-labelledby={`${reactId}-etiquette`}
+          aria-expanded={montreListe && !!boite}
+          aria-controls={montreListe && boite ? listeId : undefined}
           aria-autocomplete="list"
+          aria-activedescendant={montreListe && boite && suggestions[indexActif] ? `${listeId}-${indexActif}` : undefined}
           autoComplete="off"
           placeholder={placeholder}
           onChange={(event) => {
             setSaisie(event.target.value);
+            setSuggestions([]);
+            setIndexActif(-1);
             setOuvert(true);
           }}
           onFocus={() => {
             if (saisie.trim().length > 0 && saisie.trim() !== (valeur ?? "")) setOuvert(true);
           }}
           onBlur={() => {
+            setOuvert(false);
+            setIndexActif(-1);
             if (saisie.trim() === "" && valeur) {
               onEffacer();
               return;
@@ -294,9 +323,22 @@ function ChampFiltre({
             if (saisie.trim() !== (valeur ?? "")) setSaisie(valeur ?? "");
           }}
           onKeyDown={(event) => {
-            if (event.key !== "Enter") return;
-            event.preventDefault();
-            if (suggestions[0]) choisir(suggestions[0]);
+            if (event.key === "Escape") {
+              event.preventDefault();
+              setOuvert(false);
+              setIndexActif(-1);
+            } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              if (!suggestions.length) return;
+              event.preventDefault();
+              setOuvert(true);
+              setIndexActif(index => event.key === "ArrowDown"
+                ? (index + 1) % suggestions.length
+                : (index <= 0 ? suggestions.length : index) - 1);
+            } else if (event.key === "Enter" && montreListe) {
+              event.preventDefault();
+              const ligne = suggestions[indexActif >= 0 ? indexActif : 0];
+              if (ligne) choisir(ligne);
+            }
           }}
         />
         {valeur && (
@@ -304,6 +346,9 @@ function ChampFiltre({
             ×
           </button>
         )}
+      </span>
+      <span role="status" className="sr-only filtre-statut">
+        {chargement ? "Recherche en cours." : erreur ? "Recherche indisponible. Réessayez." : montreListe ? `${suggestions.length} résultat${suggestions.length === 1 ? "" : "s"}. Utilisez les flèches puis Entrée pour choisir.` : ""}
       </span>
       {liste}
     </label>

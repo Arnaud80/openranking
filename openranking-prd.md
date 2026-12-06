@@ -481,3 +481,27 @@ changements passent toujours par `develop` avant une promotion vers `main`. L'an
 Supabase préprod est conservé en pause après validation, sans copie de ses données personnelles.
 OAuth local se configure séparément ; email/mot de passe et boîte de réception Auth locale
 permettent les tests sans email réel. Voir README « Installation locale ».
+
+### Annuaire collaboratif des clubs — issue 240, version 1.8.0
+
+Annuaire, recherche nom/ville/code postal et fiches publics. Fiches indexables en
+production. Tout compte confirmé avec prénom et nom peut créer ou modifier une fiche,
+sans appartenance au club requise. Nom et adresse issue du référentiel IGN/BAN exigés ;
+liens, contacts publics, terrains par surface/couverture et bureau avec rattachement
+facultatif aux joueurs. Publication immédiate, auteur/date visibles, 10 contributions
+réussies par jour et par compte. Historique privé conservé 12 mois, restauration et
+modération par l’opérateur avec l’IA, signalements enregistrés et notifiés à
+contact@openranking.fr. Pas de suppression par les joueurs ni d’interface admin complète.
+
+Évolution de la fiche club : bureau supprimé des parcours. Annuaire aligné sur le classement, avec effectifs Openranking, distance personnelle, terrains par surface et pictogramme de modification. Fiche détaillée organisée en installations et informations pratiques.
+
+Annuaire clubs : tri alphabétique ou distance croissante, filtres combinés texte,
+surface et rayon 10/25/50/100 km. Pagination 24 clubs après filtrage/tri global.
+Éditeur organisé en cartes identité/adresse, installations, contacts et publication.
+
+Référence UI : `docs/design-system.md` et page `/system-design` (non indexée),
+avec exemples interactifs, privée en local authentifié. Les audits font l’objet
+d’issues dédiées avec visualisation avant/après (audit initial : #264). La ville est sélectionnée
+avant la rue ; suggestions par préfixe et code postal automatique. WhatsApp devient
+une case utilisant le téléphone du club. Enregistrer reste gris jusqu’à confirmation.
+Les colonnes Club/Distance portent les flèches de tri ascendant/descendant.
