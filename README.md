@@ -501,3 +501,13 @@ vues par mois, avec un historique d'un mois. Le refus se fait depuis les mention
 Migration : `supabase/migrations/20261126181340_classement_relances_notifications.sql`, intégrée au snapshot. Elle initialise une seule fois le calendrier des comptes existants au moment de son application. Les redéploiements ne réinitialisent pas les campagnes. Les tables privées `player_reminder_state` et `player_reminder_deliveries` conservent la pause et les événements traités par canal. Une réservation de dix minutes protège contre les exécutions concurrentes ; Resend reçoit une clé d’idempotence par événement. Un crash après réception d’un push mais avant son acquittement peut toujours conduire à sa réémission.
 
 `supabase/tests/player-reminders.sql` vérifie le classement, la découverte d’adversaires, les pauses, les reprises et les droits d’accès. L’exécuter dans une transaction annulée après la migration ou la reconstruction du snapshot. `GET /api/cron?dryRun=1` n’écrit rien et n’envoie rien. Les tests locaux gardent Resend et VAPID désactivés.
+
+
+### Design system et audit d’interface
+
+Référentiel : `docs/design-system.md`. Page interactive `/system-design`, réservée
+à la préprod locale avec connexion obligatoire, renvoyant 404 sur les déploiements
+hébergés : palette, typographie, boutons, formulaires, états et listes.
+Les audits sont suivis dans des issues dédiées avec visualisation avant/après,
+sans résultats sur cette page : [audit initial #264](https://github.com/Arnaud80/openranking/issues/264).
+Lire ce référentiel avant toute nouvelle interface ou évolution.

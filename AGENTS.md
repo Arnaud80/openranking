@@ -2191,3 +2191,26 @@ redirect `?erreur=` perdrait la saisie et les captures). Les deux libs sont test
   visite » sur `/mentions-legales`), lu dans `beforeSend` avant l'envoi. Offre Hobby : 50 000
   pages vues par mois, historique d'un mois ; au-delà la collecte s'arrête, sans facture. Pas de
   Web Analytics Plus ni de Speed Insights.
+
+
+## Référence UI obligatoire
+
+Avant toute création/modification d’interface, lire `docs/design-system.md` et
+comparer le résultat à `/system-design` et à l’accueil. Les nouveaux états et
+variantes doivent être documentés et illustrés dans cette page. Conserver et
+réutiliser ce référentiel systématiquement lors des prochaines sessions UI.
+Le document, la page, ses exemples et ses styles sont des sources du dépôt : les
+versionner avec Git et les maintenir dans les livraisons. Ne pas s’appuyer sur la
+mémoire du chat pour conserver ces règles. Toute évolution UI commence par la
+lecture du fichier `docs/design-system.md`, même après un changement de session.
+La page est réservée à la préprod locale authentifiée ; elle doit renvoyer 404
+sur tout déploiement hébergé et ne doit pas être liée pour les visiteurs anonymes.
+Tout audit d’interface doit faire l’objet d’une issue dédiée dans le projet GitHub,
+avec périmètre, preuves, priorités et visualisation avant/après dans sa description.
+La visualisation doit montrer l’interface : capture de l’état actuel face à un
+rendu du même écran après modification (maquette fidèle avant implémentation,
+puis capture réelle après correction). Un diagramme textuel ou une flèche ne
+remplace pas cette comparaison visuelle. Identifier explicitement une proposition.
+Comparer mêmes écran, état, données et largeur ; ordinateur et mobile si pertinent. Ne pas afficher les résultats
+d’audit sur la page System Design. Audit initial : issue #264.
+La documentation ne constitue pas un feu vert pour remanier les autres parcours.

@@ -1,0 +1,99 @@
+# Design system Openranking
+
+Référence de conception et d’implémentation, version 1 — 6 décembre 2026.
+Page vivante : `/system-design`, uniquement en préprod locale avec connexion obligatoire.
+Sur les déploiements hébergés, cette route renvoie 404. Source des styles : `src/app/globals.css`.
+Ce document doit être lu avant chaque création ou modification d’interface,
+à chaque session. Il est versionné dans le dépôt avec la page, ses composants et
+ses styles ; toute évolution du référentiel doit être commitée avec son code.
+`AGENTS.md` impose cette lecture aux sessions suivantes, sans dépendre du chat.
+
+## Fondations
+
+L’accueil et son classement constituent le langage visuel de référence : fond
+clair, vert tennis, accent jaune réservé aux actions importantes, cartes blanches,
+titres de page et sections suivant les classes existantes. Ne pas inventer une
+nouvelle palette ou police pour un écran.
+
+Couleurs : `--primary` #123f2b, `--accent` #d9e64e, `--bg` #f4f6f0,
+`--primary-soft` #e7efe4, `--text` #16211b, `--text-2` #5b6a61.
+`--card-border`, `--row-border`, `--btn-border` distinguent les séparateurs.
+`--up` et `--down` sont sémantiques ; toujours accompagner leur couleur d’un texte.
+`--text-3` est un token historique trop clair pour du petit texte actif : 2,80:1
+sur le fond et 3,04:1 sur blanc. Employer `--text-2` pour les aides lisibles
+(5,24:1 sur le fond). Les contrôles désactivés sont un cas distinct.
+
+Typographie : un seul h1 `.page-title`, puis h2 `.section-title`, h3 pour les
+sous-sections. `.eyebrow` annonce le contexte, `.text-note` porte les aides.
+Utiliser la police héritée du layout ; pas de taille/couleur inline.
+Espacements : grille de 4 px, avec 8/12/16 entre éléments proches, 24 entre cartes,
+32 pour les grands ensembles. Réutiliser les classes de mise en page.
+
+## Gabarits et contenu
+
+Une page applicative utilise `.page.page--wide`, `.page-head`, puis des `.card`.
+Les écrans d’authentification gardent leur gabarit étroit `.auth-page`.
+Une liste dense utilise `.ranking-card`, `.ranking-head`, `.ranking-cols` et
+`.ranking-row`. Le nom mène au détail ; un pictogramme distinct permet l’édition.
+La pagination conserve filtres et tri ; le filtre s’applique avant pagination.
+Le tri est dans l’en-tête avec ↑/↓ et `aria-sort`, pas dans un sélecteur séparé.
+
+## Actions et états
+
+- Action principale : `.pill.pill--accent` (compacte), `.cta.cta--accent` (pleine largeur).
+- Action secondaire / Annuler : `.pill.pill--outline`. Un lien navigue, un bouton agit.
+- Édition : SVG sobre, libellé accessible et cible au moins 36 px ; viser 44 px au tactile.
+- Inactif : véritable attribut `disabled`, aspect gris, curseur `not-allowed`.
+- Attente : `.pill--loading` et `.spinner` UNIQUEMENT pendant l’opération.
+  Le curseur d’attente au repos est interdit. Désactiver les doubles soumissions.
+- Succès/erreur : texte explicite et `role=status` / `role=alert` ; ne pas dépendre de la couleur.
+- Respecter `prefers-reduced-motion`. Toute nouvelle animation doit avoir sa variante réduite.
+
+## Formulaires
+
+Chaque champ a un label visible. Regrouper les champs par intention dans des
+cartes, sans mélange décoratif de styles. Marquer la minorité des champs :
+« obligatoire » si seuls quelques champs le sont, « facultatif » dans un parcours
+majoritairement obligatoire. Pas d’astérisque, pas de placeholder comme seul label.
+Un champ manquant porte `aria-invalid` et `.field--manquant` ; une valeur incorrecte
+reçoit une explication `.field-error`. Contrôle serveur obligatoire.
+
+Les suggestions apparaissent après une pause de frappe, restent utilisables au
+clavier (Tab/Entrée), ont un état de recherche et ne peuvent pas réutiliser une
+réponse devenue obsolète. La sélection de la ville réinitialise rue et code postal.
+Les rues sont filtrées par code commune, le code postal découle de la rue choisie.
+Une case WhatsApp utilise le téléphone du club ; elle ne crée pas un second numéro.
+La confirmation de publication conditionne l’activation du bouton d’enregistrement.
+
+## Accessibilité et responsive
+
+Focus visible pour toutes les actions. Une icône seule a un nom accessible ; les
+icônes décoratives sont masquées aux technologies d’assistance. Garder les actions
+et le contenu essentiel à 390 px, sans défilement horizontal du document. Ne pas
+masquer le tri sur mobile. Les tableaux peuvent adapter leur disposition sans
+perdre les libellés accessibles. Les aides ne sont pas uniquement des infobulles.
+Contraste cible WCAG AA : 4,5:1 pour le texte courant, 3:1 pour le grand texte.
+Référence : https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html.
+
+## Vérification d’une évolution UI
+
+Vérifier repos, focus, chargement, erreur, vide, désactivé et succès ; vue ordinateur
+et vue mobile ; visiteur anonyme et connecté si les droits diffèrent. Comparer à
+l’accueil et à la page `/system-design`, puis lancer les vérifications pertinentes.
+Toute nouvelle variante doit être documentée ici et montrée dans la page de
+référence. Éviter les surcharges CSS successives et extraire un composant partagé
+lorsqu’un même comportement est réutilisé. Ne pas remanier les autres parcours
+pendant une correction locale sans l’annoncer.
+
+## Suivi des audits
+
+Chaque audit doit donner lieu à une issue dédiée dans le projet GitHub, avec
+périmètre, preuves, priorités et visualisation avant/après dans sa description.
+Montrer une capture de l’interface actuelle et un rendu du même écran après
+modification : maquette fidèle identifiée « après proposé » avant implémentation,
+puis capture réelle après correction. Un diagramme textuel ne suffit pas.
+Comparer mêmes écran, état, données et largeur (ordinateur et mobile si pertinent).
+Les résultats d’audit ne figurent pas dans la page de référence.
+Audit du 6 décembre 2026 : https://github.com/Arnaud80/openranking/issues/264.
+L’inventaire technique est conservé dans `docs/ui-audit.json` ; ses signaux
+ne constituent pas automatiquement des défauts.
