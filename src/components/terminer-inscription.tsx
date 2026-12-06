@@ -98,7 +98,7 @@ export function TerminerInscription({
   }
 
   return (
-    <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+    <form onSubmit={handleSubmit} className="form-stack">
       <div className="field-row">
         <label className="field">
           <span>Prénom</span>
@@ -179,20 +179,21 @@ export function TerminerInscription({
           ))}
         </select>
       </label>
-      <p className="text-note" style={{ marginTop: "-0.4rem" }}>
+      <p className="text-note form-help">
         Sert uniquement à calculer votre ELO de départ. Modifiable ensuite tant que vous n&apos;avez pas
         encore joué de match.
       </p>
 
       {errors.length > 0 && (
-        <ul style={{ color: "var(--down)", margin: 0, paddingLeft: "1.2rem" }}>
+        <ul className="form-errors" role="alert">
           {errors.map((err) => (
             <li key={err}>{err}</li>
           ))}
         </ul>
       )}
 
-      <button className="btn-primary" type="submit" disabled={loading}>
+      <button className={`cta cta--accent${loading ? " pill--loading" : ""}`} type="submit" disabled={loading} aria-busy={loading}>
+        {loading && <span className="spinner" aria-hidden="true" />}
         {loading ? "Enregistrement…" : "Terminer l'inscription"}
       </button>
     </form>

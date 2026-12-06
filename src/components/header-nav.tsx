@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 const items = [
   { href: "/challenges", label: "Défis" },
   { href: "/tournaments", label: "Tournois" },
+  { href: "/clubs", label: "Clubs" },
   { href: "/aide", label: "Aide" },
 ];
 

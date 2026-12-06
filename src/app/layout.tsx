@@ -215,6 +215,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <nav className="footer-nav" aria-label="Plan du site">
           <Link href="/">Classement ELO</Link>
           <Link href="/tournaments">Tournois</Link>
+          <Link href="/clubs">Clubs</Link>
           <Link href="/aide">Aide</Link>
           <Link href="/classement-elo-tennis">Le classement ELO au tennis</Link>
           <Link href="/equivalence-classement-fft-elo">Équivalence FFT / ELO</Link>

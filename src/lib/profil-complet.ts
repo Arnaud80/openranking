@@ -36,6 +36,8 @@ export function raisonProfilIncomplet(profil: ProfilIdentite): string | null {
  */
 export function doitForcerCompletionProfil(pathname: string): boolean {
   if (pathname === "/system-design") return false;
+  if (pathname === "/clubs" || pathname.startsWith("/clubs/")) return false;
+  if (pathname === "/mentions-legales" || pathname === "/contact") return false;
   if (pathname === "/profile" || pathname.startsWith("/profile/")) return false;
   if (pathname === "/auth" || pathname.startsWith("/auth/")) return false;
   if (pathname === "/api" || pathname.startsWith("/api/")) return false;

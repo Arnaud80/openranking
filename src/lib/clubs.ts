@@ -51,6 +51,7 @@ export async function rechercherClubs(
   const { data, error } = await admin
     .from("clubs")
     .select("id, nom, code_postal, commune")
+    .eq("archived", false)
     .ilike("nom_normalise", motif)
     .order("nom")
     .limit(8);
@@ -75,6 +76,7 @@ export async function chargerClub(clubId: string): Promise<ClubFiche | null> {
     .from("clubs")
     .select("id, nom, code_postal, commune, latitude, longitude")
     .eq("id", clubId)
+    .eq("archived", false)
     .maybeSingle();
   if (error || !data) return null;
   return fiche(data);
@@ -85,7 +87,7 @@ export async function chargerClub(clubId: string): Promise<ClubFiche | null> {
  * normalisé, le même code postal et la même commune. La graphie et le
  * point déjà stockés restent ceux du premier enregistrement.
  */
-export async function assurerClub(saisie: {
+export async function assurerClub(userId: string, saisie: {
   nom: string;
   codePostal: string;
   commune: string;
@@ -104,23 +106,16 @@ export async function assurerClub(saisie: {
   }
   const nomNormalise = cleNomClub(nom);
   const admin = createAdminClient();
-  const { error: insertError } = await admin.from("clubs").upsert(
-    {
-      nom,
-      nom_normalise: nomNormalise,
-      code_postal: codePostal,
-      commune,
-      code_commune: saisie.codeCommune,
-      latitude: saisie.latitude,
-      longitude: saisie.longitude,
-    },
-    { onConflict: "nom_normalise,code_postal,commune", ignoreDuplicates: true }
-  );
-  if (insertError) return { ok: false, erreur: "Impossible d'enregistrer ce club." };
+  const { error: insertError } = await admin.rpc("assurer_club_joueur", {p_auteur:userId,p_fiche:{
+    nom, nom_normalise:nomNormalise, code_postal:codePostal, commune, code_commune:saisie.codeCommune,
+    latitude:saisie.latitude,longitude:saisie.longitude,
+  }});
+  if (insertError) return { ok:false, erreur:insertError.code === "P0001" ? insertError.message : "Impossible d’enregistrer ce club." };
 
   const { data, error } = await admin
     .from("clubs")
     .select("id, nom, code_postal, commune, latitude, longitude")
+    .eq("archived", false)
     .eq("nom_normalise", nomNormalise)
     .eq("code_postal", codePostal)
     .eq("commune", commune)

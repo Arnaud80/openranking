@@ -32,7 +32,10 @@ Espacements : grille de 4 px, avec 8/12/16 entre éléments proches, 24 entre ca
 ## Gabarits et contenu
 
 Une page applicative utilise `.page.page--wide`, `.page-head`, puis des `.card`.
-Les écrans d’authentification gardent leur gabarit étroit `.auth-page`.
+Les écrans d’authentification gardent leur gabarit étroit `.auth-page`, dans
+une enveloppe `.page` ; ne pas dépendre du gabarit de compatibilité implicite.
+Les notices utilisent `.page-notice`, les introductions `.card-intro`, et les
+titres de carte `.card-section-title` / `.card-section-head`.
 Une liste dense utilise `.ranking-card`, `.ranking-head`, `.ranking-cols` et
 `.ranking-row`. Le nom mène au détail ; un pictogramme distinct permet l’édition.
 La pagination conserve filtres et tri ; le filtre s’applique avant pagination.
@@ -44,6 +47,7 @@ Le tri est dans l’en-tête avec ↑/↓ et `aria-sort`, pas dans un sélecteur
 - Action secondaire / Annuler : `.pill.pill--outline`. Un lien navigue, un bouton agit.
 - Édition : SVG sobre, libellé accessible et cible au moins 36 px ; viser 44 px au tactile.
 - Inactif : véritable attribut `disabled`, aspect gris, curseur `not-allowed`.
+- Les boutons hérités `.btn-primary` sont remplacés par ces variantes communes.
 - Attente : `.pill--loading` et `.spinner` UNIQUEMENT pendant l’opération.
   Le curseur d’attente au repos est interdit. Désactiver les doubles soumissions.
 - Succès/erreur : texte explicite et `role=status` / `role=alert` ; ne pas dépendre de la couleur.
@@ -51,6 +55,10 @@ Le tri est dans l’en-tête avec ↑/↓ et `aria-sort`, pas dans un sélecteur
 
 ## Formulaires
 
+Les formulaires empilés utilisent `.form-stack` (espacement et contrôles partagés)
+et éventuellement `.form-stack--compact` (440 px). Les labels séparés conservent
+`htmlFor` / `id`. Utiliser `.form-errors` avec `role=alert` et `.form-success` avec
+`role=status`. Les aides utilisent `.text-note` ; `.form-help` les rapproche du champ.
 Chaque champ a un label visible. Regrouper les champs par intention dans des
 cartes, sans mélange décoratif de styles. Marquer la minorité des champs :
 « obligatoire » si seuls quelques champs le sont, « facultatif » dans un parcours
@@ -60,7 +68,12 @@ reçoit une explication `.field-error`. Contrôle serveur obligatoire.
 
 Les suggestions apparaissent après une pause de frappe, restent utilisables au
 clavier (Tab/Entrée), ont un état de recherche et ne peuvent pas réutiliser une
-réponse devenue obsolète. La sélection de la ville réinitialise rue et code postal.
+réponse devenue obsolète. Dans le classement, le focus reste dans la combobox : flèches pour parcourir,
+Entrée pour choisir, Échap pour fermer, Tab pour sortir. `aria-activedescendant`
+référence l’option active, chaque option indique `aria-selected`, et un statut
+annonce chargement, nombre de résultats et erreurs. Réinitialiser la sélection
+lorsque la saisie ou les résultats changent ; ne pas valider une suggestion obsolète.
+La sélection de la ville réinitialise rue et code postal.
 Les rues sont filtrées par code commune, le code postal découle de la rue choisie.
 Une case WhatsApp utilise le téléphone du club ; elle ne crée pas un second numéro.
 La confirmation de publication conditionne l’activation du bouton d’enregistrement.

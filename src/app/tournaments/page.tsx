@@ -100,7 +100,7 @@ export default async function TournamentsPage(props: {
   const moiSexe = user ? profils.get(user.id)?.sexe ?? null : null;
 
   return (
-    <div className="page page--narrow">
+    <div className="page page--wide">
       <div className="page-head">
         <h1 className="page-title">Tournois</h1>
         <Link href="/tournaments/new" className="pill pill--accent">
@@ -109,8 +109,8 @@ export default async function TournamentsPage(props: {
       </div>
 
       {searchParams.erreur && (
-        <div className="card" style={{ marginBottom: 18 }}>
-          <p className="text-note">{searchParams.erreur}</p>
+        <div className="card page-notice" role="alert">
+          <p className="field-error">{searchParams.erreur}</p>
         </div>
       )}
 
@@ -200,11 +200,11 @@ export default async function TournamentsPage(props: {
                 t.inscriptions_ouvertes &&
                 (user ? (
                   moiIncompatible ? (
-                    <p className="text-note" style={{ paddingTop: 16 }}>
+                    <p className="text-note tournament-action">
                       Réservé aux personnes de sexe {t.mixite === "masculin" ? "masculin" : "féminin"}.
                     </p>
                   ) : (
-                  <form action={rejoindre} className="mt-auto" style={{ paddingTop: 16 }}>
+                  <form action={rejoindre} className="mt-auto tournament-action">
                     <input type="hidden" name="tournament_id" value={t.id} />
                     <button className="cta cta--primary" type="submit">
                       Rejoindre le tournoi
