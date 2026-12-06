@@ -104,7 +104,7 @@ export async function ecrireLieuTournoi(
     if (!pret.club || pret.latitude == null || pret.longitude == null || !pret.codeCommune) {
       return { ok: false, erreur: "Ce club ne peut pas être enregistré." };
     }
-    const assure = await assurerClub({
+    const assure = await assurerClub(organisateurId, {
       nom: pret.club,
       codePostal: pret.codePostal,
       commune: pret.commune,
