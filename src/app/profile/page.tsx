@@ -415,14 +415,14 @@ export default async function ProfilePage(props: {
   if (incomplet && !profil?.is_deleted) {
     const bareme = await getBaremeClassementFederal();
     return (
-      <div>
+      <div className="page">
         <div className="auth-page">
-          <h1>Terminer l&apos;inscription</h1>
+          <h1 className="page-title auth-title">Terminer l&apos;inscription</h1>
           <p className="auth-lead">
             Ces informations sont les mêmes que pour une inscription par email. Elles sont
             nécessaires pour défier, déclarer un match ou rejoindre un tournoi.
           </p>
-          {searchParams.erreur && <p style={{ color: "var(--down)" }}>{searchParams.erreur}</p>}
+          {searchParams.erreur && <p className="field-error" role="alert">{searchParams.erreur}</p>}
           <TerminerInscription
             prenomInitial={profil?.prenom ?? ""}
             nomInitial={profil?.nom ?? ""}
@@ -488,13 +488,13 @@ export default async function ProfilePage(props: {
       </div>
 
       {searchParams.erreur && (
-        <div className="card" style={{ marginBottom: 18 }}>
-          <p className="text-note">{searchParams.erreur}</p>
+        <div className="card page-notice" role="alert">
+          <p className="field-error">{searchParams.erreur}</p>
         </div>
       )}
 
       {suite && suite !== "/profile" && (
-        <div className="card" style={{ marginBottom: 18 }}>
+        <div className="card page-notice">
           <Link href={suite} className="pill pill--primary pill--sm">
             Continuer
           </Link>
@@ -502,7 +502,7 @@ export default async function ProfilePage(props: {
       )}
 
       <div className="main-grid">
-        <div className="stack-col" style={{ gap: 18 }}>
+        <div className="stack-col profile-cards">
           <div className="card">
             <AvatarUploadCard
               userId={user.id}
@@ -563,10 +563,10 @@ export default async function ProfilePage(props: {
           </div>
 
           <div className="card">
-            <h2 className="section-title" style={{ marginBottom: 8 }}>
+            <h2 className="section-title card-section-title">
               Mot de passe
             </h2>
-            <p className="text-note" style={{ margin: "0 0 16px" }}>
+            <p className="text-note card-intro">
               Définissez ou changez le mot de passe de votre compte — utile aussi si vous vous êtes
               inscrit(e) via Google/Facebook/X et souhaitez pouvoir vous connecter avec un mot de
               passe.
@@ -587,34 +587,33 @@ export default async function ProfilePage(props: {
 
         <div className="side-col side-col--sticky">
           <div className="card card--primary">
-            <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+            <div className="profile-identity">
               <Avatar url={profil?.avatar_url} nom={nomComplet} size={56} accent />
               <div>
-                <div style={{ fontWeight: 800, fontSize: 17 }}>{nomComplet}</div>
+                <div className="profile-name">{nomComplet}</div>
               </div>
             </div>
             <div
-              className="eyebrow"
-              style={{ color: "rgba(255,255,255,0.7)", marginTop: 12 }}
+              className="eyebrow profile-rating-label"
             >
               ELO Tennis
             </div>
-            <div style={{ fontSize: 44, fontWeight: 900, lineHeight: 1 }}>
+            <div className="profile-rating">
               {sportProfile ? formatElo(sportProfile.elo_rating) : "non initialisé"}
             </div>
             {profil?.classement_federal && (
-              <div style={{ fontSize: 12.5, color: "rgba(255,255,255,0.75)", marginTop: 4 }}>
-                Classement fédéral : <strong style={{ color: "#fff" }}>{profil.classement_federal}</strong>
+              <div className="profile-federal">
+                Classement fédéral : <strong>{profil.classement_federal}</strong>
               </div>
             )}
           </div>
 
           <div className="card">
-            <div className="card-head-row" style={{ marginBottom: 12 }}>
+            <div className="card-head-row card-section-head">
               <h2 className="section-title section-title--sm">Mes derniers matchs</h2>
               <Link
                 href={`/players/${user.id}`}
-                style={{ fontSize: 13, fontWeight: 600, textDecoration: "none", whiteSpace: "nowrap" }}
+                className="section-link"
               >
                 Historique complet →
               </Link>
@@ -656,7 +655,7 @@ export default async function ProfilePage(props: {
           </div>
 
           <div className="card">
-            <h2 className="section-title section-title--sm" style={{ marginBottom: 12 }}>
+            <h2 className="section-title section-title--sm card-section-head">
               Trophées
             </h2>
             {trophees && trophees.length > 0 ? (
@@ -680,7 +679,7 @@ export default async function ProfilePage(props: {
           </div>
 
           <div className="card">
-            <h2 className="section-title section-title--sm" style={{ marginBottom: 8 }}>
+            <h2 className="section-title section-title--sm card-section-title">
               Notifications
             </h2>
             <NotificationPreferences email={profil?.notifications_email ?? true} push={profil?.notifications_push ?? true} save={modifierNotifications} />
@@ -692,10 +691,10 @@ export default async function ProfilePage(props: {
           </div>
 
           <div className="card card--danger">
-            <h2 className="section-title section-title--sm" style={{ color: "var(--down)", marginBottom: 8 }}>
+            <h2 className="section-title section-title--sm card-section-title text-danger">
               Zone dangereuse
             </h2>
-            <p className="text-note" style={{ margin: "0 0 14px" }}>
+            <p className="text-note card-intro">
               Supprime définitivement votre compte et vos informations personnelles.
             </p>
             <DeleteAccountButton action={supprimerMonCompte} />

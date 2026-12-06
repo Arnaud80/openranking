@@ -83,7 +83,7 @@ export async function ecrireLieuDuJoueur(userId: string, saisie: SaisieLieu): Pr
   let latitude = lieu.latitude;
   let longitude = lieu.longitude;
   if (lieu.ancre === "club" && lieu.club) {
-    const assure = await assurerClub({
+    const assure = await assurerClub(userId, {
       nom: lieu.club,
       codePostal: lieu.codePostal,
       commune: lieu.commune,

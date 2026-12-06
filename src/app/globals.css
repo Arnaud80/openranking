@@ -395,7 +395,7 @@ main > div:not(.page) {
   cursor: pointer;
 }
 .btn-oauth:hover {
-  border-color: var(--text-3);
+  border-color: var(--text-2);
 }
 .btn-oauth:disabled {
   cursor: wait;
@@ -423,7 +423,7 @@ main > div:not(.page) {
   gap: 12px;
   max-width: 420px;
   margin: 1.25rem 0;
-  color: var(--text-3);
+  color: var(--text-2);
   font-size: 13px;
 }
 .auth-sep::before,
@@ -476,7 +476,7 @@ main > div:not(.page) {
   font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--text-3);
+  color: var(--text-2);
 }
 #matchs-a-jouer {
   scroll-margin-top: 84px;
@@ -562,7 +562,7 @@ main > div:not(.page) {
   color: var(--text-2);
 }
 .pill--outline:hover {
-  border-color: var(--text-3);
+  border-color: var(--text-2);
   color: var(--text-2);
 }
 .pill--glass {
@@ -679,27 +679,7 @@ input[autocomplete="postal-code"]:-webkit-autofill {
   color: #fff;
 }
 
-/* Compat pages non refondues */
-.btn-primary {
-  background: var(--primary);
-  color: #fff;
-  border: none;
-  border-radius: 999px;
-  padding: 10px 20px;
-  font-weight: 700;
-  font-size: 13.5px;
-  cursor: pointer;
-}
-.btn-primary:hover {
-  opacity: 0.88;
-}
-.btn-primary:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-.btn-primary:disabled:hover {
-  opacity: 0.55;
-}
+
 
 .form-inline {
   display: contents;
@@ -1036,7 +1016,7 @@ input[autocomplete="postal-code"]:-webkit-autofill {
 .eyebrow--sub {
   font-size: 10.5px;
   letter-spacing: 0.1em;
-  color: var(--text-3);
+  color: var(--text-2);
 }
 
 /* Un défi envoyé n'attend aucune action de notre part : fond neutre, pour ne
@@ -1159,7 +1139,7 @@ input[autocomplete="postal-code"]:-webkit-autofill {
 .filtre-recherche {
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-3);
+  color: var(--text-2);
 }
 .filtre-saisie {
   position: relative;
@@ -1175,7 +1155,7 @@ input[autocomplete="postal-code"]:-webkit-autofill {
   transform: translateY(-50%);
   border: none;
   background: none;
-  color: var(--text-3);
+  color: var(--text-2);
   font-size: 18px;
   line-height: 1;
   cursor: pointer;
@@ -1217,14 +1197,14 @@ input[autocomplete="postal-code"]:-webkit-autofill {
   flex: none;
   font-size: 12px;
   font-weight: 500;
-  color: var(--text-3);
+  color: var(--text-2);
 }
 .filtre-suggestion-vide {
   margin: 0;
   padding: 8px 10px;
   font-size: 13px;
   font-weight: 500;
-  color: var(--text-3);
+  color: var(--text-2);
 }
 @media (max-width: 700px) {
   .filtres-classement .field input,
@@ -1248,7 +1228,7 @@ input[autocomplete="postal-code"]:-webkit-autofill {
 .ranking-pagination-meta {
   margin: 0;
   font-size: 13px;
-  color: var(--text-3);
+  color: var(--text-2);
 }
 .ranking-pagination-links {
   display: flex;
@@ -1257,7 +1237,7 @@ input[autocomplete="postal-code"]:-webkit-autofill {
   gap: 6px;
 }
 .ranking-page-gap {
-  color: var(--text-3);
+  color: var(--text-2);
   padding: 0 2px;
 }
 .ranking-page--off {
@@ -1286,7 +1266,7 @@ input[autocomplete="postal-code"]:-webkit-autofill {
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--text-3);
+  color: var(--text-2);
 }
 .ranking-row {
   border-top: 1px solid var(--row-border);
@@ -1348,7 +1328,7 @@ input[autocomplete="postal-code"]:-webkit-autofill {
 }
 .player-club {
   font-size: 12px;
-  color: var(--text-3);
+  color: var(--text-2);
 }
 
 .elo-cell {
@@ -1368,7 +1348,7 @@ input[autocomplete="postal-code"]:-webkit-autofill {
   color: var(--down);
 }
 .delta-cell--flat {
-  color: var(--text-3);
+  color: var(--text-2);
 }
 .cell-dim {
   font-size: 13px;
@@ -1463,7 +1443,7 @@ input[autocomplete="postal-code"]:-webkit-autofill {
 }
 .cr-name .sub {
   font-weight: 600;
-  color: var(--text-3);
+  color: var(--text-2);
   font-size: 13px;
 }
 .countdown {
@@ -1593,7 +1573,7 @@ input[autocomplete="postal-code"]:-webkit-autofill {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: var(--text-3);
+  color: var(--text-2);
   margin-top: 2px;
 }
 .winrate-stats {
@@ -1680,7 +1660,7 @@ details.counter form {
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--text-3);
+  color: var(--text-2);
   margin-bottom: 8px;
 }
 .pool-rows {
@@ -1700,7 +1680,7 @@ details.counter form {
   white-space: nowrap;
 }
 .pool-row--tbd {
-  color: var(--text-3);
+  color: var(--text-2);
 }
 .pool-row--tbd .when {
   font-weight: 400;
@@ -1719,7 +1699,7 @@ details.counter form {
   border-radius: 18px;
   padding: 28px;
   text-align: center;
-  color: var(--text-3);
+  color: var(--text-2);
   font-size: 14px;
 }
 
@@ -1735,7 +1715,7 @@ details.counter form {
   gap: 12px;
   flex-wrap: wrap;
   font-size: 12.5px;
-  color: var(--text-3);
+  color: var(--text-2);
 }
 .site-footer a {
   font-weight: 700;
@@ -1759,7 +1739,7 @@ details.counter form {
   font-size: 12.5px;
 }
 .footer-nav a {
-  color: var(--text-3);
+  color: var(--text-2);
   text-decoration: none;
 }
 .footer-nav a:hover {
@@ -1965,7 +1945,9 @@ details.counter form {
 }
 .field input,
 .field select,
-.field textarea {
+.field textarea,
+.form-stack > input,
+.form-stack > select {
   font-family: inherit;
   font-size: 14px;
   font-weight: 500;
@@ -1977,8 +1959,11 @@ details.counter form {
 }
 .field input:focus,
 .field select:focus,
-.field textarea:focus {
-  outline: none;
+.field textarea:focus,
+.form-stack > input:focus,
+.form-stack > select:focus {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
   border-color: var(--primary);
 }
 .field textarea {
@@ -2229,7 +2214,7 @@ details.counter form {
 .wizard-step-label {
   font-size: 12.5px;
   font-weight: 700;
-  color: var(--text-3);
+  color: var(--text-2);
 }
 .wizard-step[aria-current="true"] .wizard-step-label {
   color: var(--text);
@@ -2419,7 +2404,7 @@ details.counter form {
   padding: 2px 6px;
 }
 .pool-standings-row--head {
-  color: var(--text-3);
+  color: var(--text-2);
   font-size: 11px;
   font-weight: 800;
   text-transform: uppercase;
@@ -2459,7 +2444,7 @@ details.counter form {
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--text-3);
+  color: var(--text-2);
   text-align: center;
 }
 .bracket-match {
@@ -2472,7 +2457,7 @@ details.counter form {
 .bracket-match--tbd {
   border-style: dashed;
   text-align: center;
-  color: var(--text-3);
+  color: var(--text-2);
 }
 .bracket-player-row {
   display: flex;
@@ -2482,7 +2467,7 @@ details.counter form {
 }
 .bracket-elo {
   font-size: 11px;
-  color: var(--text-3);
+  color: var(--text-2);
   font-feature-settings: "tnum";
   white-space: nowrap;
 }
@@ -2806,3 +2791,181 @@ details.counter form {
 .phone-app .install-actions {
   margin: 4px 0 12px;
 }
+
+/* Annuaire et fiches clubs collaboratives. */
+.club-form fieldset { border: 0; padding: 0; min-width: 0; }
+.club-form .field, .club-signalement .field { display: flex; flex-direction: column; gap: .4rem; margin-block: 1rem; }
+.club-form input:not([type=checkbox]), .club-form select, .club-signalement textarea { width: 100%; padding: .65rem; border: 1px solid var(--card-border); border-radius: 8px; background: var(--card, #fff); color: inherit; font: inherit; }
+.club-form button { margin: .3rem .4rem .3rem 0; }
+.club-champs { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,220px),1fr)); gap: 0 1rem; }
+.club-ligne { display: flex; flex-wrap: wrap; gap: .7rem; align-items: flex-end; }
+.club-ligne .field { flex: 1; min-width: 100px; }
+.club-ligne .field:first-child { flex: 3; min-width: 200px; }
+.club-consentement { display: block; margin-block: 2rem; line-height: 1.6; }
+.club-consentement input { margin-right: .5rem; }
+.club-propositions { list-style: none; padding: 0; }
+.club-propositions button { text-align: left; padding: .7rem; width: 100%; background: var(--card,#fff); color: inherit; border: 1px solid var(--card-border); border-radius: 8px; cursor: pointer; }
+.club-signalement { margin-block: 2rem; }
+.club-signalement textarea { min-height: 130px; }
+
+/* Clubs : même carte, lignes et rythme typographique que le classement. */
+.clubs-directory .page-head { align-items: center; }
+.club-search-bar { display:flex; align-items:flex-end; gap:12px; padding: 8px 24px 24px; flex-wrap:wrap; }
+.club-search-bar .field { flex:1; min-width:200px; display:flex; flex-direction:column; gap:8px; font-size:12px; font-weight:600; color:var(--text-2); }
+.club-search-bar input { width:100%; border:1px solid var(--card-border); border-radius:10px; padding:11px 14px; font:inherit; font-size:14px; background:white; color:var(--text); }
+.club-ranking-cols,.club-ranking-row { grid-template-columns:minmax(220px,2fr) 80px 100px minmax(180px,1.3fr) 40px; gap:16px; }
+.club-identity { display:flex; align-items:center; gap:14px; min-width:0; }
+.club-identity .name { color:var(--text); font-weight:700; font-size:14px; text-decoration:none; }
+.club-identity .name:hover { color:var(--primary); text-decoration:underline; }
+.club-identity .text-note { margin-top:4px; }
+.club-monogram { display:grid; place-items:center; width:40px; height:40px; flex-shrink:0; border-radius:12px; background:var(--primary-soft); color:var(--primary); font-weight:800; font-size:12px; }
+.club-number { font-size:16px; font-variant-numeric:tabular-nums; }
+.club-distance { font-size:13px; font-weight:600; color:var(--text-2); }
+.club-surfaces { display:flex; flex-direction:column; gap:4px; font-size:13px; }
+.club-edit { display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; flex-shrink:0; border:1px solid var(--card-border); border-radius:50%; color:var(--primary); background:white; }
+.club-edit:hover { background:var(--accent); border-color:var(--accent); }
+.club-edit:focus-visible { outline:2px solid var(--primary); outline-offset:3px; }
+.club-mobile-label { display:none; }
+.club-directory-note { margin-top:18px; }
+.club-empty { padding:24px; }
+.club-back { display:inline-block; margin-bottom:24px; font-size:13px; font-weight:600; color:var(--text-2); text-decoration:none; }
+.club-detail-hero { position:relative; padding:32px; border-radius:20px; background:var(--primary); color:white; display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:24px; }
+.club-detail-hero .eyebrow { color:var(--accent); }
+.club-detail-hero .page-title { color:white; margin:10px 0; max-width:750px; }
+.club-address { color:#d5e0d7; font-size:14px; margin:0; }
+.club-detail-hero .club-edit { background:transparent; color:white; border-color:#ffffff50; }
+.club-detail-hero .club-edit:hover { background:var(--accent); color:var(--primary); }
+.club-detail-stats { width:100%; display:flex; flex-wrap:wrap; gap:32px; border-top:1px solid #ffffff25; padding-top:24px; }
+.club-detail-stats>div { display:flex; flex-direction:column; gap:5px; }
+.club-detail-stats strong { font-size:30px; letter-spacing:-.04em; font-weight:800; }
+.club-detail-stats small { font-size:16px; }
+.club-detail-stats span { font-size:12px; color:#d5e0d7; }
+.club-detail-grid { display:grid; grid-template-columns:1.3fr 1fr; gap:24px; margin-top:24px; }
+.club-detail-grid .section-title { margin:8px 0 24px; }
+.club-court { display:flex; align-items:center; gap:16px; padding:20px 0; border-top:1px solid var(--row-border); }
+.club-court h3 { margin:0; font-size:15px; }
+.club-court p { margin:6px 0 0; }
+.club-court>strong { margin-left:auto; font-size:24px; }
+.club-court-icon { font-size:28px; color:var(--primary); background:var(--primary-soft); width:48px; height:48px; display:grid; place-items:center; border-radius:12px; }
+.club-contact-list { margin-top:16px; }
+.club-contact-list a { display:flex; justify-content:space-between; gap:12px; overflow-wrap:anywhere; padding:16px 0; border-bottom:1px solid var(--row-border); color:var(--text); text-decoration:none; font-size:14px; }
+.club-contact-list a:hover { color:var(--primary); }
+.club-detail-footer { margin-top:24px; display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+.club-detail-footer .club-signalement { margin:0; }
+@media(max-width:800px) {
+  .club-ranking-cols,.club-ranking-row { grid-template-columns:minmax(0,1fr) 64px 36px; gap:8px; }
+  .club-ranking-cols { display:flex;justify-content:space-between; }
+  .club-ranking-cols>span:not(:first-child):not(:nth-child(3)) { display:none; }
+  .club-ranking-row { padding:16px; }
+  .club-identity { grid-column:1;grid-row:1; }
+  .club-number { grid-column:2;grid-row:1;font-size:12px; text-align:right; }
+  .club-mobile-label { display:inline; font-size:10px; color:var(--text-2); }
+  .club-row-edit { grid-column:3;grid-row:1; }
+  .club-distance { grid-column:2/4;grid-row:2;text-align:right; }
+  .club-surfaces { grid-column:1;grid-row:2; padding-left:54px; font-size:12px; }
+  .club-surfaces .text-note { font-size:11px; }
+  .club-detail-grid { grid-template-columns:1fr;gap:16px; }
+  .club-detail-hero { padding:24px; }
+  .club-detail-hero .page-title { font-size:28px; }
+  .club-detail-hero>div:first-child { flex:1;min-width:0; }
+  .club-detail-stats { gap:24px; }
+  .club-search-bar { padding-inline:16px; }
+}
+.sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+.clubs-directory .text-muted { color:var(--text-2); }
+
+/* Filtres de l'annuaire et éditeur de fiche. */
+.club-search-bar--advanced .field { min-width:140px; }
+.club-search-bar--advanced .club-filter-search { flex:2;min-width:220px; }
+.club-search-bar select { width:100%;border:1px solid var(--card-border);border-radius:10px;padding:11px 12px;font:inherit;font-size:14px;background:white;color:var(--text); }
+.club-search-bar select:disabled { background:var(--bg);color:var(--text-3);cursor:not-allowed; }
+.club-filter-help { flex-basis:100%;margin:0; }
+.club-editor-page .page-title { max-width:900px; }
+.club-form .club-editor-grid { display:grid;grid-template-columns:1fr 1fr;gap:24px; }
+.club-editor-identity,.club-editor-save { grid-column:1/-1; }
+.club-editor-contacts { grid-column:2;grid-row:2; }
+.club-editor-terrains { grid-column:1;grid-row:2; }
+.club-editor-grid .section-title { margin:8px 0 20px; }
+.club-editor-grid .field { font-size:13px;font-weight:600;color:var(--text-2); }
+.club-editor-grid .field small { margin-left:6px;font-weight:400; }
+.club-editor-identity .field { max-width:680px; }
+.club-editor-contacts .club-champs { display:flex;flex-direction:column; }
+.club-editor-grid .field input,.club-editor-grid .field select { padding:12px 14px;border-radius:10px;font-size:14px;color:var(--text);font-weight:400; }
+.club-editor-grid .field input:focus,.club-editor-grid .field select:focus { outline:2px solid var(--primary);outline-offset:2px; }
+.club-editor-grid .club-ligne { padding:16px;border:1px solid var(--card-border);border-radius:12px;background:var(--bg);margin-bottom:16px; }
+.club-editor-grid .club-ligne .field { margin:0; }
+.club-editor-grid .club-ligne .field:first-child { flex-basis:100%; }
+.club-editor-grid .club-ligne button { font-size:12px; }
+.club-editor-save .club-consentement { margin:0 0 20px;max-width:800px;font-size:13px;color:var(--text-2); }
+.club-editor-save .club-consentement input { accent-color:var(--primary); }
+.club-editor-error { padding:16px 20px;background:#fff0ee;border-radius:12px; }
+@media(max-width:800px) {
+  .club-form .club-editor-grid { grid-template-columns:1fr;gap:16px; }
+  .club-editor-identity,.club-editor-contacts,.club-editor-terrains,.club-editor-save { grid-column:1;grid-row:auto; }
+  .club-editor-terrains { order:2; }.club-editor-contacts { order:3; }.club-editor-save { order:4; }
+}
+
+/* Contrats d'interaction partagés — voir docs/design-system.md. */
+.pill:disabled,.cta:disabled,.ds-disabled { background:var(--card-border);color:var(--text-3);cursor:not-allowed;filter:none;opacity:1; }
+.pill:disabled:hover,.cta:disabled:hover { filter:none;color:var(--text-3); }
+.ds-cancel { display:inline-flex;align-items:center;justify-content:center;min-height:40px;margin-left:10px; }
+.ds-check { display:flex;align-items:center;gap:10px;font-size:13px;font-weight:600; }
+.ds-check input { accent-color:var(--primary);width:18px;height:18px; }
+.club-location-fields { display:grid;grid-template-columns:1fr 1fr 160px;gap:20px;align-items:start; }
+.column-sort { color:inherit;text-decoration:none;display:inline-flex;align-items:center;gap:8px;min-height:32px; }
+.column-sort:hover { color:var(--primary); }
+.column-sort span { font-size:16px; }
+[aria-sort="ascending"] .column-sort,[aria-sort="descending"] .column-sort { color:var(--primary); }
+@media(max-width:800px){
+ .club-location-fields { grid-template-columns:1fr;gap:0; }
+}
+@media(prefers-reduced-motion:reduce){ .page,.spinner { animation:none; } }
+
+/* Page de référence : composants réels, présentation réservée à la documentation. */
+.ds-page>section { margin-top:48px;scroll-margin-top:90px; }
+.ds-nav { display:flex;flex-wrap:wrap;gap:12px 24px;padding-bottom:20px;border-bottom:1px solid var(--card-border); }
+.ds-nav a { font-size:13px;font-weight:700; }
+.ds-palette { display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:16px;margin:24px 0; }
+.ds-palette>div { display:flex;flex-direction:column;gap:8px;font-size:13px; }
+.ds-swatch { height:80px;border-radius:12px;border:1px solid var(--card-border); }
+.ds-swatch--primary { background:var(--primary); }.ds-swatch--accent { background:var(--accent); }.ds-swatch--bg { background:var(--bg); }.ds-swatch--primary-soft { background:var(--primary-soft); }.ds-swatch--text { background:var(--text); }.ds-swatch--text-2 { background:var(--text-2); }
+.ds-reference-grid { display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:24px; }
+.ds-form-example { margin:24px 0; }
+.ds-examples>.pill { margin-top:20px; }
+.ds-action-row { display:flex;gap:12px;flex-wrap:wrap; }
+.ds-rules { padding-left:20px;line-height:1.8; }
+.ds-demo-row { grid-template-columns:2fr 1fr 1fr;gap:12px; }
+.ds-page code { font-size:12px;overflow-wrap:anywhere; }
+@media(max-width:700px){.ds-reference-grid {grid-template-columns:1fr;}.ds-demo-row {grid-template-columns:1.5fr 1fr 1fr;}}
+
+/* Formulaires et sections partagés — design system. */
+.form-stack { display:flex;flex-direction:column;gap:12px;min-width:0; }
+.form-stack--compact { max-width:440px; }
+.form-stack > label { font-size:13px;font-weight:700;color:var(--text-2); }
+.form-stack > input,.form-stack > select { width:100%;min-width:0; }
+.form-stack > .text-note { margin:0; }
+.form-stack > .form-help { margin-top:-6px; }
+.form-errors { color:var(--down);margin:0;padding-left:20px;font-size:13px;line-height:1.5; }
+.form-success { color:var(--up);font-size:13px;line-height:1.5; }
+.auth-title { margin-bottom:24px; }
+.auth-followup { margin-top:16px;font-size:14px; }
+.page-notice { margin-bottom:24px; }
+.page-notice p { margin:0; }
+.card-section-title { margin-bottom:8px; }
+.card-section-head { margin-bottom:16px; }
+.card-intro { margin:0 0 16px; }
+.section-link { font-size:13px;font-weight:600;text-decoration:none; }
+.section-link:hover { text-decoration:underline; }
+.text-danger { color:var(--down); }
+.profile-cards { gap:24px; }
+.profile-identity { display:flex;align-items:center;gap:16px; }
+.profile-name { font-weight:800;font-size:17px;overflow-wrap:anywhere; }
+.profile-rating-label { color:var(--primary-soft);margin-top:16px; }
+.profile-rating { font-size:44px;font-weight:900;line-height:1; }
+.profile-federal { font-size:13px;color:var(--primary-soft);margin-top:8px; }
+.profile-federal strong { color:white; }
+.tournament-action { padding-top:16px; }
+.filtre-suggestion[aria-selected="true"] { background:var(--primary-soft);outline:2px solid var(--primary);outline-offset:-2px; }
+.filtre-statut { margin:0; }
+.pill--loading:disabled,.cta.pill--loading:disabled { cursor:wait; }
+@media (max-width:700px) { .form-stack > input,.form-stack > select { font-size:16px; } }

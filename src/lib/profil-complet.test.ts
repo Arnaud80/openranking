@@ -33,6 +33,12 @@ describe("doitForcerCompletionProfil", () => {
     expect(doitForcerCompletionProfil("/compte-supprime")).toBe(false);
   });
 
+  it("autorise la contribution aux clubs sans imposer genre et lieu de jeu",()=>{
+    expect(doitForcerCompletionProfil("/clubs")).toBe(false);
+    expect(doitForcerCompletionProfil("/clubs/nouveau")).toBe(false);
+    expect(doitForcerCompletionProfil("/clubs/id/modifier")).toBe(false);
+    expect(doitForcerCompletionProfil("/clubs-autre")).toBe(true);
+  });
   it("renvoie le reste du site vers la complétion", () => {
     expect(doitForcerCompletionProfil("/")).toBe(true);
     expect(doitForcerCompletionProfil("/classement")).toBe(true);

@@ -1,3 +1,4 @@
+import { entretenirFichesClubs } from "@/lib/club-maintenance";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { runMatchInviteReminderBatch } from "@/lib/match-invite-reminders";
 import { autoRefuseExpiredChallenges } from "@/lib/challenges";
@@ -80,6 +81,7 @@ export async function runAllBatches(dryRun = false) {
     string,
     () => Promise<number | Record<string, number | string>>
   ][] = [
+    ["fichesClubs", () => entretenirFichesClubs(dryRun)],
     ["defisExpires", () => autoRefuseExpiredChallenges(supabase, dryRun)],
     ["scoresRelanceOuValidation", () => runScoreValidationBatch(supabase, dryRun)],
     ["matchsNonJoues", () => runMatchNonJoueBatch(supabase, dryRun)],

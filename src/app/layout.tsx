@@ -14,6 +14,7 @@ import { InstallerApplication } from "@/components/installer-application";
 import { MemoriserMethodeAuth } from "@/components/derniere-methode-auth";
 import { MesureAudience } from "@/components/mesure-audience";
 import { methodeDepuisIdentites } from "@/lib/methode-auth";
+import { designSystemLocal } from "@/lib/design-system-access";
 import packageJson from "../../package.json";
 import "./globals.css";
 
@@ -214,6 +215,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <nav className="footer-nav" aria-label="Plan du site">
           <Link href="/">Classement ELO</Link>
           <Link href="/tournaments">Tournois</Link>
+          <Link href="/clubs">Clubs</Link>
           <Link href="/aide">Aide</Link>
           <Link href="/classement-elo-tennis">Le classement ELO au tennis</Link>
           <Link href="/equivalence-classement-fft-elo">Équivalence FFT / ELO</Link>
@@ -228,6 +230,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               ☕ Payer un café
             </a>
             <Link href="/mentions-legales">Mentions légales</Link>
+            {user && designSystemLocal() && <Link href="/system-design">System Design</Link>}
           </span>
         </footer>
       </body>
