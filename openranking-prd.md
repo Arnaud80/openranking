@@ -520,3 +520,6 @@ confirme explicitement le nouveau rattachement.
 La recherche rapproche également TC / T.C. / Tennis Club. Le passage à l'ajout
 reprend le nom recherché dès le premier clic et conserve les corrections du
 brouillon pendant les allers-retours.
+Une ville reconnue dans la recherche suffit à proposer ses clubs en complément,
+même si le nom du club comporte une faute. Les correspondances complètes restent
+prioritaires ; le nom de la commune est reconnu entre limites de mots.

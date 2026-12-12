@@ -606,3 +606,7 @@ Le snapshot inclut cette migration. Test SQL transactionnel local :
 La migration complémentaire `20261212103000_recherche_clubs_alias.sql` rend la
 recherche insensible aux variantes TC / T.C. / Tennis Club, sans renommer ni
 fusionner les clubs. Le passage à l'ajout reprend le nom recherché en un clic.
+La migration `20261212110000_recherche_clubs_repli_ville.sql` ajoute un repli sur
+la ville entière reconnue dans la saisie : une faute dans le nom du club ne
+supprime pas les propositions de cette ville. Les correspondances complètes
+restent prioritaires.

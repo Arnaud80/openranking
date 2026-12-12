@@ -2284,3 +2284,7 @@ attend une confirmation explicite, sans écriture au blur. Tests SQL locaux :
 Recherche #265 : `cle_recherche_club` rapproche TC / T.C. / Tennis Club uniquement
 pour la recherche ; ne pas l'utiliser comme clé d'identité ou fusionner les fiches
 sur cette base. Migration complémentaire `20261212103000_recherche_clubs_alias.sql`.
+Le repli ville de `rechercher_clubs_lieu` reconnaît la commune entière dans la
+saisie, entre limites de mots, et classe ses résultats après les correspondances
+complètes. Migration `20261212110000_recherche_clubs_repli_ville.sql`, intégrée
+au snapshot. Pas d'assimilation d'une syllabe à une ville ni de fusion de clubs.

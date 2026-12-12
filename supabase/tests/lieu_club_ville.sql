@@ -33,6 +33,20 @@ begin
     or not exists(select 1 from public.rechercher_clubs_lieu('Marseille265 tennis club QA Alias') where nom='TC QA Alias Marseille265') then
     raise exception 'Échec : alias TC / Tennis Club ou ordre des mots';
   end if;
+  insert into public.clubs(nom,nom_normalise,commune,code_commune,code_postal,latitude,longitude)
+  values('TC QA Prioritaire','tc qa prioritaire','Marseille','13055',null,43.29,5.37),
+    ('TC QA Eu','tc qa eu','Eu','76255',null,50.04,1.42),
+    ('TC QA Saint-Pierre','tc qa saint-pierre','Saint-Pierre','97416',null,-21.34,55.47);
+  if not exists(select 1 from public.rechercher_clubs_lieu('Tenni Club Marseille') where nom='TC QA Alias Marseille265') then
+    raise exception 'Échec : faute dans le nom masquant la ville reconnue';
+  end if;
+  if (select nom from public.rechercher_clubs_lieu('TC QA Prioritaire Marseille') limit 1) <> 'TC QA Prioritaire' then
+    raise exception 'Échec : repli ville avant une correspondance complète';
+  end if;
+  if exists(select 1 from public.rechercher_clubs_lieu('tenni club bleu') where nom='TC QA Eu')
+    or exists(select 1 from public.rechercher_clubs_lieu('tenni club saint') where nom='TC QA Saint-Pierre') then
+    raise exception 'Échec : faux positif sur une partie de commune';
+  end if;
   -- Compléter la fiche garde son identité ; la réutilisation ne réécrit pas le point précis.
   update public.clubs set code_postal='75002',latitude=48.86,longitude=2.36 where id=c;
   c2 := public.assurer_club_joueur(a,fiche);
