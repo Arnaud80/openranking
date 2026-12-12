@@ -1,3 +1,4 @@
+import { chercherVillesLieu } from "@/lib/communes-geo";
 import { NotificationPreferences } from "@/components/notification-preferences";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
@@ -363,6 +364,11 @@ async function terminerInscription(saisie: SaisieInscription): Promise<
   redirect(cheminInterneSur(saisie.suite));
 }
 
+async function rechercherVillesProfil(texte: string) {
+  "use server";
+  return chercherVillesLieu(texte);
+}
+
 async function rechercherClubsProfil(texte: string) {
   "use server";
   const supabase = (await createClient());
@@ -434,6 +440,7 @@ export default async function ProfilePage(props: {
             classementOptions={optionsClassementFederal(bareme)}
             suite={suite && suite !== "/profile" ? suite : null}
             rechercher={rechercherClubsProfil}
+            rechercherVilles={rechercherVillesProfil}
             resoudre={preparerLieuCompletion}
             terminer={terminerInscription}
           />
@@ -527,7 +534,6 @@ export default async function ProfilePage(props: {
             <LieuJeuCard
               initial={
                 (profil?.ancre_geo === "club" || profil?.ancre_geo === "domicile") &&
-                profil.code_postal &&
                 profil.commune
                   ? {
                       ancre: profil.ancre_geo,
@@ -537,8 +543,10 @@ export default async function ProfilePage(props: {
                     }
                   : null
               }
+              resoudre={preparerLieuCompletion}
               enregistrer={enregistrerLieu}
               rechercher={rechercherClubsProfil}
+              rechercherVilles={rechercherVillesProfil}
             />
           </div>
 

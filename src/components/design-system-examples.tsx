@@ -1,5 +1,6 @@
 "use client";
-import {useState} from "react";
+import {useCallback,useState} from "react";
+import { RechercheLieu, type ResultatOptions } from "./recherche-lieu";
 export function DesignSystemExamples(){
  const [confirme,setConfirme]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
  return <div className="ds-examples"><div className="ds-action-row"><button className="pill pill--accent" type="button" onClick={()=>setMessage("Action principale sélectionnée.")}>Action principale</button><button className="pill pill--outline" type="button" onClick={()=>setMessage("Action annulée.")}>Annuler</button><button className="pill pill--accent" disabled>Indisponible</button></div>
@@ -7,4 +8,24 @@ export function DesignSystemExamples(){
  <label className="ds-check"><input type="checkbox" checked={confirme} onChange={e=>setConfirme(e.target.checked)}/> Je confirme l’action de démonstration</label>
  <button className={`pill pill--accent${busy?" pill--loading":""}`} disabled={!confirme||busy} onClick={async()=>{setBusy(true);setMessage("");await new Promise(r=>setTimeout(r,700));setBusy(false);setMessage("Démonstration enregistrée. Aucune donnée envoyée.");}}>{busy&&<span className="spinner" aria-hidden="true"/>}{busy?"Enregistrement…":"Enregistrer"}</button>
  <p role="status" className="text-note">{message||"Cochez la case pour activer le bouton."}</p><p className="field-error">Exemple d’erreur : vérifiez la valeur saisie.</p></div>;
+}
+
+
+export function DesignSystemLieuExamples() {
+  const [texte, setTexte] = useState("");
+  const [etat, setEtat] = useState("normal");
+  const [choix, setChoix] = useState("");
+  const rechercher = useCallback(async (q: string): Promise<ResultatOptions<string>> => {
+    await new Promise(r => setTimeout(r, etat === "attente" ? 2500 : 150));
+    if (etat === "erreur") return { ok: false, erreur: "La recherche est indisponible. Réessayez." };
+    if (etat === "vide") return { ok: true, options: [] };
+    const villes = ["Saint-Maur-des-Fossés", "Saint-Maur"];
+    return { ok: true, options: villes.filter(v => v.toLowerCase().startsWith(q.toLowerCase())).map((v, i) => ({ id: String(i), libelle: v, detail: i ? "Indre (36)" : "Val-de-Marne (94)", valeur: v })) };
+  }, [etat]);
+  return <div className="stack-col">
+    <label className="field"><span>État de démonstration</span><select value={etat} onChange={e => { setEtat(e.target.value); setChoix(""); }}>
+      <option value="normal">Repos et suggestions</option><option value="attente">Chargement</option><option value="vide">Aucun résultat</option><option value="erreur">Erreur et réessai</option><option value="inactif">Désactivé</option>
+    </select></label>
+    {choix ? <div className="lieu-resume lieu-resume--choix"><p role="status">Ville choisie : {choix}</p><button className="pill pill--outline" onClick={() => setChoix("")}>Modifier</button></div> : <fieldset className="lieu-groupe" disabled={etat === "inactif"}><RechercheLieu label="Ville du club" aide="Exemple : Saint-Maur. Aucune donnée envoyée." valeur={texte} onChange={setTexte} rechercher={rechercher} choisir={setChoix} actif={etat !== "inactif"}/></fieldset>}
+  </div>;
 }

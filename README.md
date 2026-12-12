@@ -586,3 +586,27 @@ L’éditeur club suggère la ville dès deux caractères, puis les rues de la c
 sélectionnée ; le code postal vient de la rue choisie. La sélection est revérifiée
 côté serveur. WhatsApp utilise le téléphone du club si la case est cochée.
 L’annuaire se trie par les flèches des colonnes Nom et Distance, dans les deux sens.
+
+### Choix du club à l'inscription et dans le profil — #265
+
+La recherche accepte le nom du club ou sa ville, sans tenir compte des accents.
+La liste de suggestions partagée est utilisable au clavier et au tactile. Un
+club absent s'ajoute avec son nom et une ville sélectionnée : le serveur relit
+les coordonnées de la commune et détermine le code postal s'il est unique.
+Sinon, le CP reste inconnu jusqu'à la complétion de l'adresse dans la fiche du
+club. Les distances restent approximatives à la commune ; une fiche précise
+existante conserve son identité et ses coordonnées lors d'un rattachement.
+
+La migration `20261212093000_lieu_club_ville.sql` rend le CP des clubs nullable,
+protège les ajouts concurrents de doublons et ajoute les lectures service-role
+de suggestions. Les anciennes métadonnées d'inscription restent acceptées.
+Le snapshot inclut cette migration. Test SQL transactionnel local :
+`supabase/tests/lieu_club_ville.sql` (annulation des données en fin de test).
+
+La migration complémentaire `20261212103000_recherche_clubs_alias.sql` rend la
+recherche insensible aux variantes TC / T.C. / Tennis Club, sans renommer ni
+fusionner les clubs. Le passage à l'ajout reprend le nom recherché en un clic.
+La migration `20261212110000_recherche_clubs_repli_ville.sql` ajoute un repli sur
+la ville entière reconnue dans la saisie : une faute dans le nom du club ne
+supprime pas les propositions de cette ville. Les correspondances complètes
+restent prioritaires.

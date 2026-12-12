@@ -190,7 +190,7 @@ export function LieuTournoiChamps({
   if (value) {
     const principal = value.ancre === "club" ? value.nom : value.commune;
     const detail =
-      value.ancre === "club" ? `${value.commune} (${value.codePostal})` : `Code postal ${value.codePostal}`;
+      value.ancre === "club" ? `${value.commune}${value.codePostal ? ` (${value.codePostal})` : ""}` : `Code postal ${value.codePostal}`;
     return (
       <div className="lieu-resume">
         <span>{value.ancre === "club" ? "Club de rattachement" : "Ville de rattachement"}</span>
@@ -286,7 +286,7 @@ export function LieuTournoiChamps({
                     {club.nom}
                     <span className="text-note">
                       {" "}
-                      · {club.commune} ({club.codePostal})
+                      · {club.commune}{club.codePostal ? ` (${club.codePostal})` : ""}
                     </span>
                   </span>
                 </button>

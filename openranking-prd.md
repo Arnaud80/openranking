@@ -505,3 +505,21 @@ d’issues dédiées avec visualisation avant/après (audit initial : #264). La 
 avant la rue ; suggestions par préfixe et code postal automatique. WhatsApp devient
 une case utilisant le téléphone du club. Enregistrer reste gris jusqu’à confirmation.
 Les colonnes Club/Distance portent les flèches de tri ascendant/descendant.
+
+### Choix du club simplifié — issue 265, livraison 1.9.0
+
+À l'inscription (email ou finalisation après OAuth) et dans le profil, rechercher
+un club par nom ou ville. La liste intégrée au formulaire présente nom puis
+commune/département, avec navigation clavier et cibles adaptées au mobile.
+Un club absent peut être ajouté avec son nom et une ville sélectionnée, sans
+connaître son code postal. Le CP n'est déterminé que s'il est unique ; l'adresse
+exacte peut être complétée dans la fiche plus tard. Le centre de la commune
+permet les distances approximatives dès l'ajout. Les fiches existantes précises
+conservent leurs coordonnées, et les homonymes ne sont pas fusionnés. Le profil
+confirme explicitement le nouveau rattachement.
+La recherche rapproche également TC / T.C. / Tennis Club. Le passage à l'ajout
+reprend le nom recherché dès le premier clic et conserve les corrections du
+brouillon pendant les allers-retours.
+Une ville reconnue dans la recherche suffit à proposer ses clubs en complément,
+même si le nom du club comporte une faute. Les correspondances complètes restent
+prioritaires ; le nom de la commune est reconnu entre limites de mots.
