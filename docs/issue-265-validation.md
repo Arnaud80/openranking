@@ -86,3 +86,14 @@ réservée à la recherche pour TC / T.C. / Tennis Club. Les mots peuvent être 
 dans un ordre différent ; le nom public et la clé d'identité ne changent pas.
 Les variantes et la conservation des recherches en nom complet sont couvertes
 par `supabase/tests/lieu_club_ville.sql`. TypeScript et lint passent.
+
+## Faute dans le nom et ville reconnue
+
+La migration `20261212110000_recherche_clubs_repli_ville.sql` complète les
+correspondances de nom par un repli sur la commune présente dans la recherche.
+« Tenni Club Marseille » propose donc les clubs de Marseille, même si « Tenni »
+ne correspond pas au nom. Les correspondances de tous les mots restent devant
+les simples correspondances de ville ; la limite de suggestions est conservée.
+Le nom entier de la commune doit apparaître entre limites de mots : « Eu » ne
+correspond pas à « bleu », et « Saint » seul ne désigne pas tous les Saint-*.
+Ces cas et le classement sont couverts par le test SQL transactionnel.
