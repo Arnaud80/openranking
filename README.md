@@ -36,7 +36,7 @@ Un premier démarrage télécharge les images Docker et charge le schéma et 18 
 Aucune donnée personnelle de la production ou de l'ancienne préprod n'est copiée.
 
 ```bash
-npm run preprod:check       # API publique, RLS, inscription et connexion réelles en local
+npm run preprod:check       # API locale, RLS, inscription, connexion et renouvellement des cookies SSR
 npm run preprod:stop        # arrêt, données conservées dans Docker
 npm run preprod:start       # reprise
 # Efface seulement la base LOCALE et recharge les données de démonstration :
