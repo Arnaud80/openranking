@@ -60,3 +60,15 @@ mettre les dépendances à jour dans cette fonctionnalité. Node corrigé a ét�
 utilisé depuis un répertoire temporaire, sans modifier l’installation système.
 La production et ses migrations n’ont pas été touchées. La migration de cette
 livraison devra accompagner sa future promotion en production.
+
+## Compléter une fiche créée avec sa ville seulement
+
+L’éditeur reçoit aussi la commune canonique du club, même en l’absence d’adresse
+précise. La ville est préremplie et le champ Rue est immédiatement disponible.
+Une adresse complète existante garde la priorité pour l’initialisation. Changer
+la ville continue de réinitialiser rue et code postal.
+
+Vérifié dans Chrome à 390 px avec un club QA Marseille sans adresse ni CP :
+ville préremplie après ouverture et rechargement, rue active, recherche de rue
+bornée au code 13055, puis réinitialisation de la rue au changement de ville.
+TypeScript et lint passent. Le compte QA a été anonymisé/banni et son club archivé.

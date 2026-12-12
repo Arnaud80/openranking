@@ -7,7 +7,7 @@ import { rechercherAdressesAction, rechercherVillesClubAction, doublonsClubActio
 import { INFORMATIONS_CLUB_VIDES, SURFACES_CLUB, type InformationsClub, type AdresseClub } from "@/lib/club-fiche";
 
 type Ville = {code:string;nom:string;codesPostaux:string[]};
-type Props = { id?: string; revision?: number; nom?: string; adresse?: AdresseClub | null; informations?: InformationsClub };
+type Props = { id?: string; revision?: number; nom?: string; villeInitiale?: Ville | null; adresse?: AdresseClub | null; informations?: InformationsClub };
 export function ClubForm(props: Props) {
   const router = useRouter();
   const [nom, setNom] = useState(props.nom ?? "");
@@ -22,8 +22,8 @@ export function ClubForm(props: Props) {
   const [erreur, setErreur] = useState("");
   const champ = (key: keyof InformationsClub, value: string) => setInfos(i => ({...i,[key]:value}));
   const liens = [["site","Site du club"],["reservation","Réservation des terrains"],["email","Email public du club"],["telephone","Téléphone public du club"],["facebook","Page Facebook"],["instagram","Page Instagram"]] as const;
-  const [ville,setVille]=useState<Ville|null>(props.adresse?{code:props.adresse.codeCommune,nom:props.adresse.commune,codesPostaux:[props.adresse.codePostal]}:null);
-  const [texteVille,setTexteVille]=useState(props.adresse?.commune ?? "");
+  const [ville,setVille]=useState<Ville|null>(props.adresse?{code:props.adresse.codeCommune,nom:props.adresse.commune,codesPostaux:[props.adresse.codePostal]}:props.villeInitiale ?? null);
+  const [texteVille,setTexteVille]=useState(props.adresse?.commune ?? props.villeInitiale?.nom ?? "");
   const [villes,setVilles]=useState<Ville[]>([]);
   const [rechercheVille,setRechercheVille]=useState(false),[rechercheRue,setRechercheRue]=useState(false);
   useEffect(()=>{
