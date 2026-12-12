@@ -2969,3 +2969,28 @@ details.counter form {
 .filtre-statut { margin:0; }
 .pill--loading:disabled,.cta.pill--loading:disabled { cursor:wait; }
 @media (max-width:700px) { .form-stack > input,.form-stack > select { font-size:16px; } }
+
+/* Suggestions de lieu — variante commune inscription/profil (issue 265). */
+.lieu-groupe { border:0;padding:0;margin:0;min-width:0; }
+.choix-lieu [hidden],.club-lieu-champs [hidden] { display:none; }
+.choix-lieu .pill,.lieu-resume--choix .pill,.lieu-retour,.lieu-ajout { min-height:44px;min-width:44px; }
+.recherche-lieu { min-width:0; }
+.recherche-lieu .field { margin-bottom:8px; }
+.recherche-lieu .recherche-lieu-saisie { width:100%;min-width:0;min-height:48px;font:inherit;font-size:16px;color:var(--text);background:#fff;border:1.5px solid var(--card-border);border-radius:10px;padding:12px; }
+.recherche-lieu .recherche-lieu-saisie:focus { outline:2px solid var(--primary);outline-offset:2px;border-color:var(--primary); }
+.choix-lieu .text-note { font-weight:400; }
+.recherche-lieu-aide { margin:8px 0 12px; }
+.recherche-lieu-liste { margin:12px 0;border:1px solid var(--card-border);border-radius:10px;padding:4px;background:#fff; }
+.recherche-lieu-option { min-height:64px;padding:12px;border-radius:8px;display:flex;flex-direction:column;justify-content:center;gap:4px;cursor:pointer;overflow-wrap:anywhere; }
+.recherche-lieu-option + .recherche-lieu-option { border-top:1px solid var(--row-border); }
+.recherche-lieu-option:hover { background:var(--primary-soft); }
+.recherche-lieu-option[aria-selected="true"] { background:var(--primary-soft);outline:2px solid var(--primary);outline-offset:-2px; }
+.recherche-lieu-nom { color:var(--text);font-size:15px;font-weight:600;line-height:1.4; }
+.recherche-lieu-option .text-note { margin:0; }
+.lieu-ajout { margin-top:12px; }
+.lieu-retour { align-self:flex-start; }
+.lieu-resume--choix { padding:16px;border:1px solid var(--card-border);border-radius:12px;background:var(--primary-soft); }
+.lieu-resume--choix p:first-child { margin-top:0; }
+.lieu-resume--choix .lieu-resume-nom { color:var(--text);font-size:20px;overflow-wrap:anywhere; }
+.lieu-resume--choix:focus { outline:2px solid var(--primary);outline-offset:2px; }
+@media(max-width:700px) { .choix-lieu .field input,.choix-lieu .field select { font-size:16px;min-height:48px; } }

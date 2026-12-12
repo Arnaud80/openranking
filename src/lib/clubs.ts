@@ -9,7 +9,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import {
   cleNomClub,
   coordonneesEnFrance,
-  motifRechercheClub,
+  normaliserRechercheClub,
   normaliserCodePostal,
   normaliserNomClub,
   type ClubConnu,
@@ -26,7 +26,8 @@ export type ClubFiche = ClubConnu & {
 type LigneClub = {
   id: string;
   nom: string;
-  code_postal: string;
+  code_postal: string | null;
+  code_commune?: string | null;
   commune: string;
   latitude: number;
   longitude: number;
@@ -37,35 +38,26 @@ function fiche(row: LigneClub): ClubFiche | null {
   const nom = normaliserNomClub(row.nom);
   const codePostal = normaliserCodePostal(row.code_postal);
   const commune = row.commune?.trim();
-  if (!nom || !codePostal || !commune) return null;
-  return { id: row.id, nom, commune, codePostal, latitude: row.latitude, longitude: row.longitude };
+  if (!nom || (row.code_postal !== null && !codePostal) || !commune) return null;
+  return { id: row.id, nom, commune, codePostal, codeCommune: row.code_commune, latitude: row.latitude, longitude: row.longitude };
 }
 
-export async function rechercherClubs(
-  texte: string
-): Promise<{ ok: true; clubs: ClubConnu[] } | { ok: false; erreur: string }> {
-  const motif = motifRechercheClub(texte);
-  if (!motif) return { ok: false, erreur: "Indiquez au moins deux lettres du nom du club." };
+export type ResultatRechercheClubs = { ok: true; clubs: ClubConnu[]; plus?: boolean } | { ok: false; erreur: string };
 
-  const admin = createAdminClient();
-  const { data, error } = await admin
-    .from("clubs")
-    .select("id, nom, code_postal, commune")
-    .eq("archived", false)
-    .ilike("nom_normalise", motif)
-    .order("nom")
-    .limit(8);
+export async function rechercherClubs(texte: string): Promise<ResultatRechercheClubs> {
+  const q = typeof texte === "string" ? normaliserRechercheClub(texte) : null;
+  if (!q) return { ok: false, erreur: "Indiquez au moins deux lettres du nom du club ou de la ville." };
+  const { data, error } = await createAdminClient().rpc("rechercher_clubs_lieu", { p_texte: q });
   if (error) return { ok: false, erreur: "La recherche de clubs a échoué. Réessayez." };
-
   const clubs: ClubConnu[] = [];
   for (const row of data ?? []) {
     const nom = normaliserNomClub(row.nom);
     const code = normaliserCodePostal(row.code_postal);
     const commune = typeof row.commune === "string" ? row.commune.trim() : "";
-    if (!nom || !code || !commune) continue;
-    clubs.push({ id: row.id, nom, commune, codePostal: code });
+    if (!nom || (row.code_postal !== null && !code) || !commune) continue;
+    clubs.push({ id: row.id, nom, commune, codePostal: code, codeCommune: row.code_commune, rue: row.rue });
   }
-  return { ok: true, clubs };
+  return { ok: true, clubs: clubs.slice(0, 5), plus: clubs.length > 5 };
 }
 
 /** Relit la fiche. Les coordonnées ne viennent jamais du navigateur. */
@@ -74,7 +66,7 @@ export async function chargerClub(clubId: string): Promise<ClubFiche | null> {
   const admin = createAdminClient();
   const { data, error } = await admin
     .from("clubs")
-    .select("id, nom, code_postal, commune, latitude, longitude")
+    .select("id, nom, code_postal, commune, code_commune, latitude, longitude")
     .eq("id", clubId)
     .eq("archived", false)
     .maybeSingle();
@@ -84,12 +76,12 @@ export async function chargerClub(clubId: string): Promise<ClubFiche | null> {
 
 /**
  * Insère le club, ou retrouve la fiche déjà créée pour le même nom
- * normalisé, le même code postal et la même commune. La graphie et le
+ * normalisé et la même commune, quel que soit le code postal connu. La graphie et le
  * point déjà stockés restent ceux du premier enregistrement.
  */
 export async function assurerClub(userId: string, saisie: {
   nom: string;
-  codePostal: string;
+  codePostal: string | null;
   commune: string;
   codeCommune: string;
   latitude: number;
@@ -98,7 +90,7 @@ export async function assurerClub(userId: string, saisie: {
   const nom = normaliserNomClub(saisie.nom);
   const codePostal = normaliserCodePostal(saisie.codePostal);
   const commune = saisie.commune.trim();
-  if (!nom || !codePostal || !commune) {
+  if (!nom || (saisie.codePostal !== null && !codePostal) || !commune) {
     return { ok: false, erreur: "Ce club ne peut pas être enregistré." };
   }
   if (!coordonneesEnFrance(saisie.latitude, saisie.longitude)) {
@@ -106,7 +98,7 @@ export async function assurerClub(userId: string, saisie: {
   }
   const nomNormalise = cleNomClub(nom);
   const admin = createAdminClient();
-  const { error: insertError } = await admin.rpc("assurer_club_joueur", {p_auteur:userId,p_fiche:{
+  const { data: clubId, error: insertError } = await admin.rpc("assurer_club_joueur", {p_auteur:userId,p_fiche:{
     nom, nom_normalise:nomNormalise, code_postal:codePostal, commune, code_commune:saisie.codeCommune,
     latitude:saisie.latitude,longitude:saisie.longitude,
   }});
@@ -114,11 +106,9 @@ export async function assurerClub(userId: string, saisie: {
 
   const { data, error } = await admin
     .from("clubs")
-    .select("id, nom, code_postal, commune, latitude, longitude")
+    .select("id, nom, code_postal, commune, code_commune, latitude, longitude")
     .eq("archived", false)
-    .eq("nom_normalise", nomNormalise)
-    .eq("code_postal", codePostal)
-    .eq("commune", commune)
+    .eq("id", clubId)
     .maybeSingle();
   if (error || !data) return { ok: false, erreur: "Impossible d'enregistrer ce club." };
   const club = fiche(data);

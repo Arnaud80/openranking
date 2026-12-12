@@ -471,7 +471,7 @@ export function TournamentWizard({
                       ancre: lieu.ancre,
                       club: lieu.ancre === "club" ? lieu.nom : null,
                       commune: lieu.commune,
-                    })} (${lieu.codePostal})`
+                    })}${lieu.codePostal ? ` (${lieu.codePostal})` : ""}`
                   : "—"}
               </strong>
             </div>

@@ -22,8 +22,8 @@ export function coordonneesEnFrance(latitude: number, longitude: number): boolea
   return latitude >= -25 && latitude <= 52 && longitude >= -65 && longitude <= 56;
 }
 
-export function normaliserCodePostal(valeur: string): string | null {
-  const v = valeur.trim();
+export function normaliserCodePostal(valeur: string | null | undefined): string | null {
+  const v = valeur?.trim() ?? "";
   return /^[0-9]{5}$/.test(v) ? v : null;
 }
 
@@ -87,7 +87,9 @@ export type ClubConnu = {
   id: string;
   nom: string;
   commune: string;
-  codePostal: string;
+  codePostal: string | null;
+  codeCommune?: string | null;
+  rue?: string | null;
 };
 
 /** Code INSEE commune, y compris la Corse (2A, 2B). */
