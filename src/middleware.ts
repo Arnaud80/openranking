@@ -11,28 +11,31 @@ import { cheminInterneSur } from "@/lib/safe-redirect";
  * qu'un rafraîchissement est tenté).
  */
 export async function middleware(request: NextRequest) {
-  let response = NextResponse.next({ request });
+  const entetes = new Headers();
   const cookiesPosees: { name: string; value: string; options: CookieOptions }[] = [];
+
+  function avecSession(response: NextResponse) {
+    for (const { name, value, options } of cookiesPosees) {
+      response.cookies.set(name, value, options);
+    }
+    entetes.forEach((value, key) => response.headers.set(key, value));
+    return response;
+  }
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
       cookies: {
-        get(name: string) {
-          return request.cookies.get(name)?.value;
-        },
-        set(name: string, value: string, options: CookieOptions) {
-          cookiesPosees.push({ name, value, options });
-          request.cookies.set({ name, value, ...options });
-          response = NextResponse.next({ request });
-          response.cookies.set({ name, value, ...options });
-        },
-        remove(name: string, options: CookieOptions) {
-          cookiesPosees.push({ name, value: "", options });
-          request.cookies.set({ name, value: "", ...options });
-          response = NextResponse.next({ request });
-          response.cookies.set({ name, value: "", ...options });
+        getAll: () => request.cookies.getAll(),
+        setAll(cookies, headers) {
+          for (const cookie of cookies) {
+            if (cookie.options.maxAge === 0) request.cookies.delete(cookie.name);
+            else request.cookies.set(cookie.name, cookie.value);
+            cookiesPosees.push(cookie);
+          }
+          // Supabase transmet les directives de cache uniquement au premier lot.
+          for (const [key, value] of Object.entries(headers)) entetes.set(key, value);
         },
       },
     }
@@ -56,11 +59,7 @@ export async function middleware(request: NextRequest) {
         url.pathname = "/profile";
         url.search = "";
         if (dest !== "/" && dest !== "/profile") url.searchParams.set("next", dest);
-        const redirection = NextResponse.redirect(url);
-        for (const cookie of cookiesPosees) {
-          redirection.cookies.set({ name: cookie.name, value: cookie.value, ...cookie.options });
-        }
-        return redirection;
+        return avecSession(NextResponse.redirect(url));
       }
     }
   } catch {
@@ -73,14 +72,16 @@ export async function middleware(request: NextRequest) {
     // manuellement. On efface les cookies d'auth Supabase pour repartir sur
     // une session propre au prochain chargement, plutôt que de laisser
     // planter la requête.
+    const response = avecSession(NextResponse.next({ request }));
     for (const cookie of request.cookies.getAll()) {
       if (cookie.name.startsWith("sb-")) {
         response.cookies.delete(cookie.name);
       }
     }
+    return response;
   }
 
-  return response;
+  return avecSession(NextResponse.next({ request }));
 }
 
 export const config = {

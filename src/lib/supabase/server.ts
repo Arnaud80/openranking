@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { cache } from "react";
 import type { User } from "@supabase/supabase-js";
 
-export async function createClient() {
+export async function createClient(responseHeaders?: Headers) {
   const cookieStore = await cookies();
 
   return createServerClient(
@@ -11,14 +11,12 @@ export async function createClient() {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
       cookies: {
-        get(name: string) {
-          return cookieStore.get(name)?.value;
-        },
-        set(name: string, value: string, options) {
-          cookieStore.set({ name, value, ...options });
-        },
-        remove(name: string, options) {
-          cookieStore.set({ name, value: "", ...options });
+        getAll: () => cookieStore.getAll(),
+        setAll(cookies, headers) {
+          for (const [key, value] of Object.entries(headers)) responseHeaders?.set(key, value);
+          for (const { name, value, options } of cookies) {
+            cookieStore.set(name, value, options);
+          }
         },
       },
     }
