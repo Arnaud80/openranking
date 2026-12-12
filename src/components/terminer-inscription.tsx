@@ -5,6 +5,7 @@ import { ChoixLieu } from "@/components/choix-lieu";
 import { normaliserNomPersonne } from "@/lib/format";
 import type { CommuneTrouvee, SaisieCodePostal, SaisieLieu } from "@/lib/geocodage";
 import type { ResultatSaisieLieu } from "@/lib/lieu-joueur";
+import type { ResultatVilles } from "@/lib/communes-geo";
 import type { ClubConnu } from "@/lib/geo";
 
 type Sexe = "F" | "M";
@@ -38,6 +39,7 @@ export function TerminerInscription({
   classementOptions,
   suite,
   rechercher,
+  rechercherVilles,
   resoudre,
   terminer,
 }: {
@@ -49,6 +51,7 @@ export function TerminerInscription({
   classementOptions: { value: string; label: string }[];
   suite: string | null;
   rechercher: (texte: string) => Promise<{ ok: true; clubs: ClubConnu[] } | { ok: false; erreur: string }>;
+  rechercherVilles: (q: string) => Promise<ResultatVilles>;
   resoudre: (saisie: SaisieCodePostal) => Promise<ResultatSaisieLieu>;
   terminer: (saisie: SaisieInscription) => Promise<Resultat>;
 }) {
@@ -158,6 +161,7 @@ export function TerminerInscription({
         <span>Lieu de jeu</span>
         <ChoixLieu
           rechercher={rechercher}
+          rechercherVilles={rechercherVilles}
           communes={communes}
           onChange={setLieu}
           onCodePostalModifie={() => setCommunes([])}

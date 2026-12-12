@@ -14,6 +14,7 @@ import { metadonneesLieu } from "@/lib/lieu-inscription";
 import type { BaremeClassementFederal } from "@/lib/federal-ranking";
 import type { CommuneTrouvee, SaisieLieu } from "@/lib/geocodage";
 import type { ResultatSaisieLieu } from "@/lib/lieu-joueur";
+import type { ResultatVilles } from "@/lib/communes-geo";
 import type { ClubConnu } from "@/lib/geo";
 
 function traduireErreurSupabase(message: string): string {
@@ -31,6 +32,7 @@ export function SignupForm({
   next = "/",
   facebookArriveBientot,
   rechercherClubs,
+  rechercherVilles,
   preparerLieu,
 }: {
   bareme: BaremeClassementFederal[];
@@ -40,6 +42,7 @@ export function SignupForm({
   rechercherClubs: (
     texte: string
   ) => Promise<{ ok: true; clubs: ClubConnu[] } | { ok: false; erreur: string }>;
+  rechercherVilles: (q: string) => Promise<ResultatVilles>;
   preparerLieu: (saisie: SaisieLieu) => Promise<ResultatSaisieLieu>;
 }) {
   const supabase = createClient();
@@ -226,6 +229,7 @@ export function SignupForm({
           <span>Lieu de jeu</span>
           <ChoixLieu
             rechercher={rechercherClubs}
+            rechercherVilles={rechercherVilles}
             communes={communes}
             onChange={setLieu}
             onCodePostalModifie={() => setCommunes([])}
@@ -293,7 +297,7 @@ export function SignupForm({
 
         <button className={`cta cta--accent${loading ? " pill--loading" : ""}`} type="submit" disabled={loading} aria-busy={loading}>
           {loading && <span className="spinner" aria-hidden="true" />}
-          {loading ? "Création en cours…" : "Créer mon compte"}
+          {loading ? "Création en cours…" : "Créer un compte"}
         </button>
       </form>
       <p className="auth-followup">

@@ -131,6 +131,7 @@ async function verifierLieuTournoi(saisie: {
   if (!lu.ok) return lu;
   const resolu = await resoudreSaisieLieuTournoi(lu.saisie);
   if (!resolu.ok) return resolu;
+  if (!resolu.pret.codePostal) return { ok: false as const, erreur: "Sélectionnez un club dans la liste." };
   return {
     ok: true as const,
     lieu: {

@@ -8,13 +8,13 @@
 import { revalidatePath } from "next/cache";
 import { assurerClub, chargerClub } from "@/lib/clubs";
 import { resoudreLieu, type CommuneTrouvee, type SaisieLieu } from "@/lib/geocodage";
-import type { AncreGeo } from "@/lib/geo";
+import { cleNomClub, type AncreGeo } from "@/lib/geo";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export type LieuEnregistre = {
   ancre: AncreGeo;
   club: string | null;
-  codePostal: string;
+  codePostal: string | null;
   commune: string;
 };
 
@@ -28,7 +28,7 @@ export type ResultatSaisieLieu =
 
 /** Contrôle le lieu sans l'écrire. Sert avant `signUp()`, quand il n'y a pas encore de compte. */
 export async function verifierSaisieLieu(saisie: SaisieLieu): Promise<ResultatSaisieLieu> {
-  if (saisie.ancre === null) return { ok: false, erreur: "Indiquez votre club ou votre ville." };
+  if (!saisie || typeof saisie !== "object" || (saisie.ancre !== "club" && saisie.ancre !== "domicile")) return { ok: false, erreur: "Indiquez votre club ou votre ville." };
   if (saisie.ancre === "club" && "clubId" in saisie) {
     const club = await chargerClub(saisie.clubId);
     if (!club) return { ok: false, erreur: "Ce club n'est plus dans la liste." };
@@ -36,6 +36,13 @@ export async function verifierSaisieLieu(saisie: SaisieLieu): Promise<ResultatSa
   }
   const resolu = await resoudreLieu(saisie);
   if (!resolu.ok) return resolu;
+  if (resolu.lieu.ancre === "club" && resolu.lieu.club) {
+    const { data, error } = await createAdminClient().rpc("verifier_club_lieu", {
+      p_nom: cleNomClub(resolu.lieu.club), p_code: resolu.lieu.codeCommune, p_commune: resolu.lieu.commune,
+    });
+    if (error) return { ok: false, erreur: "La vérification du club est indisponible. Réessayez." };
+    if (data) return { ok: false, erreur: data as string };
+  }
   return {
     ok: true,
     commune: resolu.lieu.commune,
@@ -44,7 +51,7 @@ export async function verifierSaisieLieu(saisie: SaisieLieu): Promise<ResultatSa
 }
 
 export async function ecrireLieuDuJoueur(userId: string, saisie: SaisieLieu): Promise<ResultatLieuJoueur> {
-  if (saisie.ancre === null) {
+  if (!saisie || typeof saisie !== "object" || (saisie.ancre !== "club" && saisie.ancre !== "domicile")) {
     return { ok: false, erreur: "Le club ou la ville est obligatoire." };
   }
 

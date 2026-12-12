@@ -56,8 +56,8 @@ export function lieuDepuisMetadonnees(meta: object | null | undefined): Exclude<
     if (clubId) return { ancre: "club", clubId };
     const nom = texte(brut.lieu_nom);
     const codePostal = texte(brut.lieu_code_postal);
-    if (!nom || !codePostal) return null;
     const codeCommune = texte(brut.lieu_code_commune);
+    if (!nom || (!codePostal && !codeCommune)) return null;
     return { ancre: "club", nom, codePostal, ...(codeCommune ? { codeCommune } : {}) };
   }
   if (ancre === "domicile") {

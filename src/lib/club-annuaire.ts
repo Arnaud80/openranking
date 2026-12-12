@@ -2,7 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { UUID_CLUB, type AdresseClub, type InformationsClub } from "@/lib/club-fiche";
 
 export type FicheClubPublique = {
-  id: string; nom: string; commune: string; code_postal: string; adresse: AdresseClub | null;
+  id: string; nom: string; commune: string; code_postal: string | null; adresse: AdresseClub | null;
   informations: InformationsClub; updated_at: string; updated_by: string | null; revision: number;
   edition_suspendue: boolean; latitude:number; longitude:number;
 };

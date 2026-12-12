@@ -15,7 +15,7 @@ export type LieuTournoiPret = {
   ancre: "club" | "commune";
   clubId: string | null;
   club: string | null;
-  codePostal: string;
+  codePostal: string | null;
   commune: string;
   codeCommune: string | null;
   latitude: number | null;

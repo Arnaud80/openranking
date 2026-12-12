@@ -1,3 +1,4 @@
+import { chercherVillesLieu } from "@/lib/communes-geo";
 import { SignupForm } from "@/components/signup-form";
 import { rechercherClubs } from "@/lib/clubs";
 import { getBaremeClassementFederal } from "@/lib/federal-ranking";
@@ -9,6 +10,11 @@ import { cheminInterneSur } from "@/lib/safe-redirect";
 async function rechercherClubsInscription(texte: string) {
   "use server";
   return rechercherClubs(texte);
+}
+
+async function rechercherVillesInscription(texte: string) {
+  "use server";
+  return chercherVillesLieu(texte);
 }
 
 async function preparerLieuInscription(saisie: SaisieLieu) {
@@ -33,6 +39,7 @@ export default async function SignupPage(props: { searchParams: Promise<{ next?:
       next={next}
       facebookArriveBientot={IS_INDEXABLE}
       rechercherClubs={rechercherClubsInscription}
+      rechercherVilles={rechercherVillesInscription}
       preparerLieu={preparerLieuInscription}
     />
   );
