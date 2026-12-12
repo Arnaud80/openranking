@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Vérifie la vraie API locale : lecture publique, inscription, confirmation et session.
 import { createClient } from '@supabase/supabase-js';
+import { createServerClient } from '@supabase/ssr';
 import { randomBytes } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { verifierCibleLocale } from './local-target.mjs';
@@ -36,7 +37,7 @@ try {
   assert.equal(data.session, null, 'La confirmation email doit rester obligatoire.');
   const { error: confirmationError } = await admin.auth.admin.updateUserById(id, { email_confirm: true });
   assert.ifError(confirmationError);
-  const { error: loginError } = await client.auth.signInWithPassword({ email, password });
+  const { data: login, error: loginError } = await client.auth.signInWithPassword({ email, password });
   assert.ifError(loginError);
   const { data: own, error: ownError } = await client.from('users').select('prenom,nom,sexe').eq('id', id).single();
   assert.ifError(ownError);
@@ -44,6 +45,36 @@ try {
   const { data: sport, error: sportError } = await client.from('sport_profiles').select('elo_rating').eq('user_id', id).single();
   assert.ifError(sportError);
   assert.equal(sport.elo_rating, 1100);
+  // Rejouer le format de session base64url existant sur trois requêtes SSR.
+  const key = `sb-${new URL(url).hostname.split('.')[0]}-auth-token`;
+  const encoded = 'base64-' + Buffer.from(JSON.stringify(login.session)).toString('base64url');
+  const jar = new Map([[`${key}.0`, encoded.slice(0, 1000)], [`${key}.1`, encoded.slice(1000)]]);
+  function requeteSSR() {
+    return createServerClient(url, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
+      cookieOptions: { name: key },
+      cookies: {
+        getAll: () => Array.from(jar, ([name, value]) => ({ name, value })),
+        setAll(cookies, headers) {
+          for (const { name, value, options } of cookies) {
+            if (options.maxAge === 0) jar.delete(name);
+            else jar.set(name, value);
+          }
+          assert.match(headers['Cache-Control'], /no-store/);
+        },
+      },
+    });
+  }
+  const renouvellement = await requeteSSR().auth.refreshSession();
+  assert.ifError(renouvellement.error);
+  assert.equal(renouvellement.data.user?.id, id);
+  const suivante = requeteSSR();
+  const identité = await suivante.auth.getUser();
+  assert.ifError(identité.error);
+  assert.equal(identité.data.user?.id, id);
+  assert.ifError((await suivante.auth.signOut()).error);
+  assert.equal(jar.size, 0);
+  assert.equal((await requeteSSR().auth.getUser()).data.user, null);
+  console.log('OK : cookies SSR fragmentés, renouvellement, relecture et déconnexion.');
   console.log('OK : 18 joueurs de démonstration, lecture publique/RLS, inscription, confirmation, connexion, profil et ELO initial.');
 } finally {
   await client.auth.signOut();

@@ -1,3 +1,5 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
 /** Durée par défaut de conservation des tournois sans match joué.
  * Les campagnes joueur utilisent leur propre calendrier dans reminder-schedule.ts.
  * Le critère ci-dessous concerne les tournois vides ; le classement exige un match validé.
@@ -19,15 +21,7 @@ export function matchCompteCommeJoue(statut: string, scorePropose: string | null
   );
 }
 
-type ClientReglage = {
-  from: (table: string) => {
-    select: (colonnes: string) => {
-      eq: (colonne: string, valeur: string) => {
-        maybeSingle: () => PromiseLike<{ data: { valeur: unknown } | null }>;
-      };
-    };
-  };
-};
+type ClientReglage = Pick<SupabaseClient, "from">;
 
 /** Lit `delai_sans_match_mois`. Un réglage absent ou illisible retombe sur
  * le défaut, pour que l’email de suppression de tournoi décrive la même durée que le filtre SQL. */

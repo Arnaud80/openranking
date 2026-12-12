@@ -2,7 +2,6 @@
 
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import type { Provider } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { cheminInterneSur } from "@/lib/safe-redirect";
 import { BadgeDerniereMethode, useDerniereMethode } from "@/components/derniere-methode-auth";
@@ -31,11 +30,6 @@ const libelles = {
 function lireNext(): string {
   if (typeof window === "undefined") return "/";
   return cheminInterneSur(new URLSearchParams(window.location.search).get("next"));
-}
-
-/** supabase-js 2.45 type encore `twitter` (OAuth 1.0a). GoTrue attend `x`. */
-function providerSupabase(id: FournisseurOAuth): Provider {
-  return id as Provider;
 }
 
 function LogoGoogle() {
@@ -116,7 +110,7 @@ export function AuthOAuth({
     setEnCours(provider);
     try {
       await supabase.auth.signInWithOAuth({
-        provider: providerSupabase(provider),
+        provider,
         options: {
           redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(lireNext())}`,
         },

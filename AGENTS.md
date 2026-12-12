@@ -341,8 +341,7 @@ Login, signup and that completion screen share `.auth-page` (440px, centered).
 
 **Login page shows Google, Facebook and X**: the `providers` array in
 `src/components/auth-oauth.tsx` decides which buttons exist. Facebook and X were both hidden
-2026-07-19; Facebook came back 2026-08-03; X came back 2026-10-24 (OAuth 2.0, provider id `x` —
-supabase-js 2.45 still types the legacy `twitter` id, the string sent to GoTrue is `x`).
+2026-07-19; Facebook came back 2026-08-03; X came back 2026-10-24 (OAuth 2.0, provider id `x`, supported directly by supabase-js).
 `handleLogin` and `/auth/callback` are shared. Both `/login` and `/signup` render this component,
 Google, then Facebook, then X. Labels follow Google's branding for two separate pages: « Se connecter
 avec Google » on `/login`, « S'inscrire avec Google » on `/signup` (same pattern for Facebook and X).
@@ -1970,8 +1969,9 @@ peut être fabriqué par le client : il faudrait le réécrire *systématiquemen
 compris pour un visiteur anonyme, sous peine d'usurpation d'identité dans le bandeau. Le gain
 (l'affichage d'un nom et d'un avatar) ne justifie pas ce risque sur le chemin critique
 d'authentification — d'autant que ce fichier a déjà causé un incident de production (cf. plus bas).
-`getClaims()`, qui validerait le JWT localement sans appel réseau, n'existe pas dans
-`@supabase/supabase-js@2.45.0` : à reconsidérer lors d'une future montée de version, isolément.
+La mise à jour des clients Supabase conserve `getUser()`. Évaluer `getClaims()` séparément.
+Le middleware propage tous les fragments de session et les en-têtes de cache fournis par
+`setAll`, y compris sur une redirection. Le callback OAuth interdit aussi la mise en cache.
 
 **Page de contact `/contact`** (ajoutée 2026-09-06) : formulaire public à 4 types — « Signaler un
 bug » et « Feedback » (joueurs connectés uniquement ; sélectionnés sans session, une carte
