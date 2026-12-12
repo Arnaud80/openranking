@@ -1,15 +1,16 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useId } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { rechercherAdressesAction, rechercherVillesClubAction, doublonsClubAction, enregistrerClubAction } from "@/app/clubs/actions";
 import { INFORMATIONS_CLUB_VIDES, SURFACES_CLUB, type InformationsClub, type AdresseClub } from "@/lib/club-fiche";
 
 type Ville = {code:string;nom:string;codesPostaux:string[]};
-type Props = { id?: string; revision?: number; nom?: string; adresse?: AdresseClub | null; informations?: InformationsClub };
+type Props = { id?: string; revision?: number; nom?: string; villeInitiale?: Ville | null; adresse?: AdresseClub | null; informations?: InformationsClub };
 export function ClubForm(props: Props) {
   const router = useRouter();
+  const lieuId = useId();
   const [nom, setNom] = useState(props.nom ?? "");
   const [infos, setInfos] = useState<InformationsClub>({ ...INFORMATIONS_CLUB_VIDES, ...props.informations, bureau: [], whatsappDisponible: props.informations?.whatsappDisponible ?? !!props.informations?.whatsapp });
   const [adresse, setAdresse] = useState(props.adresse ?? null);
@@ -20,26 +21,28 @@ export function ClubForm(props: Props) {
   const [consentement, setConsentement] = useState(false);
   const [busy, setBusy] = useState("");
   const [erreur, setErreur] = useState("");
+  const [erreurVille, setErreurVille] = useState("");
+  const [erreurRue, setErreurRue] = useState("");
   const champ = (key: keyof InformationsClub, value: string) => setInfos(i => ({...i,[key]:value}));
   const liens = [["site","Site du club"],["reservation","Réservation des terrains"],["email","Email public du club"],["telephone","Téléphone public du club"],["facebook","Page Facebook"],["instagram","Page Instagram"]] as const;
-  const [ville,setVille]=useState<Ville|null>(props.adresse?{code:props.adresse.codeCommune,nom:props.adresse.commune,codesPostaux:[props.adresse.codePostal]}:null);
-  const [texteVille,setTexteVille]=useState(props.adresse?.commune ?? "");
+  const [ville,setVille]=useState<Ville|null>(props.adresse?{code:props.adresse.codeCommune,nom:props.adresse.commune,codesPostaux:[props.adresse.codePostal]}:props.villeInitiale ?? null);
+  const [texteVille,setTexteVille]=useState(props.adresse?.commune ?? props.villeInitiale?.nom ?? "");
   const [villes,setVilles]=useState<Ville[]>([]);
   const [rechercheVille,setRechercheVille]=useState(false),[rechercheRue,setRechercheRue]=useState(false);
   useEffect(()=>{
     if(ville||texteVille.trim().length<2)return;
     let actif=true;const timer=setTimeout(async()=>{
-      setRechercheVille(true);
-      try{const r=await rechercherVillesClubAction(texteVille);if(actif){setVilles(r.villes);if(r.erreur)setErreur(r.erreur);}}
-      catch{if(actif)setErreur("La recherche de villes a échoué.");}finally{if(actif)setRechercheVille(false);}
+      setRechercheVille(true);setErreurVille("");
+      try{const r=await rechercherVillesClubAction(texteVille);if(actif){setVilles(r.villes);setErreurVille(r.erreur ?? "");}}
+      catch{if(actif)setErreurVille("La recherche de villes a échoué.");}finally{if(actif)setRechercheVille(false);}
     },300);return()=>{actif=false;clearTimeout(timer);};
   },[texteVille,ville]);
   useEffect(()=>{
     if(!ville||adresse||rechercheAdresse.trim().length<2)return;
     let actif=true;const timer=setTimeout(async()=>{
-      setRechercheRue(true);
-      try{const r=await rechercherAdressesAction(rechercheAdresse,ville.code);if(actif){setAdresses(r.adresses);if(r.erreur)setErreur(r.erreur);}}
-      catch{if(actif)setErreur("La recherche de rues a échoué.");}finally{if(actif)setRechercheRue(false);}
+      setRechercheRue(true);setErreurRue("");
+      try{const r=await rechercherAdressesAction(rechercheAdresse,ville.code);if(actif){setAdresses(r.adresses);setErreurRue(r.erreur ?? "");}}
+      catch{if(actif)setErreurRue("La recherche de rues a échoué.");}finally{if(actif)setRechercheRue(false);}
     },300);return()=>{actif=false;clearTimeout(timer);};
   },[rechercheAdresse,ville,adresse]);
   async function verifierDoublons() {
@@ -69,14 +72,16 @@ export function ClubForm(props: Props) {
         {doublonsVerifies && <div role="status">{doublons.length ? <><p>Vérifiez qu’il ne s’agit pas de l’un de ces clubs :</p><ul>{doublons.map(c=><li key={c.id}><Link href={`/clubs/${c.id}`}>{c.nom} — {c.commune}</Link></li>)}</ul><p>Si votre club est différent, poursuivez la création.</p></> : <p>Aucun club similaire trouvé.</p>}</div>}
       </div>}
       <div className="club-location-fields">
-        <div><label className="field"><span>Ville <small className="text-note">obligatoire</small></span><input required autoComplete="off" value={texteVille} placeholder="Commencez à saisir une ville" maxLength={100} onChange={e=>{setTexteVille(e.target.value);setVille(null);setVilles([]);setAdresse(null);setRechercheAdresse("");setAdresses([]);setRechercheVille(false);setRechercheRue(false);}}/></label>
+        <div><label className="field"><span>Ville <small className="text-note">obligatoire</small></span><input required autoComplete="off" value={texteVille} aria-describedby={erreurVille ? `${lieuId}-ville-erreur` : undefined} placeholder="Commencez à saisir une ville" maxLength={100} onChange={e=>{setErreur("");setErreurVille("");setErreurRue("");setTexteVille(e.target.value);setVille(null);setVilles([]);setAdresse(null);setRechercheAdresse("");setAdresses([]);setRechercheVille(false);setRechercheRue(false);}}/></label>
+        {erreurVille && <p id={`${lieuId}-ville-erreur`} role="alert" className="field-error">{erreurVille}</p>}
         {rechercheVille && <p role="status" className="statut-chargement"><span className="spinner"/>Recherche des villes…</p>}
-        {!!villes.length && <ul className="club-propositions" aria-label="Villes proposées">{villes.map(v=><li key={v.code}><button type="button" onClick={()=>{setVille(v);setTexteVille(v.nom);setVilles([]);setRechercheVille(false);}}>{v.nom} <span className="text-note">{v.codesPostaux.join(", ")}</span></button></li>)}</ul>}
-        {!ville&&!rechercheVille&&texteVille.length>=2&&!villes.length&&<p className="text-note">Sélectionnez une ville dans les propositions.</p>}</div>
-        <div><label className="field"><span>Rue <small className="text-note">obligatoire</small></span><input required disabled={!ville} autoComplete="off" maxLength={200} value={rechercheAdresse} placeholder={ville?"Commencez à saisir le nom de la rue":"Choisissez d’abord une ville"} onChange={e=>{setRechercheAdresse(e.target.value);setAdresse(null);setAdresses([]);setRechercheRue(false);}}/></label>
+        {!!villes.length && <ul className="club-propositions" aria-label="Villes proposées">{villes.map(v=><li key={v.code}><button type="button" onClick={()=>{setErreur("");setErreurVille("");setErreurRue("");setVille(v);setTexteVille(v.nom);setVilles([]);setRechercheVille(false);}}>{v.nom} <span className="text-note">{v.codesPostaux.join(", ")}</span></button></li>)}</ul>}
+        {!ville&&!rechercheVille&&!erreurVille&&texteVille.length>=2&&!villes.length&&<p className="text-note">Sélectionnez une ville dans les propositions.</p>}</div>
+        <div><label className="field"><span>Rue <small className="text-note">obligatoire</small></span><input required disabled={!ville} autoComplete="off" maxLength={200} value={rechercheAdresse} aria-describedby={erreurRue ? `${lieuId}-rue-erreur` : undefined} placeholder={ville?"Commencez à saisir le nom de la rue":"Choisissez d’abord une ville"} onChange={e=>{setErreur("");setErreurRue("");setRechercheAdresse(e.target.value);setAdresse(null);setAdresses([]);setRechercheRue(false);}}/></label>
+        {erreurRue && <p id={`${lieuId}-rue-erreur`} role="alert" className="field-error">{erreurRue}</p>}
         {rechercheRue && <p role="status" className="statut-chargement"><span className="spinner"/>Recherche des rues…</p>}
-        {!!adresses.length && <ul className="club-propositions" aria-label="Rues proposées">{adresses.map(a=><li key={a.id}><button type="button" onClick={()=>{setAdresse(a);setRechercheAdresse(a.rue);setAdresses([]);setRechercheRue(false);}}>{a.rue} <span className="text-note">{a.codePostal}</span></button></li>)}</ul>}
-        {ville&&!adresse&&!rechercheRue&&rechercheAdresse.length>=2&&!adresses.length&&<p className="text-note">Sélectionnez une rue de {ville.nom} dans les propositions.</p>}</div>
+        {!!adresses.length && <ul className="club-propositions" aria-label="Rues proposées">{adresses.map(a=><li key={a.id}><button type="button" onClick={()=>{setErreur("");setErreurRue("");setAdresse(a);setRechercheAdresse(a.rue);setAdresses([]);setRechercheRue(false);}}>{a.rue} <span className="text-note">{a.codePostal}</span></button></li>)}</ul>}
+        {ville&&!adresse&&!rechercheRue&&!erreurRue&&rechercheAdresse.length>=2&&!adresses.length&&<p className="text-note">Sélectionnez une rue de {ville.nom} dans les propositions.</p>}</div>
         <label className="field">Code postal<input value={adresse?.codePostal ?? ""} readOnly placeholder="Automatique" aria-label="Code postal déterminé automatiquement"/></label>
       </div>
       </section>

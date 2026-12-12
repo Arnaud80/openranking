@@ -12,7 +12,7 @@ const lire=cache(lireFicheClub);
 export async function generateMetadata({params}:{params:Promise<{id:string}>}) {
   const {id}=await params, club=await lire(id);
   if(!club) return {title:"Club introuvable",robots:{index:false,follow:false}};
-  return {...canonique(`/clubs/${id}`),title:`${club.nom} — Tennis à ${club.commune}`,description:`${club.nom} à ${club.commune} (${club.code_postal}) : adresse, terrains, contacts et réservation.`};
+  return {...canonique(`/clubs/${id}`),title:`${club.nom} — Tennis à ${club.commune}`,description:`${club.nom} à ${club.commune} ${club.code_postal ? `(${club.code_postal})` : ""} : adresse, terrains, contacts et réservation.`};
 }
 export default async function ClubPage({params}:{params:Promise<{id:string}>}) {
   const {id}=await params, c=await lire(id);if(!c)notFound();
@@ -26,7 +26,7 @@ export default async function ClubPage({params}:{params:Promise<{id:string}>}) {
   return <article className="page page--wide club-detail">
     <Link href="/clubs" className="club-back">← Tous les clubs</Link>
     <header className="club-detail-hero">
-      <div><div className="eyebrow">Club de tennis · {c.commune}</div><h1 className="page-title">{c.nom}</h1><p className="club-address">{c.adresse?.label ?? `${c.code_postal} ${c.commune}`}</p></div>
+      <div><div className="eyebrow">Club de tennis · {c.commune}</div><h1 className="page-title">{c.nom}</h1><p className="club-address">{c.adresse?.label ?? [c.code_postal,c.commune].filter(Boolean).join(" ")}</p></div>
       {!c.edition_suspendue && <ClubEditLink id={id} nom={c.nom}/>}
       <div className="club-detail-stats"><div><strong>{stats.joueurs}</strong><span>joueurs Openranking</span></div><div><strong>{i.terrains.length?total:"—"}</strong><span>terrains</span></div><div><strong>{i.terrains.length?couverts:"—"}</strong><span>couverts</span></div>{stats.distance!==null && <div><strong>{stats.distance===0?"< 1":stats.distance} <small>km</small></strong><span>de votre lieu de jeu</span></div>}</div>
     </header>

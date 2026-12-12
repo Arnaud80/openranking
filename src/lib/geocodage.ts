@@ -8,7 +8,7 @@
  * Un club déjà présent dans le catalogue est relu par src/lib/clubs.ts, pas ici.
  */
 
-import { lireCommunesLocales, type LectureLocale } from "@/lib/communes-geo";
+import { lireCommunesLocales, lireCommuneParCode, type LectureLocale } from "@/lib/communes-geo";
 import {
   codeCommuneValide,
   coordonneesEnFrance,
@@ -29,7 +29,7 @@ export type CommuneTrouvee = {
 export type LieuResolu = {
   ancre: AncreGeo;
   club: string | null;
-  codePostal: string;
+  codePostal: string | null;
   commune: string;
   codeCommune: string;
   latitude: number;
@@ -163,6 +163,29 @@ function choisirCommune(
 }
 
 export async function resoudreLieu(saisie: SaisieCodePostal): Promise<ResultatLieu> {
+  if (!saisie || typeof saisie !== "object" || !["club", "domicile"].includes(saisie.ancre)
+    || typeof saisie.codePostal !== "string"
+    || (saisie.codeCommune !== undefined && typeof saisie.codeCommune !== "string")
+    || (saisie.ancre === "club" && typeof saisie.nom !== "string")) {
+    return { ok: false, erreur: "Sélectionnez un lieu de jeu valide." };
+  }
+  // Nouveau parcours : seule l'identité de la commune est fournie. Le serveur
+  // relit son centre et ses codes postaux, jamais les coordonnées du client.
+  if (saisie.ancre === "club" && !saisie.codePostal && saisie.codeCommune) {
+    const nom = normaliserNomClub(saisie.nom);
+    if (!nom) return { ok: false, erreur: "Indiquez le nom du club (80 caractères maximum)." };
+    if (!codeCommuneValide(saisie.codeCommune)) return { ok: false, erreur: "Sélectionnez une ville proposée." };
+    try {
+      const commune = await lireCommuneParCode(saisie.codeCommune);
+      if (!commune) return { ok: false, erreur: "Cette ville n’est plus disponible. Sélectionnez-la à nouveau." };
+      return { ok: true, lieu: { ancre: "club", club: nom,
+        codePostal: commune.codesPostaux.length === 1 ? commune.codesPostaux[0] : null,
+        commune: commune.nom, codeCommune: commune.code,
+        latitude: commune.latitude, longitude: commune.longitude } };
+    } catch {
+      return { ok: false, erreur: "Le service de villes est indisponible. Réessayez." };
+    }
+  }
   const codePostal = normaliserCodePostal(saisie.codePostal);
   if (!codePostal) return { ok: false, erreur: "Le code postal doit comporter 5 chiffres." };
 

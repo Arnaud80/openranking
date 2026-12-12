@@ -110,3 +110,39 @@ Les résultats d’audit ne figurent pas dans la page de référence.
 Audit du 6 décembre 2026 : https://github.com/Arnaud80/openranking/issues/264.
 L’inventaire technique est conservé dans `docs/ui-audit.json` ; ses signaux
 ne constituent pas automatiquement des défauts.
+
+## Suggestions de lieu — inscription et profil (issue 265)
+
+Le composant `RechercheLieu` rend une combobox dans le flux du formulaire,
+sans panneau fixe ni modale. `ClubLieuChamps` l'utilise pour chercher un club
+par nom/ville ou sélectionner une commune. Le comportement est partagé avec
+le même contrat clavier que les filtres du classement, sans modifier ceux-ci.
+
+Champ de 48 px, saisie à 16 px sur mobile, lignes sur deux niveaux d'environ
+64 px (hauteur extensible pour les noms longs). Cibles tactiles de 44 px au
+minimum, rayons 10 px, carte de résumé 12 px et couleurs existantes. Nom sur
+la première ligne ; commune et département sur la seconde. Pour des homonymes,
+la rue ou le CP connu peut compléter la seconde ligne. Le petit texte utilise
+`--text-2`. L'option active porte le fond `--primary-soft` et un contour vert.
+
+Rechercher après deux caractères et une pause de frappe. Afficher cinq
+suggestions au maximum avec un avertissement quand la liste est tronquée.
+L'action « Mon club n'apparaît pas » est un bouton distinct de la liste.
+Entrée choisit seulement l'option active, Tab ne valide rien. Le focus reste
+dans la saisie lors du parcours des options et rejoint le récapitulatif après
+sélection. Les réponses devenues obsolètes sont ignorées ; chargement, erreur,
+absence de résultats et sélection ont des présentations distinctes.
+
+L'ajout demande nom et ville, sans CP obligatoire. La commune choisie fournit
+son code postal s'il est unique et son centre pour les distances approximatives.
+Une adresse précise pourra être complétée dans la fiche. À l'inscription,
+l'action principale reste celle du formulaire ; le profil attend une confirmation
+explicite pour enregistrer son lieu. Préserver les saisies lors des retours.
+
+Le passage de la recherche à l'ajout garde la liste stable jusqu'au clic, reprend
+le nom recherché et place le focus dans « Nom du club ». Un brouillon corrigé
+reste conservé au retour. Une nouvelle recherche remplace ce préremplissage.
+
+Dans l'éditeur de club, les erreurs de recherche ville/rue sont liées à leur
+champ et distinctes des erreurs de soumission. Effacer l'erreur de recherche
+devenue obsolète lors d'une nouvelle saisie, d'une réussite ou d'une sélection.
