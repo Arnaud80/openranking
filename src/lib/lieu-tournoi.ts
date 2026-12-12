@@ -16,7 +16,7 @@ export type SaisieLieuTournoi =
 
 /** Lieu déjà confirmé dans l'assistant, sans coordonnées. */
 export type LieuTournoiChoisi =
-  | { ancre: "club"; clubId: string; nom: string; commune: string; codePostal: string }
+  | { ancre: "club"; clubId: string; nom: string; commune: string; codePostal: string | null }
   | { ancre: "club"; nom: string; codePostal: string; codeCommune: string; commune: string }
   | { ancre: "commune"; codePostal: string; codeCommune: string; commune: string };
 

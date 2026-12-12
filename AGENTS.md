@@ -2258,3 +2258,33 @@ La documentation ne constitue pas un feu vert pour remanier les autres parcours.
 Tri clubs par flèches dans les colonnes (nom/distance, deux sens). Saisie adresse :
 ville suggérée, puis rue de cette commune, code postal automatique. WhatsApp est
 une case utilisant le téléphone du club. `.pill--loading` uniquement pendant l’envoi.
+
+## Inscription et profil — choix du club, issue 265 (1.9.0)
+
+`ChoixLieu` est commun à l'inscription email, la finalisation OAuth et la carte
+profil. `ClubLieuChamps` + `RechercheLieu` proposent une liste dans le flux,
+avec sélection explicite, navigation flèches/Entrée/Échap/Tab et états annoncés.
+L'ajout libre demande nom + commune, jamais un CP arbitraire. Dans `SaisieLieu`,
+un club libre avec `codePostal: ""` et `codeCommune` est résolu côté serveur par
+le code INSEE ; les anciens lieux par CP restent compatibles. La ville fournit
+un CP seulement s'il est unique ; sinon `clubs.code_postal` et le CP copié sur
+le lieu restent null. Ne pas filtrer les clubs sans CP ni afficher « null ».
+
+`rechercher_clubs_lieu`, `rechercher_communes_lieu` et `verifier_club_lieu` sont
+réservées au service-role, appelées via Server Actions. Les communes viennent
+du référentiel local prêt, sinon de geo.api.gouv.fr. Les écritures partagent un
+verrou de nom/commune et un index partiel pour empêcher les doublons à CP nul.
+Un homonyme existant précis n'est jamais fusionné arbitrairement ; demander
+une sélection si plusieurs candidats correspondent. `assurer_club_joueur`
+renvoie l'UUID réel à relire, sans écraser sa localisation précise. Le profil
+attend une confirmation explicite, sans écriture au blur. Tests SQL locaux :
+`supabase/tests/lieu_club_ville.sql`. Respecter les variantes documentées dans
+`docs/design-system.md` et illustrées dans `/system-design`.
+
+Recherche #265 : `cle_recherche_club` rapproche TC / T.C. / Tennis Club uniquement
+pour la recherche ; ne pas l'utiliser comme clé d'identité ou fusionner les fiches
+sur cette base. Migration complémentaire `20261212103000_recherche_clubs_alias.sql`.
+Le repli ville de `rechercher_clubs_lieu` reconnaît la commune entière dans la
+saisie, entre limites de mots, et classe ses résultats après les correspondances
+complètes. Migration `20261212110000_recherche_clubs_repli_ville.sql`, intégrée
+au snapshot. Pas d'assimilation d'une syllabe à une ville ni de fusion de clubs.

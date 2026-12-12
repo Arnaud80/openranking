@@ -17,7 +17,7 @@ create table public.clubs (
   id uuid primary key default uuid_generate_v4(),
   nom text not null,
   nom_normalise text not null,
-  code_postal text not null,
+  code_postal text,
   commune text not null,
   code_commune text,
   latitude double precision not null,
@@ -41,6 +41,9 @@ create table public.clubs (
   ),
   constraint clubs_identite unique (nom_normalise, code_postal, commune)
 );
+
+create unique index clubs_identite_sans_cp on public.clubs
+  (nom_normalise, (coalesce(code_commune, commune))) where code_postal is null;
 
 -- ============================================================
 -- COMMUNES — copie locale du référentiel public (migration 047).
@@ -147,7 +150,7 @@ create table public.users (
       and club is not null
       and btrim(club) <> ''
       and club_id is not null
-      and code_postal ~ '^[0-9]{5}$'
+      and (code_postal is null or code_postal ~ '^[0-9]{5}$')
       and commune is not null
       and btrim(commune) <> ''
       and latitude between -25 and 52
@@ -317,7 +320,7 @@ create table public.tournaments (
       and btrim(lieu_club) <> ''
       and commune is not null
       and btrim(commune) <> ''
-      and code_postal ~ '^[0-9]{5}$'
+      and (code_postal is null or code_postal ~ '^[0-9]{5}$')
     )
     or (
       lieu_ancre = 'commune'
@@ -4134,19 +4137,43 @@ create trigger trg_anonymiser_membre_clubs after update of is_deleted on public.
 -- Les parcours historiques (inscription/profil/tournoi) créent encore un club
 -- sans adresse de rue. Ils partagent le quota et la traçabilité, sans casser
 -- ces parcours. Une modification depuis l'annuaire exigera l'adresse IGN.
-create function public.assurer_club_joueur(p_auteur uuid,p_fiche jsonb)
+create or replace function public.verifier_identite_club_commune()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  perform pg_advisory_xact_lock(hashtextextended(new.nom_normalise || '|' || public.texte_sans_accent(new.commune), 265));
+  if exists(select 1 from public.clubs c where c.id <> new.id
+    and c.nom_normalise = new.nom_normalise
+    and public.texte_sans_accent(c.commune) = public.texte_sans_accent(new.commune)
+    and (c.code_postal is null or new.code_postal is null)) then
+    raise exception 'Un club de ce nom existe déjà dans cette ville. Sélectionnez sa fiche.';
+  end if;
+  return new;
+end $$;
+revoke all on function public.verifier_identite_club_commune() from public,anon,authenticated;
+grant execute on function public.verifier_identite_club_commune() to service_role;
+create trigger trg_identite_club_commune before insert or update of nom_normalise,commune,code_postal on public.clubs
+  for each row execute function public.verifier_identite_club_commune();
+
+create or replace function public.assurer_club_joueur(p_auteur uuid,p_fiche jsonb)
 returns uuid language plpgsql set search_path = '' as $$
-declare v_id uuid; v_avant public.clubs%rowtype; v_apres jsonb;
+declare v_id uuid; v_avant public.clubs%rowtype; v_apres jsonb; v_candidats integer;
   v_jour date := (now() at time zone 'Europe/Paris')::date; v_nombre integer;
 begin
   if not public.est_appel_service_role() then raise exception 'Accès serveur uniquement'; end if;
-  select * into v_avant from public.clubs where nom_normalise=p_fiche->>'nom_normalise'
-    and code_postal=p_fiche->>'code_postal' and commune=p_fiche->>'commune';
-  if found then
+  perform pg_advisory_xact_lock(hashtextextended((p_fiche->>'nom_normalise') || '|' || public.texte_sans_accent(p_fiche->>'commune'), 265));
+  select count(*) into v_candidats from public.clubs c
+    where c.nom_normalise=p_fiche->>'nom_normalise'
+    and (c.code_commune=p_fiche->>'code_commune'
+      or public.texte_sans_accent(c.commune)=public.texte_sans_accent(p_fiche->>'commune'));
+  if v_candidats > 1 then raise exception 'Plusieurs clubs de ce nom existent dans cette ville. Sélectionnez le vôtre dans la recherche.'; end if;
+  if v_candidats = 1 then
+    select * into v_avant from public.clubs c where c.nom_normalise=p_fiche->>'nom_normalise'
+      and (c.code_commune=p_fiche->>'code_commune'
+        or public.texte_sans_accent(c.commune)=public.texte_sans_accent(p_fiche->>'commune'));
     if v_avant.archived then raise exception 'Ce club est archivé'; end if;
     return v_avant.id;
   end if;
-  if not exists(select 1 from public.users u  where u.id=p_auteur
+  if not exists(select 1 from public.users u where u.id=p_auteur
     and not u.is_deleted and not u.is_blocked and public.email_confirme(u.id)
     and nullif(btrim(u.prenom),'') is not null and nullif(btrim(u.nom),'') is not null) then
     raise exception 'Compte confirmé, prénom et nom requis';
@@ -4156,21 +4183,67 @@ begin
   select nombre into v_nombre from public.club_quotas where user_id=p_auteur and jour=v_jour for update;
   if v_nombre>=10 then raise exception 'Limite de 10 contributions par jour atteinte'; end if;
   insert into public.clubs(nom,nom_normalise,code_postal,commune,code_commune,latitude,longitude,updated_by,revision)
-    values(p_fiche->>'nom',p_fiche->>'nom_normalise',p_fiche->>'code_postal',p_fiche->>'commune',p_fiche->>'code_commune',
+    values(p_fiche->>'nom',p_fiche->>'nom_normalise',nullif(p_fiche->>'code_postal',''),p_fiche->>'commune',p_fiche->>'code_commune',
       (p_fiche->>'latitude')::double precision,(p_fiche->>'longitude')::double precision,p_auteur,1)
-    on conflict(nom_normalise,code_postal,commune) do nothing returning id,to_jsonb(clubs.*) into v_id,v_apres;
-  if v_id is null then
-    select id into v_id from public.clubs where nom_normalise=p_fiche->>'nom_normalise'
-      and code_postal=p_fiche->>'code_postal' and commune=p_fiche->>'commune' and not archived;
-    if v_id is null then raise exception 'Ce club est archivé'; end if;
-    return v_id;
-  end if;
+    returning id,to_jsonb(clubs.*) into v_id,v_apres;
   insert into public.club_revisions(club_id,auteur_id,apres,motif) values(v_id,p_auteur,v_apres,'création depuis le lieu de jeu');
   update public.club_quotas set nombre=nombre+1 where user_id=p_auteur and jour=v_jour;
   return v_id;
 end $$;
 revoke all on function public.assurer_club_joueur(uuid,jsonb) from public,anon,authenticated;
 grant execute on function public.assurer_club_joueur(uuid,jsonb) to service_role;
+
+-- Lectures bornées, service-role seulement ; aucune coordonnée du joueur.
+-- Issue 265 : équivalence de recherche TC / T.C. / Tennis Club.
+-- La graphie publique et la clé d'identité des clubs ne sont pas modifiées.
+create or replace function public.cle_recherche_club(p_texte text)
+returns text language sql immutable strict set search_path = '' as $$
+  select regexp_replace(
+    btrim(regexp_replace(public.texte_sans_accent(p_texte),'[^[:alnum:]]+',' ','g')),
+    '\mtennis +club\M|\mt +c\M','tc','g');
+$$;
+revoke all on function public.cle_recherche_club(text) from public,anon,authenticated;
+grant execute on function public.cle_recherche_club(text) to service_role;
+
+-- Issue 265 : une faute dans le nom du club n'élimine plus sa ville.
+-- Le repli demande le nom complet de la commune, entre limites de mots,
+-- pour ne pas assimiler « Eu » à « bleu », ni « Saint » à toutes les villes Saint-*.
+create or replace function public.rechercher_clubs_lieu(p_texte text)
+returns table(id uuid,nom text,commune text,code_postal text,code_commune text,rue text)
+language sql stable set search_path = '' as $$
+  with q as(select public.cle_recherche_club(p_texte) as texte),
+  candidats as(select c.*,public.cle_recherche_club(c.nom) as cle_nom,
+    public.cle_recherche_club(c.commune) as cle_commune from public.clubs c where not c.archived),
+  pertinence as(select c.*,q.texte,
+    not exists(select 1 from regexp_split_to_table(q.texte,' +') as mots(mot)
+      where position(mots.mot in c.cle_nom || ' ' || c.cle_commune || ' ' || public.texte_sans_accent(c.nom || ' ' || c.commune))=0) as tous_les_mots,
+    position(' ' || c.cle_commune || ' ' in ' ' || q.texte || ' ')>0 as ville_reconnue
+    from candidats c cross join q
+    where char_length(btrim(p_texte)) between 2 and 60 and char_length(q.texte)>=2)
+  select c.id,c.nom,c.commune,c.code_postal,c.code_commune,c.adresse->>'rue' from pertinence c
+  where c.tous_les_mots or c.ville_reconnue
+  order by case when not c.tous_les_mots then 5
+    when c.cle_nom=c.texte then 0
+    when starts_with(c.cle_nom,c.texte) then 1
+    when c.cle_commune=c.texte then 2
+    when starts_with(c.cle_commune,c.texte) then 3 else 4 end,
+    c.nom_normalise,c.commune,c.id limit 6;
+$$;
+revoke all on function public.rechercher_clubs_lieu(text) from public,anon,authenticated;
+grant execute on function public.rechercher_clubs_lieu(text) to service_role;
+
+create or replace function public.rechercher_communes_lieu(p_texte text)
+returns jsonb language sql stable set search_path = '' as $$
+  with q as(select public.texte_sans_accent(btrim(p_texte)) as texte),
+  villes as(select c.code,c.nom,c.codes_postaux as "codesPostaux" from public.communes_geo c cross join q
+    where char_length(q.texte) between 2 and 100 and starts_with(public.texte_sans_accent(c.nom),q.texte)
+    order by case when public.texte_sans_accent(c.nom)=q.texte then 0 else 1 end,c.nom,c.code limit 6)
+  select jsonb_build_object('prete',coalesce((select prete from public.communes_geo_etat where id=1),false),
+    'villes',coalesce((select jsonb_agg(to_jsonb(villes)) from villes),'[]'::jsonb));
+$$;
+revoke all on function public.rechercher_communes_lieu(text) from public,anon,authenticated;
+grant execute on function public.rechercher_communes_lieu(text) to service_role;
+
 -- Lecture privée appelée par le serveur : identité du visiteur issue de getUser().
 -- Coordonnées jamais acceptées depuis les paramètres d'URL ni renvoyées au navigateur.
 create function public.lister_fiches_clubs(
@@ -4193,7 +4266,7 @@ begin
     select c.id,c.nom,c.nom_normalise,c.commune,c.code_postal,c.informations,c.latitude,c.longitude,c.edition_suspendue,
       case when v_lat is not null and v_lon is not null then public.distance_km(v_lat,v_lon,c.latitude,c.longitude) else null end as distance_km
     from public.clubs c where not c.archived
-      and (coalesce(btrim(p_recherche),'')='' or position(public.texte_sans_accent(left(btrim(p_recherche),60)) in public.texte_sans_accent(c.nom||' '||c.commune||' '||c.code_postal))>0)
+      and (coalesce(btrim(p_recherche),'')='' or position(public.texte_sans_accent(left(btrim(p_recherche),60)) in public.texte_sans_accent(concat_ws(' ',c.nom,c.commune,c.code_postal)))>0)
       and (p_surface is null or exists(select 1 from jsonb_array_elements(coalesce(c.informations->'terrains','[]'::jsonb)) t where t->>'surface'=p_surface))
   ), filtres as (
     select * from candidats where p_rayon is null or distance_km<=p_rayon
@@ -4208,3 +4281,14 @@ begin
 end $$;
 revoke all on function public.lister_fiches_clubs(text,text,integer,text,uuid,integer) from public,anon,authenticated;
 grant execute on function public.lister_fiches_clubs(text,text,integer,text,uuid,integer) to service_role;
+
+-- Vérification avant signUp : éviter un compte bloqué sur des homonymes.
+create or replace function public.verifier_club_lieu(p_nom text,p_code text,p_commune text)
+returns text language sql stable set search_path = '' as $$
+  select case when count(*)>1 then 'Plusieurs clubs de ce nom existent dans cette ville. Sélectionnez le vôtre dans la recherche.'
+    when bool_or(c.archived) then 'Ce club est archivé.' else null end
+  from public.clubs c where c.nom_normalise=p_nom and
+    (c.code_commune=p_code or public.texte_sans_accent(c.commune)=public.texte_sans_accent(p_commune));
+$$;
+revoke all on function public.verifier_club_lieu(text,text,text) from public,anon,authenticated;
+grant execute on function public.verifier_club_lieu(text,text,text) to service_role;
