@@ -2,12 +2,12 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { UUID_CLUB, type AdresseClub, type InformationsClub } from "@/lib/club-fiche";
 
 export type FicheClubPublique = {
-  id: string; nom: string; commune: string; code_postal: string | null; adresse: AdresseClub | null;
+  id: string; nom: string; commune: string; code_commune: string | null; code_postal: string | null; adresse: AdresseClub | null;
   informations: InformationsClub; updated_at: string; updated_by: string | null; revision: number;
   edition_suspendue: boolean; latitude:number; longitude:number;
 };
 // Liste explicite : ni historique ni restrictions ni signalements dans les lectures publiques.
-const COLONNES = "id,nom,commune,code_postal,adresse,informations,updated_at,updated_by,revision,edition_suspendue,latitude,longitude";
+const COLONNES = "id,nom,commune,code_commune,code_postal,adresse,informations,updated_at,updated_by,revision,edition_suspendue,latitude,longitude";
 export const CLUBS_PAR_PAGE = 24;
 export type FiltresClubs = { surface?:string; rayon?:number|null; tri?:"nom"|"nom_desc"|"distance"|"distance_desc" };
 export async function listerFichesClubs(q = "", page = 1, filtres:FiltresClubs = {}) {
