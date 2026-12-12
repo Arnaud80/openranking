@@ -24,6 +24,8 @@ export function ClubLieuChamps({
   nomInitial?: string;
 }) {
   const resumeRef = useRef<HTMLDivElement>(null);
+  const nomRef = useRef<HTMLInputElement>(null);
+  const requeteAjoutRef = useRef<string | null>(null);
   const [requete, setRequete] = useState(nomInitial);
   const [ajout, setAjout] = useState(false);
   const [club, setClub] = useState<ClubConnu | null>(null);
@@ -34,6 +36,9 @@ export function ClubLieuChamps({
   useEffect(() => {
     if (club || replie) resumeRef.current?.focus();
   }, [club, replie]);
+  useEffect(() => {
+    if (ajout && !replie) nomRef.current?.focus();
+  }, [ajout, replie]);
   const rechercherOptionsClubs = useCallback(
     async (q: string) => {
       const r = await rechercher(q);
@@ -144,9 +149,15 @@ export function ClubLieuChamps({
         <button
           type="button"
           className="pill pill--outline lieu-ajout"
+          onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
+            // Garder la liste en place jusqu'au clic : le blur du champ
+            // la repliait avant mouseup et déplaçait ce bouton sous le pointeur.
+            const prochainNom = requeteAjoutRef.current === requete ? nom : requete.trim();
+            requeteAjoutRef.current = requete;
+            setNom(prochainNom);
             setAjout(true);
-            emettre(nom, ville);
+            emettre(prochainNom, ville);
           }}
         >
           Mon club n’apparaît pas
@@ -166,6 +177,7 @@ export function ClubLieuChamps({
         <label className="field">
           <span>Nom du club</span>
           <input
+            ref={nomRef}
             value={nom}
             required={ajout}
             maxLength={80}

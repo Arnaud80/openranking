@@ -602,3 +602,7 @@ protège les ajouts concurrents de doublons et ajoute les lectures service-role
 de suggestions. Les anciennes métadonnées d'inscription restent acceptées.
 Le snapshot inclut cette migration. Test SQL transactionnel local :
 `supabase/tests/lieu_club_ville.sql` (annulation des données en fin de test).
+
+La migration complémentaire `20261212103000_recherche_clubs_alias.sql` rend la
+recherche insensible aux variantes TC / T.C. / Tennis Club, sans renommer ni
+fusionner les clubs. Le passage à l'ajout reprend le nom recherché en un clic.
