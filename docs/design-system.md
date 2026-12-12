@@ -138,3 +138,7 @@ son code postal s'il est unique et son centre pour les distances approximatives.
 Une adresse précise pourra être complétée dans la fiche. À l'inscription,
 l'action principale reste celle du formulaire ; le profil attend une confirmation
 explicite pour enregistrer son lieu. Préserver les saisies lors des retours.
+
+Le passage de la recherche à l'ajout garde la liste stable jusqu'au clic, reprend
+le nom recherché et place le focus dans « Nom du club ». Un brouillon corrigé
+reste conservé au retour. Une nouvelle recherche remplace ce préremplissage.

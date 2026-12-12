@@ -2280,3 +2280,7 @@ renvoie l'UUID réel à relire, sans écraser sa localisation précise. Le profi
 attend une confirmation explicite, sans écriture au blur. Tests SQL locaux :
 `supabase/tests/lieu_club_ville.sql`. Respecter les variantes documentées dans
 `docs/design-system.md` et illustrées dans `/system-design`.
+
+Recherche #265 : `cle_recherche_club` rapproche TC / T.C. / Tennis Club uniquement
+pour la recherche ; ne pas l'utiliser comme clé d'identité ou fusionner les fiches
+sur cette base. Migration complémentaire `20261212103000_recherche_clubs_alias.sql`.

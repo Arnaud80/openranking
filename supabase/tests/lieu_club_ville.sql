@@ -24,6 +24,15 @@ begin
   end if;
   update public.users set ancre_geo='club',club_id=c,club='TC Éxemple 265',commune='Paris',code_postal=null,latitude=48.85,longitude=2.35 where id=a;
   if public.distance_km(48.85,2.35,45.75,4.83) < 380 then raise exception 'Échec : distance indisponible'; end if;
+  insert into public.clubs(nom,nom_normalise,commune,code_commune,code_postal,latitude,longitude)
+  values('TC QA Alias Marseille265','tc qa alias marseille265','Marseille','13055',null,43.29,5.37),
+    ('Tennis Club QA Synonyme Lyon265','tennis club qa synonyme lyon265','Lyon','69123',null,45.75,4.83);
+  if not exists(select 1 from public.rechercher_clubs_lieu('Tennis Club QA Alias Marseille265') where nom='TC QA Alias Marseille265')
+    or not exists(select 1 from public.rechercher_clubs_lieu('T.C. QA Synonyme Lyon265') where nom='Tennis Club QA Synonyme Lyon265')
+    or not exists(select 1 from public.rechercher_clubs_lieu('club QA Synonyme Lyon265') where nom='Tennis Club QA Synonyme Lyon265')
+    or not exists(select 1 from public.rechercher_clubs_lieu('Marseille265 tennis club QA Alias') where nom='TC QA Alias Marseille265') then
+    raise exception 'Échec : alias TC / Tennis Club ou ordre des mots';
+  end if;
   -- Compléter la fiche garde son identité ; la réutilisation ne réécrit pas le point précis.
   update public.clubs set code_postal='75002',latitude=48.86,longitude=2.36 where id=c;
   c2 := public.assurer_club_joueur(a,fiche);

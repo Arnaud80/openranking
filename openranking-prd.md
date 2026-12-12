@@ -517,3 +517,6 @@ exacte peut être complétée dans la fiche plus tard. Le centre de la commune
 permet les distances approximatives dès l'ajout. Les fiches existantes précises
 conservent leurs coordonnées, et les homonymes ne sont pas fusionnés. Le profil
 confirme explicitement le nouveau rattachement.
+La recherche rapproche également TC / T.C. / Tennis Club. Le passage à l'ajout
+reprend le nom recherché dès le premier clic et conserve les corrections du
+brouillon pendant les allers-retours.

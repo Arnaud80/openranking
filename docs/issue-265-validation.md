@@ -72,3 +72,17 @@ Vérifié dans Chrome à 390 px avec un club QA Marseille sans adresse ni CP :
 ville préremplie après ouverture et rechargement, rue active, recherche de rue
 bornée au code 13055, puis réinitialisation de la rue au changement de ville.
 TypeScript et lint passent. Le compte QA a été anonymisé/banni et son club archivé.
+
+## Recherche puis ajout en un clic
+
+Le bouton d'ajout empêche le blur du champ de replier la liste avant la fin du
+clic, ce qui déplaçait la cible et imposait un second clic. La première ouverture
+reprend le texte recherché dans le nom et y place le focus. Un nom corrigé reste
+conservé lors d'un aller-retour ; une nouvelle recherche préremplit le nouveau nom.
+Vérifié dans Chrome à la souris et au tactile émulé, avec et sans résultats.
+
+La migration `20261212103000_recherche_clubs_alias.sql` ajoute une normalisation
+réservée à la recherche pour TC / T.C. / Tennis Club. Les mots peuvent être saisis
+dans un ordre différent ; le nom public et la clé d'identité ne changent pas.
+Les variantes et la conservation des recherches en nom complet sont couvertes
+par `supabase/tests/lieu_club_ville.sql`. TypeScript et lint passent.
