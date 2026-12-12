@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, mkdirSync, mkdtempSync, readdirSync, symlinkSync, writeFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, mkdirSync, mkdtempSync, readdirSync, symlinkSync, writeFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -26,6 +26,11 @@ export function configGoogleLocale(root = process.cwd()) {
     mkdirSync(target);
     for (const entry of readdirSync(source)) {
       if (entry === 'config.toml' || entry.startsWith('.')) continue;
+      // Le CLI refuse les content_path qui sortent du projet temporaire via un lien.
+      if (entry === 'email-templates') {
+        cpSync(join(source, entry), join(target, entry), { recursive: true });
+        continue;
+      }
       symlinkSync(join(source, entry), join(target, entry));
     }
     writeFileSync(join(target, 'config.toml'), active, { mode: 0o600 });

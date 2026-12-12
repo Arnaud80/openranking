@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { configGoogleLocale } from './local-google-auth.mjs';
@@ -27,6 +27,25 @@ describe('Google local',()=>{
     expect(runtime.env.SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET).toBe('GOCSPX-fixture-only');
     expect(readFileSync(join(runtime.workdir,'supabase/schema.sql'),'utf8')).toBe('-- test');
     runtime.cleanup();expect(existsSync(runtime.workdir)).toBe(false);
+  });
+  it('copie les quatre modèles Auth dans le projet temporaire sans modifier le HTML', () => {
+    const root = fixture('SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID=test.apps.googleusercontent.com\nSUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET=fixture-only\n');
+    const dossier = 'supabase/email-templates';
+    const fichiers = ['confirmation.html', 'recovery.html', 'magic_link.html', 'email_change.html'];
+    mkdirSync(join(root, dossier));
+    for (const nom of fichiers) {
+      writeFileSync(join(root, dossier, nom), readFileSync(join(dossier, nom)));
+    }
+    const runtime = configGoogleLocale(root);
+    try {
+      for (const nom of fichiers) {
+        const copie = join(runtime.workdir, dossier, nom);
+        expect(realpathSync(copie)).toBe(join(realpathSync(runtime.workdir), dossier, nom));
+        expect(readFileSync(copie)).toEqual(readFileSync(join(dossier, nom)));
+      }
+    } finally {
+      runtime.cleanup();
+    }
   });
   it('refuse une paire incomplète sans exposer sa valeur',()=>{
     vi.stubEnv('SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET','');
