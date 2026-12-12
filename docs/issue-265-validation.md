@@ -97,3 +97,16 @@ les simples correspondances de ville ; la limite de suggestions est conservée.
 Le nom entier de la commune doit apparaître entre limites de mots : « Eu » ne
 correspond pas à « bleu », et « Saint » seul ne désigne pas tous les Saint-*.
 Ces cas et le classement sont couverts par le test SQL transactionnel.
+
+## Erreur de rue périmée après une recherche réussie
+
+Les erreurs de recherche de ville et de rue sont séparées de l'erreur générale
+d'enregistrement et associées à leur champ. Une nouvelle saisie, une recherche
+réussie ou la sélection efface l'ancienne erreur concernée. Une véritable erreur
+de recherche reste annoncée près du champ ; un échec d'enregistrement reste une
+erreur de soumission. Il n'existe pas de repli local pour les rues IGN.
+
+Scénario Chrome contrôlé : réponse de recherche simulant une indisponibilité IGN,
+puis réponse réussie et choix d'une rue. L'erreur initiale est affichée, puis
+supprimée après réussite ; le code postal de la rue choisie est repris. Aucun
+faux message d'échec ne demeure. TypeScript et lint passent ; compte QA nettoyé.

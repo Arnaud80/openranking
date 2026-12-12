@@ -142,3 +142,7 @@ explicite pour enregistrer son lieu. Préserver les saisies lors des retours.
 Le passage de la recherche à l'ajout garde la liste stable jusqu'au clic, reprend
 le nom recherché et place le focus dans « Nom du club ». Un brouillon corrigé
 reste conservé au retour. Une nouvelle recherche remplace ce préremplissage.
+
+Dans l'éditeur de club, les erreurs de recherche ville/rue sont liées à leur
+champ et distinctes des erreurs de soumission. Effacer l'erreur de recherche
+devenue obsolète lors d'une nouvelle saisie, d'une réussite ou d'une sélection.
