@@ -36,7 +36,10 @@ await check('Node.js', async () => {
 await check('GitHub Actions', async () => {
   const actions = new Map();
   for (const file of readdirSync('.github/workflows').filter(f => /\.ya?ml$/.test(f))) {
-    for (const match of readFileSync(`.github/workflows/${file}`, 'utf8').matchAll(/uses:\s*([\w.-]+\/[\w.-]+)(?:\/[\w./-]+)?@([^\s#]+)/g)) actions.set(match[1], match[2]);
+    for (const match of readFileSync(`.github/workflows/${file}`, 'utf8').matchAll(/uses:\s*([\w.-]+\/[\w.-]+)(?:\/[\w./-]+)?@([^\s#]+)(?:[ \t]+#[ \t]+(v\d+\.\d+\.\d+))?/g)) {
+      // Les références figées par SHA portent leur version dans le commentaire.
+      actions.set(match[1], match[3] ?? match[2]);
+    }
   }
   for (const [repo, ref] of actions) await check(repo, async () => {
     const release = await json(`https://api.github.com/repos/${repo}/releases/latest`);

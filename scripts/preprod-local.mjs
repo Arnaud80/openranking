@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync, existsSync, copyFileSync, unlinkSync } from 'node:fs';
+import { writeFileSync, existsSync, unlinkSync } from 'node:fs';
+import { preparerEnvLocal } from './preprod-env.mjs';
 import { resolve } from 'node:path';
 import { verifierCibleLocale } from './local-target.mjs';
 import { configGoogleLocale } from './local-google-auth.mjs';
@@ -25,9 +26,7 @@ function configure() {
   verifierCibleLocale(url);
   if (!values.ANON_KEY || !values.SERVICE_ROLE_KEY) throw new Error('Clés locales manquantes dans supabase status.');
   const file = '.env.local';
-  const old = existsSync(file) ? readFileSync(file, 'utf8') : '';
-  const backup = '.env.before-local-preprod';
-  if (old && !existsSync(backup)) copyFileSync(file, backup);
+  const old = preparerEnvLocal();
   const replacements = {
     NEXT_PUBLIC_SUPABASE_URL: url,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: values.ANON_KEY,

@@ -46,6 +46,11 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ erreur: "Non autorisé" }, { status: 401 });
   }
 
+  // Version effective de la fonction, visible uniquement dans les logs serveur.
+  if (process.env.VERCEL_ENV === "production") {
+    console.info("[cron] Node.js", process.version);
+  }
+
   const dryRun = request.nextUrl.searchParams.get("dryRun") === "1";
   const { resultats } = await runAllBatches(dryRun);
   return NextResponse.json({ ok: true, dryRun, resultats });
