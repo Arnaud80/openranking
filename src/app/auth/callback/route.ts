@@ -13,9 +13,10 @@ export async function GET(request: Request) {
   // `?next=@evil.com` -> `https://openranking.fr@evil.com` (hôte = evil.com).
   const next = cheminInterneSur(searchParams.get("next"));
 
+  const headers = new Headers({ "Cache-Control": "private, no-store" });
   if (code) {
     try {
-      const supabase = (await createClient());
+      const supabase = await createClient(headers);
       const { error } = await supabase.auth.exchangeCodeForSession(code);
       if (!error) {
         const {
@@ -44,10 +45,10 @@ export async function GET(request: Request) {
               next === "/profile" || next.startsWith("/profile?")
                 ? "/profile"
                 : `/profile?next=${encodeURIComponent(next)}`;
-            return NextResponse.redirect(`${origin}${dest}`);
+            return NextResponse.redirect(`${origin}${dest}`, { headers });
           }
         }
-        return NextResponse.redirect(`${origin}${next}`);
+        return NextResponse.redirect(`${origin}${next}`, { headers });
       }
     } catch {
       // Échange PKCE impossible (ex: lien de confirmation ouvert dans un
@@ -57,5 +58,5 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.redirect(`${origin}/login?error=auth_callback_failed`);
+  return NextResponse.redirect(`${origin}/login?error=auth_callback_failed`, { headers });
 }

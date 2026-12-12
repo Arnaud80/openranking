@@ -1,3 +1,4 @@
+import { createClient } from "@supabase/supabase-js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DELAI_SANS_MATCH_MOIS_DEFAUT, lireDelaiSansMatchMois, matchCompteCommeJoue } from "./inactivite";
@@ -23,15 +24,12 @@ describe("matchCompteCommeJoue", () => {
 
 describe("lireDelaiSansMatchMois", () => {
   function client(valeur: unknown) {
-    return {
-      from: () => ({
-        select: () => ({
-          eq: () => ({
-            maybeSingle: async () => ({ data: valeur === undefined ? null : { valeur } }),
-          }),
-        }),
-      }),
-    };
+    return createClient("http://localhost:54321", "test", {
+      auth: { persistSession: false },
+      global: {
+        fetch: async () => Response.json(valeur === undefined ? [] : [{ valeur }]),
+      },
+    });
   }
 
   it("lit le réglage entier", async () => {
