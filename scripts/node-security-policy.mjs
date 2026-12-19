@@ -27,17 +27,24 @@ export function majeureEngines(enginesNode) {
 }
 
 /**
- * Majeures annoncées sous « Current available versions are: » dans la doc Vercel.
- * Échoue si le libellé a changé : un contrôle qui n'a pas lu la liste ne passe pas.
+ * Majeures annoncées sous les libellés historiquement utilisés dans la doc Vercel.
+ * Échoue si aucun libellé connu n'est présent : un contrôle qui n'a pas lu la liste ne passe pas.
  */
 export function majeuresNodeVercel(markdown) {
-  const marqueur = "Current available versions are:";
-  const index = markdown.indexOf(marqueur);
-  if (index === -1) {
+  const marqueurs = [
+    "Current available versions are:",
+    "Vercel supports these Node.js major versions:",
+  ];
+  const marqueurTrouve = marqueurs
+    .map((marqueur) => ({ marqueur, index: markdown.indexOf(marqueur) }))
+    .filter(({ index }) => index !== -1)
+    .sort((a, b) => a.index - b.index)[0];
+  if (!marqueurTrouve) {
     throw new Error(
       "Liste des versions Node.js Vercel introuvable (documentation changée ?).",
     );
   }
+  const { marqueur, index } = marqueurTrouve;
   const majeures = [];
   for (const ligne of markdown.slice(index + marqueur.length).split("\n")) {
     const trouve = ligne.match(/^\s*[-*]\s+\*{0,2}(\d+)\.x\b/);
