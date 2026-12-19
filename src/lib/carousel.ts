@@ -1,5 +1,7 @@
-/** Index suivant d'un carrousel, avec bouclage dans les deux sens. */
-export function indexCarrouselDecale(index: number, total: number, delta: number): number {
+export const MAX_DERNIERS_MATCHS = 5;
+
+/** Index borné d'un carrousel manuel : aucun bouclage entre les extrémités. */
+export function indexCarrouselBornee(index: number, total: number, delta: number): number {
   if (total <= 0) return 0;
-  return ((index + delta) % total + total) % total;
+  return Math.min(total - 1, Math.max(0, index + delta));
 }
