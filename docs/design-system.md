@@ -149,23 +149,35 @@ devenue obsolète lors d'une nouvelle saisie, d'une réussite ou d'une sélectio
 
 ## Carrousel des derniers matchs — issue 262
 
-La carte `DerniersMatchsCarousel` est une carte pleine largeur placée sous les
-compteurs de l'accueil, pour les visiteurs connectés comme non connectés. Elle
-présente les trois derniers matchs validés à l'échelle du site, avec le score
-du vainqueur en premier, les deux noms et la mention d'abandon le cas échéant.
-Elle remplace l'ancienne tuile unique « Dernière rencontre » ; les compteurs
-publics passent à trois colonnes et les statistiques personnelles du joueur
-connecté restent inchangées.
+Le composant `DerniersMatchsCarousel` présente jusqu'à cinq derniers matchs
+validés à l'échelle du site, avec le score du vainqueur en premier, les deux
+noms, la date du match et la mention d'abandon le cas échéant. L'accueil
+utilise la variante compacte `compact` pour les visiteurs connectés et non
+connectés. Les grilles `.stats-grid--quatre` et `.stats-grid--connecte` ont
+trois colonnes à toutes les largeurs, y compris sous 900 px ; le carrousel
+occupe `grid-column: 1 / -1` et reste seul sur la dernière ligne sur les trois
+colonnes, y compris sur mobile. Le titre
+visible est retiré de la tuile compacte pour limiter son encombrement ; le nom
+accessible « Derniers matchs validés » est conservé. Les colonnes de la grille
+utilisent `minmax(0, 1fr)` et les noms peuvent passer à la ligne pour éviter
+tout débordement mobile. La variante par défaut reste la carte pleine largeur
+illustrée dans le référentiel.
 
-La rotation automatique a lieu toutes les cinq secondes. Elle se suspend au
-survol, au focus clavier et via le bouton de pause. Des flèches et des pastilles
-permettent de choisir manuellement un résultat ; le contrôle de reprise
-relance la rotation. Les slides inactives sont masquées et retirées de
-l'accessibilité. Sans résultat, la carte affiche « Aucun match validé pour le
-moment » ; avec un seul résultat, les commandes de rotation sont masquées.
+La navigation est manuelle et bornée : le bouton précédent n'apparaît que s'il
+existe un match précédent, et le suivant seulement s'il existe un match
+suivant. Dans la tuile compacte, le suivant est placé à gauche du contenu et
+le précédent à droite, alignés en haut de la ligne du score. Les pictogrammes
+sont également inversés : `←` pour « Match suivant » et `→` pour « Match précédent ».
+Il n'y a ni
+défilement automatique, ni bouton de pause, ni compteur `x/N`. La carte pleine
+largeur propose aussi des pastilles ; la tuile compacte n'affiche que les
+flèches applicables. Sur l'accueil, la tuile compacte devient une carte sur
+toute la dernière ligne de la grille de 3 colonnes. Les boutons compacts ont un
+cercle visuel de 24 px dans une zone tactile de 36 px. Les slides inactives sont
+masquées et retirées de l'accessibilité. Sans résultat, le composant affiche
+« Aucun match validé pour le moment » ; avec un seul résultat, aucune commande
+de navigation n'est affichée.
 
-Toute animation est désactivée avec `prefers-reduced-motion: reduce` : la
-rotation automatique ne démarre pas et la transition du track est supprimée.
-Les commandes manuelles restent disponibles. Le composant est illustré dans
-`/system-design#derniers-matchs` avec des données de démonstration sans liens
-joueurs.
+La transition du track est désactivée avec `prefers-reduced-motion: reduce`.
+Les deux variantes sont illustrées dans `/system-design#derniers-matchs` avec
+des données de démonstration sans liens joueurs.

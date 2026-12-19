@@ -440,7 +440,7 @@ vues par mois, avec un historique d'un mois. Le refus se fait depuis les mention
 - Page de profil public par joueur (`/players/[id]`) et carte d'identification au survol de son nom
   (classement, tournois, défis) avec lien de contact cliquable et copie en un clic des coordonnées
 - Classement ELO public réservé aux comptes ouverts ayant au moins un match validé. Les nouveaux joueurs restent trouvables pour les défier. Une fois classé, un joueur ne sort pas du classement pour inactivité.
-- Carrousel automatique des 3 derniers matchs validés du site sur l’accueil, pour les visiteurs connectés et non connectés, avec navigation manuelle, pause et respect de `prefers-reduced-motion`.
+- Carrousel manuel des 5 derniers matchs validés du site maximum sur l’accueil : grille de compteurs à 3 colonnes, carrousel seul sur la dernière ligne sur les 3 colonnes, date du match, titre visible retiré, suivant à gauche avec `←` et précédent à droite avec `→` au niveau du score uniquement lorsqu’ils existent, et respect de `prefers-reduced-motion`.
 - Relances avant le premier match à J+7/30/51/65/72/79, puis arrêt définitif et message d’accueil à trois mois. Chaque défi envoyé ou reçu repousse le calendrier avant sa fin. Un premier score en attente suspend et décale les échéances. Au lancement, les inscrits sans match repartent sur un calendrier complet. Après un premier match, rappel mensuel dès 30 jours sans jouer, suspendu lorsqu’un score attend sa validation.
 - Préférences globales Email / Notifications navigateur dans le profil : tous les envois applicatifs les respectent, y compris le dernier rappel et les invitations à une adresse rattachée à un compte. Les emails d’accès au compte restent envoyés. Les autorisations propres à chaque appareil restent nécessaires.
 - Un tournoi public ou privé sans match joué est supprimé trois mois après sa date de fin ; ce délai reste réglable indépendamment des campagnes de relance.
@@ -546,7 +546,8 @@ parcours historiques de profil/inscription/tournoi partagent le quota journalier
 ### Jeu de données local significatif
 
 `npm run preprod:demo` présente le plan ; `npm run preprod:demo -- --apply` ajoute
-20 clubs « Démo », 50 joueurs fictifs, 207 matchs terminés avec historique ELO,
+20 clubs « Démo », 50 joueurs fictifs, plus de 200 matchs terminés avec historique ELO,
+dont deux rencontres récentes en 3 sets classiques et en 2 sets avec super tie-break,
 6 tournois (terminés, en cours, inscriptions ouvertes), 24 défis et quelques scores
 à traiter. Les clubs sont répartis autour de Lille/Croix, en région parisienne et
 dans plusieurs grandes villes. Les adresses de rues proviennent de l’IGN/BAN ;

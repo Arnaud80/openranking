@@ -4,13 +4,27 @@ import { RechercheLieu, type ResultatOptions } from "./recherche-lieu";
 import { DerniersMatchsCarousel, type DernierMatchPublic } from "./derniers-matchs-carousel";
 
 const EXEMPLES_MATCHS: DernierMatchPublic[] = [
-  { id: "demo-match-1", score: "6-4 3-6 7-5", vainqueurId: "demo-camille", perdantId: "demo-nicolas", nomVainqueur: "Camille Martin", nomPerdant: "Nicolas Petit", abandon: false },
-  { id: "demo-match-2", score: "6-2 6-3", vainqueurId: "demo-lea", perdantId: "demo-camille", nomVainqueur: "Léa Bernard", nomPerdant: "Camille Martin", abandon: false },
-  { id: "demo-match-3", score: "6-0 2-1", vainqueurId: "demo-nicolas", perdantId: "demo-lea", nomVainqueur: "Nicolas Petit", nomPerdant: "Léa Bernard", abandon: true },
+  { id: "demo-match-1", score: "6-4 3-6 7-5", dateLabel: "20 juillet 2026", vainqueurId: "demo-camille", perdantId: "demo-nicolas", nomVainqueur: "Camille Martin", nomPerdant: "Nicolas Petit", abandon: false },
+  { id: "demo-match-2", score: "6-2 6-3", dateLabel: "18 juillet 2026", vainqueurId: "demo-lea", perdantId: "demo-camille", nomVainqueur: "Léa Bernard", nomPerdant: "Camille Martin", abandon: false },
+  { id: "demo-match-3", score: "6-0 2-1", dateLabel: "15 juillet 2026", vainqueurId: "demo-nicolas", perdantId: "demo-lea", nomVainqueur: "Nicolas Petit", nomPerdant: "Léa Bernard", abandon: true },
+  { id: "demo-match-4", score: "6-4 3-6 10-6", dateLabel: "12 juillet 2026", vainqueurId: "demo-camille", perdantId: "demo-nicolas", nomVainqueur: "Camille Martin", nomPerdant: "Nicolas Petit", abandon: false },
 ];
 
 export function DesignSystemMatchsExamples() {
   return <DerniersMatchsCarousel matchs={EXEMPLES_MATCHS} liensJoueurs={false} />;
+}
+
+export function DesignSystemMatchsCompactExample() {
+  return <DerniersMatchsCarousel matchs={EXEMPLES_MATCHS} liensJoueurs={false} compact />;
+}
+
+export function DesignSystemMatchsGrilleExample() {
+  return <div className="stats-grid stats-grid--quatre">
+    <div className="stat-tile"><div className="stat-value">50</div><div className="eyebrow stat-label">Joueurs</div></div>
+    <div className="stat-tile"><div className="stat-value">213</div><div className="eyebrow stat-label">Matchs joués</div></div>
+    <div className="stat-tile"><div className="stat-value">6</div><div className="eyebrow stat-label">Tournois créés</div></div>
+    <DerniersMatchsCarousel matchs={EXEMPLES_MATCHS} liensJoueurs={false} compact />
+  </div>;
 }
 
 export function DesignSystemExamples(){

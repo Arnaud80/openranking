@@ -847,14 +847,16 @@ input[autocomplete="postal-code"]:-webkit-autofill {
 
 .stats-grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 14px;
   margin-bottom: 36px;
 }
-.stats-grid--trois {
-  grid-template-columns: repeat(3, 1fr);
+.stats-grid--quatre,
+.stats-grid--connecte {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .stat-tile {
+  min-width: 0;
   text-align: center;
 }
 .stat-value {
@@ -887,6 +889,7 @@ input[autocomplete="postal-code"]:-webkit-autofill {
   margin-bottom: 16px;
 }
 .derniers-matchs-carrousel {
+  min-width: 0;
   overflow: hidden;
 }
 .derniers-matchs-track {
@@ -909,6 +912,13 @@ input[autocomplete="postal-code"]:-webkit-autofill {
   font-size: 14px;
   font-weight: 600;
   line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.dernier-match-date {
+  margin-top: 4px;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.4;
 }
 .derniers-matchs-controles {
   display: flex;
@@ -955,13 +965,100 @@ input[autocomplete="postal-code"]:-webkit-autofill {
   outline-offset: 2px;
   border-radius: 50%;
 }
-.derniers-matchs-compteur {
-  min-width: 36px;
-  text-align: center;
+/* Variante compacte ; dans .stats-grid elle devient une carte sur toute la ligne. */
+.derniers-matchs--compacte {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 0;
 }
-.derniers-matchs-reduced {
-  margin: 12px 0 0;
-  text-align: center;
+.derniers-matchs--compacte-avec-matchs {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: 8px;
+}
+.derniers-matchs--compacte-avec-matchs .derniers-matchs-carrousel {
+  grid-column: 2;
+  grid-row: 1;
+}
+.derniers-matchs--compacte-avec-matchs .derniers-matchs-controles {
+  display: contents;
+}
+.derniers-matchs--compacte-avec-matchs .derniers-matchs-precedent {
+  grid-column: 3;
+  grid-row: 1;
+}
+.derniers-matchs--compacte-avec-matchs .derniers-matchs-suivant {
+  grid-column: 1;
+  grid-row: 1;
+}
+.derniers-matchs--compacte .dernier-match-score {
+  font-size: clamp(18px, 6vw, 28px);
+}
+.derniers-matchs--compacte .dernier-match-joueurs {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.derniers-matchs--compacte .dernier-match-date {
+  font-size: 12px;
+}
+.derniers-matchs--compacte .derniers-matchs-controles {
+  gap: 8px;
+  margin-top: 8px;
+}
+.stats-grid > .derniers-matchs--compacte {
+  grid-column: 1 / -1;
+  padding: 20px 22px;
+  background: #fff;
+  border: 1px solid var(--card-border);
+  border-radius: 18px;
+}
+.stats-grid > .derniers-matchs--compacte .dernier-match-score {
+  font-size: 28px;
+}
+.stats-grid > .derniers-matchs--compacte .dernier-match-joueurs,
+.stats-grid > .derniers-matchs--compacte .dernier-match-date {
+  font-size: 14px;
+}
+.derniers-matchs--compacte .derniers-matchs-fleche {
+  position: relative;
+  isolation: isolate;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+  line-height: 1;
+}
+.derniers-matchs--compacte .derniers-matchs-fleche::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 6px;
+  border: 1px solid var(--btn-border);
+  border-radius: 50%;
+}
+.derniers-matchs--compacte .derniers-matchs-fleche:hover {
+  color: var(--text-2);
+}
+.derniers-matchs--compacte .derniers-matchs-fleche:hover::before {
+  border-color: var(--text-2);
+}
+.derniers-matchs--compacte .derniers-matchs-fleche:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.derniers-matchs--compacte .derniers-matchs-fleche svg {
+  position: relative;
+  z-index: 1;
+  width: 12px;
+  height: 12px;
+}
+.derniers-matchs--compacte .text-note {
+  font-size: 12px;
 }
 @media (prefers-reduced-motion: reduce) {
   .derniers-matchs-track {
@@ -982,7 +1079,11 @@ input[autocomplete="postal-code"]:-webkit-autofill {
   display: grid;
   grid-template-columns: 1.2fr 1fr;
   gap: 18px;
-  align-items: start;
+  width: 100%;
+  align-items: stretch;
+}
+.hero-grid > .card {
+  height: 100%;
 }
 
 .elo-card {
@@ -1868,8 +1969,9 @@ details.counter form {
     grid-template-columns: 1fr;
   }
   .stats-grid,
-  .stats-grid.stats-grid--trois {
-    grid-template-columns: repeat(2, 1fr);
+  .stats-grid.stats-grid--quatre,
+  .stats-grid.stats-grid--connecte {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .challenge-received {
     flex-wrap: wrap;
