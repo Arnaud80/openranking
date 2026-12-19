@@ -27,9 +27,23 @@ Current available versions are:
 Only major versions are available.
 `;
 
+const pageVercelActuelle = `
+Vercel supports these Node.js major versions:
+
+- **26.x** (default)
+- **24.x**
+- **22.x**
+
+Only major versions are available.
+`;
+
 describe("majeuresNodeVercel", () => {
   it("lit les majeures annoncées", () => {
     expect(majeuresNodeVercel(pageVercel)).toEqual([24, 22]);
+  });
+
+  it("lit le nouveau libellé Vercel", () => {
+    expect(majeuresNodeVercel(pageVercelActuelle)).toEqual([26, 24, 22]);
   });
 
   it("échoue si le libellé a disparu", () => {
