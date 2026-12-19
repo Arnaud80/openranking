@@ -193,6 +193,7 @@
 - Palmarès et progression sur le sport favori.
 - Calendrier des rencontres à venir.
 - Classement global public + classement des tournois en cours.
+- Carrousel automatique des 3 derniers matchs validés du site, visible pour les visiteurs connectés et non connectés, avec commandes manuelles et respect de `prefers-reduced-motion`.
 - Sélecteur de sport avec changement de thème visuel associé.
 
 ### 4.6 Gamification — Trophées
