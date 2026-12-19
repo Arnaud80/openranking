@@ -60,6 +60,11 @@ La production reste sur `uydypocljqfjrloupiea`, sans changement.
 - `.claude/settings.json` and `.claude/launch.json` — Claude Code compatibility only; do not treat them as Grok config.
 - `CLAUDE.md` — pointer to this file so Claude Code still loads the same instructions.
 
+## Rattachement aux features
+
+- Si une session ne précise pas de feature, examiner les issues ouvertes et proposer de se rattacher à une feature existante si une correspondance est trouvée.
+- Si aucune correspondance n'est trouvée, proposer la création d'une nouvelle feature.
+
 ## Commands
 
 ```bash
@@ -633,9 +638,12 @@ validation delay) rather than hardcoding them:
   ELO — the highest of the current rating, `elo_history.elo_rating` and `elo_history.elo_avant`
   over the whole career, with the federal-ranking tooltip used on every other ELO. An anonymous
   visitor sees site-wide figures: active players (`count_active_players`), validated matches,
-  tournaments created (public and private), and the latest validated match, labeled
-  « Dernière rencontre » (winner-first score, both names). `.stats-grid--quatre` is that four-column row. Under 900px both variants are two
-  columns; the media rule must name the modifier, or the four-column declaration wins on mobile
+  and tournaments created (public and private). Below the counters, the shared
+  `DerniersMatchsCarousel` displays the three latest validated matches site-wide for both
+  anonymous and logged-in visitors, with an automatic five-second rotation, pause/manual controls,
+  and `prefers-reduced-motion` support. The anonymous counters use `.stats-grid--trois`; the
+  logged-in player's own statistics are unchanged. Under 900px both counter variants are two
+  columns; the media rule must name the modifier, or the three-column declaration wins on mobile
   (same trap as `.hero-grid`).
   **The homepage is one grid, not two** (reworked 2026-09-06): `.main-grid` holds a `.main-col`
   (the `.hero-grid` pair — Mon ELO + Prochaines rencontres — then the `.ranking-card`) and the
