@@ -11,7 +11,8 @@ returns uuid language sql immutable as $$
 $$;
 
 -- La même formule que src/lib/elo.ts ; seuls les joueurs fictifs sont concernés.
-create or replace function pg_temp.demo_terminer(p_id uuid,p_date timestamptz,p_index integer)
+create or replace function pg_temp.demo_terminer(p_id uuid,p_date timestamptz,p_index integer,
+  p_score text default null,p_format text default 'deux_sets_gagnants')
 returns void language plpgsql as $$
 declare m public.matches%rowtype; a public.sport_profiles%rowtype; b public.sport_profiles%rowtype;
   gagnant uuid; score_a integer; attendu numeric; delta_a integer; delta_b integer;
@@ -26,8 +27,8 @@ begin
   attendu:=1/(1+power(10::numeric,(b.elo_rating-a.elo_rating)/400));
   delta_a:=round((case when a.nb_matchs_joues<20 then 32 else 16 end)*(score_a-attendu));
   delta_b:=round((case when b.nb_matchs_joues<20 then 32 else 16 end)*((1-score_a)-(1-attendu)));
-  update public.matches set score_propose=case when score_a=0 then '4-6 3-6' when p_index%4=0 then '6-3 4-6 6-4' else '6-4 6-3' end,
-    propose_par_id=m.joueur1_id,date_jouee=p_date::date,format_jeu='deux_sets_gagnants',
+  update public.matches set score_propose=coalesce(p_score,case when score_a=0 then '4-6 3-6' when p_index%4=0 then '6-3 4-6 6-4' else '6-4 6-3' end),
+    propose_par_id=m.joueur1_id,date_jouee=p_date::date,format_jeu=p_format,
     created_at=p_date-interval '2 days',message_score='Rencontre fictive — jeu de démonstration local.' where id=p_id;
   perform public.apply_elo_update(p_id,a.id,a.elo_rating+delta_a,a.nb_matchs_joues+1);
   perform public.apply_elo_update(p_id,b.id,b.elo_rating+delta_b,b.nb_matchs_joues+1);
@@ -107,6 +108,15 @@ begin
     insert into public.matches(id,joueur1_id,joueur2_id) values(pg_temp.demo_uuid(3,i),pg_temp.demo_uuid(1,idx),pg_temp.demo_uuid(1,idx2));
     perform pg_temp.demo_terminer(pg_temp.demo_uuid(3,i),now()-interval '90 days'+i*interval '8 hours',i);
   end loop;
+
+  -- Deux rencontres récentes pour contrôler les formats dans le carrousel :
+  -- un match en 3 sets classique, puis un match en 2 sets avec super tie-break.
+  insert into public.matches(id,joueur1_id,joueur2_id)
+    values(pg_temp.demo_uuid(3,190),pg_temp.demo_uuid(1,1),pg_temp.demo_uuid(1,2));
+  perform pg_temp.demo_terminer(pg_temp.demo_uuid(3,190),now()-interval '1 day',191,'6-4 3-6 7-5','deux_sets_gagnants');
+  insert into public.matches(id,joueur1_id,joueur2_id)
+    values(pg_temp.demo_uuid(3,191),pg_temp.demo_uuid(1,3),pg_temp.demo_uuid(1,4));
+  perform pg_temp.demo_terminer(pg_temp.demo_uuid(3,191),now()-interval '2 hours',193,'6-4 3-6 10-6','deux_sets_gagnants_super_tie_break');
 
   -- Six tournois : deux terminés, deux en cours et deux ouverts aux inscriptions.
   for i in 1..6 loop
