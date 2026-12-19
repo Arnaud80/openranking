@@ -89,6 +89,10 @@ Next.js est épinglé en `15.5.29`. Un override npm limité à sa dépendance `p
 impose `8.5.31` pour corriger les avis de sécurité de la version `8.4.31` encore
 déclarée par Next. Réexaminer cet override lors de la prochaine mise à jour de Next.
 
+Vite est épinglé en `8.3.7` via un override npm, car `vitest` peut sinon résoudre une
+version vulnérable de son serveur de développement (GHSA-p4f5-76q4-ffq7). Réexaminer
+cet override lors de la prochaine mise à jour de Vitest ou de Vite.
+
 La sécurité est **par défaut**, pas une étape finale. Modèle et règles à respecter pour tout
 nouveau développement (cf. `supabase/migrations/019_security_hardening.sql`, audit du 2026-08-30) :
 
