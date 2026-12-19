@@ -1,6 +1,18 @@
 "use client";
 import {useCallback,useState} from "react";
 import { RechercheLieu, type ResultatOptions } from "./recherche-lieu";
+import { DerniersMatchsCarousel, type DernierMatchPublic } from "./derniers-matchs-carousel";
+
+const EXEMPLES_MATCHS: DernierMatchPublic[] = [
+  { id: "demo-match-1", score: "6-4 3-6 7-5", vainqueurId: "demo-camille", perdantId: "demo-nicolas", nomVainqueur: "Camille Martin", nomPerdant: "Nicolas Petit", abandon: false },
+  { id: "demo-match-2", score: "6-2 6-3", vainqueurId: "demo-lea", perdantId: "demo-camille", nomVainqueur: "Léa Bernard", nomPerdant: "Camille Martin", abandon: false },
+  { id: "demo-match-3", score: "6-0 2-1", vainqueurId: "demo-nicolas", perdantId: "demo-lea", nomVainqueur: "Nicolas Petit", nomPerdant: "Léa Bernard", abandon: true },
+];
+
+export function DesignSystemMatchsExamples() {
+  return <DerniersMatchsCarousel matchs={EXEMPLES_MATCHS} liensJoueurs={false} />;
+}
+
 export function DesignSystemExamples(){
  const [confirme,setConfirme]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
  return <div className="ds-examples"><div className="ds-action-row"><button className="pill pill--accent" type="button" onClick={()=>setMessage("Action principale sélectionnée.")}>Action principale</button><button className="pill pill--outline" type="button" onClick={()=>setMessage("Action annulée.")}>Annuler</button><button className="pill pill--accent" disabled>Indisponible</button></div>

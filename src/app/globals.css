@@ -851,8 +851,8 @@ input[autocomplete="postal-code"]:-webkit-autofill {
   gap: 14px;
   margin-bottom: 36px;
 }
-.stats-grid--quatre {
-  grid-template-columns: repeat(4, 1fr);
+.stats-grid--trois {
+  grid-template-columns: repeat(3, 1fr);
 }
 .stat-tile {
   text-align: center;
@@ -875,6 +875,98 @@ input[autocomplete="postal-code"]:-webkit-autofill {
   text-transform: none;
   font-weight: 600;
   line-height: 1.35;
+}
+
+/* Derniers matchs validés du site — carrousel partagé par les visiteurs
+   connectés et non connectés. Les slides inactives restent dans le DOM mais
+   sont masquées, ce qui conserve une hauteur stable pendant la rotation. */
+.derniers-matchs {
+  margin-bottom: 36px;
+}
+.derniers-matchs-head {
+  margin-bottom: 16px;
+}
+.derniers-matchs-carrousel {
+  overflow: hidden;
+}
+.derniers-matchs-track {
+  display: flex;
+  transition: transform 400ms ease;
+}
+.dernier-match-slide {
+  flex: 0 0 100%;
+  min-width: 0;
+  text-align: center;
+}
+.dernier-match-score {
+  font-size: 28px;
+  font-weight: 900;
+  line-height: 1.15;
+  font-feature-settings: "tnum";
+}
+.dernier-match-joueurs {
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.derniers-matchs-controles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.derniers-matchs-fleche {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 7px 12px;
+}
+.derniers-matchs-points {
+  display: flex;
+  align-items: center;
+}
+.derniers-matchs-point {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.derniers-matchs-point::after {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--card-border);
+}
+.derniers-matchs-point[aria-current="true"]::after {
+  background: var(--primary);
+}
+.derniers-matchs-point:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 50%;
+}
+.derniers-matchs-compteur {
+  min-width: 36px;
+  text-align: center;
+}
+.derniers-matchs-reduced {
+  margin: 12px 0 0;
+  text-align: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .derniers-matchs-track {
+    transition: none;
+  }
 }
 
 /* ---------- Accueil : rangée héros ---------- */
@@ -1776,7 +1868,7 @@ details.counter form {
     grid-template-columns: 1fr;
   }
   .stats-grid,
-  .stats-grid.stats-grid--quatre {
+  .stats-grid.stats-grid--trois {
     grid-template-columns: repeat(2, 1fr);
   }
   .challenge-received {

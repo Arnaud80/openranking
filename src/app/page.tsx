@@ -36,6 +36,7 @@ async function suggererJoueur(prefixe: string) {
   return suggererJoueursClassement(prefixe);
 }
 import { PlayerHoverCard } from "@/components/player-hover-card";
+import { DerniersMatchsCarousel, type DernierMatchPublic } from "@/components/derniers-matchs-carousel";
 import { acceptChallenge, refuseChallenge } from "@/lib/challenges";
 import { annulerDefiAccepte } from "@/lib/matches";
 import { AnnulerDefiAccepteButton } from "@/components/annuler-defi-accepte-button";
@@ -259,54 +260,58 @@ async function chargerAccueilPersonnel(userId: string) {
   };
 }
 
-type DernierMatchPublic = {
-  score: string;
-  vainqueurId: string;
-  perdantId: string;
-  nomVainqueur: string;
-  nomPerdant: string;
-  abandon: boolean;
-};
+/** Les trois derniers matchs validés du site, tous joueurs confondus.
+ * Les noms passent par `get_public_profiles`, puisque `public.users` n'est
+ * pas lisible publiquement. */
+async function chargerDerniersMatchs(
+  supabase: Awaited<ReturnType<typeof createClient>>
+): Promise<DernierMatchPublic[]> {
+  const { data } = await supabase
+    .from("matches")
+    .select("id, joueur1_id, joueur2_id, score_propose, vainqueur_id, abandon_par_id")
+    .in("statut", ["valide", "valide_auto"])
+    .not("vainqueur_id", "is", null)
+    .not("score_propose", "is", null)
+    .order("updated_at", { ascending: false })
+    .limit(3);
 
-/** Compteurs du site, visiteur non connecté. Le dernier match validé est
- * lu dans `matches` (table publique) ; les noms passent par
- * `get_public_profiles`. */
+  const lignes = data ?? [];
+  const ids = lignes.flatMap((ligne) => {
+    if (!ligne.vainqueur_id || !ligne.joueur1_id || !ligne.joueur2_id) return [];
+    const perdantId = ligne.vainqueur_id === ligne.joueur1_id ? ligne.joueur2_id : ligne.joueur1_id;
+    return [ligne.vainqueur_id, perdantId];
+  });
+  const noms = await getPublicProfiles(ids);
+
+  return lignes.flatMap((ligne) => {
+    if (!ligne.score_propose || !ligne.vainqueur_id || !ligne.joueur1_id || !ligne.joueur2_id) return [];
+    const perdantId = ligne.vainqueur_id === ligne.joueur1_id ? ligne.joueur2_id : ligne.joueur1_id;
+    return [
+      {
+        id: ligne.id,
+        score: scoreDuPointDeVue(ligne.score_propose, ligne.joueur1_id === ligne.vainqueur_id),
+        vainqueurId: ligne.vainqueur_id,
+        perdantId,
+        nomVainqueur: nomAffiche(noms.get(ligne.vainqueur_id)),
+        nomPerdant: nomAffiche(noms.get(perdantId)),
+        abandon: ligne.abandon_par_id != null,
+      },
+    ];
+  });
+}
+
+/** Compteurs du site, visiteur non connecté. */
 async function chargerCompteursPublics(supabase: Awaited<ReturnType<typeof createClient>>) {
-  const [joueurs, matchs, tournois, dernier] = await Promise.all([
+  const [joueurs, matchs, tournois] = await Promise.all([
     supabase.rpc("count_active_players", { p_sport: "tennis" }),
     supabase.from("matches").select("id", { count: "exact", head: true }).in("statut", ["valide", "valide_auto"]),
     supabase.from("tournaments").select("id", { count: "exact", head: true }).eq("sport", "tennis"),
-    supabase
-      .from("matches")
-      .select("joueur1_id, joueur2_id, score_propose, vainqueur_id, abandon_par_id")
-      .in("statut", ["valide", "valide_auto"])
-      .not("vainqueur_id", "is", null)
-      .not("score_propose", "is", null)
-      .order("updated_at", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
   ]);
-
-  const ligne = dernier.data;
-  let dernierMatch: DernierMatchPublic | null = null;
-  if (ligne?.score_propose && ligne.vainqueur_id && ligne.joueur1_id && ligne.joueur2_id) {
-    const perdantId = ligne.vainqueur_id === ligne.joueur1_id ? ligne.joueur2_id : ligne.joueur1_id;
-    const noms = await getPublicProfiles([ligne.vainqueur_id, perdantId]);
-    dernierMatch = {
-      score: scoreDuPointDeVue(ligne.score_propose, ligne.joueur1_id === ligne.vainqueur_id),
-      vainqueurId: ligne.vainqueur_id,
-      perdantId,
-      nomVainqueur: nomAffiche(noms.get(ligne.vainqueur_id)),
-      nomPerdant: nomAffiche(noms.get(perdantId)),
-      abandon: ligne.abandon_par_id != null,
-    };
-  }
 
   return {
     joueurs: Number(joueurs.data ?? 0),
     matchs: matchs.count ?? 0,
     tournois: tournois.count ?? 0,
-    dernierMatch,
   };
 }
 
@@ -357,6 +362,7 @@ export default async function HomePage(props: {
     ? getProximite(rayon, { commune: ville, clubId }, "classement")
     : Promise.resolve(null);
   const clubPromise = clubId ? chargerClub(clubId) : Promise.resolve(null);
+  const derniersMatchsPromise = chargerDerniersMatchs(supabase);
   const today = new Date().toISOString().slice(0, 10);
   const tournoisPromise = participationsPromise.then(({ data: mesParticipations }) => {
     // Un tournoi privé n'est visible que pour son organisateur ou un
@@ -385,17 +391,19 @@ export default async function HomePage(props: {
     return query;
   });
 
-  const [monRang, perso, classement, filtreElo, filtreJoueur, proximite, tournoisRes, compteursPublics, club] = await Promise.all([
-    rangPromise,
-    persoPromise,
-    fenetrePromise,
-    filtreEloPromise,
-    filtreJoueurPromise,
-    proximitePromise,
-    tournoisPromise,
-    user ? Promise.resolve(null) : chargerCompteursPublics(supabase),
-    clubPromise,
-  ]);
+  const [monRang, perso, classement, filtreElo, filtreJoueur, proximite, tournoisRes, compteursPublics, derniersMatchs, club] =
+    await Promise.all([
+      rangPromise,
+      persoPromise,
+      fenetrePromise,
+      filtreEloPromise,
+      filtreJoueurPromise,
+      proximitePromise,
+      tournoisPromise,
+      user ? Promise.resolve(null) : chargerCompteursPublics(supabase),
+      derniersMatchsPromise,
+      clubPromise,
+    ]);
 
   if (classement && page != null && page > nbPages(classement.total, TAILLE_PAGE_ACCUEIL)) {
     redirect(hrefClassement("/", nbPages(classement.total, TAILLE_PAGE_ACCUEIL), null, { pageUneExplicite: monRang != null }));
@@ -543,7 +551,7 @@ export default async function HomePage(props: {
           </div>
         </div>
       ) : (
-        <div className="stats-grid stats-grid--quatre">
+        <div className="stats-grid stats-grid--trois">
           <div className="stat-tile">
             <div className="stat-value">{compteursPublics?.joueurs ?? 0}</div>
             <div className="eyebrow stat-label">Joueurs OpenRanking</div>
@@ -556,30 +564,10 @@ export default async function HomePage(props: {
             <div className="stat-value">{compteursPublics?.tournois ?? 0}</div>
             <div className="eyebrow stat-label">Tournois créés</div>
           </div>
-          <div className="stat-tile">
-            {compteursPublics?.dernierMatch ? (
-              <div className="stat-value stat-value--score">
-                <span className="score-nowrap">{compteursPublics.dernierMatch.score}</span>
-              </div>
-            ) : (
-              <div className="stat-value">—</div>
-            )}
-            <div className="eyebrow stat-label">Dernière rencontre</div>
-            {compteursPublics?.dernierMatch && (
-              <div className="stat-label stat-label--match">
-                <PlayerHoverCard userId={compteursPublics.dernierMatch.vainqueurId}>
-                  {compteursPublics.dernierMatch.nomVainqueur}
-                </PlayerHoverCard>
-                {" bat "}
-                <PlayerHoverCard userId={compteursPublics.dernierMatch.perdantId}>
-                  {compteursPublics.dernierMatch.nomPerdant}
-                </PlayerHoverCard>
-                {compteursPublics.dernierMatch.abandon ? " par abandon" : ""}
-              </div>
-            )}
-          </div>
         </div>
       )}
+
+      <DerniersMatchsCarousel matchs={derniersMatchs} />
 
       {/* Une seule grille : colonne principale (ELO + prochaines rencontres,
           puis le classement national) et colonne latérale (défis, tournois,
