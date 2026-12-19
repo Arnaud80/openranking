@@ -37,6 +37,7 @@ async function suggererJoueur(prefixe: string) {
 }
 import { PlayerHoverCard } from "@/components/player-hover-card";
 import { DerniersMatchsCarousel, type DernierMatchPublic } from "@/components/derniers-matchs-carousel";
+import { MAX_DERNIERS_MATCHS } from "@/lib/carousel";
 import { acceptChallenge, refuseChallenge } from "@/lib/challenges";
 import { annulerDefiAccepte } from "@/lib/matches";
 import { AnnulerDefiAccepteButton } from "@/components/annuler-defi-accepte-button";
@@ -44,6 +45,7 @@ import { getPublicProfiles } from "@/lib/public-profiles";
 import { MESSAGE_PROFIL_INCOMPLET, raisonProfilIncomplet } from "@/lib/profil-complet";
 import { canonique } from "@/lib/seo";
 import {
+  formatDate,
   formatDelta,
   formatElo,
   formatPeriode,
@@ -260,7 +262,7 @@ async function chargerAccueilPersonnel(userId: string) {
   };
 }
 
-/** Les trois derniers matchs validés du site, tous joueurs confondus.
+/** Les cinq derniers matchs validés du site au maximum, tous joueurs confondus.
  * Les noms passent par `get_public_profiles`, puisque `public.users` n'est
  * pas lisible publiquement. */
 async function chargerDerniersMatchs(
@@ -268,12 +270,12 @@ async function chargerDerniersMatchs(
 ): Promise<DernierMatchPublic[]> {
   const { data } = await supabase
     .from("matches")
-    .select("id, joueur1_id, joueur2_id, score_propose, vainqueur_id, abandon_par_id")
+    .select("id, joueur1_id, joueur2_id, score_propose, vainqueur_id, abandon_par_id, date_jouee, updated_at")
     .in("statut", ["valide", "valide_auto"])
     .not("vainqueur_id", "is", null)
     .not("score_propose", "is", null)
     .order("updated_at", { ascending: false })
-    .limit(3);
+    .limit(MAX_DERNIERS_MATCHS);
 
   const lignes = data ?? [];
   const ids = lignes.flatMap((ligne) => {
@@ -290,6 +292,7 @@ async function chargerDerniersMatchs(
       {
         id: ligne.id,
         score: scoreDuPointDeVue(ligne.score_propose, ligne.joueur1_id === ligne.vainqueur_id),
+        dateLabel: formatDate(ligne.date_jouee ?? ligne.updated_at),
         vainqueurId: ligne.vainqueur_id,
         perdantId,
         nomVainqueur: nomAffiche(noms.get(ligne.vainqueur_id)),
@@ -515,7 +518,7 @@ export default async function HomePage(props: {
       )}
 
       {user ? (
-        <div className="stats-grid">
+        <div className="stats-grid stats-grid--connecte">
           <div className="stat-tile">
             <div className="stat-value" style={{ color: "var(--up)" }}>
               {victoires}
@@ -549,9 +552,10 @@ export default async function HomePage(props: {
             </div>
             <div className="eyebrow stat-label">Meilleur ELO</div>
           </div>
+          <DerniersMatchsCarousel matchs={derniersMatchs} compact />
         </div>
       ) : (
-        <div className="stats-grid stats-grid--trois">
+        <div className="stats-grid stats-grid--quatre">
           <div className="stat-tile">
             <div className="stat-value">{compteursPublics?.joueurs ?? 0}</div>
             <div className="eyebrow stat-label">Joueurs OpenRanking</div>
@@ -564,20 +568,17 @@ export default async function HomePage(props: {
             <div className="stat-value">{compteursPublics?.tournois ?? 0}</div>
             <div className="eyebrow stat-label">Tournois créés</div>
           </div>
+          <DerniersMatchsCarousel matchs={derniersMatchs} compact />
         </div>
       )}
 
-      <DerniersMatchsCarousel matchs={derniersMatchs} />
-
       {/* Une seule grille : colonne principale (ELO + prochaines rencontres,
           puis le classement national) et colonne latérale (défis, tournois,
-          transparence). Auparavant les trois cartes du haut vivaient dans une
-          .hero-grid séparée qui les étirait toutes à la hauteur de la plus
-          haute — "Mes défis", devenue longue depuis qu'elle liste les défis
-          reçus ET envoyés : la carte ELO affichait son contenu en haut et
-          laissait un grand vide dessous. Le modificateur --connecte n'est posé
-          que pour un joueur connecté : il ne pilote que l'ordre d'empilement
-          mobile, qui n'a de sens que quand les six cartes sont présentes. */}
+          transparence). Le .hero-grid étire volontairement les cartes ELO et
+          Prochaines rencontres à la même hauteur pour remplir la ligne.
+          Le modificateur --connecte n'est posé que pour un joueur connecté :
+          il ne pilote que l'ordre d'empilement mobile, qui n'a de sens que
+          quand les six cartes sont présentes. */}
       <div className={`main-grid${user ? " main-grid--connecte" : ""}`}>
         <div className="main-col">
           {user && (
