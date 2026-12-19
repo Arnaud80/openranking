@@ -146,3 +146,26 @@ reste conservé au retour. Une nouvelle recherche remplace ce préremplissage.
 Dans l'éditeur de club, les erreurs de recherche ville/rue sont liées à leur
 champ et distinctes des erreurs de soumission. Effacer l'erreur de recherche
 devenue obsolète lors d'une nouvelle saisie, d'une réussite ou d'une sélection.
+
+## Carrousel des derniers matchs — issue 262
+
+La carte `DerniersMatchsCarousel` est une carte pleine largeur placée sous les
+compteurs de l'accueil, pour les visiteurs connectés comme non connectés. Elle
+présente les trois derniers matchs validés à l'échelle du site, avec le score
+du vainqueur en premier, les deux noms et la mention d'abandon le cas échéant.
+Elle remplace l'ancienne tuile unique « Dernière rencontre » ; les compteurs
+publics passent à trois colonnes et les statistiques personnelles du joueur
+connecté restent inchangées.
+
+La rotation automatique a lieu toutes les cinq secondes. Elle se suspend au
+survol, au focus clavier et via le bouton de pause. Des flèches et des pastilles
+permettent de choisir manuellement un résultat ; le contrôle de reprise
+relance la rotation. Les slides inactives sont masquées et retirées de
+l'accessibilité. Sans résultat, la carte affiche « Aucun match validé pour le
+moment » ; avec un seul résultat, les commandes de rotation sont masquées.
+
+Toute animation est désactivée avec `prefers-reduced-motion: reduce` : la
+rotation automatique ne démarre pas et la transition du track est supprimée.
+Les commandes manuelles restent disponibles. Le composant est illustré dans
+`/system-design#derniers-matchs` avec des données de démonstration sans liens
+joueurs.
