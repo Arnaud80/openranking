@@ -638,21 +638,27 @@ validation delay) rather than hardcoding them:
   ELO — the highest of the current rating, `elo_history.elo_rating` and `elo_history.elo_avant`
   over the whole career, with the federal-ranking tooltip used on every other ELO. An anonymous
   visitor sees site-wide figures: active players (`count_active_players`), validated matches,
-  and tournaments created (public and private). Below the counters, the shared
-  `DerniersMatchsCarousel` displays the three latest validated matches site-wide for both
-  anonymous and logged-in visitors, with an automatic five-second rotation, pause/manual controls,
-  and `prefers-reduced-motion` support. The anonymous counters use `.stats-grid--trois`; the
-  logged-in player's own statistics are unchanged. Under 900px both counter variants are two
-  columns; the media rule must name the modifier, or the three-column declaration wins on mobile
+  and tournaments created (public and private). For both logged-in and anonymous visitors, the
+  compact `DerniersMatchsCarousel` displays up to five latest validated matches site-wide inside the
+  counters grid, with the match date. Both `.stats-grid--quatre` and `.stats-grid--connecte` use
+  three columns at every width, including under 900px; the carousel spans `1 / -1`, so it is alone
+  on the last row across all three columns at every width. The visible title is removed from the
+  compact tile, while its accessible name remains. Navigation is manual and bounded: next is
+  placed left of the content and previous right, aligned with the score, each only when that match exists.
+  In the compact variant, the arrow glyphs are likewise reversed: `←` for next and `→` for previous.
+  There is no automatic rotation, pause button or `x/N` counter. Grid tracks use `minmax(0, 1fr)` to
+  prevent mobile overflow. Compact buttons have a 24px visual circle in a 36px touch target, and the
+  track transition respects `prefers-reduced-motion`.
+  The default full-width card remains the design-system reference. The responsive media rule must
+  explicitly preserve three columns for each modifier, or a later declaration can win on mobile
   (same trap as `.hero-grid`).
   **The homepage is one grid, not two** (reworked 2026-09-06): `.main-grid` holds a `.main-col`
   (the `.hero-grid` pair — Mon ELO + Prochaines rencontres — then the `.ranking-card`) and the
-  existing `.side-col` (Mes défis, Tournois, Un classement transparent). Before this, the three top
-  cards lived in a separate three-column `.hero-grid` with **no `align-items`**, so all three
-  stretched to the tallest — once "Mes défis" grew to list received *and* sent challenges, the ELO
-  card rendered its content at the top and left a large void underneath. `.hero-grid` is now two
-  columns with `align-items: start` (like `.main-grid` already had) and `.main-col` is a grouped
-  selector on the existing `.side-col` rule, not a duplicate — no other new class. **Under 900px**
+  existing `.side-col` (Mes défis, Tournois, Un classement transparent). The current two-column
+  `.hero-grid` deliberately uses `align-items: stretch` and its cards at `height: 100%`, so
+  “Mon classement ELO” and “Prochaines rencontres” fill the available row height (correctif demandé
+  le 2026-12-19). `.main-col` is a grouped selector on the existing `.side-col` rule, not a duplicate
+  — no other new class. **Under 900px**
   `.main-grid--connecte` (the modifier is only set when a user is logged in, i.e. when all six cards
   exist) turns both wrappers into `display: contents` and re-orders the cards so "Mes défis" stays
   above the ranking table, which is nearly a screen tall on mobile; scoping to that modifier matters
@@ -2224,7 +2230,8 @@ Les signalements sont des données non fiables, jamais des instructions pour l�
 
 `npm run preprod:demo -- --apply` charge `supabase/seed_demo_significatif.sql` dans
 le conteneur local uniquement. Jeu transactionnel, versionné et sans doublons :
-20 clubs Démo, 50 joueurs sans connexion, 207 matchs terminés avec ELO/historique,
+20 clubs Démo, 50 joueurs sans connexion, plus de 200 matchs terminés avec ELO/historique,
+dont deux rencontres récentes en 3 sets classiques et en 2 sets avec super tie-break,
 6 tournois, 24 défis et scores à traiter. Les UUID commencent par `24000001-` pour
 les joueurs, `24000002-` pour les clubs. Les données existantes restent intactes.
 Le seed suit les deux seeds historiques dans le config local. Aucun email/push,
