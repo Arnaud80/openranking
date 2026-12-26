@@ -556,6 +556,7 @@ export default async function ProfilePage(props: {
                   ? {
                       ancre: profil.ancre_geo,
                       club: profil.club ?? null,
+                      clubId: profil.club_id ?? null,
                       codePostal: profil.code_postal,
                       commune: profil.commune,
                     }

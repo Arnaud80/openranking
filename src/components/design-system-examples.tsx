@@ -1,6 +1,7 @@
 "use client";
 import {useCallback,useState} from "react";
 import { RechercheLieu, type ResultatOptions } from "./recherche-lieu";
+import { EncartFichePublique } from "./encart-fiche-publique";
 import { DerniersMatchsCarousel, type DernierMatchPublic } from "./derniers-matchs-carousel";
 
 const EXEMPLES_MATCHS: DernierMatchPublic[] = [
@@ -53,5 +54,13 @@ export function DesignSystemLieuExamples() {
       <option value="normal">Repos et suggestions</option><option value="attente">Chargement</option><option value="vide">Aucun résultat</option><option value="erreur">Erreur et réessai</option><option value="inactif">Désactivé</option>
     </select></label>
     {choix ? <div className="lieu-resume lieu-resume--choix"><p role="status">Ville choisie : {choix}</p><button className="pill pill--outline" onClick={() => setChoix("")}>Modifier</button></div> : <fieldset className="lieu-groupe" disabled={etat === "inactif"}><RechercheLieu label="Ville du club" aide="Exemple : Saint-Maur. Aucune donnée envoyée." valeur={texte} onChange={setTexte} rechercher={rechercher} choisir={setChoix} actif={etat !== "inactif"}/></fieldset>}
+  </div>;
+}
+
+/** Issue #292 : encart « fiche club publique » affiché dans le formulaire de création. */
+export function DesignSystemEncartFichePublique() {
+  return <div className="stack-col">
+    <EncartFichePublique quand="à la validation de votre inscription" />
+    <p className="text-note">Variante .encart-info (issue #292) : explique que la création publie une fiche publique dans l’annuaire, et quand elle est créée. Le moment s’adapte à la surface (inscription, profil, tournoi).</p>
   </div>;
 }
