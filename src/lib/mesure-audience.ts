@@ -8,7 +8,7 @@ const REFUS = "non";
  * sort de l'adresse envoyée à Vercel. */
 const PARAMETRES_PUBLICS = new Set(["page", "rayon", "ville", "club"]);
 
-/** Adresse transmise à la mesure, ou `null` si la page ne doit pas être comptée.
+/** Adresse transmise à Vercel, ou `null` si la page ne doit pas être comptée.
  * Les jetons d'invitation (`/i/…`) ne partent pas. Le fragment non plus. */
 export function urlMesuree(adresse: string): string | null {
   let url: URL;
