@@ -117,6 +117,13 @@ export async function deleteAccount(userId: string): Promise<void> {
     .eq("id", userId);
   if (updateError) throw updateError;
 
+  // Retire aussi l'objet public résiduel : mettre avatar_url à null ne rend
+  // pas son URL Storage inaccessible à quiconque l'a déjà copiée. Best-effort
+  // car l'anonymisation et le bannissement déjà engagés ne doivent pas être
+  // interrompus par une indisponibilité du Storage.
+  const { error: avatarError } = await admin.storage.from("avatars").remove([`${userId}/avatar.jpg`]);
+  if (avatarError) console.error("[compte] suppression de l'avatar Storage échouée :", avatarError);
+
   // L'anonymisation ne supprime pas la ligne users : les notifications
   // resteraient branchées sur ce compte. On les retire explicitement.
   const { error: pushError } = await admin.from("push_subscriptions").delete().eq("user_id", userId);

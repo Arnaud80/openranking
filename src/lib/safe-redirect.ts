@@ -23,6 +23,12 @@ export function cheminInterneSur(next: string | null | undefined): string {
   try {
     const u = new URL(next, "https://openranking.invalid");
     if (u.origin !== "https://openranking.invalid") return "/";
+    // WHATWG résout les segments « .. » avant de renvoyer pathname : une entrée
+    // comme `/..//evil.com` commence pourtant bien par un seul `/` dans la
+    // chaîne brute, puis devient `//evil.com`, interprété comme un hôte par le
+    // navigateur lors de la redirection. Le contrôle doit donc porter sur le
+    // chemin NORMALISÉ, pas seulement sur la saisie.
+    if (u.pathname.startsWith("//")) return "/";
     return u.pathname + u.search + u.hash;
   } catch {
     return "/";
