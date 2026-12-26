@@ -25,6 +25,7 @@ export function RechercheLieu<T>({
   erreur,
   onResultat,
   messageVide,
+  manquant = false,
 }: {
   label: string;
   aide?: string;
@@ -39,6 +40,8 @@ export function RechercheLieu<T>({
   onResultat?: (etat: { requete: string; ok: boolean; nombre: number }) => void;
   /** Remplace le message générique « Aucun résultat pour cette recherche. » */
   messageVide?: string;
+  /** Champ obligatoire vide : libellé et contour en `--down`, aria-invalid (issue #295). */
+  manquant?: boolean;
 }) {
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -104,7 +107,7 @@ export function RechercheLieu<T>({
   const chargement = visible && attente;
   return (
     <div className="recherche-lieu">
-      <label className="field" htmlFor={id}>
+      <label className={`field${manquant ? " field--manquant" : ""}`} htmlFor={id}>
         <span>{label}</span>
       </label>
       <input
@@ -125,7 +128,7 @@ export function RechercheLieu<T>({
             : undefined
         }
         aria-describedby={`${id}-aide ${id}-statut${messageErreur ? ` ${id}-erreur` : ""}`}
-        aria-invalid={!!erreur || undefined}
+        aria-invalid={!!erreur || manquant || undefined}
         onChange={(e) => {
           setIndex(-1);
           setReponse(null);

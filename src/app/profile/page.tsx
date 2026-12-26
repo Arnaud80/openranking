@@ -18,7 +18,7 @@ import { Avatar } from "@/components/avatar";
 import { PlayerHoverCard } from "@/components/player-hover-card";
 import type { SaveResult } from "@/components/profile-status";
 import { deleteAccount } from "@/lib/account";
-import { rechercherClubs } from "@/lib/clubs";
+import { rechercherClubs, chargerClub } from "@/lib/clubs";
 import type { SaisieLieu } from "@/lib/geocodage";
 import { ecrireLieuDuJoueur, verifierSaisieLieu } from "@/lib/lieu-joueur";
 import { ELO_INITIAL_PAR_DEFAUT } from "@/lib/elo";
@@ -467,6 +467,11 @@ export default async function ProfilePage(props: {
     );
   }
 
+  // Issue #295 : recharge le code commune du club enregistré pour pré-remplir
+  // le formulaire d'édition (réouverture « Modifier » de la carte Lieu de jeu).
+  const clubSauvegarde =
+    profil?.ancre_geo === "club" && profil.club_id ? await chargerClub(profil.club_id) : null;
+
   const { data: sportProfile } = await supabase
     .from("sport_profiles")
     .select("*")
@@ -558,6 +563,7 @@ export default async function ProfilePage(props: {
                       club: profil.club ?? null,
                       clubId: profil.club_id ?? null,
                       codePostal: profil.code_postal,
+                      codeCommune: clubSauvegarde?.codeCommune ?? null,
                       commune: profil.commune,
                     }
                   : null

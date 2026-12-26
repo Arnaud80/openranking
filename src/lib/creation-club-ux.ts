@@ -33,6 +33,25 @@ export function libelleCreationFiche(requete: string): string {
 /** Lien discret proposé quand la recherche retourne des résultats (ou est vide). */
 export const LIEN_CLUB_ABSENT = "Mon club n'est pas dans la liste…";
 
+/** Libellé du bouton qui valide le choix dans le formulaire de création (issue #295). */
+export const LIBELLE_VALIDATION_CLUB = "Valider ce club";
+
+/** Champs obligatoires manquants dans le formulaire de création (issue #295). */
+export function champsManquantsClub(
+  nom: string,
+  ville: { code: string } | null,
+): { nom: boolean; ville: boolean } {
+  return { nom: nom.trim() === "", ville: !ville || !ville.code };
+}
+
+/** Club déjà enregistré, pour pré-remplir le formulaire à la réouverture (issue #295). */
+export type SelectionInitialeClub = {
+  nom: string;
+  commune: string;
+  codeCommune: string;
+  codePostal: string | null;
+};
+
 /**
  * Ligne d'attente honnête dans un résumé : la fiche publique n'existe pas
  * encore à cet instant (créée à la validation du formulaire, au callback
