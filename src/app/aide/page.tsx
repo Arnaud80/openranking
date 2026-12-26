@@ -95,6 +95,11 @@ const FAQ: { question: string; reponse: string }[] = [
       "Dans Mon profil, la carte Notifications permet de choisir indépendamment les emails et les notifications navigateur, ou de désactiver les deux. Ce choix s’applique aux défis, scores, tournois et relances, y compris le dernier message. Chaque appareil doit aussi autoriser les notifications. Les emails d’accès au compte restent envoyés. Après votre premier match, un rappel mensuel vous encourage à rejouer si vous n’avez pas joué depuis 30 jours ; ce rappel est suspendu lorsqu’un score attend sa validation.",
   },
   {
+    question: "Comment rejoindre la communauté WhatsApp Openranking ?",
+    reponse:
+      "C’est facultatif et sur consentement : cochez « Communauté WhatsApp » dans la carte Notifications de Mon profil (ou la case de même nom à l’inscription par email). Le lien d’invitation vous est alors envoyé par email, et reste affiché sur votre profil tant que l’option est cochée. Vous pouvez quitter la communauté à tout moment depuis WhatsApp, et décocher l’option pour retirer votre consentement. Openranking ne vous ajoute jamais à un groupe WhatsApp sans votre action.",
+  },
+  {
     question: "Un tournoi sans match est-il conservé indéfiniment ?",
     reponse:
       "Non. Si le tournoi a une date de fin et qu'aucun match n'y a été joué dans les " +
@@ -616,6 +621,14 @@ export default async function AidePage() {
           les notifications (à partir d&apos;iOS 16.4). Sur Android, le site peut aussi proposer
           « Installer » pour créer une icône. L&apos;appui sur la notification ouvre la même page
           que le bouton de l&apos;email.
+        </p>
+        <p>
+          Openranking anime aussi une communauté WhatsApp, facultative et sur consentement :
+          cochez « Communauté WhatsApp » dans la carte Notifications de Mon profil (ou à
+          l&apos;inscription par email) pour recevoir le lien d&apos;invitation par email. Le lien
+          reste affiché sur votre profil tant que l&apos;option est cochée. Vous pouvez quitter la
+          communauté à tout moment depuis WhatsApp ; décocher l&apos;option retire votre
+          consentement. Openranking ne vous ajoute jamais à un groupe sans votre action.
         </p>
       </section>
 

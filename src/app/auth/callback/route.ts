@@ -4,6 +4,7 @@ import { lieuDepuisMetadonnees } from "@/lib/lieu-inscription";
 import { ecrireLieuDuJoueur } from "@/lib/lieu-joueur";
 import { raisonProfilIncomplet } from "@/lib/profil-complet";
 import { cheminInterneSur } from "@/lib/safe-redirect";
+import { envoyerInvitationCommunauteSiDue } from "@/lib/whatsapp-communaute";
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
@@ -35,6 +36,9 @@ export async function GET(request: Request) {
               if (!ecrit.ok) console.error("[inscription] lieu non appliqué", ecrit.erreur);
             }
           }
+          // Invitation à la communauté WhatsApp si le joueur y a consenti à
+          // l'inscription (issue #285) — fail-soft, ne bloque jamais le login.
+          await envoyerInvitationCommunauteSiDue(user.id);
           const { data: profil } = await supabase
             .from("users")
             .select("prenom, nom, sexe, ancre_geo")
