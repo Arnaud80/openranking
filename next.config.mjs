@@ -67,11 +67,12 @@ const nextConfig = {
       // 'unsafe-eval', le JS client entier échoue au chargement en local et
       // AUCUNE page n'est hydratée (boutons morts, formulaires inertes) —
       // constaté le 2026-09-06, présent depuis l'ajout de la CSP (019).
-      // Strictement limité au dev : la CSP de production est inchangée.
+      // 'unsafe-eval' reste strictement limité au dev. Les domaines Cloudflare
+      // autorisent le beacon manuel, rendu uniquement en production dans le layout.
       process.env.NODE_ENV === "development"
-        ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
-        : "script-src 'self' 'unsafe-inline'",
-      `connect-src 'self' https://*.supabase.co${origineLocale}`,
+        ? "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com"
+        : "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com",
+      `connect-src 'self' https://*.supabase.co https://cloudflareinsights.com${origineLocale}`,
     ].join("; ");
 
     return [

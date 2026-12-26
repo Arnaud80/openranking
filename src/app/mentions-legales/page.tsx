@@ -116,6 +116,10 @@ export default function MentionsLegalesPage() {
           d&apos;audience (voir ci-dessous)
         </li>
         <li>
+          <strong>Cloudflare, Inc.</strong> — mesure d&apos;audience et performances des pages
+          (voir ci-dessous)
+        </li>
+        <li>
           <strong>Ko-fi Labs Limited</strong> — traitement des dons (voir ci-dessous)
         </li>
       </ul>
@@ -233,17 +237,25 @@ export default function MentionsLegalesPage() {
         visiteur est reconnu par un identifiant calculé sur la requête et jeté au bout de 24
         heures, sans suivi d&apos;un jour à l&apos;autre ni d&apos;un site à l&apos;autre. Ces
         statistiques agrégées sont traitées par Vercel Inc. aux États-Unis. Les adresses
-        d&apos;invitation ne sont pas transmises.
+        d&apos;invitation ne sont pas transmises à Vercel.
       </p>
+      <p>
+        Cloudflare Web Analytics mesure également la fréquentation et les performances des pages
+        en production. Son beacon ne dépose pas de cookie et Cloudflare indique ne pas journaliser
+        les query strings. Il suit les navigations SPA : le filtre des adresses /i/… et le choix
+        d&apos;opposition ci-dessous ne s&apos;y appliquent pas ; ces adresses peuvent donc être
+        mesurées par Cloudflare.
+      </p>
+      <p>Le bouton ci-dessous concerne uniquement Vercel.</p>
       <OppositionMesure />
 
       <h2>Cookies</h2>
       <p>
         Ce site utilise uniquement des cookies techniques nécessaires à
         l&apos;authentification (session Supabase). Aucun cookie publicitaire n&apos;est utilisé.
-        La mesure d&apos;audience ci-dessus n&apos;en dépose pas. Le navigateur mémorise aussi, sur
-        cet appareil seulement, la dernière méthode de connexion (email, Google, Facebook ou X)
-        pour l&apos;indiquer à la visite suivante, et le choix de ne pas être mesuré. Ces
+        Les mesures d&apos;audience ci-dessus n&apos;en déposent pas. Le navigateur mémorise aussi,
+        sur cet appareil seulement, la dernière méthode de connexion (email, Google, Facebook ou X)
+        pour l&apos;indiquer à la visite suivante, et le choix de ne pas être mesuré par Vercel. Ces
         indications restent dans le navigateur : elles ne sont pas envoyées au serveur.
       </p>
 
