@@ -2250,9 +2250,16 @@ redirect `?erreur=` perdrait la saisie et les captures). Les deux libs sont test
   à être ouverte. `beforeSend` passe par `urlMesuree` (`src/lib/mesure-audience.ts`) : les pages
   `/i/…` ne partent pas, et seuls les paramètres `page`, `rayon`, `ville` et `club` restent.
   Le refus est `openranking.mesure-audience=non` dans `localStorage` (lien « Ne pas mesurer ma
-  visite » sur `/mentions-legales`), lu dans `beforeSend` avant l'envoi. Offre Hobby : 50 000
-  pages vues par mois, historique d'un mois ; au-delà la collecte s'arrête, sans facture. Pas de
-  Web Analytics Plus ni de Speed Insights.
+  visite avec Vercel » sur `/mentions-legales`), lu dans `beforeSend` avant l'envoi. Offre Hobby :
+  50 000 pages vues par mois, historique d'un mois ; au-delà la collecte s'arrête, sans facture.
+  Pas de Web Analytics Plus ni de Speed Insights.
+  Cloudflare Web Analytics est aussi rendu uniquement lorsque `IS_INDEXABLE` est vrai, via
+  `<Script>` (`next/script`, stratégie `afterInteractive`) dans `src/app/layout.tsx`, avec le
+  beacon manuel et son jeton public. La CSP autorise `https://static.cloudflareinsights.com`
+  dans `script-src` et `https://cloudflareinsights.com` dans `connect-src`. Ce beacon suit les
+  navigations SPA par défaut et ne passe ni par `urlMesuree` ni par `mesureRefusee` : le filtre
+  `/i/…` et le refus Vercel ne s'y appliquent pas, choix produit documenté dans README et
+  `/mentions-legales`.
 
 ## Fiches clubs collaboratives — issue 240 (1.8.0)
 

@@ -434,11 +434,14 @@ sur la production : préprod et previews sont derrière le SSO Vercel.
 
 ## Mesure d'audience
 
-Vercel Web Analytics compte les pages vues de la production (`www.openranking.fr`), sans cookie
-et sans bandeau. La préprod et le développement local ne sont pas mesurés. Les jetons
-d'invitation (`/i/…`) ne sont pas transmis. Le plafond de l'offre gratuite est de 50 000 pages
-vues par mois, avec un historique d'un mois. Le refus se fait depuis les mentions légales
-(« Ne pas mesurer ma visite ») et reste dans le navigateur.
+Vercel Web Analytics et Cloudflare Web Analytics mesurent la production (`www.openranking.fr`),
+sans cookie ni bandeau. La préprod et le développement local ne sont pas mesurés. Pour Vercel,
+les jetons d'invitation (`/i/…`) ne sont pas transmis ; le plafond de l'offre gratuite est de
+50 000 pages vues par mois, avec un historique d'un mois. Le refus Vercel se fait depuis les
+mentions légales (« Ne pas mesurer ma visite avec Vercel ») et reste dans le navigateur.
+Cloudflare utilise son beacon manuel, suit les navigations SPA et ne reprend ni le filtre `/i/…`
+ni ce refus ; Cloudflare indique ne pas journaliser les query strings. Les deux mesures sont
+donc distinctes.
 
 ## Périmètre v1
 
@@ -509,8 +512,8 @@ vues par mois, avec un historique d'un mois. Le refus se fait depuis les mention
 - Réglages (plafond de défis, délais) lus dans la table `admin_settings`. L'écran d'administration
   et le blocage d'un joueur sont en v2.
 - Don libre via Ko-fi (bouton "☕ Payer un café" dans le footer) et page `/mentions-legales`
-- Mesure d'audience Vercel en production (pages vues, sans cookie ni bandeau ; refus depuis les
-  mentions légales)
+- Mesures d'audience Vercel et Cloudflare en production (pages vues, sans cookie ni bandeau ;
+  refus et filtre des invitations propres à Vercel, voir la section « Mesure d'audience »)
 - Fondations de référencement naturel : `robots.txt` et `sitemap.xml` générés, metadata/Open
   Graph par page, URL canoniques, image de partage, favicon et manifest (cf. section
   "Référencement (SEO)" ci-dessus)
