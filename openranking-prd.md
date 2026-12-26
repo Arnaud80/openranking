@@ -38,10 +38,13 @@
 - Connexion via OAuth (Google, Facebook, X) ou par email/mot de passe. L'inscription par email exige
   le prénom, le nom, le genre, le club ou la ville, l'email et le mot de passe, une confirmation d'adresse email obligatoire avant de pouvoir se
   connecter, et une politique de mot de passe moderne (12+ caractères, majuscule, minuscule, chiffre,
-  caractère spécial). Google reprend le prénom et le nom (`given_name` / `family_name`) puis impose
-  les mêmes champs manquants (genre, lieu, et le nom s'il manque) sur « Terminer l'inscription »
-  avant le reste du site. Le numéro de téléphone reste stocké dans le profil (contact WhatsApp) mais
-  n'est plus utilisé comme moyen d'authentification.
+  caractère spécial). Le changement de mot de passe exige le mot de passe actuel ; l'ajout d'un
+  premier mot de passe à un compte OAuth exige une connexion OAuth de moins de 24 h. Google reprend
+  le prénom et le nom (`given_name` / `family_name`) puis impose les mêmes champs manquants (genre,
+  lieu, et le nom s'il manque) sur « Terminer l'inscription » avant le reste du site. Le numéro de
+  téléphone reste stocké dans le profil (contact WhatsApp) mais n'est plus utilisé comme moyen
+  d'authentification. `auth.users.email` est la source de vérité de l'email, synchronisée par trigger
+  vers `public.users.email` ; cette copie n'est pas modifiable directement et pilote les claims.
 - Données de profil : nom, prénom, email, téléphone, WhatsApp, Facebook, sports pratiqués, club, numéro de licence, classement fédéral (récupération automatique **à évaluer par fédération** — FFT expose des données publiques, à confirmer pour badminton/tennis de table). Le prénom et le nom sont obligatoires et constituent l'identité publique du classement. Le téléphone, WhatsApp, Facebook, le moyen de contact préféré et le numéro de licence restent facultatifs. `pseudo` est un identifiant technique unique, jamais affiché. Un défi, un match déclaré ou une inscription à un tournoi exige aussi un lieu de jeu.
 - **Photo de profil**, affichée en cercle partout où un joueur apparaît : reprise automatiquement du
   compte OAuth (Google, Facebook ou X) à la première connexion, ou téléversée par le joueur (compte
@@ -53,7 +56,8 @@
   rencontre est mixte ou non, jamais pour scinder le classement (cf. "classement mixte" ci-dessous,
   positionnement inchangé) — et **préférence de mixité** ("mixtes ou non-mixtes" par défaut, ou
   "uniquement non-mixtes"). Un défi ou une inscription à un tournoi qui violerait la préférence de
-  l'un des deux joueurs est bloqué (cf. sections 4.3/4.4).
+  l'un des deux joueurs est bloqué (cf. sections 4.3/4.4) : ce choix exclut notamment les tournois
+  déclarés « mixtes », mais reste compatible avec un tournoi masculin/féminin correspondant au genre.
 - Moyen de contact préféré : un choix unique parmi email / téléphone / WhatsApp / Facebook, visible par les autres joueurs connectés (pas par un visiteur anonyme). Remplace une précédente intention de confidentialité granulaire par champ (privé / amis / public), jamais implémentée et abandonnée au profit de ce modèle plus simple.
 - **Lieu de jeu** (obligatoire, demandé à l'inscription par email et juste après Google, Facebook ou X, modifiable ensuite depuis « Mon profil ») : club de rattachement choisi dans le catalogue interne (clubs déjà enregistrés par les joueurs ; un club absent est ajouté par son nom et son code postal, et y reste même si le compte qui l'a créé est ensuite supprimé) ou, à défaut de club, code postal du domicile. Pas d'adresse de rue, pas de GPS du téléphone, pas d'annuaire externe. Le serveur recalcule le point (centre de la commune, lu dans une copie locale du référentiel public ; geo.api.gouv.fr seulement tant que cette copie n'est pas importée) ; le navigateur n'envoie jamais de latitude. Publics : nom du club et commune. Privés : code postal et coordonnées. Une fois le lieu enregistré, la carte affiche le club ou la ville et un bouton « Modifier » ; les champs de saisie restent cachés. On peut remplacer le lieu, pas le retirer. La distance arrondie, à vol d'oiseau, n'est montrée qu'à un visiteur connecté qui a lui-même un lieu. Sur l'accueil, le classement national, celui d'un rayon de 10, 25, 50 ou 100 km, ou celui d'une ville ou d'un club : l'ordre reste l'ELO et le numéro est celui de la liste affichée. « Lancer un défi » reprend ces mêmes filtres pour choisir un adversaire. L'absence de lieu n'empêche pas de figurer au classement ELO, mais le joueur reste sur « Terminer l'inscription » tant que le prénom, le nom, le genre ou le lieu manque.
 - Page de profil public par joueur (`/players/[id]`) et carte d'identification au survol du nom d'un
@@ -140,6 +144,11 @@
   4. Si un joueur met la rencontre **en litige**, celle-ci est marquée **annulée** et n'est pas prise en compte dans le calcul du classement ELO.
   5. **Abandon en cours de match** : le score peut être incomplet (ex. 6-2 2-0) si un joueur abandonne
      avant la fin ; le vainqueur est alors l'autre joueur, quel que soit le score déjà joué.
+  Les statuts `valide`, `valide_auto` et `annule` sont immuables. Le proposant ne peut pas valider son
+  propre score. Depuis 1.13.2, la RPC service-role `close_match_with_elo` revérifie acteur, score,
+  délai et anciennes cotes sous verrous, puis écrit les deux profils, les deux historiques et le
+  statut terminal dans une seule transaction ; les messages de score restent visibles uniquement des
+  participants via une RPC dédiée.
 - Page "Défis" : indicateur % de victoires / nombre de victoires / défaites, et historique des 5
   derniers matchs terminés (victoires et défaites), quel que soit le sens du défi (envoyé ou reçu).
 - **Affichage du score : toujours du point de vue du vainqueur du match**, identique quel que soit le
@@ -157,7 +166,11 @@
   début/fin, nombre max d'inscrits, date limite d'inscription optionnelle. Un tournoi masculin ou
   féminin ne peut recevoir d'inscription ou d'invitation que de joueurs du genre correspondant — pas
   d'impact sur l'algorithme de tirage lui-même, qui continue de s'appliquer à la liste des inscrits
-  telle quelle.
+  telle quelle. Le jeton `lien_invitation` d'un tournoi privé est exclu des SELECT navigateur et lu
+  uniquement par l'organisateur via une RPC ; sa possession reste nécessaire pour rejoindre par lien.
+  Les invitations sont liées à leur ressource et à leur destinataire dans la transaction. Un refus ou
+  une désinscription est impossible après un match validé ; avant cela, les matchs non terminaux sont
+  annulés dans la même transaction.
 - Deux formats : poule (round-robin) et élimination directe.
 - Pour l'élimination directe : clôture des inscriptions par l'organisateur, génération du tableau selon classement fédéral puis ELO Openranking en fallback.
 - Si une date limite d'inscription est définie, le tirage (tableau ou poules) et les premiers matchs
@@ -242,10 +255,12 @@ Prévu en v2. Les réglages existent déjà dans `admin_settings` ; il n'y a pas
   - **Demande de partenariat** (public) : prénom, nom, société, email, message.
   - **Autre** (public) : prénom, nom, email, message.
 - Les types publics sont protégés contre le spam (champ piège invisible, délai minimal de
-  soumission, quota par adresse IP) sans captcha tiers. Pour les types connectés, l'expéditeur est
-  identifié par sa session (prénom et nom, email, lien vers son profil) — jamais par un champ du
-  formulaire. L'email part avec un Reply-To sur l'adresse de l'expéditeur pour permettre une
-  réponse directe.
+  soumission, quota de 5/h/IP) sans captcha tiers. L'IP est lue dans `x-vercel-forwarded-for` validé,
+  avec échec fermé en production si cet en-tête de confiance manque ; le quota reste une Map
+  best-effort par instance serverless. Les types connectés ont un quota distinct de 5/h/compte et
+  l'expéditeur est identifié par sa session (prénom et nom, email Auth, lien vers son profil) — jamais
+  par un champ du formulaire. L'email part avec un Reply-To sur l'adresse de l'expéditeur pour
+  permettre une réponse directe.
 
 ---
 
@@ -254,9 +269,9 @@ Prévu en v2. Les réglages existent déjà dans `admin_settings` ; il n'y a pas
 - **User** : id, nom, prénom, pseudo technique (jamais affiché), email, téléphone, whatsapp, facebook, contact_prefere, provider(s) OAuth, club, ancre géographique (club ou domicile), code postal, commune, latitude, longitude, licence, genre, is_deleted, deleted_at. Le code postal et les coordonnées ne sortent pas des RPC publiques. Le prénom, le nom, le genre et l'ancre sont exigés par l'application avant de quitter l'inscription ; ils restent nullables en base le temps de compléter le profil.
 - **SportProfile** : user_id, sport, elo_rating, elo_history, club, licence, classement_federal.
 - **Challenge** : challenger_id, opponent_id, sport, statut (pending/accepted/refused/expired/cancelled), date_creation, date_limite_reponse, score, distance_km, match_id.
-- **Tournament** : id, nom, organisateur_id, type (privé/ouvert), format (poule/élimination), date_debut, date_fin, date_limite_inscription (optionnelle), max_participants, lien_invitation.
+- **Tournament** : id, nom, organisateur_id, type (privé/ouvert), format (poule/élimination), date_debut, date_fin, date_limite_inscription (optionnelle), max_participants, lien_invitation (secret exclu des SELECT navigateur, lu via RPC).
 - **TournamentParticipant** : tournament_id, user_id, statut.
-- **Match** : tournament_id (nullable si défi direct), joueur1_id, joueur2_id, score_propose, propose_par_id, vainqueur_id (déduit du score à la validation), abandon_par_id (renseigné si le match s'est terminé par abandon), statut (en_attente/validé_auto/validé/contre-proposition/litige/annulé), nb_rappels_envoyes.
+- **Match** : tournament_id (nullable si défi direct), joueur1_id, joueur2_id, score_propose, propose_par_id, vainqueur_id (déduit du score à la validation), abandon_par_id (renseigné si le match s'est terminé par abandon), statut (en_attente/validé_auto/validé/contre-proposition/litige/annulé), nb_rappels_envoyes, message_score (personnel, exclu des SELECT publics et lu via RPC par les participants).
 - **Trophy** / **UserTrophy** : catalogue de trophées + trophées débloqués par utilisateur.
 - **AdminSetting** : clé/valeur de configuration globale ou par sport.
 
@@ -264,7 +279,7 @@ Prévu en v2. Les réglages existent déjà dans `admin_settings` ; il n'y a pas
 
 ## 6. Exigences non-fonctionnelles
 
-- **Sécurité** : chiffrement des données sensibles au repos et en transit (TLS), conformité RGPD (le service traite des données personnelles d'utilisateurs européens), gestion des consentements, droit à l'oubli — **implémenté** via la suppression de compte en libre-service sur "Mon profil" (anonymisation + bannissement, cf. §4.1). **Sécurité par défaut** : l'autorisation est vérifiée côté serveur (jamais uniquement par la RLS), les fonctions `security definer` sont fermées à `anon` par défaut (`revoke ... from anon, public` + `est_appel_service_role()` pour le batch), les colonnes compétitives/sensibles sont protégées par triggers, les redirections `?next=` et les données interpolées dans les emails sont validées/échappées, et des en-têtes de sécurité (CSP, anti-clickjacking, HSTS) sont posés. Un audit de sécurité complet a été mené le 2026-08-30 et les correctifs consolidés dans `supabase/migrations/019_security_hardening.sql` ; le linter de sécurité Supabase (Advisors) est le contrôle à relancer après toute évolution de schéma/RLS/RPC. Détails et checklist : section « Sécurité » du README et « Sécurité par défaut » de AGENTS.md.
+- **Sécurité** : chiffrement des données sensibles au repos et en transit (TLS), conformité RGPD (le service traite des données personnelles d'utilisateurs européens), gestion des consentements, droit à l'oubli — **implémenté** via la suppression de compte en libre-service sur "Mon profil" (anonymisation + bannissement, cf. §4.1). **Sécurité par défaut** : l'autorisation est vérifiée côté serveur (jamais uniquement par la RLS), les fonctions `security definer` sont fermées à `anon` par défaut (`revoke ... from anon, public` + `est_appel_service_role()` pour le batch), les colonnes compétitives/sensibles sont protégées par triggers et privilèges de colonnes, les redirections `?next=` et les données interpolées dans les emails sont validées/échappées, et des en-têtes de sécurité (CSP, anti-clickjacking, HSTS) sont posés. Un premier audit a été consolidé dans `019_security_hardening.sql` (2026-08-30) ; l'audit du 2026-12-26 et sa revue indépendante ont abouti au durcissement 1.13.2 : clôture ELO atomique service-role, écritures transactionnelles, email Auth, binding des invitations, secrets par colonnes et moindre privilège (`20261226220000_securite_production_1_13_2.sql`). Le linter Supabase (Advisors) reste le contrôle à relancer après toute évolution de schéma/RLS/RPC. Détails et checklist : section « Sécurité » du README et « Sécurité par défaut » de AGENTS.md.
 - **Performance** : temps de réponse < 300ms sur les pages clés, recalcul ELO asynchrone si besoin.
 - **Scalabilité** : architecture permettant l'ajout futur d'autres sports sans refonte.
 - **Visibilité (SEO)** : le site doit être découvrable et indexable par les moteurs de recherche — `robots.txt` et `sitemap.xml` générés, metadata et Open Graph propres à chaque page, URL canoniques, contenu public accessible sans compte. Seule la production est indexable ; préprod et previews sont en `noindex`. **Partiellement implémenté** (fondations techniques livrées, cf. §10).

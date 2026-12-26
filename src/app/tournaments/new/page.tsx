@@ -23,6 +23,12 @@ async function creerTournoi(formData: FormData) {
 
   const nom = String(formData.get("nom"));
   const type = String(formData.get("type") || "prive") as "prive" | "ouvert";
+  const nombreInvitations =
+    formData.getAll("invite_user_id").filter(Boolean).length +
+    formData.getAll("invite_email").filter(Boolean).length;
+  if (nombreInvitations > 50) {
+    redirect(`/tournaments/new?erreur=${encodeURIComponent("50 invitations maximum par création de tournoi.")}`);
+  }
   const dateDebut = String(formData.get("date_debut") || "") || null;
   const dateFin = String(formData.get("date_fin") || "") || null;
   const dateLimiteInscription = String(formData.get("date_limite_inscription") || "") || null;
@@ -173,6 +179,7 @@ export default async function NewTournamentPage(props: {
       elo: Number(j.elo_rating),
       classementFederal: profils.get(j.user_id)?.classement_federal ?? null,
       sexe: profils.get(j.user_id)?.sexe ?? null,
+      preferenceMixite: profils.get(j.user_id)?.preference_mixite ?? "peu_importe",
       avatarUrl: profils.get(j.user_id)?.avatar_url ?? null,
     })));
 

@@ -222,7 +222,7 @@ export function ScoreEntryForm({
         setErreur("Précisez qui a abandonné.");
         return;
       }
-      const raison = scoreErreurAbandon(scoreCanon);
+      const raison = scoreErreurAbandon(scoreCanon, formatPourValidation);
       if (raison) {
         setErreur(raison);
         return;

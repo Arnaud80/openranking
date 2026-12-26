@@ -26,13 +26,21 @@ export function verifierCompatibiliteDefi(joueurA: JoueurCompatibilite, joueurB:
 }
 
 /**
- * Un tournoi "mixte" (valeur par défaut) accepte tout le monde. Un tournoi
- * "masculin"/"feminin" n'accepte que les joueurs du sexe correspondant —
- * la mixité du tournoi est fixée à sa création et ne dépend d'aucune
- * préférence individuelle, contrairement aux défis.
+ * Un tournoi "masculin"/"feminin" n'accepte que les joueurs du sexe
+ * correspondant. Un joueur qui a choisi "uniquement non-mixtes" ne peut pas
+ * rejoindre un tournoi déclaré mixte ; dans un tournoi d'un seul sexe, sa
+ * préférence est respectée lorsque son genre correspond à la catégorie.
  */
-export function verifierCompatibiliteTournoi(mixiteTournoi: MixiteTournoi, sexeJoueur: Sexe | null): string | null {
-  if (mixiteTournoi === "mixte") return null;
+export function verifierCompatibiliteTournoi(
+  mixiteTournoi: MixiteTournoi,
+  sexeJoueur: Sexe | null,
+  preferenceMixite: PreferenceMixite = "peu_importe"
+): string | null {
+  if (mixiteTournoi === "mixte") {
+    return preferenceMixite === "non_mixte"
+      ? "Ce tournoi est mixte : il ne correspond pas à votre préférence de rencontres non-mixtes."
+      : null;
+  }
 
   const attendu: Sexe = mixiteTournoi === "masculin" ? "M" : "F";
   if (sexeJoueur !== attendu) {

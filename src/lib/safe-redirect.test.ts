@@ -25,6 +25,11 @@ describe("cheminInterneSur", () => {
     // Un chemin contenant un backslash ou un saut de ligne est rejeté.
     expect(cheminInterneSur("/a\\b")).toBe("/");
     expect(cheminInterneSur("/a\nb")).toBe("/");
+    // Régressions WHATWG : la normalisation des segments « .. » ne doit pas
+    // transformer un chemin interne en URL protocol-relative.
+    expect(cheminInterneSur("/..//evil.com")).toBe("/");
+    expect(cheminInterneSur("/%2e%2e//evil.com")).toBe("/");
+    expect(cheminInterneSur("/a/../../..//evil.com")).toBe("/");
   });
 });
 

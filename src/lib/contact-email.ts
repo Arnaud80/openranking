@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import { echapperHtml, emailTemplate } from "@/lib/email";
 import type { DemandeContact, TypeContact } from "@/lib/contact";
 import { LIBELLES_TYPE_CONTACT } from "@/lib/contact";
@@ -113,15 +114,41 @@ export function construireEmailContact(
  * pas. */
 const envoisParIp = new Map<string, number[]>();
 
-/** `true` si l'envoi est autorisé (et le comptabilise), `false` si le quota
- * horaire de l'IP est atteint. `maintenant` injectable pour les tests. */
-export function verifierQuotaIp(ip: string, maintenant = Date.now()): boolean {
-  const recents = (envoisParIp.get(ip) ?? []).filter((t) => maintenant - t < FENETRE_QUOTA_MS);
+function verifierQuotaCle(cle: string, maintenant: number): boolean {
+  const recents = (envoisParIp.get(cle) ?? []).filter((t) => maintenant - t < FENETRE_QUOTA_MS);
   if (recents.length >= QUOTA_IP) {
-    envoisParIp.set(ip, recents);
+    envoisParIp.set(cle, recents);
     return false;
   }
   recents.push(maintenant);
-  envoisParIp.set(ip, recents);
+  envoisParIp.set(cle, recents);
   return true;
+}
+
+/** `true` si l'envoi est autorisé (et le comptabilise), `false` si le quota
+ * horaire de l'IP est atteint. `maintenant` injectable pour les tests. */
+export function verifierQuotaIp(ip: string, maintenant = Date.now()): boolean {
+  return verifierQuotaCle(`ip:${ip}`, maintenant);
+}
+
+/** Quota distinct pour les signalements authentifiés : une personne ne peut
+ * pas envoyer un flux illimité de bug/feedback depuis des IP différentes.
+ * Les deux espaces de clés sont séparés, même si une entrée brute ressemble
+ * à `compte:<uuid>`. */
+export function verifierQuotaCompte(userId: string, maintenant = Date.now()): boolean {
+  return verifierQuotaCle(`compte:${userId}`, maintenant);
+}
+
+/** IP client pour le quota public. Vercel fournit `x-vercel-forwarded-for`
+ * sans reprendre la valeur forgée par le client ; en production, on échoue
+ * fermé si cet en-tête de confiance est absent ou invalide. Le repli sur
+ * `x-forwarded-for` est réservé au développement local. */
+export function adresseIpContact(entetes: Headers): string {
+  const ipVercel = entetes.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ?? "";
+  if (isIP(ipVercel)) return ipVercel;
+  if (process.env.VERCEL_ENV === "production" || process.env.NODE_ENV === "production") {
+    return "inconnue";
+  }
+  const ipLocale = entetes.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
+  return isIP(ipLocale) ? ipLocale : "127.0.0.1";
 }

@@ -36,8 +36,14 @@ import {
   scoreInviteAffiche,
 } from "@/lib/match-invite";
 import { raisonRefusAnnulationDefiAccepte } from "@/lib/annuler-defi-accepte";
+import { raisonActionMatch } from "@/lib/match-lifecycle";
 
 type AnySupabaseClient = Awaited<ReturnType<typeof createClient>> | ReturnType<typeof createAdminClient>;
+
+/** Colonnes publiques de `matches`, alignées sur les privilèges SQL :
+ * `message_score` est personnel et lu via `lire_messages_score_match`. */
+export const COLONNES_MATCH_PUBLIC =
+  "id, tournament_id, challenge_id, pool_id, round, bracket_position, joueur1_id, joueur2_id, score_propose, propose_par_id, vainqueur_id, statut, nb_rappels_envoyes, abandon_par_id, date_jouee, format_jeu, created_at, updated_at";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -174,69 +180,31 @@ function identitePartenaire(
  * Une ligne laissée sans score (échec après l'insert, ou match antérieur)
  * apparaît encore dans « Mes matchs à jouer », qui réutilise `ScoreEntryForm`.
  *
- * L'INSERT lui-même ne nécessite aucun changement de schéma/RLS : la policy
- * "Les deux joueurs d'un match peuvent le créer" (`auth.uid() = joueur1_id or
- * joueur2_id`) l'autorisait déjà — jusqu'ici seul `acceptChallenge` (et la
- * RPC `generate_tournament_matches`) l'utilisaient en pratique. Ce qui
- * manquait, c'est un point d'entrée applicatif qui applique les mêmes
- * garde-fous qu'un défi normal avant l'écriture : joueur valide (compte non
- * supprimé), compatibilité de mixité (`verifierCompatibiliteDefi`, même
- * révérifiée qu'à l'envoi/l'acceptation d'un défi), et pas de second match
- * actif déjà en cours avec la même personne. Le plafond de "3 matchs en
- * attente de résultat" (`getActiveChallengeMatchesInfo`, désormais élargi aux
- * matchs sans tournoi plutôt qu'aux seuls matchs de défi — cf. son
- * commentaire dans challenges.ts) est aussi revérifié ici pour les deux
- * joueurs, même logique qu'`acceptChallenge`.
+ * L'INSERT passe par la RPC `declarer_match_non_planifie` : les écritures
+ * directes de `matches` sont révoquées depuis 1.13.2. La transaction revérifie
+ * les mêmes garde-fous qu'un défi normal — acteur issu de `auth.uid()`, deux
+ * profils complets et confirmés, compatibilité de mixité, plafond de trois
+ * engagements et absence de second match actif avec la même personne — sous
+ * les verrous des deux joueurs. Le pré-contrôle `getActiveChallengeMatchesInfo`
+ * sert uniquement à expliquer le blocage dans l'interface avant le clic.
  */
 export async function declarerMatchNonPlanifie(auteurId: string, adversaireId: string) {
-  if (!UUID_RE.test(adversaireId)) {
+  if (!UUID_RE.test(adversaireId) || !UUID_RE.test(auteurId)) {
     throw new Error("Adversaire invalide.");
   }
   if (auteurId === adversaireId) {
     throw new Error("Vous ne pouvez pas déclarer un match contre vous-même.");
   }
 
-  const supabase = (await createClient());
-
-  const profils = await getPublicProfiles([auteurId, adversaireId]);
-  const incomplet = raisonProfilIncomplet(profils.get(auteurId));
-  if (incomplet) throw new Error(incomplet);
-  if (profils.get(adversaireId)?.is_deleted) {
-    throw new Error("Ce compte a été supprimé.");
-  }
-  const erreurCompatibilite = verifierCompatibiliteDefi(
-    versJoueurCompatibilite(profils.get(auteurId)),
-    versJoueurCompatibilite(profils.get(adversaireId))
-  );
-  if (erreurCompatibilite) throw new Error(erreurCompatibilite);
-
-  const [auteurActifs, adversaireActifs] = await Promise.all([
-    getActiveChallengeMatchesInfo(auteurId),
-    getActiveChallengeMatchesInfo(adversaireId),
-  ]);
-  if (auteurActifs.count >= auteurActifs.max || adversaireActifs.count >= adversaireActifs.max) {
-    throw new Error(
-      `Un des deux joueurs a déjà ${auteurActifs.max} matchs en attente de résultat. Il doit d'abord en terminer un avant d'en déclarer un nouveau.`
-    );
-  }
-
-  const { count: matchActifAvecCetAdversaire } = await supabase
-    .from("matches")
-    .select("id", { count: "exact", head: true })
-    .is("tournament_id", null)
-    .in("statut", ["en_attente", "contre_proposition", "litige"])
-    .or(`and(joueur1_id.eq.${auteurId},joueur2_id.eq.${adversaireId}),and(joueur1_id.eq.${adversaireId},joueur2_id.eq.${auteurId})`);
-  if ((matchActifAvecCetAdversaire ?? 0) > 0) {
-    throw new Error("Vous avez déjà un match en cours avec ce joueur.");
-  }
-
-  const { data: match, error } = await supabase
-    .from("matches")
-    .insert({ joueur1_id: auteurId, joueur2_id: adversaireId, statut: "en_attente" })
-    .select()
-    .single();
+  const supabase = await createClient();
+  // Verrous utilisateurs, profil/mixité, plafonds et paire active sont
+  // revérifiés dans la RPC : les précontrôles d'affichage ne suffisent pas
+  // contre deux onglets ou une acceptation de défi concurrente.
+  const { data: match, error } = await supabase.rpc("declarer_match_non_planifie", {
+    p_auteur_id: auteurId,
+    p_adversaire_id: adversaireId,
+  });
   if (error) throw error;
-
   return match;
 }
 
@@ -293,14 +261,13 @@ export async function proposerScore(
 
   const { data: matchAvant, error: fetchError } = await supabase
     .from("matches")
-    .select("joueur1_id, joueur2_id, tournament_id")
+    .select("joueur1_id, joueur2_id, tournament_id, statut, score_propose, propose_par_id")
     .eq("id", matchId)
     .single();
   if (fetchError || !matchAvant) throw fetchError ?? new Error("Match introuvable");
 
-  if (proposePar !== matchAvant.joueur1_id && proposePar !== matchAvant.joueur2_id) {
-    throw new Error("Non autorisé");
-  }
+  const refusCycle = raisonActionMatch(matchAvant, "proposition_initiale", proposePar);
+  if (refusCycle) throw new Error(refusCycle);
 
   const scoreSaisi = canoniserScore(score);
   const formatJeu = await formatPourSaisie(
@@ -315,12 +282,14 @@ export async function proposerScore(
 
   let vainqueurId: string;
   if (abandonParId) {
-    const erreurAbandon = scoreErreurAbandon(scoreSaisi);
+    const erreurAbandon = scoreErreurAbandon(scoreSaisi, formatJeu);
     if (erreurAbandon) throw new Error(erreurAbandon);
     if (scoreErreur(scoreSaisi, formatJeu) === null) {
       throw new Error("Un score complet (2 sets gagnants) ne peut pas être associé à un abandon.");
     }
-    vainqueurId = vainqueurAbandon(abandonParId, matchAvant.joueur1_id, matchAvant.joueur2_id);
+    const vainqueurAbandonId = vainqueurAbandon(abandonParId, matchAvant.joueur1_id, matchAvant.joueur2_id);
+    if (!vainqueurAbandonId) throw new Error("Précisez qui a abandonné : ce joueur doit participer au match.");
+    vainqueurId = vainqueurAbandonId;
   } else {
     const erreur = scoreErreur(scoreSaisi, formatJeu);
     if (erreur) throw new Error(erreur);
@@ -342,20 +311,19 @@ export async function proposerScore(
   // (formulaire, confirmation, notification).
   const scoreStocke = scoreDuPointDeVue(scoreSaisi, vainqueurId === matchAvant.joueur1_id);
 
-  const { error } = await supabase
-    .from("matches")
-    .update({
-      score_propose: scoreStocke,
-      propose_par_id: proposePar,
-      abandon_par_id: abandonParId ?? null,
-      statut: "en_attente",
-      nb_rappels_envoyes: 0,
-      date_jouee: dateJouee,
-      message_score: messagePropre,
-      format_jeu: formatStocke,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", matchId);
+  const { error } = await supabase.rpc("proposer_score_match", {
+    p_match_id: matchId,
+    p_acteur_id: proposePar,
+    p_score_propose: scoreStocke,
+    p_abandon_par_id: abandonParId ?? null,
+    p_date_jouee: dateJouee ?? null,
+    p_message_score: messagePropre,
+    p_format_jeu: formatStocke,
+    p_remplacer_format: true,
+    p_contre_proposition: false,
+    p_score_attendu: matchAvant.score_propose,
+    p_propose_par_attendu: matchAvant.propose_par_id,
+  });
 
   if (error) throw error;
 
@@ -390,7 +358,7 @@ export async function proposerScore(
 export async function validerScore(matchId: string, userId: string) {
   const supabase = (await createClient());
 
-  const { data: match, error } = await supabase.from("matches").select("*").eq("id", matchId).single();
+  const { data: match, error } = await supabase.from("matches").select(COLONNES_MATCH_PUBLIC).eq("id", matchId).single();
   if (error || !match) throw error ?? new Error("Match introuvable");
 
   // Seul un des deux joueurs peut valider un score (défense en profondeur en
@@ -399,6 +367,8 @@ export async function validerScore(matchId: string, userId: string) {
   if (userId !== match.joueur1_id && userId !== match.joueur2_id) {
     throw new Error("Non autorisé");
   }
+  const refusCycle = raisonActionMatch(match, "validation", userId);
+  if (refusCycle) throw new Error(refusCycle);
 
   const formatJeu = await formatJeuDuMatch(supabase, match.tournament_id, match.format_jeu ?? null);
   const vainqueurId = match.abandon_par_id
@@ -406,7 +376,10 @@ export async function validerScore(matchId: string, userId: string) {
     : vainqueurScore(match.score_propose, match.joueur1_id, match.joueur2_id, formatJeu);
   if (!vainqueurId) throw new Error("Score invalide : impossible de déterminer le vainqueur.");
 
-  await applyEloAndClose(matchId, match.joueur1_id, match.joueur2_id, vainqueurId, "valide");
+  await applyEloAndClose(matchId, match.joueur1_id, match.joueur2_id, vainqueurId, "valide", supabase, false, {
+    acteurId: userId,
+    scoreAttendu: match.score_propose,
+  });
 
   // Score toujours affiché vue vainqueur (cf. AGENTS.md) — match.score_propose
   // est stocké dans l'ordre joueur1/joueur2, pas dans l'ordre d'affichage.
@@ -453,8 +426,15 @@ export async function relancerOuValiderAuto(
   supabase ??= await createClient();
   const delaiHeures = await delaiValidationScoreHeures(supabase);
 
-  const { data: match, error } = await supabase.from("matches").select("*").eq("id", matchId).single();
+  const { data: match, error } = await supabase.from("matches").select(COLONNES_MATCH_PUBLIC).eq("id", matchId).single();
   if (error || !match) throw error ?? new Error("Match introuvable");
+  if (
+    (match.statut !== "en_attente" && match.statut !== "contre_proposition") ||
+    !match.score_propose ||
+    !match.propose_par_id
+  ) {
+    throw new Error("Ce match n'attend plus de validation de score.");
+  }
 
   const heuresEcoulees = (Date.now() - new Date(match.updated_at).getTime()) / 3_600_000;
 
@@ -472,7 +452,10 @@ export async function relancerOuValiderAuto(
 
   if (heuresEcoulees >= delaiHeures) {
     if (!vainqueurId) throw new Error("Score invalide : impossible de déterminer le vainqueur.");
-    await applyEloAndClose(matchId, match.joueur1_id, match.joueur2_id, vainqueurId, "valide_auto", supabase, dryRun);
+    await applyEloAndClose(matchId, match.joueur1_id, match.joueur2_id, vainqueurId, "valide_auto", supabase, dryRun, {
+      acteurId: null,
+      scoreAttendu: match.score_propose,
+    });
 
     const profils = await getPublicProfiles([match.joueur1_id, match.joueur2_id]);
     await Promise.all(
@@ -763,14 +746,13 @@ export async function contreProposer(
   // notification (celui dont le score initial est contesté).
   const { data: matchAvant, error: fetchError } = await supabase
     .from("matches")
-    .select("propose_par_id, joueur1_id, joueur2_id, tournament_id, format_jeu")
+    .select("propose_par_id, joueur1_id, joueur2_id, tournament_id, format_jeu, statut, score_propose")
     .eq("id", matchId)
     .single();
   if (fetchError || !matchAvant) throw fetchError ?? new Error("Match introuvable");
 
-  if (proposePar !== matchAvant.joueur1_id && proposePar !== matchAvant.joueur2_id) {
-    throw new Error("Non autorisé");
-  }
+  const refusCycle = raisonActionMatch(matchAvant, "contre_proposition", proposePar);
+  if (refusCycle) throw new Error(refusCycle);
 
   // Hors tournoi, le format reste celui de la première saisie. Sur un
   // tournoi, la contre-proposition peut cocher ou décocher le 3e set en
@@ -785,12 +767,14 @@ export async function contreProposer(
 
   let vainqueurId: string;
   if (abandonParId) {
-    const erreurAbandon = scoreErreurAbandon(scoreSaisi);
+    const erreurAbandon = scoreErreurAbandon(scoreSaisi, formatJeu);
     if (erreurAbandon) throw new Error(erreurAbandon);
     if (scoreErreur(scoreSaisi, formatJeu) === null) {
       throw new Error("Un score complet (2 sets gagnants) ne peut pas être associé à un abandon.");
     }
-    vainqueurId = vainqueurAbandon(abandonParId, matchAvant.joueur1_id, matchAvant.joueur2_id);
+    const vainqueurAbandonId = vainqueurAbandon(abandonParId, matchAvant.joueur1_id, matchAvant.joueur2_id);
+    if (!vainqueurAbandonId) throw new Error("Précisez qui a abandonné : ce joueur doit participer au match.");
+    vainqueurId = vainqueurAbandonId;
   } else {
     const erreur = scoreErreur(scoreSaisi, formatJeu);
     if (erreur) throw new Error(erreur);
@@ -807,20 +791,19 @@ export async function contreProposer(
 
   const scoreStocke = scoreDuPointDeVue(scoreSaisi, vainqueurId === matchAvant.joueur1_id);
 
-  const { error } = await supabase
-    .from("matches")
-    .update({
-      score_propose: scoreStocke,
-      propose_par_id: proposePar,
-      abandon_par_id: abandonParId ?? null,
-      statut: "contre_proposition",
-      nb_rappels_envoyes: 0,
-      date_jouee: dateJouee,
-      message_score: messagePropre,
-      ...(matchAvant.tournament_id ? { format_jeu: formatStocke } : {}),
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", matchId);
+  const { error } = await supabase.rpc("proposer_score_match", {
+    p_match_id: matchId,
+    p_acteur_id: proposePar,
+    p_score_propose: scoreStocke,
+    p_abandon_par_id: abandonParId ?? null,
+    p_date_jouee: dateJouee ?? null,
+    p_message_score: messagePropre,
+    p_format_jeu: formatStocke,
+    p_remplacer_format: Boolean(matchAvant.tournament_id),
+    p_contre_proposition: true,
+    p_score_attendu: matchAvant.score_propose,
+    p_propose_par_attendu: matchAvant.propose_par_id,
+  });
 
   if (error) throw error;
 
@@ -847,10 +830,10 @@ export async function contreProposer(
  * L'organisateur saisit et valide directement le score d'un match de son
  * tournoi — aucune confirmation des joueurs n'est requise, contrairement au
  * parcours propose/valide standard (autorité de l'organisateur sur le
- * résultat de son propre tournoi). Réutilise applyEloAndClose telle quelle ;
- * la RLS sur matches et apply_elo_update autorisent désormais l'organisateur
- * du tournoi en plus des deux joueurs (cf. migration
- * 009_organizer_score_entry.sql). L'organisateur n'étant pas un joueur, il
+ * résultat de son propre tournoi). Réutilise applyEloAndClose : la RPC
+ * service-role `close_match_with_elo` vérifie l'organisateur, écrit le nouveau
+ * score et clôture les deux profils ELO dans la même transaction (depuis 1.13.2).
+ * L'organisateur n'étant pas nécessairement un joueur, il
  * désigne le vainqueur explicitement ("Qui a gagné ?", cf. ScoreEntryForm)
  * comme pour proposerScore/contreProposer — même conversion vers l'ordre de
  * stockage joueur1/joueur2 avant écriture. Prend aussi dateJouee/messageJoueur
@@ -874,7 +857,7 @@ export async function saisirScoreOrganisateur(
   if (raisonDate) throw new Error(raisonDate);
   const messagePropre = normaliserMessageScore(messageJoueur);
 
-  const { data: match, error } = await supabase.from("matches").select("*").eq("id", matchId).single();
+  const { data: match, error } = await supabase.from("matches").select(COLONNES_MATCH_PUBLIC).eq("id", matchId).single();
   if (error || !match) throw error ?? new Error("Match introuvable");
 
   // Seul l'organisateur du tournoi de ce match peut saisir un résultat sans
@@ -890,6 +873,12 @@ export async function saisirScoreOrganisateur(
   if (!tournoi || tournoi.organisateur_id !== userId) {
     throw new Error("Non autorisé");
   }
+  const refusCycle = raisonActionMatch(
+    { ...match, organisateur_id: tournoi.organisateur_id },
+    "saisie_organisateur",
+    userId
+  );
+  if (refusCycle) throw new Error(refusCycle);
 
   const scoreSaisi = canoniserScore(score);
   const formatJeu = await formatPourSaisie(supabase, match.tournament_id, null, troisiemeSetSuperTieBreak);
@@ -897,12 +886,14 @@ export async function saisirScoreOrganisateur(
 
   let vainqueurId: string;
   if (abandonParId) {
-    const erreurAbandon = scoreErreurAbandon(scoreSaisi);
+    const erreurAbandon = scoreErreurAbandon(scoreSaisi, formatJeu);
     if (erreurAbandon) throw new Error(erreurAbandon);
     if (scoreErreur(scoreSaisi, formatJeu) === null) {
       throw new Error("Un score complet (2 sets gagnants) ne peut pas être associé à un abandon.");
     }
-    vainqueurId = vainqueurAbandon(abandonParId, match.joueur1_id, match.joueur2_id);
+    const vainqueurAbandonId = vainqueurAbandon(abandonParId, match.joueur1_id, match.joueur2_id);
+    if (!vainqueurAbandonId) throw new Error("Précisez qui a abandonné : ce joueur doit participer au match.");
+    vainqueurId = vainqueurAbandonId;
   } else {
     const erreur = scoreErreur(scoreSaisi, formatJeu);
     if (erreur) throw new Error(erreur);
@@ -918,20 +909,18 @@ export async function saisirScoreOrganisateur(
 
   const scoreStocke = scoreDuPointDeVue(scoreSaisi, vainqueurId === match.joueur1_id);
 
-  const { error: scoreError } = await supabase
-    .from("matches")
-    .update({
+  await applyEloAndClose(matchId, match.joueur1_id, match.joueur2_id, vainqueurId, "valide", supabase, false, {
+    acteurId: userId,
+    scoreAttendu: match.score_propose,
+    scoreNouveau: {
       score_propose: scoreStocke,
       propose_par_id: vainqueurId,
       abandon_par_id: abandonParId ?? null,
-      date_jouee: dateJouee,
+      date_jouee: dateJouee ?? null,
       message_score: messagePropre,
       format_jeu: formatStocke,
-    })
-    .eq("id", matchId);
-  if (scoreError) throw scoreError;
-
-  await applyEloAndClose(matchId, match.joueur1_id, match.joueur2_id, vainqueurId, "valide");
+    },
+  });
 
   const perdantId = vainqueurId === match.joueur1_id ? match.joueur2_id : match.joueur1_id;
   const tournamentNom = match.tournament_id
@@ -970,26 +959,21 @@ export async function mettreEnLitige(matchId: string, userId: string) {
 
   const { data: match, error: fetchError } = await supabase
     .from("matches")
-    .select("joueur1_id, joueur2_id, propose_par_id, pool_id, tournament_id")
+    .select("joueur1_id, joueur2_id, propose_par_id, pool_id, tournament_id, statut, score_propose")
     .eq("id", matchId)
     .single();
   if (fetchError || !match) throw fetchError ?? new Error("Match introuvable");
 
-  if (userId !== match.joueur1_id && userId !== match.joueur2_id) {
-    throw new Error("Non autorisé");
-  }
+  const refusCycle = raisonActionMatch(match, "litige", userId);
+  if (refusCycle) throw new Error(refusCycle);
 
-  // `.select()` pour distinguer une vraie mise à jour d'un no-op RLS (0 ligne) :
-  // sans ça, un appel non autorisé renvoyait error=null et l'email partait
-  // quand même (faille M8, flood d'emails). On ne notifie que si une ligne a
-  // effectivement changé.
-  const { data: updated, error } = await supabase
-    .from("matches")
-    .update({ statut: "annule" })
-    .eq("id", matchId)
-    .select("id");
+  // La RPC revérifie dans sa transaction le statut et l'adversaire du
+  // proposant : une validation concurrente ne peut pas être annulée après coup.
+  const { error } = await supabase.rpc("mettre_match_en_litige", {
+    p_match_id: matchId,
+    p_acteur_id: userId,
+  });
   if (error) throw error;
-  if (!updated || updated.length === 0) return;
 
   const contestataireId = match.joueur1_id === match.propose_par_id ? match.joueur2_id : match.joueur1_id;
   await notifierAdversaire(
@@ -1040,22 +1024,11 @@ export async function annulerDefiAccepte(matchId: string, userId: string) {
 
   const autreId = userId === match.joueur1_id ? match.joueur2_id : match.joueur1_id;
 
-  // Filtres repris dans l'UPDATE : un score saisi entre la lecture et
-  // l'écriture ne doit pas être écrasé. `.select()` distingue une vraie
-  // mise à jour d'un no-op (0 ligne) — on ne notifie que dans le premier cas.
-  const { data: updated, error } = await supabase
-    .from("matches")
-    .update({ statut: "annule" })
-    .eq("id", matchId)
-    .eq("statut", "en_attente")
-    .is("score_propose", null)
-    .not("challenge_id", "is", null)
-    .is("tournament_id", null)
-    .select("id");
+  const { error } = await supabase.rpc("annuler_defi_accepte", {
+    p_match_id: matchId,
+    p_acteur_id: userId,
+  });
   if (error) throw error;
-  if (!updated || updated.length === 0) {
-    throw new Error("Ce défi ne peut plus être annulé : un score a déjà été saisi, ou le match est déjà terminé.");
-  }
 
   await notifierAdversaire(
     autreId,
@@ -1067,121 +1040,181 @@ export async function annulerDefiAccepte(matchId: string, userId: string) {
   );
 }
 
+type ScoreNouveauCloture = {
+  score_propose: string;
+  propose_par_id: string;
+  abandon_par_id: string | null;
+  date_jouee: string | null;
+  message_score: string | null;
+  format_jeu: FormatJeu | null;
+};
+
+type OptionsClotureMatch = {
+  /** null uniquement pour la validation automatique du batch. */
+  acteurId: string | null;
+  /** Score lu avant le calcul : toute contre-proposition concurrente annule la tentative. */
+  scoreAttendu: string | null;
+  /** Saisie organisateur à écrire dans la même transaction que la clôture. */
+  scoreNouveau?: ScoreNouveauCloture | null;
+};
+
+function messageErreurInconnue(erreur: unknown): string {
+  if (erreur instanceof Error) return erreur.message;
+  if (erreur && typeof erreur === "object" && "message" in erreur) {
+    return String((erreur as { message: unknown }).message);
+  }
+  return String(erreur);
+}
+
+/**
+ * Clôture atomique du match et des DEUX profils ELO via close_match_with_elo.
+ * L'ancienne suite apply_elo_update ×2 puis close_match_with_result laissait
+ * une transaction à moitié appliquée et acceptait des cotes fournies par un
+ * appelant navigateur. Ici seule la RPC service-role écrit ; elle revérifie
+ * l'acteur, le score attendu, le délai auto et les anciennes valeurs ELO.
+ * Une course sur un joueur commun est reprise au maximum deux fois avec des
+ * lectures neuves, jamais en réutilisant un calcul obsolète.
+ */
 async function applyEloAndClose(
   matchId: string,
   joueur1Id: string,
   joueur2Id: string,
   vainqueurId: string,
   statutFinal: "valide" | "valide_auto",
-  supabase?: AnySupabaseClient,
-  dryRun = false
+  supabase: AnySupabaseClient | undefined,
+  dryRun: boolean,
+  options: OptionsClotureMatch
 ) {
-  supabase ??= await createClient();
-  const { data: profil1 } = await supabase
-    .from("sport_profiles")
-    .select("*")
-    .eq("user_id", joueur1Id)
-    .eq("sport", "tennis")
-    .single();
-  const { data: profil2 } = await supabase
-    .from("sport_profiles")
-    .select("*")
-    .eq("user_id", joueur2Id)
-    .eq("sport", "tennis")
-    .single();
-
-  if (!profil1 || !profil2) throw new Error("Profils sportifs introuvables");
-
-  // Garde anti-rejeu : un match déjà terminal ne doit jamais repasser par le
-  // calcul ELO (sinon un participant rejouant l'action "valider" ré-appliquerait
-  // indéfiniment le gain et incrémenterait nb_matchs_joues). Le batch filtre
-  // déjà les matchs terminaux en amont, mais un rejeu direct de validerScore ne
-  // le ferait pas.
-  const { data: statutActuel } = await supabase
-    .from("matches")
-    .select("statut")
-    .eq("id", matchId)
-    .single();
-  if (statutActuel && ["valide", "valide_auto", "annule"].includes(statutActuel.statut)) {
-    throw new Error("Ce match est déjà clôturé.");
+  const client = supabase ?? (await createClient());
+  if (vainqueurId !== joueur1Id && vainqueurId !== joueur2Id) {
+    throw new Error("Le vainqueur doit être un des deux joueurs du match.");
+  }
+  if (statutFinal === "valide_auto" && options.acteurId !== null) {
+    throw new Error("La validation automatique ne peut pas avoir d'acteur utilisateur.");
+  }
+  if (statutFinal === "valide" && !options.acteurId) {
+    throw new Error("La validation manuelle exige un acteur authentifié.");
   }
 
-  const scoreJoueur1 = vainqueurId === joueur1Id ? 1 : 0;
+  let derniereErreur: unknown = null;
+  for (let tentative = 0; tentative < 3; tentative++) {
+    const { data: matchActuel, error: matchError } = await client
+      .from("matches")
+      .select("joueur1_id, joueur2_id, statut, score_propose, propose_par_id, updated_at")
+      .eq("id", matchId)
+      .single();
+    if (matchError || !matchActuel) throw matchError ?? new Error("Match introuvable");
+    if (matchActuel.joueur1_id !== joueur1Id || matchActuel.joueur2_id !== joueur2Id) {
+      throw new Error("Les joueurs du match ont changé : clôture refusée.");
+    }
+    if (["valide", "valide_auto", "annule", "litige"].includes(matchActuel.statut)) {
+      throw new Error("Ce match est déjà clôturé ou en litige.");
+    }
+    if (matchActuel.statut !== "en_attente" && matchActuel.statut !== "contre_proposition") {
+      throw new Error("Ce match ne peut pas être validé dans son état actuel.");
+    }
+    if ((matchActuel.score_propose ?? null) !== options.scoreAttendu) {
+      derniereErreur = new Error("SCORE_CONCURRENT_MODIFICATION");
+      continue;
+    }
+    if (!options.scoreNouveau && !matchActuel.score_propose) {
+      throw new Error("Aucun score à valider.");
+    }
 
-  const result = computeNewRatings(
-    profil1.elo_rating,
-    profil2.elo_rating,
-    scoreJoueur1,
-    profil1.nb_matchs_joues,
-    profil2.nb_matchs_joues
-  );
+    const [{ data: profil1, error: erreurProfil1 }, { data: profil2, error: erreurProfil2 }] =
+      await Promise.all([
+        client.from("sport_profiles").select("*").eq("user_id", joueur1Id).eq("sport", "tennis").single(),
+        client.from("sport_profiles").select("*").eq("user_id", joueur2Id).eq("sport", "tennis").single(),
+      ]);
+    if (erreurProfil1) throw erreurProfil1;
+    if (erreurProfil2) throw erreurProfil2;
+    if (!profil1 || !profil2) throw new Error("Profils sportifs introuvables");
 
-  if (dryRun) {
-    console.log(
-      `[batch:dry-run] validerait le match ${matchId} (${statutFinal}) — vainqueur ${vainqueurId} — ELO ${profil1.elo_rating}->${result.newRatingA} / ${profil2.elo_rating}->${result.newRatingB}`
+    const result = computeNewRatings(
+      profil1.elo_rating,
+      profil2.elo_rating,
+      vainqueurId === joueur1Id ? 1 : 0,
+      profil1.nb_matchs_joues,
+      profil2.nb_matchs_joues
     );
+
+    if (dryRun) {
+      console.log(
+        `[batch:dry-run] validerait le match ${matchId} (${statutFinal}) — vainqueur ${vainqueurId} — ELO ${profil1.elo_rating}->${result.newRatingA} / ${profil2.elo_rating}->${result.newRatingB}`
+      );
+      return;
+    }
+
+    const admin = createAdminClient();
+    const { error: closeError } = await admin.rpc("close_match_with_elo", {
+      p_match_id: matchId,
+      p_vainqueur_id: vainqueurId,
+      p_statut: statutFinal,
+      p_acteur_id: options.acteurId,
+      p_score_attendu: options.scoreAttendu,
+      p_score_nouveau: options.scoreNouveau ?? null,
+      p_resultats: [
+        {
+          profile_id: profil1.id,
+          elo_avant: profil1.elo_rating,
+          nb_matchs_avant: profil1.nb_matchs_joues,
+          new_elo: result.newRatingA,
+        },
+        {
+          profile_id: profil2.id,
+          elo_avant: profil2.elo_rating,
+          nb_matchs_avant: profil2.nb_matchs_joues,
+          new_elo: result.newRatingB,
+        },
+      ],
+    });
+
+    if (closeError) {
+      derniereErreur = closeError;
+      const message = messageErreurInconnue(closeError);
+      if (
+        tentative < 2 &&
+        (message.includes("ELO_CONCURRENT_MODIFICATION") || message.includes("SCORE_CONCURRENT_MODIFICATION"))
+      ) {
+        continue;
+      }
+      throw closeError;
+    }
+
+    // Le match et l'ELO sont commités. Les actions de projection ci-dessous
+    // ne doivent jamais faire croire à l'appelant que la clôture a échoué ;
+    // les batches quotidiens rattrapent leurs éventuels échecs.
+    const { data: matchTermine } = await admin
+      .from("matches")
+      .select("tournament_id, round, pool_id")
+      .eq("id", matchId)
+      .single();
+    if (matchTermine?.tournament_id && matchTermine.round !== null) {
+      try {
+        const { error } = await admin.rpc("advance_tournament_bracket", { p_match_id: matchId });
+        if (error) throw error;
+      } catch (err) {
+        console.error(`[tournoi] progression du tableau après ${matchId} échouée :`, err);
+      }
+    }
+    for (const joueurId of [joueur1Id, joueur2Id]) {
+      try {
+        await awardTrophies(joueurId, admin);
+      } catch (err) {
+        console.error(`[trophées] recalcul pour ${joueurId} échoué :`, err);
+      }
+    }
+    if (matchTermine?.pool_id) {
+      try {
+        await cloturerPouleSiTerminee(matchTermine.pool_id, admin, false);
+      } catch (err) {
+        console.error(`[poule] clôture de la poule ${matchTermine.pool_id} échouée :`, err);
+      }
+    }
     return;
   }
 
-  // apply_elo_update() est une fonction security definer : la session active
-  // n'est que celle d'un des deux joueurs, mais les deux profils sportifs
-  // doivent être mis à jour (cf. supabase/schema.sql).
-  const { error: rpcError1 } = await supabase.rpc("apply_elo_update", {
-    p_match_id: matchId,
-    p_sport_profile_id: profil1.id,
-    p_new_elo: result.newRatingA,
-    p_nb_matchs_joues: profil1.nb_matchs_joues + 1,
-  });
-  if (rpcError1) throw rpcError1;
-
-  const { error: rpcError2 } = await supabase.rpc("apply_elo_update", {
-    p_match_id: matchId,
-    p_sport_profile_id: profil2.id,
-    p_new_elo: result.newRatingB,
-    p_nb_matchs_joues: profil2.nb_matchs_joues + 1,
-  });
-  if (rpcError2) throw rpcError2;
-
-  // Clôture via la fonction security definer close_match_with_result plutôt
-  // qu'un update direct : le trigger protege_transitions_match interdit
-  // désormais à un joueur de poser statut='valide'/vainqueur_id en direct
-  // (cf. migration 019, faille H8/M5). La fonction vérifie l'appelant et pose
-  // le drapeau transaction-local reconnu par le trigger.
-  const { error: closeError } = await supabase.rpc("close_match_with_result", {
-    p_match_id: matchId,
-    p_vainqueur_id: vainqueurId,
-    p_statut: statutFinal,
-  });
-  if (closeError) throw closeError;
-
-  // Si ce match appartient à un tableau à élimination directe (round non
-  // nul), fait apparaître le match du tour suivant dès que ses deux
-  // occupants sont connus (cf. advance_tournament_bracket, security definer,
-  // supabase/schema.sql) — pas d'action requise de l'organisateur.
-  const { data: matchTermine } = await supabase
-    .from("matches")
-    .select("tournament_id, round, pool_id")
-    .eq("id", matchId)
-    .single();
-  if (matchTermine?.tournament_id && matchTermine.round !== null) {
-    await supabase.rpc("advance_tournament_bracket", { p_match_id: matchId });
-  }
-
-  await awardTrophies(joueur1Id, supabase);
-  await awardTrophies(joueur2Id, supabase);
-
-  // Si ce match appartient à une poule, tente la clôture de celle-ci (le
-  // classement final n'est posé que si c'était le dernier match, cf.
-  // cloturer_poule_si_terminee). Best-effort : le match lui-même est déjà
-  // validé à ce stade, un échec ici ne doit pas faire échouer la validation —
-  // le batch quotidien (runPoolClosureBatch) rattrapera la clôture manquée.
-  if (matchTermine?.pool_id) {
-    try {
-      await cloturerPouleSiTerminee(matchTermine.pool_id, supabase, dryRun);
-    } catch (err) {
-      console.error(`[poule] clôture de la poule ${matchTermine.pool_id} échouée :`, err);
-    }
-  }
+  throw derniereErreur ?? new Error("Clôture impossible après plusieurs tentatives concurrentes.");
 }
 
 async function delaiReponseNonInscritHeures(supabase: AnySupabaseClient): Promise<number> {

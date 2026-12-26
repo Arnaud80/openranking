@@ -3,6 +3,7 @@ import { createClient, utilisateurCourant } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import {
+  COLONNES_TOURNOI_PUBLIC,
   autoGenerateIfDeadlinePassed,
   cancelEmailInvite,
   confirmRegistration,
@@ -31,6 +32,7 @@ import { Avatar } from "@/components/avatar";
 import { libelleFormatJeu, scoreDuPointDeVue, type FormatJeu } from "@/lib/score";
 import { libelleLieuTournoi, PHRASE_LIEU_MATCHS_TOURNOI, titreLieuTournoi } from "@/lib/lieu-tournoi";
 import { phaseFinaleModifiable } from "@/lib/phase-finale";
+import { verifierCompatibiliteTournoi } from "@/lib/matching-preferences";
 import { PhaseFinaleChoix } from "@/components/phase-finale-choix";
 import { TournamentPools } from "@/components/tournament-pools";
 import { PlayerHoverCard } from "@/components/player-hover-card";
@@ -91,9 +93,10 @@ async function rejoindreOuvert(formData: FormData) {
  * l'organisateur (canal "joueur"/"email") qui passent par un statut "invite"
  * intermédiaire à confirmer ensuite. Fonctionne aussi bien pour un tournoi
  * privé (pas de self-join sinon) que pour un tournoi ouvert (alternative à
- * rejoindreOuvert, même résultat). La validité du lien a déjà été vérifiée
- * par la page (comparaison avec tournaments.lien_invitation) avant d'afficher
- * ce bouton — ne pas refaire confiance à un `join` non vérifié ici.
+ * rejoindreOuvert, même résultat). La page revérifie le jeton via
+ * `resoudre_lien_invitation_tournoi` avant d'afficher ce bouton, et l'action
+ * revérifie une seconde fois via `join_via_lien` — ne jamais faire confiance
+ * au paramètre `join` brut.
  */
 async function rejoindreViaLien(formData: FormData) {
   "use server";
@@ -442,7 +445,7 @@ export default async function TournamentDetailPage(props: {
 
   const { data: tournoi } = await supabase
     .from("tournaments")
-    .select("*")
+    .select(COLONNES_TOURNOI_PUBLIC)
     .eq("id", params.id)
     .single();
 
@@ -526,28 +529,35 @@ export default async function TournamentDetailPage(props: {
     ...eligibleData_.map((j: any) => j.user_id),
     user?.id,
   ]);
-  // Sexe du visiteur courant, pour masquer proactivement le bouton
-  // "Rejoindre"/"S'inscrire" quand la mixité du tournoi ne convient pas —
-  // verifierCompatibiliteInscription reste le garde-fou serveur en dernier
-  // recours (accès direct au formulaire, changement de mixité entre-temps).
-  const moiIncompatible =
-    tournoi.mixite !== "mixte" &&
-    user != null &&
-    profils.get(user.id)?.sexe !== (tournoi.mixite === "masculin" ? "M" : "F");
+  // Masquer proactivement les actions incompatibles ; la RPC reste le
+  // garde-fou bloquant en dernier recours.
+  const monProfil = user ? profils.get(user.id) : undefined;
+  const raisonIncompatibilite = user
+    ? verifierCompatibiliteTournoi(
+        tournoi.mixite,
+        monProfil?.sexe ?? null,
+        monProfil?.preference_mixite ?? "peu_importe"
+      )
+    : null;
+  const moiIncompatible = Boolean(raisonIncompatibilite);
 
-  // Un joueur dont le sexe ne correspond pas à la mixité du tournoi
-  // (masculin/féminin) n'est pas proposé à l'invitation — même logique
-  // proactive que le sélecteur d'adversaire des défis, cf. AGENTS.md.
   const eligibleJoueurs = await avecDistances(eligibleData_
     .filter((j: any) => profils.has(j.user_id) && !profils.get(j.user_id)?.is_deleted)
-    .filter(
-      (j: any) => tournoi.mixite === "mixte" || profils.get(j.user_id)?.sexe === (tournoi.mixite === "masculin" ? "M" : "F")
-    )
+    .filter((j: any) => {
+      const profil = profils.get(j.user_id);
+      return !verifierCompatibiliteTournoi(
+        tournoi.mixite,
+        profil?.sexe ?? null,
+        profil?.preference_mixite ?? "peu_importe"
+      );
+    })
     .map((j: any) => ({
       userId: j.user_id,
       nom: nomAffiche(profils.get(j.user_id)),
       elo: Number(j.elo_rating),
       classementFederal: profils.get(j.user_id)?.classement_federal ?? null,
+      sexe: profils.get(j.user_id)?.sexe ?? null,
+      preferenceMixite: profils.get(j.user_id)?.preference_mixite ?? "peu_importe",
       avatarUrl: profils.get(j.user_id)?.avatar_url ?? null,
     })));
 
@@ -555,10 +565,13 @@ export default async function TournamentDetailPage(props: {
   const estInvite = moi?.statut === "invite";
 
   // Un visiteur arrivé via /tournaments/join/[token] est redirigé ici avec
-  // ?join=<token> (cf. tournaments/join/[token]/page.tsx) : on revérifie le
-  // token contre la colonne actuelle plutôt que de faire confiance au
-  // paramètre d'URL, pour couvrir le cas d'un lien déjà régénéré entre-temps.
-  const viaLienValide = Boolean(searchParams.join) && searchParams.join === tournoi.lien_invitation;
+  // ?join=<token> : la RPC revérifie le token sans exposer la colonne secrète,
+  // y compris si le lien a été régénéré entre-temps.
+  const { data: tournoiViaLien, error: erreurLien } = searchParams.join
+    ? await supabase.rpc("resoudre_lien_invitation_tournoi", { p_token: String(searchParams.join) })
+    : { data: null, error: null };
+  if (erreurLien) throw erreurLien;
+  const viaLienValide = Boolean(searchParams.join) && tournoiViaLien === tournoi.id;
   const peutRejoindreViaLien = viaLienValide && (!moi || moi.statut === "retire");
 
   const confirmedForDraw = participantsActifs
@@ -869,8 +882,7 @@ export default async function TournamentDetailPage(props: {
       {user && !peutRejoindreViaLien && tournoi.type === "ouvert" && !moi && tournoi.inscriptions_ouvertes && (
         moiIncompatible ? (
           <p className="text-note" style={{ marginBottom: 20 }}>
-            Ce tournoi est réservé aux personnes de sexe {tournoi.mixite === "masculin" ? "masculin" : "féminin"} —
-            vous ne pouvez pas vous y inscrire.
+            {raisonIncompatibilite}
           </p>
         ) : (
           <form action={rejoindreOuvert} style={{ marginBottom: 20 }}>
@@ -885,8 +897,7 @@ export default async function TournamentDetailPage(props: {
       {isOrganisateur && !peutRejoindreViaLien && (!moi || moi.statut === "retire") && !hasMatches && (
         moiIncompatible ? (
           <p className="text-note" style={{ marginBottom: 20 }}>
-            Ce tournoi est réservé aux personnes de sexe {tournoi.mixite === "masculin" ? "masculin" : "féminin"} —
-            vous ne pouvez pas vous y inscrire.
+            {raisonIncompatibilite}
           </p>
         ) : (
           <form action={inscrireOrganisateur} style={{ marginBottom: 20 }}>
