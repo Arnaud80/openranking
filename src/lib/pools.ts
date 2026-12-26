@@ -67,7 +67,8 @@ export async function cloturerPouleSiTerminee(
     return true;
   }
 
-  const { data: cloturee, error } = await supabase.rpc("cloturer_poule_si_terminee", {
+  const admin = createAdminClient();
+  const { data: cloturee, error } = await admin.rpc("cloturer_poule_si_terminee", {
     p_pool_id: poolId,
   });
   if (error) throw error;
@@ -124,7 +125,7 @@ export async function cloturerPouleSiTerminee(
   );
 
   for (const c of classes) {
-    await awardTrophies(c.user_id, supabase);
+    await awardTrophies(c.user_id, admin);
   }
 
   // La dernière poule classée peut débloquer le tableau. Best-effort : le

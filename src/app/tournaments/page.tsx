@@ -6,7 +6,8 @@ import { formatDate, formatPeriode, nomAffiche, resultatBadge } from "@/lib/form
 import { getPublicProfiles } from "@/lib/public-profiles";
 import { libelleFormatJeu, scoreDuPointDeVue } from "@/lib/score";
 import { libelleLieuTournoi } from "@/lib/lieu-tournoi";
-import { joinOpenTournament } from "@/lib/tournaments";
+import { verifierCompatibiliteTournoi } from "@/lib/matching-preferences";
+import { COLONNES_TOURNOI_PUBLIC, joinOpenTournament } from "@/lib/tournaments";
 import { Avatar } from "@/components/avatar";
 import { canonique } from "@/lib/seo";
 
@@ -52,7 +53,7 @@ export default async function TournamentsPage(props: {
   // (src/app/page.tsx).
   let tournoisQuery = supabase
     .from("tournaments")
-    .select("*, tournament_participants(user_id, statut)")
+    .select(`${COLONNES_TOURNOI_PUBLIC}, tournament_participants(user_id, statut)`)
     .eq("sport", "tennis")
     .order("created_at", { ascending: false });
 
@@ -97,7 +98,7 @@ export default async function TournamentsPage(props: {
     user?.id,
   ];
   const profils = await getPublicProfiles(profileIds);
-  const moiSexe = user ? profils.get(user.id)?.sexe ?? null : null;
+  const monProfil = user ? profils.get(user.id) : undefined;
 
   return (
     <div className="page page--wide">
@@ -139,7 +140,14 @@ export default async function TournamentsPage(props: {
           const visibles = participants.slice(0, 3);
           const reste = participants.length - visibles.length;
           const matchsPoule = mesMatchs.filter((m) => m.tournament_id === t.id);
-          const moiIncompatible = t.mixite !== "mixte" && moiSexe !== (t.mixite === "masculin" ? "M" : "F");
+          const raisonIncompatibilite = user
+            ? verifierCompatibiliteTournoi(
+                t.mixite,
+                monProfil?.sexe ?? null,
+                monProfil?.preference_mixite ?? "peu_importe"
+              )
+            : null;
+          const moiIncompatible = Boolean(raisonIncompatibilite);
 
           return (
             <div key={t.id} className="card tournament-card">
@@ -201,7 +209,7 @@ export default async function TournamentsPage(props: {
                 (user ? (
                   moiIncompatible ? (
                     <p className="text-note tournament-action">
-                      Réservé aux personnes de sexe {t.mixite === "masculin" ? "masculin" : "féminin"}.
+                      {raisonIncompatibilite}
                     </p>
                   ) : (
                   <form action={rejoindre} className="mt-auto tournament-action">

@@ -80,4 +80,11 @@ describe("verifierCompatibiliteTournoi", () => {
     expect(verifierCompatibiliteTournoi("masculin", null)).not.toBeNull();
     expect(verifierCompatibiliteTournoi("feminin", null)).not.toBeNull();
   });
+
+  it("respecte la préférence non_mixte sans bloquer un tournoi d'un seul sexe", () => {
+    expect(verifierCompatibiliteTournoi("mixte", "F", "non_mixte")).not.toBeNull();
+    expect(verifierCompatibiliteTournoi("mixte", "M", "non_mixte")).not.toBeNull();
+    expect(verifierCompatibiliteTournoi("feminin", "F", "non_mixte")).toBeNull();
+    expect(verifierCompatibiliteTournoi("masculin", "M", "non_mixte")).toBeNull();
+  });
 });

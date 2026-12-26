@@ -19,6 +19,7 @@ export type SearchableJoueur = {
   elo: number;
   classementFederal: string | null;
   sexe?: "F" | "M" | null;
+  preferenceMixite?: "peu_importe" | "non_mixte";
   avatarUrl?: string | null;
   distanceKm?: number | null;
 };

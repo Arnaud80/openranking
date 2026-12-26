@@ -1,18 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { createClient } from "@/lib/supabase/client";
 import { validatePassword } from "@/lib/password";
+import type { SaveResult } from "@/components/profile-status";
 
-function traduireErreurSupabase(message: string): string {
-  if (message.includes("New password should be different")) {
-    return "Le nouveau mot de passe doit être différent de l'ancien.";
-  }
-  return `Erreur : ${message}`;
-}
-
-export function ChangePasswordForm() {
-  const supabase = createClient();
+export function ChangePasswordForm(props: {
+  motDePasseActuelRequis: boolean;
+  save: (motDePasseActuel: string, nouveauMotDePasse: string) => Promise<SaveResult>;
+}) {
+  const [currentPassword, setCurrentPassword] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
@@ -30,7 +26,9 @@ export function ChangePasswordForm() {
     if (password !== confirmPassword) {
       formErrors.push("Les deux mots de passe ne correspondent pas.");
     }
-
+    if (props.motDePasseActuelRequis && !currentPassword) {
+      formErrors.push("Saisissez votre mot de passe actuel.");
+    }
     if (formErrors.length > 0) {
       setErrors(formErrors);
       return;
@@ -38,24 +36,41 @@ export function ChangePasswordForm() {
 
     setLoading(true);
     try {
-      const { error } = await supabase.auth.updateUser({ password });
-      if (error) {
-        setErrors([traduireErreurSupabase(error.message)]);
+      // Aucune écriture Auth depuis le navigateur : la Server Action dérive
+      // l'identité de getUser(), revérifie le mot de passe actuel ou la
+      // connexion OAuth récente, puis valide aussi la complexité côté serveur.
+      const resultat = await props.save(currentPassword, password);
+      if (!resultat.ok) {
+        setErrors([resultat.erreur]);
         return;
       }
       setSuccess(true);
+      setCurrentPassword("");
       setPassword("");
       setConfirmPassword("");
+    } catch {
+      setErrors(["Erreur : impossible de changer le mot de passe."]);
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="form-stack form-stack--compact"
-    >
+    <form onSubmit={handleSubmit} className="form-stack form-stack--compact">
+      {props.motDePasseActuelRequis && (
+        <>
+          <label htmlFor="current-password">Mot de passe actuel</label>
+          <input
+            id="current-password"
+            type="password"
+            autoComplete="current-password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            required
+          />
+        </>
+      )}
+
       <label htmlFor="new-password">Nouveau mot de passe</label>
       <input
         id="new-password"
@@ -78,6 +93,8 @@ export function ChangePasswordForm() {
 
       <p className="text-note">
         Au moins 12 caractères, une majuscule, une minuscule, un chiffre et un caractère spécial.
+        {!props.motDePasseActuelRequis &&
+          " Pour un compte OAuth sans mot de passe, une connexion de moins de 24 h est requise."}
       </p>
 
       {errors.length > 0 && (

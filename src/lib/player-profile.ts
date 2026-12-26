@@ -105,18 +105,17 @@ const lireProfilJoueur = cache(async (userId: string): Promise<PlayerProfile | n
   // Pas de dates non plus : l'inscription et la dernière connexion sont des
   // données personnelles qu'on ne laisse pas sur « Joueur supprimé ».
   if (profile.is_deleted) {
-    const [defi, distances] = await Promise.all([
-      veutInteraction && viewerId ? getDefiPossibilite(viewerId, userId) : null,
-      veutInteraction ? distancesParUtilisateur([userId]) : null,
-    ]);
+    // Tombstone strictement minimale : ni statistique, ni date, ni distance,
+    // ni action de défi. Seuls l'identifiant technique et le libellé « Joueur
+    // supprimé » restent nécessaires à l'historique des adversaires.
     return {
       profile,
       stats: null,
       activite: null,
       viewerAuthenticated,
       viewerId,
-      defi,
-      distanceKm: distances?.get(userId) ?? null,
+      defi: null,
+      distanceKm: null,
     };
   }
 
