@@ -794,6 +794,12 @@ export default async function TournamentDetailPage(props: {
         <p className="text-note" style={{ margin: "-8px 0 18px" }}>
           {lieuTitre} : {lieuLibelle}
           {tournoi.code_postal ? ` (${tournoi.code_postal})` : ""}. {PHRASE_LIEU_MATCHS_TOURNOI}
+          {tournoi.lieu_ancre === "club" && tournoi.club_id ? (
+            <>
+              {" "}
+              <Link href={`/clubs/${tournoi.club_id}`}>Voir la fiche du club →</Link>
+            </>
+          ) : null}
         </p>
       )}
 

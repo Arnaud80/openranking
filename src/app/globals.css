@@ -3181,10 +3181,17 @@ details.counter form {
 .recherche-lieu-option[aria-selected="true"] { background:var(--primary-soft);outline:2px solid var(--primary);outline-offset:-2px; }
 .recherche-lieu-nom { color:var(--text);font-size:15px;font-weight:600;line-height:1.4; }
 .recherche-lieu-option .text-note { margin:0; }
-.lieu-ajout { margin-top:12px; }
+.lieu-ajout { margin-top:12px;align-self:flex-start; }
 .lieu-retour { align-self:flex-start; }
 .lieu-resume--choix { padding:16px;border:1px solid var(--card-border);border-radius:12px;background:var(--primary-soft); }
 .lieu-resume--choix p:first-child { margin-top:0; }
 .lieu-resume--choix .lieu-resume-nom { color:var(--text);font-size:20px;overflow-wrap:anywhere; }
 .lieu-resume--choix:focus { outline:2px solid var(--primary);outline-offset:2px; }
+/* Issue #292 : encart d'information « fiche club publique » (composant
+   EncartFichePublique), partagé inscription/profil et tournoi. Documenté
+   dans docs/design-system.md et illustré dans /system-design. */
+.encart-info { padding:16px;border:1px solid var(--card-border);border-radius:12px;background:var(--primary-soft); }
+.encart-info p:first-child { margin-top:0; }
+.encart-info p:last-child { margin-bottom:0; }
+.encart-info-titre { font-size:15px; }
 @media(max-width:700px) { .choix-lieu .field input,.choix-lieu .field select { font-size:16px;min-height:48px; } }
