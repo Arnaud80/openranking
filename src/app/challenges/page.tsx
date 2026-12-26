@@ -227,7 +227,7 @@ export default async function ChallengesPage(props: {
     supabase
       .from("matches")
       .select(
-        "id, score_propose, nb_rappels_envoyes, propose_par_id, joueur1_id, joueur2_id, abandon_par_id, challenge_id, tournament_id, date_jouee, message_score, format_jeu, tournament:tournament_id(format_jeu)"
+        "id, score_propose, nb_rappels_envoyes, propose_par_id, joueur1_id, joueur2_id, abandon_par_id, challenge_id, tournament_id, date_jouee, format_jeu, tournament:tournament_id(format_jeu)"
       )
       .or(`joueur1_id.eq.${user.id},joueur2_id.eq.${user.id}`)
       .in("statut", ["en_attente", "contre_proposition"])
@@ -277,6 +277,18 @@ export default async function ChallengesPage(props: {
       .eq("statut", "en_attente")
       .order("expires_at", { ascending: true }),
   ]);
+
+  // Les messages personnels ne sont pas dans les colonnes publiques de
+  // `matches` : la RPC les renvoie uniquement aux participants/organisateur.
+  const idsMessagesScore = (aValider ?? []).map((m: any) => m.id as string);
+  const { data: messagesScore, error: erreurMessagesScore } = idsMessagesScore.length
+    ? await supabase.rpc("lire_messages_score_match", { p_match_ids: idsMessagesScore })
+    : { data: [] as { match_id: string; message_score: string }[], error: null };
+  if (erreurMessagesScore) throw erreurMessagesScore;
+  const lignesMessagesScore = (messagesScore ?? []) as { match_id: string; message_score: string }[];
+  const messageScoreParMatch = new Map<string, string>(
+    lignesMessagesScore.map((m) => [m.match_id, m.message_score])
+  );
 
   // challenges.match_id n'est pas une vraie foreign key : pas d'embed
   // PostgREST, requête séparée + Map.
@@ -621,7 +633,7 @@ export default async function ChallengesPage(props: {
                     m.tournament?.format_jeu !== "deux_sets_gagnants_super_tie_break" && (
                       <div className="score-note">3e set joué en super tie-break, d&apos;un commun accord.</div>
                     )}
-                  {m.message_score && <div className="score-message">{m.message_score}</div>}
+                  {messageScoreParMatch.get(m.id) && <div className="score-message">{messageScoreParMatch.get(m.id)}</div>}
                 </div>
                 <div className="actions">
                   <form action={valider} className="form-inline">

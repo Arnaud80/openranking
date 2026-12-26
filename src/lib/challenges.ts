@@ -31,19 +31,21 @@ type AnySupabaseClient = Awaited<ReturnType<typeof createClient>> | ReturnType<t
 export async function getChallengeSlotsInfo(challengerId: string) {
   const supabase = (await createClient());
 
-  const { data: settingRow } = await supabase
+  const { data: settingRow, error: settingError } = await supabase
     .from("admin_settings")
     .select("valeur")
     .eq("cle", "max_defis_simultanes_tennis")
     .single();
+  if (settingError) throw settingError;
 
   const max = (settingRow?.valeur as number) ?? 3;
 
-  const { count } = await supabase
+  const { count, error: countError } = await supabase
     .from("challenges")
     .select("id", { count: "exact", head: true })
     .eq("challenger_id", challengerId)
     .eq("statut", "pending");
+  if (countError) throw countError;
 
   return { max, count: count ?? 0 };
 }
@@ -68,28 +70,35 @@ export async function getChallengeSlotsInfo(challengerId: string) {
  * même slot : sinon on pourrait en envoyer hors plafond.
  */
 export async function getActiveChallengeMatchesInfo(userId: string) {
-  const supabase = (await createClient());
+  // Service-role côté serveur uniquement : la RLS de match_proposals ne
+  // laisse voir à un joueur que SES propositions. Un client session sous-
+  // estimerait donc le plafond de son adversaire. Toute erreur de lecture
+  // est bloquante : ne jamais transformer un échec en « count = 0 ».
+  const supabase = createAdminClient();
 
-  const { data: settingRow } = await supabase
+  const { data: settingRow, error: settingError } = await supabase
     .from("admin_settings")
     .select("valeur")
     .eq("cle", "max_defis_simultanes_tennis")
     .single();
+  if (settingError) throw settingError;
 
   const max = (settingRow?.valeur as number) ?? 3;
 
-  const { count } = await supabase
+  const { count, error: matchesError } = await supabase
     .from("matches")
     .select("id", { count: "exact", head: true })
     .is("tournament_id", null)
     .in("statut", ["en_attente", "contre_proposition", "litige"])
     .or(`joueur1_id.eq.${userId},joueur2_id.eq.${userId}`);
+  if (matchesError) throw matchesError;
 
-  const { count: propositions } = await supabase
+  const { count: propositions, error: proposalsError } = await supabase
     .from("match_proposals")
     .select("id", { count: "exact", head: true })
     .eq("auteur_id", userId)
     .eq("statut", "en_attente");
+  if (proposalsError) throw proposalsError;
 
   return { max, count: (count ?? 0) + (propositions ?? 0) };
 }
@@ -281,19 +290,13 @@ export async function createChallenge(params: {
   const heures = await delaiReponseHeures("delai_reponse_defi_non_inscrit_heures", 168);
   const expiresAt = expiresAtIso(heures);
 
-  const { data, error } = await supabase
-    .from("challenges")
-    .insert({
-      challenger_id: params.challengerId,
-      opponent_id: null,
-      invited_email: invitedEmail,
-      sport: params.sport,
-      statut: "pending",
-      message,
-      expires_at: expiresAt,
-    })
-    .select("id, opponent_id, expires_at")
-    .single();
+  const { data, error } = await supabase.rpc("creer_defi_invitation", {
+    p_challenger_id: params.challengerId,
+    p_invited_email: invitedEmail,
+    p_sport: params.sport,
+    p_message: message,
+    p_expires_at: expiresAt,
+  });
   if (error) throw error;
 
   let inviteUrl: string;
@@ -372,17 +375,12 @@ async function createChallengeVersInscrit(params: {
   );
   if (erreurCompatibilite) throw new Error(erreurCompatibilite);
 
-  const { data, error } = await supabase
-    .from("challenges")
-    .insert({
-      challenger_id: params.challengerId,
-      opponent_id: params.opponentId,
-      sport: params.sport,
-      statut: "pending",
-      message: params.message,
-    })
-    .select("id, opponent_id, expires_at")
-    .single();
+  const { data, error } = await supabase.rpc("creer_defi_inscrit", {
+    p_challenger_id: params.challengerId,
+    p_opponent_id: params.opponentId,
+    p_sport: params.sport,
+    p_message: params.message,
+  });
 
   if (error) throw error;
 
@@ -413,74 +411,24 @@ async function createChallengeVersInscrit(params: {
  * l'un des deux n'en a pas terminé un.
  */
 export async function acceptChallenge(challengeId: string, opponentId: string) {
-  const supabase = (await createClient());
-
-  const { data: challenge, error: fetchError } = await supabase
-    .from("challenges")
-    .select("*")
-    .eq("id", challengeId)
-    .eq("opponent_id", opponentId)
-    .eq("statut", "pending")
-    .single();
-
-  // Seul le joueur défié (opponent_id) peut accepter, et seulement tant que le
-  // défi est "pending". Sans ce garde, le challenger pouvait auto-accepter son
-  // propre défi et fabriquer un match que l'adversaire n'a jamais validé
-  // (faille H2).
-  if (fetchError || !challenge) throw fetchError ?? new Error("Défi introuvable ou déjà traité.");
-
-  const [challengerActifs, opponentActifs] = await Promise.all([
-    getActiveChallengeMatchesInfo(challenge.challenger_id),
-    getActiveChallengeMatchesInfo(challenge.opponent_id),
-  ]);
-  if (challengerActifs.count >= challengerActifs.max || opponentActifs.count >= opponentActifs.max) {
-    throw new Error(
-      `Un des deux joueurs a déjà ${challengerActifs.max} matchs de défi en attente de résultat. Il doit d'abord en terminer un avant de pouvoir accepter ce défi.`
-    );
+  if (!UUID_RE.test(challengeId) || !UUID_RE.test(opponentId)) {
+    throw new Error("Défi ou adversaire invalide.");
   }
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("accepter_defi", {
+    p_challenge_id: challengeId,
+    p_opponent_id: opponentId,
+  });
+  if (error) throw error;
 
-  // Re-vérifié à l'acceptation (pas seulement à l'envoi) : la préférence de
-  // mixité de l'un des deux joueurs a pu changer entre-temps, même logique
-  // que les plafonds de défis/matchs actifs ci-dessus.
-  const profilsAvant = await getPublicProfiles([challenge.challenger_id, challenge.opponent_id]);
-  const incomplet = raisonProfilIncomplet(profilsAvant.get(opponentId));
-  if (incomplet) throw new Error(incomplet);
-  const erreurCompatibilite = verifierCompatibiliteDefi(
-    versJoueurCompatibilite(profilsAvant.get(challenge.challenger_id)),
-    versJoueurCompatibilite(profilsAvant.get(challenge.opponent_id))
-  );
-  if (erreurCompatibilite) throw new Error(erreurCompatibilite);
-
-  const { data: accepted, error: acceptError } = await supabase
-    .from("challenges")
-    .update({ statut: "accepted" })
-    .eq("id", challengeId)
-    .eq("opponent_id", opponentId)
-    .eq("statut", "pending")
-    .select("id");
-
-  if (acceptError) throw acceptError;
-  if (!accepted || accepted.length === 0) throw new Error("Défi introuvable ou déjà traité.");
-
-  // Création du match associé
-  const { data: match, error: matchError } = await supabase
-    .from("matches")
-    .insert({
-      challenge_id: challengeId,
-      joueur1_id: challenge.challenger_id,
-      joueur2_id: challenge.opponent_id,
-      statut: "en_attente",
-    })
-    .select()
-    .single();
-
-  if (matchError) throw matchError;
-
-  await supabase.from("challenges").update({ match_id: match.id }).eq("id", challengeId);
-
-  const profils = await getPublicProfiles([challenge.opponent_id]);
-  const opponentNom = nomAffiche(profils.get(challenge.opponent_id));
-  await notifierJoueur(challenge.challenger_id, {
+  const resultat = data as {
+    match: { id: string };
+    challenger_id: string;
+    opponent_id: string;
+  };
+  const profils = await getPublicProfiles([resultat.opponent_id]);
+  const opponentNom = nomAffiche(profils.get(resultat.opponent_id));
+  await notifierJoueur(resultat.challenger_id, {
     sujet: `${opponentNom} a accepté votre défi`,
     titre: "Défi accepté",
     messageHtml: `<strong>${echapperHtml(opponentNom)}</strong> a accepté votre défi. Le match est lancé, à vous de jouer !`,
@@ -488,7 +436,7 @@ export async function acceptChallenge(challengeId: string, opponentId: string) {
     cta: "Voir le match",
   });
 
-  return match;
+  return resultat.match;
 }
 
 /**

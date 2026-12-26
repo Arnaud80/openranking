@@ -1,6 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DemandeContact } from "./contact";
-import { construireEmailContact, FENETRE_QUOTA_MS, QUOTA_IP, verifierQuotaIp } from "./contact-email";
+import {
+  adresseIpContact,
+  construireEmailContact,
+  FENETRE_QUOTA_MS,
+  QUOTA_IP,
+  verifierQuotaCompte,
+  verifierQuotaIp,
+} from "./contact-email";
+
+afterEach(() => vi.unstubAllEnvs());
 
 const ORIGINE = "https://openranking.fr";
 
@@ -114,5 +123,35 @@ describe("verifierQuotaIp", () => {
     }
     expect(verifierQuotaIp("9.9.9.9", t0 + 1)).toBe(false);
     expect(verifierQuotaIp("9.9.9.9", t0 + FENETRE_QUOTA_MS + 1)).toBe(true);
+  });
+
+  it("sépare les quotas IP et compte même avec une clé forgée", () => {
+    const t0 = 90_000_000;
+    const victime = "victime-quota";
+    for (let i = 0; i < QUOTA_IP; i++) {
+      expect(verifierQuotaCompte(victime, t0 + i)).toBe(true);
+    }
+    expect(verifierQuotaCompte(victime, t0 + QUOTA_IP)).toBe(false);
+    expect(verifierQuotaIp(`compte:${victime}`, t0 + QUOTA_IP)).toBe(true);
+  });
+});
+
+describe("adresseIpContact", () => {
+  it("privilégie l'en-tête Vercel et ignore le X-Forwarded-For forgé", () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("NODE_ENV", "production");
+    const entetes = new Headers({
+      "x-vercel-forwarded-for": "203.0.113.10, 10.0.0.1",
+      "x-forwarded-for": "compte:victime",
+    });
+    expect(adresseIpContact(entetes)).toBe("203.0.113.10");
+    expect(adresseIpContact(new Headers({ "x-forwarded-for": "198.51.100.20" }))).toBe("inconnue");
+  });
+
+  it("garde un repli local valide hors production", () => {
+    vi.stubEnv("VERCEL_ENV", "development");
+    vi.stubEnv("NODE_ENV", "development");
+    expect(adresseIpContact(new Headers({ "x-forwarded-for": "198.51.100.20" }))).toBe("198.51.100.20");
+    expect(adresseIpContact(new Headers())).toBe("127.0.0.1");
   });
 });

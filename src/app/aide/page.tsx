@@ -52,7 +52,7 @@ const FAQ: { question: string; reponse: string }[] = [
   {
     question: "Puis-je être prévenu sur mon téléphone ou mon ordinateur ?",
     reponse:
-      "Oui. Depuis votre profil, section « Notifications », ou depuis le bandeau en haut du site, activez les notifications de ce navigateur. Vous recevez alors la même alerte que par email : défi, score, tournoi. Sur iPhone, les notifications ne partent qu'une fois l'icône ajoutée à l'écran d'accueil et l'application ouverte depuis cette icône.",
+      "Oui. Depuis votre profil, section « Notifications », ou depuis le bandeau en haut du site, activez les notifications de ce navigateur. Vous recevez alors la même alerte que par email : défi, score, tournoi. Sur iPhone, les notifications ne partent qu'une fois l'icône ajoutée à l'écran d'accueil et l'application ouverte depuis cette icône. Un compte peut enregistrer jusqu'à 10 appareils.",
   },
   {
     question: "Que se passe-t-il si mon adversaire ne valide pas le score ?",
@@ -62,7 +62,7 @@ const FAQ: { question: string; reponse: string }[] = [
   {
     question: "Et si nous ne sommes pas d'accord sur le score ?",
     reponse:
-      "Votre adversaire peut contre-proposer un autre score, ou déclarer un litige. Un match en litige est exclu du calcul du classement tant qu'il n'est pas résolu : il n'affecte l'ELO d'aucun des deux joueurs.",
+      "Votre adversaire peut contre-proposer un autre score, ou déclarer un litige. Un match en litige est annulé et exclu du calcul du classement : il n'affecte l'ELO d'aucun des deux joueurs.",
   },
   {
     question: "Combien de défis puis-je avoir en cours ?",
@@ -436,9 +436,9 @@ export default async function AidePage() {
             jamais dans le futur) — elle sert à afficher la vraie date de la rencontre, distincte
             de la date de validation du score. Un petit message personnel facultatif peut aussi
             être joint : il est repris dans l&apos;email de notification envoyé à
-            l&apos;adversaire.
+            l&apos;adversaire et reste visible uniquement des participants au match.
           </li>
-          <li>L&apos;adversaire est notifié et peut valider ce score, le contester en soumettant sa propre proposition, ou le mettre en litige.</li>
+          <li>L&apos;adversaire est notifié et peut valider ce score, le contester en soumettant sa propre proposition, ou le mettre en litige. Le joueur qui a saisi un score ne peut pas le valider lui-même.</li>
           <li>Si l&apos;adversaire ne réagit pas sous 72h, le score est validé automatiquement.</li>
           <li>
             Tant qu&apos;il n&apos;est pas validé, ce score déjà proposé apparaît dans « Mes derniers
@@ -450,6 +450,11 @@ export default async function AidePage() {
           <li>
             Un match mis <strong>en litige</strong> est annulé : il n&apos;est comptabilisé dans
             le classement ELO d&apos;aucun des deux joueurs.
+          </li>
+          <li>
+            Un match <strong>validé</strong> (ou validé automatiquement) et un match
+            <strong>annulé</strong> sont définitifs : leur score et leur statut ne peuvent plus
+            être modifiés.
           </li>
           <li>
             En cas d&apos;abandon en cours de match, cochez « Abandon en cours de match » : le
@@ -469,8 +474,10 @@ export default async function AidePage() {
         <p>
           À la création, l&apos;organisateur choisit si le tournoi est <strong>Mixte</strong>{" "}
           (par défaut), <strong>Masculin</strong> ou <strong>Féminin</strong> — ce choix est
-          définitif. Seuls les joueurs du genre correspondant peuvent ensuite s&apos;y inscrire ou
-          y être invités.
+          définitif. Un tournoi mixte est ouvert à tous les joueurs qui n&apos;ont pas choisi
+          « uniquement non-mixtes » ; ce choix personnel exclut donc les tournois déclarés mixtes.
+          Pour un tournoi masculin ou féminin, seul le genre correspondant peut s&apos;y inscrire
+          ou y être invité, ce qui respecte aussi la préférence non-mixte.
         </p>
         <p>
           L&apos;organisateur choisit aussi le <strong>format de jeu</strong> des matchs du
@@ -491,13 +498,16 @@ export default async function AidePage() {
           L&apos;organisateur peut inviter des joueurs déjà inscrits sur Openranking, inviter par
           email un joueur qui n&apos;a pas encore de compte (lien d&apos;inscription Openranking,
           le destinataire crée son compte normalement), ou partager un lien d&apos;inscription
-          réutilisable. « Générer les poules » (ou « Générer le tableau ») calcule le tirage
+          réutilisable. Pour un tournoi privé, ce lien n&apos;est affiché qu&apos;à son organisateur ;
+          il se transmet ensuite au destinataire. « Générer les poules » (ou « Générer le tableau ») calcule le tirage
           tout de suite : les poules ou le tableau s&apos;affichent sur la page, et les inscriptions
           sont verrouillées. Sur la page du tournoi, chaque participant porte « Inscrit » une fois
           l&apos;invitation validée (ou dès qu&apos;il rejoint un tournoi ouvert), et « En attente »
           tant qu&apos;il ne l&apos;a pas fait. Une date limite d&apos;inscription optionnelle peut être définie :
           une fois passée, le tableau ou les poules sont générés dès que l&apos;organisateur
           revisite la page du tournoi. Une fois généré, les inscriptions sont verrouillées.
+          On peut refuser une invitation ou se désinscrire tant qu&apos;aucun match validé ne vous
+          concerne ; les matchs encore non terminaux sont alors annulés.
         </p>
         <p>
           Chaque match de tournoi suit la même logique de score que les défis directs (voir
@@ -585,9 +595,14 @@ export default async function AidePage() {
           <li>
             Renseigner vos coordonnées de contact (téléphone, WhatsApp, Facebook) et choisir votre
             moyen de contact préféré, visible par les autres joueurs connectés. L&apos;email de
-            contact reprend toujours votre email de connexion.
+            contact reprend toujours votre email de connexion, synchronisé automatiquement et non
+            modifiable indépendamment ici.
           </li>
-          <li>Modifier votre mot de passe.</li>
+          <li>
+            Modifier votre mot de passe : le mot de passe actuel est demandé. Si votre compte
+            utilise seulement Google, Facebook ou X, l&apos;ajout d&apos;un premier mot de passe
+            exige une connexion avec ce fournisseur datant de moins de 24 heures.
+          </li>
           <li>Renseigner votre numéro de licence fédérale, qui n&apos;est jamais visible publiquement.</li>
           <li>
             Supprimer votre compte : vos données personnelles sont effacées et vous disparaissez du

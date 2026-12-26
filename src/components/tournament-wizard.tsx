@@ -13,6 +13,7 @@ import {
 } from "@/lib/lieu-tournoi";
 import { libelleChoixPhaseFinale, notePhaseFinale } from "@/lib/phase-finale";
 import { FORMAT_JEU_PAR_DEFAUT, libelleFormatJeu, type FormatJeu } from "@/lib/score";
+import { verifierCompatibiliteTournoi } from "@/lib/matching-preferences";
 import type { ClubConnu } from "@/lib/geo";
 
 type StepKey = "infos" | "format" | "invitations" | "recap";
@@ -76,8 +77,10 @@ export function TournamentWizard({
   const [lieu, setLieu] = useState<LieuTournoiChoisi | null>(null);
   const [infosTentees, setInfosTentees] = useState(false);
 
-  const joueursCompatibles =
-    mixite === "mixte" ? joueurs : joueurs.filter((j) => j.sexe === (mixite === "masculin" ? "M" : "F"));
+  const joueursCompatibles = joueurs.filter(
+    (j) =>
+      !verifierCompatibiliteTournoi(mixite, j.sexe ?? null, j.preferenceMixite ?? "peu_importe")
+  );
 
   const isPrivate = type === "prive";
   const steps: StepKey[] = isPrivate ? ["infos", "format", "invitations", "recap"] : ["infos", "format", "recap"];
@@ -123,12 +126,20 @@ export function TournamentWizard({
   function changerMixite(valeur: "mixte" | "masculin" | "feminin") {
     setMixite(valeur);
     // Un joueur déjà sélectionné peut devenir incompatible si l'organisateur
-    // revient en arrière et resserre la mixité après avoir choisi ses invités.
-    if (valeur !== "mixte") {
-      const sexeAttendu = valeur === "masculin" ? "M" : "F";
-      const parId = new Map(joueurs.map((j) => [j.userId, j.sexe]));
-      setSelectedPlayers((prev) => prev.filter((id) => parId.get(id) === sexeAttendu));
-    }
+    // revient en arrière et change la mixité après avoir choisi ses invités.
+    const parId = new Map(joueurs.map((j) => [j.userId, j]));
+    setSelectedPlayers((prev) =>
+      prev.filter((id) => {
+        const joueur = parId.get(id);
+        return joueur
+          ? !verifierCompatibiliteTournoi(
+              valeur,
+              joueur.sexe ?? null,
+              joueur.preferenceMixite ?? "peu_importe"
+            )
+          : false;
+      })
+    );
   }
 
   return (
