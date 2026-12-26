@@ -36,6 +36,7 @@ import {
   optionsClassementFederal,
 } from "@/lib/format";
 import { raisonProfilIncomplet } from "@/lib/profil-complet";
+import { envoyerInvitationCommunauteSiDue, lienCommunauteConfigure } from "@/lib/whatsapp-communaute";
 import { cheminInterneSur } from "@/lib/safe-redirect";
 
 async function modifierNotifications(canal: "email" | "push", active: boolean): Promise<SaveResult> {
@@ -46,6 +47,20 @@ async function modifierNotifications(canal: "email" | "push", active: boolean): 
   if (!user) return { ok: false, erreur: "Vous n’êtes plus connecté(e)." };
   const { error } = await supabase.from("users").update({ [canal === "email" ? "notifications_email" : "notifications_push"]: active }).eq("id", user.id);
   if (error) return { ok: false, erreur: "Impossible d’enregistrer les préférences." };
+  revalidatePath("/profile");
+  return { ok: true };
+}
+
+async function modifierCommunauteWhatsApp(active: boolean): Promise<SaveResult> {
+  "use server";
+  if (typeof active !== "boolean") return { ok: false, erreur: "Préférence invalide." };
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { ok: false, erreur: "Vous n’êtes plus connecté(e)." };
+  const { error } = await supabase.from("users").update({ optin_whatsapp_communaute: active }).eq("id", user.id);
+  if (error) return { ok: false, erreur: "Impossible d’enregistrer la préférence." };
+  // Invitation par email si le joueur vient de consentir (fail-soft, issue #285).
+  if (active) await envoyerInvitationCommunauteSiDue(user.id);
   revalidatePath("/profile");
   return { ok: true };
 }
@@ -469,6 +484,9 @@ export default async function ProfilePage(props: {
   const adversaires = await getPublicProfiles(derniersMatchs.map((m) => m.adversaireId));
   const baremeClassementFederal = await getBaremeClassementFederal();
 
+  // Lien de la communauté WhatsApp : lu uniquement pour un joueur ayant
+  // consenti, et transmis à la carte Notifications (issue #285).
+  const lienCommunaute = profil?.optin_whatsapp_communaute ? await lienCommunauteConfigure() : null;
   const nomComplet = nomAffiche(profil);
 
   // Tiers OAuth liés au compte qui exposent une photo différente de celle
@@ -538,6 +556,7 @@ export default async function ProfilePage(props: {
                   ? {
                       ancre: profil.ancre_geo,
                       club: profil.club ?? null,
+                      clubId: profil.club_id ?? null,
                       codePostal: profil.code_postal,
                       commune: profil.commune,
                     }
@@ -690,7 +709,7 @@ export default async function ProfilePage(props: {
             <h2 className="section-title section-title--sm card-section-title">
               Notifications
             </h2>
-            <NotificationPreferences email={profil?.notifications_email ?? true} push={profil?.notifications_push ?? true} save={modifierNotifications} />
+            <NotificationPreferences email={profil?.notifications_email ?? true} push={profil?.notifications_push ?? true} save={modifierNotifications} communauteWhatsApp={profil?.optin_whatsapp_communaute ?? false} lienCommunaute={lienCommunaute} saveCommunauteWhatsApp={modifierCommunauteWhatsApp} />
             <InstallerApplication
               variante="profil"
               clePublique={process.env.VAPID_PUBLIC_KEY ?? ""}

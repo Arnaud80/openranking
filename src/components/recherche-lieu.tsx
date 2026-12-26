@@ -23,6 +23,8 @@ export function RechercheLieu<T>({
   actif = true,
   obligatoire = false,
   erreur,
+  onResultat,
+  messageVide,
 }: {
   label: string;
   aide?: string;
@@ -33,6 +35,10 @@ export function RechercheLieu<T>({
   actif?: boolean;
   obligatoire?: boolean;
   erreur?: string;
+  /** Appelé après chaque recherche résolue (issue #292 : état « aucun résultat »). */
+  onResultat?: (etat: { requete: string; ok: boolean; nombre: number }) => void;
+  /** Remplace le message générique « Aucun résultat pour cette recherche. » */
+  messageVide?: string;
 }) {
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -73,12 +79,17 @@ export function RechercheLieu<T>({
       if (!courant) return;
       setReponse({ requete: q, resultat });
       setAttente(false);
+      onResultat?.({
+        requete: q,
+        ok: resultat.ok,
+        nombre: resultat.ok ? resultat.options.length : 0,
+      });
     }, 300);
     return () => {
       courant = false;
       clearTimeout(timer);
     };
-  }, [q, actif, rechercher, essai]);
+  }, [q, actif, rechercher, essai, onResultat]);
 
   useEffect(() => {
     if (visible && index >= 0)
@@ -189,7 +200,9 @@ export function RechercheLieu<T>({
         </div>
       )}
       {visible && resultat?.ok && !attente && !options.length && (
-        <p className="text-note">Aucun résultat pour cette recherche.</p>
+        <p className="text-note">
+          {messageVide ?? "Aucun résultat pour cette recherche."}
+        </p>
       )}
       {visible && resultat?.ok && resultat.plus && !attente && (
         <p className="text-note">
@@ -220,7 +233,9 @@ export function RechercheLieu<T>({
           ? "Recherche en cours."
           : visible && resultat
             ? resultat.ok
-              ? `${options.length} proposition${options.length > 1 ? "s" : ""}${resultat.plus ? ", liste limitée" : ""}. Utilisez les flèches puis Entrée pour choisir.`
+              ? options.length === 0
+                ? (messageVide ?? "Aucun résultat pour cette recherche.")
+                : `${options.length} proposition${options.length > 1 ? "s" : ""}${resultat.plus ? ", liste limitée" : ""}. Utilisez les flèches puis Entrée pour choisir.`
               : resultat.erreur
             : ""}
       </span>

@@ -37,7 +37,7 @@ const FAQ: { question: string; reponse: string }[] = [
   {
     question: "Comment trouver des joueurs près de chez moi ?",
     reponse:
-      "Le club ou la ville est demandé à l'inscription par email, et juste après une inscription Google, Facebook ou X. Vous pouvez le modifier ensuite depuis « Mon profil », carte « Lieu de jeu » : un club déjà enregistré par un joueur, ou le vôtre s'il n'est pas encore dans la liste, ou, si vous n'en avez pas, le code postal de votre domicile. Dès que ce code compte 5 chiffres, la commune est recherchée. Une fois enregistré, le club ou la ville s'affiche seul : les champs restent cachés jusqu'à « Modifier ». Le nom du club et la commune sont visibles dans le classement. Le code postal et les coordonnées ne le sont pas. La distance, arrondie et à vol d'oiseau, n'apparaît que pour un joueur connecté qui a lui aussi indiqué un lieu. Sur l'accueil, une liste propose le classement national ou un rayon de 10, 25, 50 ou 100 km, et un champ cherche une ville ou un club, et un autre un joueur par son prénom, son nom ou les deux à la suite : les suggestions apparaissent dès le premier caractère et indiquent s'il s'agit d'une ville, d'un club, ou du club ou de la ville du joueur. Chaque choix est un classement : national, dans un rayon (« Classement dans un rayon de 10 km », par exemple), celui d'une ville ou d'un club (« Classement de Croix », « Classement de TC Croix »), ou la place nationale d'un joueur (« Classement de Camille Martin »). Choisir une ville, un club ou un joueur retire les autres filtres. L'ordre reste l'ELO. Dans une ville, un club ou un rayon, le numéro recommence à 1 : un 15e national peut être 1er de son club et 7e à 10 km. Le joueur cherché garde son numéro national. Vous apparaissez dans le rayon autour de vous. Sur « Lancer un défi », les mêmes filtres servent à choisir l'adversaire : classement national, rayon, ville ou club, ou un joueur par son prénom ou son nom, toujours dans l'ordre de l'ELO. Ce lieu est obligatoire, comme le prénom, le nom et le genre. Il n'est pas exigé pour apparaître dans le classement ELO.",
+      "Le club ou la ville est demandé à l'inscription par email, et juste après une inscription Google, Facebook ou X. Vous pouvez le modifier ensuite depuis « Mon profil », carte « Lieu de jeu » : un club déjà enregistré par un joueur, ou le vôtre s'il n'est pas encore dans la liste — sa saisie crée alors une fiche publique dans l'annuaire des clubs, visible par tous les joueurs et complérable plus tard depuis sa fiche — ou, si vous n'en avez pas, le code postal de votre domicile. Dès que ce code compte 5 chiffres, la commune est recherchée. Une fois enregistré, le club ou la ville s'affiche seul : les champs restent cachés jusqu'à « Modifier ». Le nom du club et la commune sont visibles dans le classement. Le code postal et les coordonnées ne le sont pas. La distance, arrondie et à vol d'oiseau, n'apparaît que pour un joueur connecté qui a lui aussi indiqué un lieu. Sur l'accueil, une liste propose le classement national ou un rayon de 10, 25, 50 ou 100 km, et un champ cherche une ville ou un club, et un autre un joueur par son prénom, son nom ou les deux à la suite : les suggestions apparaissent dès le premier caractère et indiquent s'il s'agit d'une ville, d'un club, ou du club ou de la ville du joueur. Chaque choix est un classement : national, dans un rayon (« Classement dans un rayon de 10 km », par exemple), celui d'une ville ou d'un club (« Classement de Croix », « Classement de TC Croix »), ou la place nationale d'un joueur (« Classement de Camille Martin »). Choisir une ville, un club ou un joueur retire les autres filtres. L'ordre reste l'ELO. Dans une ville, un club ou un rayon, le numéro recommence à 1 : un 15e national peut être 1er de son club et 7e à 10 km. Le joueur cherché garde son numéro national. Vous apparaissez dans le rayon autour de vous. Sur « Lancer un défi », les mêmes filtres servent à choisir l'adversaire : classement national, rayon, ville ou club, ou un joueur par son prénom ou son nom, toujours dans l'ordre de l'ELO. Ce lieu est obligatoire, comme le prénom, le nom et le genre. Il n'est pas exigé pour apparaître dans le classement ELO.",
   },
   {
     question: "Où se déroulent les matchs ?",
@@ -93,6 +93,11 @@ const FAQ: { question: string; reponse: string }[] = [
     question: "Comment choisir mes notifications ?",
     reponse:
       "Dans Mon profil, la carte Notifications permet de choisir indépendamment les emails et les notifications navigateur, ou de désactiver les deux. Ce choix s’applique aux défis, scores, tournois et relances, y compris le dernier message. Chaque appareil doit aussi autoriser les notifications. Les emails d’accès au compte restent envoyés. Après votre premier match, un rappel mensuel vous encourage à rejouer si vous n’avez pas joué depuis 30 jours ; ce rappel est suspendu lorsqu’un score attend sa validation.",
+  },
+  {
+    question: "Comment rejoindre la communauté WhatsApp Openranking ?",
+    reponse:
+      "C’est facultatif et sur consentement : cochez « Communauté WhatsApp » dans la carte Notifications de Mon profil (ou la case de même nom à l’inscription par email). Le lien d’invitation vous est alors envoyé par email, et reste affiché sur votre profil tant que l’option est cochée. Vous pouvez quitter la communauté à tout moment depuis WhatsApp, et décocher l’option pour retirer votre consentement. Openranking ne vous ajoute jamais à un groupe WhatsApp sans votre action.",
   },
   {
     question: "Un tournoi sans match est-il conservé indéfiniment ?",
@@ -616,6 +621,14 @@ export default async function AidePage() {
           les notifications (à partir d&apos;iOS 16.4). Sur Android, le site peut aussi proposer
           « Installer » pour créer une icône. L&apos;appui sur la notification ouvre la même page
           que le bouton de l&apos;email.
+        </p>
+        <p>
+          Openranking anime aussi une communauté WhatsApp, facultative et sur consentement :
+          cochez « Communauté WhatsApp » dans la carte Notifications de Mon profil (ou à
+          l&apos;inscription par email) pour recevoir le lien d&apos;invitation par email. Le lien
+          reste affiché sur votre profil tant que l&apos;option est cochée. Vous pouvez quitter la
+          communauté à tout moment depuis WhatsApp ; décocher l&apos;option retire votre
+          consentement. Openranking ne vous ajoute jamais à un groupe sans votre action.
         </p>
       </section>
 

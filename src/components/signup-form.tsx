@@ -55,6 +55,7 @@ export function SignupForm({
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [classementFederal, setClassementFederal] = useState("");
+  const [optinCommunaute, setOptinCommunaute] = useState(false);
   const [lieu, setLieu] = useState<SaisieLieu | null>(null);
   const [communes, setCommunes] = useState<CommuneTrouvee[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
@@ -110,6 +111,7 @@ export function SignupForm({
             sexe,
             preference_mixite: preferenceMixite,
             classement_federal: classementFederal,
+            optin_whatsapp_communaute: optinCommunaute,
             ...metadonneesLieu(lieu),
           },
           emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(cheminApresConfirmationEmail(next))}`,
@@ -234,6 +236,7 @@ export function SignupForm({
             onChange={setLieu}
             onCodePostalModifie={() => setCommunes([])}
             resoudre={preparerLieu}
+            quandCreationFiche="à la validation de votre inscription"
           />
         </div>
 
@@ -285,6 +288,19 @@ export function SignupForm({
           {next.startsWith("/i/")
             ? "Sert de cote de départ pour le match que vous allez valider (sinon 1100). Modifiable plus tard depuis « Mon profil » tant que vous n'avez pas encore joué de match."
             : "Sert uniquement à calculer votre ELO de départ — modifiable plus tard depuis « Mon profil » tant que vous n'avez pas encore joué de match."}
+        </p>
+
+        <label className="field-checkbox">
+          <input
+            type="checkbox"
+            checked={optinCommunaute}
+            onChange={(e) => setOptinCommunaute(e.target.checked)}
+          />
+          Rejoindre la communauté WhatsApp Openranking (facultatif)
+        </label>
+        <p className="text-note form-help">
+          Vous recevrez le lien d&apos;invitation par email après confirmation de votre compte.
+          Vous pourrez retirer ce consentement à tout moment depuis « Mon profil ».
         </p>
 
         {errors.length > 0 && (

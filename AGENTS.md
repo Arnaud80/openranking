@@ -50,8 +50,12 @@ La production reste sur `uydypocljqfjrloupiea`, sans changement.
   distincte ; email/mot de passe est opérationnel sans ces identifiants. Pour Google,
   `npm run preprod:start` lit `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` et
   `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET` dans `.env.local` ; `local-google-auth.mjs`
-  active le fournisseur dans une copie temporaire du config. Le config versionné reste
-  désactivé par défaut pour la CI sans secrets.
+  active le fournisseur dans une copie persistante du config
+  (`supabase/.temp/google-local/`, gitignoré, reconstruit à chaque lancement).
+  Les conteneurs Docker montent des fichiers de cette copie : ne jamais la
+  mettre dans /tmp ni la supprimer en fin de script, sinon les conteneurs
+  deviennent impossibles à redémarrer après un reboot (Kong exit 127, API 54321
+  muette). Le config versionné reste désactivé par défaut pour la CI sans secrets.
 
 ## Agent files
 
@@ -2303,3 +2307,59 @@ Le repli ville de `rechercher_clubs_lieu` reconnaît la commune entière dans la
 saisie, entre limites de mots, et classe ses résultats après les correspondances
 complètes. Migration `20261212110000_recherche_clubs_repli_ville.sql`, intégrée
 au snapshot. Pas d'assimilation d'une syllabe à une ville ni de fusion de clubs.
+
+## Communauté WhatsApp — issue 285 (1.12.0)
+
+Opt-in explicite, jamais d'ajout automatique : `users.optin_whatsapp_communaute` (boolean, défaut
+false, modifiable par le joueur via sa ligne) + `users.optin_whatsapp_invite_envoye_at` (tampon
+réservé au service-role par `trg_protege_user`, posé seulement après un envoi réussi). Case dans
+`signup-form.tsx` (métadonnée `optin_whatsapp_communaute` lue par `handle_new_user` — comparaison de
+texte, jamais un cast ::boolean sur une métadonnée forgée) et dans la carte Notifications de
+`/profile` (`NotificationPreferences` + action `modifierCommunauteWhatsApp`). À l'activation, et à
+chaque `/auth/callback` tant que le tampon est null, `envoyerInvitationCommunauteSiDue`
+(`src/lib/whatsapp-communaute.ts`, serveur uniquement, ne jamais importer dans un composant client)
+envoie le lien par email via `sendEmail` (fail-soft, clé d'idempotence `communaute-whatsapp-<id>`).
+Le lien vient d'`admin_settings.lien_communaute_whatsapp` (jsonb string), normalisé par
+`normaliserLienCommunauteWhatsApp` : origine exacte `https://chat.whatsapp.com`, chemin = code
+d'invitation seul, paramètres de tracking retirés. Affiché sur `/profile` uniquement si l'opt-in est
+coché (`lienCommunauteConfigure`). Anonymisation (`deleteAccount`) : opt-in false + tampon null.
+`/mentions-legales` (WhatsApp/Meta) et `/aide` (section Notifications + FAQ) mis à jour dans la même
+livraison. **Pas d'API Meta** : les communautés ne sont pas pilotables via l'API Cloud et ses groupes
+sont limités à 8 participants (compte business vérifié requis) — le joueur rejoint en cliquant
+lui-même ; décisions et phases 2 (groupes de tournois) / 3 (scores validés) dans l'issue #285. Ne
+pas exposer ces colonnes dans une RPC publique.
+
+Recherche #286 : dans le matching des communes (rechercher_communes_lieu,
+branches « commune » de suggerer_filtre_classement / suggerer_filtre_adversaires
+et repli TS chercherVillesClub), tirets et espaces sont équivalents des deux
+côtés — « Vaux en amiénois » trouve « Vaux-en-Amiénois ». Matching uniquement :
+ni clés d'identité, ni fusion, ni classement modifiés. Migration
+`20261226170000_recherche_ville_tirets.sql`, intégrée au snapshot.
+
+## Création de club — UX contextuelle et encart « fiche publique », issue 292 (1.13.0)
+
+- L'action de création n'apparaît en bouton primaire (`pill pill--primary lieu-ajout`,
+  libellé « Créer la fiche « X »… ») que lorsque la recherche ne retourne aucun
+  résultat (message « Aucun club trouvé pour « X ». », annoncé via `role="status"`) ;
+  sinon un lien discret `.btn-link.lieu-ajout` « Mon club n'est pas dans la liste… »
+  reste disponible. Règle pure dans `src/lib/creation-club-ux.ts` (testée) ;
+  `RechercheLieu` expose les props optionnelles `onResultat` / `messageVide`.
+- Le formulaire de création affiche `EncartFichePublique` (classe `.encart-info`) :
+  la création publie une fiche PUBLIQUE dans l'annuaire collaboratif, visible de
+  tous, enrichissable par la communauté ; le moment est passé par la prop
+  `quandCreationFiche` (« à la validation de votre inscription » sur signup,
+  « à l'enregistrement » sur profil, « à la création du tournoi » dans l'assistant).
+  Documenté dans `docs/design-system.md`, illustré dans `/system-design#suggestions`,
+  mentionné dans la FAQ `/aide`.
+- Résumés : « Club choisi » (club existant) vs « Nouveau club » + ligne « Une fiche
+  club publique de l'annuaire… sera associée à ce club {quand} » — formulation
+  « associée » délibérée : `assurer_club_joueur` rattache une fiche existante du
+  même nom dans la commune au lieu d'en créer une. Après enregistrement sur
+  `/profile`, le résumé gagne un lien « Voir et compléter la fiche → » vers
+  `/clubs/[id]` (`clubId` remonté par `ecrireLieuDuJoueur` dans `LieuEnregistre`) ;
+  `/tournaments/[id]` lie aussi la fiche quand `tournaments.club_id` est renseigné.
+  Sur signup, la fiche n'existant qu'au callback d'authentification, aucun lien
+  n'est affiché avant sa création (pas de lien cassé).
+- `LieuTournoiChamps` pré-remplit le nom de la saisie libre depuis la recherche.
+- Maquettes avant/après et captures réelles : issue #292 (description + commentaire) ;
+  sources PNG versionnées dans `docs/maquettes/issue-292/`.

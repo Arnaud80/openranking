@@ -127,7 +127,8 @@ la rue ou le CP connu peut compléter la seconde ligne. Le petit texte utilise
 
 Rechercher après deux caractères et une pause de frappe. Afficher cinq
 suggestions au maximum avec un avertissement quand la liste est tronquée.
-L'action « Mon club n'apparaît pas » est un bouton distinct de la liste.
+L'action de création est contextuelle (issue 292, section suivante) :
+bouton primaire seulement sur recherche infructueuse, lien discret sinon.
 Entrée choisit seulement l'option active, Tab ne valide rien. Le focus reste
 dans la saisie lors du parcours des options et rejoint le récapitulatif après
 sélection. Les réponses devenues obsolètes sont ignorées ; chargement, erreur,
@@ -146,6 +147,41 @@ reste conservé au retour. Une nouvelle recherche remplace ce préremplissage.
 Dans l'éditeur de club, les erreurs de recherche ville/rue sont liées à leur
 champ et distinctes des erreurs de soumission. Effacer l'erreur de recherche
 devenue obsolète lors d'une nouvelle saisie, d'une réussite ou d'une sélection.
+
+## Création de club : action contextuelle et encart « fiche publique » (issue 292)
+
+L'action de création d'un club n'apparaît en bouton primaire
+(`.pill.pill--primary.lieu-ajout`) que lorsque la recherche ne retourne
+aucun résultat, avec le message « Aucun club trouvé pour « X ». » (annoncé
+via `role="status"`) et le libellé « Créer la fiche « X »… » — le clic ouvre
+le formulaire pré-rempli, il ne crée rien instantanément. Dans tous les
+autres cas (résultats, requête vide, erreur), un lien discret
+`.btn-link.lieu-ajout` « Mon club n'est pas dans la liste… » reste
+disponible. Composants concernés : `ClubLieuChamps` (inscription,
+finalisation OAuth, profil via `ChoixLieu`) et `LieuTournoiChamps`
+(assistant et édition de tournoi, avec pré-remplissage du nom depuis la
+recherche). La règle vit dans `src/lib/creation-club-ux.ts` (pur, testé).
+
+Le formulaire de création affiche l'encart `.encart-info` (composant
+`EncartFichePublique`) : fond `--primary-soft`, bordure `--card-border`,
+rayon 12 px, padding 16 px, titre 15 px en `--text` (classe
+`.encart-info-titre`). Il explique que la création publie une fiche
+PUBLIQUE dans l'annuaire collaboratif, visible de tous les joueurs,
+enrichissable par la communauté, et précise quand elle est créée (prop
+`quandCreationFiche` : « à la validation de votre inscription »,
+« à l'enregistrement », « à la création du tournoi »). Illustré dans
+`/system-design#suggestions`.
+
+Les résumés distinguent le club existant (« Club choisi ») du nouveau club
+(« Nouveau club » + ligne « Une fiche club publique de l'annuaire… sera
+associée à ce club {quand} », formulée « associée » car
+`assurer_club_joueur` rattache une fiche existante du même nom au lieu
+d'en créer une). Après enregistrement sur le profil, le résumé gagne un
+lien « Voir et compléter la fiche → » vers `/clubs/[id]` (`clubId` remonté
+par `ecrireLieuDuJoueur`) ; la page `/tournaments/[id]` lie également la
+fiche quand `tournaments.club_id` est renseigné. Sur l'inscription, la
+fiche n'existant qu'au callback d'authentification, aucun lien n'est
+affiché avant sa création (pas de lien cassé).
 
 ## Carrousel des derniers matchs — issue 262
 

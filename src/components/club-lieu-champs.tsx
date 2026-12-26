@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RechercheLieu } from "./recherche-lieu";
+import { EncartFichePublique } from "./encart-fiche-publique";
 import { libelleCommune, departementCommune } from "@/lib/departements";
 import { cleNomClub } from "@/lib/geo";
 import type { ClubConnu } from "@/lib/geo";
@@ -9,6 +10,14 @@ import type { VilleClub } from "@/lib/club-adresse";
 import type { ResultatVilles } from "@/lib/communes-geo";
 import type { ResultatRechercheClubs } from "@/lib/clubs";
 import type { SaisieLieu } from "@/lib/geocodage";
+import {
+  aucunClubTrouve,
+  libelleCreationFiche,
+  messageAucunClub,
+  phraseFichePubliqueAVenir,
+  LIEN_CLUB_ABSENT,
+  type EtatRechercheClub,
+} from "@/lib/creation-club-ux";
 
 export function ClubLieuChamps({
   rechercher,
@@ -16,12 +25,15 @@ export function ClubLieuChamps({
   onChange,
   actif = true,
   nomInitial = "",
+  quandCreationFiche = "à l’enregistrement de ce formulaire",
 }: {
   rechercher: (q: string) => Promise<ResultatRechercheClubs>;
   rechercherVilles: (q: string) => Promise<ResultatVilles>;
   onChange: (saisie: SaisieLieu | null) => void;
   actif?: boolean;
   nomInitial?: string;
+  /** Moment où la fiche publique est créée, pour l'encart et le résumé (issue #292). */
+  quandCreationFiche?: string;
 }) {
   const resumeRef = useRef<HTMLDivElement>(null);
   const nomRef = useRef<HTMLInputElement>(null);
@@ -33,6 +45,7 @@ export function ClubLieuChamps({
   const [texteVille, setTexteVille] = useState("");
   const [ville, setVille] = useState<VilleClub | null>(null);
   const [replie, setReplie] = useState(false);
+  const [etatRecherche, setEtatRecherche] = useState<EtatRechercheClub>(null);
   useEffect(() => {
     if (club || replie) resumeRef.current?.focus();
   }, [club, replie]);
@@ -96,15 +109,27 @@ export function ClubLieuChamps({
         : null,
     );
   }
+  // Issue #292 (A) : l'action de création n'apparaît en bouton primaire que
+  // lorsque la recherche ne retourne aucun résultat ; sinon un lien discret.
+  const aucun = aucunClubTrouve(etatRecherche, requete);
+  function ouvrirAjout() {
+    // Garder la liste en place jusqu'au clic : le blur du champ
+    // la repliait avant mouseup et déplaçait ce bouton sous le pointeur.
+    const prochainNom = requeteAjoutRef.current === requete ? nom : requete.trim();
+    requeteAjoutRef.current = requete;
+    setNom(prochainNom);
+    setAjout(true);
+    emettre(prochainNom, ville);
+  }
   if (club || (replie && ville))
     return (
       <div
         ref={resumeRef}
         tabIndex={-1}
-        aria-label="Club choisi"
+        aria-label={club ? "Club choisi" : "Nouveau club"}
         className="lieu-resume lieu-resume--choix"
       >
-        <p className="text-note">Club choisi</p>
+        <p className="text-note">{club ? "Club choisi" : "Nouveau club"}</p>
         <p className="lieu-resume-nom">{club?.nom ?? nom}</p>
         <p className="text-note">
           {club
@@ -125,9 +150,7 @@ export function ClubLieuChamps({
           Modifier
         </button>
         {!club && (
-          <p className="text-note">
-            L’adresse du club pourra être complétée plus tard dans sa fiche.
-          </p>
+          <p className="text-note">{phraseFichePubliqueAVenir(quandCreationFiche)}</p>
         )}
       </div>
     );
@@ -141,27 +164,32 @@ export function ClubLieuChamps({
           onChange={setRequete}
           actif={actif && !ajout}
           rechercher={rechercherOptionsClubs}
+          onResultat={setEtatRecherche}
+          messageVide={messageAucunClub(requete)}
           choisir={(c) => {
             setClub(c);
             onChange({ ancre: "club", clubId: c.id });
           }}
         />
-        <button
-          type="button"
-          className="pill pill--outline lieu-ajout"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            // Garder la liste en place jusqu'au clic : le blur du champ
-            // la repliait avant mouseup et déplaçait ce bouton sous le pointeur.
-            const prochainNom = requeteAjoutRef.current === requete ? nom : requete.trim();
-            requeteAjoutRef.current = requete;
-            setNom(prochainNom);
-            setAjout(true);
-            emettre(prochainNom, ville);
-          }}
-        >
-          Mon club n’apparaît pas
-        </button>
+        {aucun ? (
+          <button
+            type="button"
+            className="pill pill--primary lieu-ajout"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={ouvrirAjout}
+          >
+            {libelleCreationFiche(requete)}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn-link lieu-ajout"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={ouvrirAjout}
+          >
+            {LIEN_CLUB_ABSENT}
+          </button>
+        )}
       </div>
       <div hidden={!ajout} className="stack-col">
         <button
@@ -210,9 +238,7 @@ export function ClubLieuChamps({
             if (nom.trim()) setReplie(true);
           }}
         />
-        <p className="text-note">
-          L’adresse du club pourra être complétée plus tard dans sa fiche.
-        </p>
+        <EncartFichePublique quand={quandCreationFiche} />
       </div>
     </div>
   );

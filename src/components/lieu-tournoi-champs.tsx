@@ -3,6 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { saisieCodePostal, type ClubConnu } from "@/lib/geo";
 import { useValeurAutofill } from "./code-postal-autofill";
+import { EncartFichePublique } from "./encart-fiche-publique";
+import {
+  aucunClubTrouve,
+  libelleCreationFiche,
+  messageAucunClub,
+  phraseFichePubliqueAVenir,
+  LIEN_CLUB_ABSENT,
+} from "@/lib/creation-club-ux";
 import {
   PHRASE_LIEU_MATCHS_TOURNOI,
   type LieuTournoiChoisi,
@@ -187,16 +195,37 @@ export function LieuTournoiChamps({
     else programmer("club", { nom, codePostal: suivant, codeCommune: "" });
   });
 
+  // Issue #292 (A) : « aucun résultat » = recherche courante résolue, sans
+  // erreur ni attente, qui ne retourne aucun club.
+  const aucun = aucunClubTrouve(
+    rechercheEnCours || rechercheErreur
+      ? null
+      : { requete: requete.trim(), ok: true, nombre: resultats.length },
+    requete,
+  );
+
+  /** Ouvre la saisie libre en pré-remplissant le nom depuis la recherche. */
+  function ouvrirSaisieLibre() {
+    setNom((n) => n || requete.trim());
+    setSaisieLibre(true);
+  }
+
   if (value) {
     const principal = value.ancre === "club" ? value.nom : value.commune;
     const detail =
       value.ancre === "club" ? `${value.commune}${value.codePostal ? ` (${value.codePostal})` : ""}` : `Code postal ${value.codePostal}`;
+    // Saisie libre (pas de clubId) : la fiche publique sera créée à la création
+    // du tournoi — on l'annonce honnêtement dans le résumé (issue #292, D).
+    const ficheAVenir = value.ancre === "club" && !("clubId" in value);
     return (
       <div className="lieu-resume">
         <span>{value.ancre === "club" ? "Club de rattachement" : "Ville de rattachement"}</span>
         <p className="lieu-resume-nom">{principal}</p>
         <p className="text-note">{detail}</p>
         <p className="text-note">{PHRASE_LIEU_MATCHS_TOURNOI}</p>
+        {ficheAVenir && (
+          <p className="text-note">{phraseFichePubliqueAVenir("à la création du tournoi")}</p>
+        )}
         <button type="button" className="pill pill--outline pill--sm" onClick={() => onChange(null)}>
           Modifier
         </button>
@@ -293,15 +322,30 @@ export function LieuTournoiChamps({
               ))}
             </div>
           )}
-          {requete.trim().length >= 2 &&
-            resultats.length === 0 &&
-            !rechercheErreur &&
-            !rechercheEnCours && (
-            <p className="text-note">Aucun club enregistré sous ce nom.</p>
+          {/* Issue #292 (A) : bouton primaire uniquement sur recherche
+              infructueuse ; sinon le lien discret reste disponible. */}
+          {aucun && (
+            <p className="text-note" role="status">
+              {messageAucunClub(requete)}
+            </p>
           )}
-          <button type="button" className="btn-link" onClick={() => setSaisieLibre(true)}>
-            Mon club n&apos;est pas dans la liste
-          </button>
+          {aucun ? (
+            <button
+              type="button"
+              className="pill pill--primary lieu-ajout"
+              onClick={ouvrirSaisieLibre}
+            >
+              {libelleCreationFiche(requete)}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn-link lieu-ajout"
+              onClick={ouvrirSaisieLibre}
+            >
+              {LIEN_CLUB_ABSENT}
+            </button>
+          )}
         </div>
       )}
 
@@ -350,6 +394,7 @@ export function LieuTournoiChamps({
               </select>
             </label>
           )}
+          <EncartFichePublique quand="à la création du tournoi" />
           <button
             type="button"
             className="btn-link"
