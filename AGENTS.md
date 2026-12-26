@@ -294,6 +294,47 @@ same commit as the change:
   only one leaves them out of sync. `npm --no-git-tag-version version <patch|minor|major>` updates both in
   one step and is the safer option over hand-editing.
 
+## Sécurité production actuelle — 1.13.2 (2026-12-26)
+
+Cette section décrit l'état **après** `20261226220000_securite_production_1_13_2.sql` et prime sur les
+paragraphes historiques plus bas. Ne pas suivre une ancienne description qui présenterait
+`apply_elo_update`/`close_match_with_result` comme la clôture actuelle, `updateUser({password})` dans
+le navigateur comme le changement de mot de passe actuel, `public.users.email` comme modifiable, ou un
+`SELECT *` navigateur sur `tournaments`/`matches` comme autorisé.
+
+- **Clôture ELO** : `applyEloAndClose` calcule puis appelle `close_match_with_elo` avec
+  `createAdminClient()`. Cette RPC est `service_role` uniquement ; elle revérifie acteur, participants,
+  score, délai et anciennes cotes sous verrous, et écrit les deux profils, les deux `elo_history` et le
+  statut terminal dans une transaction. Trois tentatives maximum avec lectures neuves sur concurrence.
+  `apply_elo_update`, `close_match_with_result`, `check_and_award_trophies`,
+  `advance_tournament_bracket` et `cloturer_poule_si_terminee` sont révoquées aux navigateurs.
+  `valide`/`valide_auto`/`annule` sont immuables ; un proposant ne valide jamais son propre score.
+- **Écritures** : les RPC transactionnelles revérifient `auth.uid()`, autorisation, plafonds, capacité,
+  mixité et binding invitation→ressource. Les privilèges tables larges sont retirés ; quelques colonnes
+  nécessaires subsistent avec RLS + triggers. `sport_profiles.id/user_id/sport` sont immuables et l'ELO
+  initial doit appartenir au barème. Ne pas rétablir un INSERT/UPDATE/DELETE direct large pour simplifier
+  un appelant.
+- **Identité et mot de passe** : `auth.users.email` est la source de vérité, synchronisée par trigger
+  vers `public.users.email` ; la copie publique est immobile et les claims comparent l'email Auth. Le
+  changement de mot de passe passe par une Server Action qui vérifie le mot de passe actuel, ou une
+  connexion OAuth de moins de 24 h pour un premier mot de passe — jamais `updateUser` dans le navigateur.
+- **Secrets** : `tournaments.lien_invitation` et `matches.message_score` sont exclus des privilèges
+  SELECT `anon`/`authenticated`. Utiliser `COLONNES_TOURNOI_PUBLIC`/`COLONNES_MATCH_PUBLIC` et les RPC
+  `lire_lien_invitation_tournoi`, `regenerer_lien_invitation_tournoi`,
+  `resoudre_lien_invitation_tournoi`, `lire_messages_score_match`. La policy `admin_settings` exclut
+  `lien_communaute_whatsapp`.
+- **Tournois et invitations** : `non_mixte` exclut un tournoi déclaré `mixte` ; un tournoi d'un seul
+  sexe reste possible si le genre correspond. Le claim revérifie le binding et la complétude/confirmation
+  des deux comptes. Refus/désinscription impossibles après un match validé ; sinon les matchs non
+  terminaux sont annulés dans la même transaction.
+- **Push et contact** : l'URL push normalisée (allowlist fournisseurs, HTTPS/443, dix appareils max)
+  est celle envoyée à `web-push`. Les quotas de contact sont 5/h/IP et 5/h/compte avec espaces de clés
+  séparés ; l'IP vient de `x-vercel-forwarded-for` validé, échec fermé en production, Map best-effort.
+- **Preuves** : `supabase/tests/securite_production_1_13_2.sql` couvre les privilèges, faux jetons,
+  rollbacks, colonnes secrètes et parcours ; le snapshot `schema.sql` doit rester identique à la
+  migration en suffixe. Toute évolution exige tests SQL + tests unitaires/lint/build et revue des
+  privilèges effectifs, pas seulement une migration qui s'exécute.
+
 ## Architecture
 
 **Stack**: Next.js 15 (App Router, TypeScript), Supabase (Postgres + Auth + Row Level Security),
@@ -409,9 +450,9 @@ complete first.
 with email/password can later sign in with Google/Facebook/X using the same email — Supabase
 auto-links the new OAuth identity to the existing `auth.users` row rather than erroring or creating
 a duplicate (no extra code needed for this direction). The reverse direction (an OAuth-only user
-adding a password) does need explicit support: the "Mot de passe" section on `/profile`
-(`src/components/change-password-form.tsx`) calls `supabase.auth.updateUser({ password })`, which
-works regardless of how the user originally signed in.
+adding a password) is handled since 1.13.2 by the `/profile` Server Action: it verifies the current
+password with `signInWithPassword` for an email identity, or requires an OAuth sign-in less than 24 h
+old before adding a first password. The browser never calls `supabase.auth.updateUser({ password })`.
 
 **Auth email delivery (SMTP)**: Supabase Auth's default mailer caps out at 2 emails/hour (signup
 confirmations, password resets, magic links combined), which is too low for real usage. Both
@@ -449,10 +490,13 @@ has a "Notifications" card. Installing the site is optional there. iOS delivers 
 the site is added to the home screen and opened from that icon (iOS 16.4+); the install
 banner itself stays phone-width only (`max-width: 900px`). Which surface is shown is
 `affichageNotifications` in `src/lib/notifications-affichage.ts`. Keys:
-`VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`, server only.
+`VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`, server only. Since 1.13.2, endpoints are allowlisted by
+provider, normalized before both validation and `web-push` sending, limited to ten devices per player,
+and legacy rows are revalidated at send time to prevent SSRF parser differentials.
 `deleteAccount` removes the rows, because anonymisation does not delete `public.users`.
-`getUserEmail(userId)` reads `public.users.email` via `createAdminClient()` (service-role, same
-bypass-RLS pattern as `inviteByEmail` below) since that table isn't publicly readable — never fetch
+`getUserEmail(userId)` reads the Auth identity through `email_auth_pour_utilisateur` with
+`createAdminClient()` (service-role, same bypass-RLS pattern as `inviteByEmail` below). Since 1.13.2,
+`public.users.email` is only a trigger-synchronised copy and is never the identity source — never fetch
 another user's email any other way. `notifierJoueur` accepts an optional `reponseA: { userId, nom }`.
 It reads that login email and sets Resend `reply_to` after `adresseReponse` (strips CR/LF, drops an
 empty address or one that is no longer a single email). The mail body gains « Répondre à cet email
@@ -686,7 +730,8 @@ validation delay) rather than hardcoding them:
   72h by default, counted from `matches.updated_at` — replaced a count-of-reminders rule via
   migration `010_score_validation_delay.sql`; `nb_rappels_envoyes` is still incremented on each
   relance but is now purely informational, not the trigger). `applyEloAndClose` (private) computes new ratings
-  and calls the `apply_elo_update` Postgres RPC. **Invariant: a match in `litige` (dispute) status
+  and calls the service-role `close_match_with_elo` Postgres RPC, which writes both profiles, both
+  history rows and the terminal status atomically (1.13.2). **Invariant: a match in `litige` (dispute) status
   must never reach `applyEloAndClose`** — disputed matches are excluded from the ELO calculation
   entirely (PRD), they are not just paused. `proposerScore` (the *first* score submission for a
   match, before anyone can validate/counter/dispute) existed as a function since the initial
@@ -927,31 +972,23 @@ run with an active user session:
   a future status is added to that blocking set.
 
 `generateMatches`, `autoGenerateIfDeadlinePassed`, `relancerOuValiderAuto`, and the private
-`applyEloAndClose` all gained an optional trailing `supabase` client parameter (default
-`createClient()`, unchanged for every pre-existing caller) so the batch versions above can pass in
-the admin client instead — **don't** add a second, duplicate implementation for the batch case,
-inject the client into the existing function like this pattern. Each RPC these functions call
-(`generate_tournament_matches`, `apply_elo_update`, `close_match_with_result`) checks
-`auth.uid() = <owner>` internally, and the batch (service-role client) is distinguished from a real
-user by `public.est_appel_service_role()` — which reads the JWT claim `role = 'service_role'`, not by
-the accident of a `null` `auth.uid()`. **This changed in migration `019_security_hardening.sql`
-(2026-08-30) and the old reasoning was a real vulnerability, not a "deliberate side-channel"**: the
-guards used `if auth.uid() <> owner`, and for the `anon` role `auth.uid()` is also `null`, so
-`null <> x` was `null` and the `IF` never raised — combined with the fact that these functions had
-**no `REVOKE`** (they defaulted to `EXECUTE TO PUBLIC`), any anonymous caller with only the public
-anon key could invoke `apply_elo_update`/`delete_tournament`/etc. and rewrite any player's ELO or
-delete any tournament. 019 fixes this two ways: (a) `est_appel_service_role()` in every guard
-(`if not est_appel_service_role() and (auth.uid() is null or auth.uid() <> owner)`), and (b) an
-explicit `revoke execute ... from public` + `grant ... to authenticated, service_role` on every write
-function. **When adding a new security-definer write function, follow both**: guard with
-`est_appel_service_role()` (never rely on the `null`-`auth.uid()` behavior) and add the
-`revoke`/`grant` pair — a function left callable by `anon` is the exact hole 019 closed. Column-level
-tampering is blocked by `BEFORE UPDATE` triggers that key on transaction-local flags
-(`app.autoriser_ecriture_elo` set by `apply_elo_update`, `app.autoriser_transition_match` by
-`close_match_with_result`, `app.autoriser_seeding` by `generate_tournament_matches`) — so the ELO
-close path now goes through `close_match_with_result` (a definer RPC) instead of a direct
-`matches` update in `applyEloAndClose`, and the `sport_profiles`/`matches`/`users`/
-`tournament_participants` competitive/sensitive columns can't be written directly by a player.
+`applyEloAndClose` accept an optional trailing `supabase` client so batch versions can share the
+admin client — **don't** add a second implementation for the batch case. Since 1.13.2,
+`applyEloAndClose` creates the admin client for `close_match_with_elo` itself and `awardTrophies`
+defaults to admin; a session client never gains execution of those service-role RPC. Batch callers
+are distinguished by `public.est_appel_service_role()` (JWT claim `role = 'service_role'`), never by
+a `null` `auth.uid()`.
+
+**Historical C1 (migration 019, 2026-08-30)**: the old guards used `if auth.uid() <> owner`; for
+`anon`, `null <> x` evaluated to `null` and never raised. Combined with default `EXECUTE TO PUBLIC`,
+an anonymous caller could invoke write RPC. Migration 019 introduced `est_appel_service_role()` and
+explicit revokes; 1.13.2 goes further with least-privilege grants and service-role-only ELO/trophy
+writes. **When adding a security-definer write function**: guard with `est_appel_service_role()` or
+an explicit authenticated owner check, add the `revoke`/`grant` pair for only the required roles,
+and protect sensitive columns with triggers/column privileges. Current ELO flags are
+`app.autoriser_ecriture_elo` and `app.autoriser_transition_match`, both set by
+`close_match_with_elo`; `app.autoriser_seeding` belongs to `generate_tournament_matches`. The older
+`apply_elo_update`/`close_match_with_result` names below describe history, not the current close path.
 `CRON_SECRET` (`.env.example`) gates the route — Vercel Cron sends it automatically as
 `Authorization: Bearer $CRON_SECRET` once the env var is set on the Vercel project (not `.env.local`).
 **As of migration 019's app changes, `/api/cron` fails closed in production** (`VERCEL_ENV ===
@@ -962,7 +999,7 @@ relying on the cron in production.
 
 **`?dryRun=1` on `/api/cron`** (added 2026-08-05, same day): a real, side-effect-free dry run, not
 just email suppression — every DB write these batches would otherwise make (marking a
-challenge `expired`, incrementing `nb_rappels_envoyes`, the `apply_elo_update`/
+challenge `expired`, incrementing `nb_rappels_envoyes`, the `close_match_with_elo`/
 `advance_tournament_bracket`/`check_and_award_trophies` RPCs, `generate_tournament_matches`, the
 `tournament_invites`/`tournament_participants` status flips) is skipped and replaced with a
 `console.log` prefixed `[batch:dry-run]`, and every `sendEmail` call goes through
@@ -983,10 +1020,8 @@ read-only via `pouleCloturable` before logging what it would do). Adding
 **another** batch later means adding `dryRun` the same way, all the way down its own call graph — don't
 add a "global" try/catch-style dry-run wrapper at the `runAllBatches` level instead, the point is that
 each function knows how to simulate itself, since only it knows which calls are the mutating ones.
-`awardTrophies` also gained an optional `supabase` client param for this (previously always created
-its own session-scoped `createClient()` even when called from `applyEloAndClose` with the batch's
-admin client — harmless before since `check_and_award_trophies` has no internal `auth.uid()` check,
-but now needed so the dry-run flag has something to skip). `autoGenerateIfDeadlinePassed`'s return
+`awardTrophies` also accepts an optional `supabase` client for this. Since 1.13.2 it defaults to
+`createAdminClient()` because `check_and_award_trophies` is service-role-only; dry-run skips the RPC. `autoGenerateIfDeadlinePassed`'s return
 type changed from `void` to `boolean` (true once it gets past every early-return guard to actually
 attempt `generateMatches`, real or dry-run) so `runTournamentDrawBatch` can count "would-generate"
 tournaments without re-querying `matches` before/after — that diff would always read zero in
@@ -1063,18 +1098,17 @@ exclusively from the persisted `classement_poule`, never re-derived in TS.
 
 **Phase finale** (migration `040_phase_finale_poules.sql`, assouplie par `042_phase_finale_modifiable.sql`): at pool-tournament creation the organizer chooses a knockout stage (`tournaments.phase_finale`). New rows default to true (direct elimination); tournaments created before 042 keep the value already stored (the column was added with default false). The organizer can still change it from the edit panel on `/tournaments/[id]` (`modifierPhaseFinale`) until every pool is finished — each pool has at least one match and every one of those matches is `valide`, `valide_auto` or `annule` — or until a bracket match exists. `trg_protege_phase_finale_tournoi` enforces that (service_role still bypasses); the same predicate is `phaseFinaleModifiable` in `src/lib/phase-finale.ts`. Qualification uses each pool's ranked headcount (players with `classement_poule`): 3 or fewer, only 1st; 4 or 5, the top 2. When every pool is settled (ranked, or every match cancelled), `tenterPhaseFinale` in `pools.ts` builds the bracket with the pure `tiragePhaseFinale` (`tournament-seeding.ts`, unit-tested): deterministic, the two qualifiers of one pool sit in opposite halves, byes go to the best-ranked 1sts in each half, and a first-round match is a 1st against a 2nd from another pool when both exist. A single pool of 4 or 5 is just their final. Fewer than two qualifiers produces no matches; the tournament page says so. Persistence is `generer_phase_finale`, executable by `service_role` only: it recomputes the qualifier set and rejects any other set, or a first-round same-pool pairing when more than two players qualify. Following rounds still come from `advance_tournament_bracket`. Called best-effort after a pool closure and again by `runPoolClosureBatch` for any opted-in tournament that has no bracket yet (`dryRun` logs and does not write or email). Qualifiers and the organizer get "La phase finale est lancée". Same score path and ELO as other tournament matches. Pool trophies are unchanged. On the page, a finished pool badges "Qualifié", and the bracket reuses `TournamentBracket`.
 
-**Why `apply_elo_update` is a security-definer RPC**: a single match update must touch *both*
-players' `sport_profiles` rows, but only one player's session is active when the action runs. The
-RPC (defined in `supabase/schema.sql`) verifies the caller is one of the two match participants, **or
-the organizer of the match's tournament** (extended by migration `009_organizer_score_entry.sql`,
-2026-07-25, for organizer-entered scores — see `saisirScoreOrganisateur` above), before writing
-either profile — don't bypass it with direct table updates from application code. The `matches`
-table's UPDATE RLS policy was extended with the same `OR exists(... tournaments.organisateur_id =
-auth.uid() ...)` clause in the same migration, scoped to `matches.tournament_id` so plain
-challenge-born matches (no tournament) are unaffected.
+**Why `close_match_with_elo` is a service-role-only RPC** (1.13.2): a single match close must touch
+*both* players' `sport_profiles` rows, both `elo_history` rows and the terminal `matches` status.
+`applyEloAndClose` therefore calls it with `createAdminClient()`, never with the browser session. The
+RPC re-verifies the acting user (opponent of the proposer, or the tournament organizer), the expected
+score, the auto-validation delay and the old ratings under locks before writing anything. The older
+`apply_elo_update`/`close_match_with_result` path is revoked to browsers and remains only for
+historical/service-role compatibility — don't bypass the new atomic close with direct table updates.
 
-**Delta from the first validated match** (migration `029_elo_history_avant.sql`): `apply_elo_update`
-writes `elo_history.elo_avant` with the profile rating still in place before that update. The public
+**Delta from the first validated match** (migration `029_elo_history_avant.sql`, atomic close since
+1.13.2): `close_match_with_elo` writes `elo_history.elo_avant` with the profile rating still in place
+before that update (the older `apply_elo_update` did the same historically). The public
 ranking and the homepage "Mon ELO" badge show `elo_rating − elo_avant` of the latest history point,
 so one validated match is enough. When `elo_avant` is missing, the display falls back to the
 difference of the last two points. The migration backfill copies the previous point when one exists,
@@ -1119,12 +1153,12 @@ security-definer function, RLS policy, or a `src/lib` write path, keep this post
 reintroduce a direct terminal `matches` write, a column-blind `sport_profiles`/`users` update, an
 unescaped user value in an email, or an RPC callable by `anon`.
 
-**RLS shape**: `sport_profiles`, `tournaments`, and `matches` are publicly readable (public ranking
-+ public tournament browsing) but writes are scoped to the owning user(s) — for `matches`, the two
-players **or the organizer of the match's tournament** (see `apply_elo_update` above), and terminal
-validation goes through `close_match_with_result` (migration 019). `elo_history`,
-`trophies`, and `admin_settings` are read-only from the client entirely; the only writer is the
-security-definer RPC / future back-office. **`public.users` itself is NOT publicly readable** —
+**RLS shape** (1.13.2): `sport_profiles`, `tournaments`, and `matches` remain publicly readable for
+ranking/browsing, but only through explicit public columns — `lien_invitation` and `message_score`
+are excluded and read via guarded RPC. Direct browser writes are revoked or limited to required
+columns with RLS + triggers; terminal validation goes through service-role `close_match_with_elo`.
+`elo_history`, `trophies`, `user_trophies`, `tournament_pools` and `admin_settings` have no direct
+browser writes; the only writers are the security-definer RPC / service-role back-office. **`public.users` itself is NOT publicly readable** —
 only `auth.uid() = id` can select their own row. A nested PostgREST join like
 `users(pseudo, prenom, nom)` on another user silently returns null under RLS (no error), which bit
 this codebase repeatedly: tournament organizer/participant names, the public ranking, the whole
@@ -1155,10 +1189,11 @@ call the function — `get_public_profiles` has no explicit `grant`/`revoke` and
 `facebook`) with a single preferred-contact radio (`contact_prefere`, one of
 `email`/`telephone`/`whatsapp`/`facebook`), and `numero_licence` (editable, never exposed
 publicly). The contact email is deliberately **not** independently editable — it always mirrors
-the login email (`auth.users.email` / `public.users.email`, kept in sync since `handle_new_user`
-only ever writes `email` at signup) — shown read-only in the "Coordonnées de contact" form rather
-than wiring `supabase.auth.updateUser({ email })`, which would trigger Supabase's double-opt-in
-email-change flow, out of scope here. `whatsapp` is **not** independently editable either
+the login email. Since 1.13.2, `auth.users.email` is the source of truth and a trigger synchronises
+`public.users.email`; direct writes to that copy are blocked and invitation claims compare the Auth
+address. It is shown read-only in the "Coordonnées de contact" form rather than wiring
+`supabase.auth.updateUser({ email })`, which would trigger Supabase's double-opt-in email-change flow,
+out of scope here. `whatsapp` is **not** independently editable either
 (added 2026-08-02, revised 2026-08-03): a checkbox ("Ce numéro est aussi disponible sur WhatsApp")
 derives it from `telephone` instead of asking for a second number — WhatsApp is almost always the
 same number, so a free-text second field was pure friction; the column still exists as a nullable
@@ -1573,6 +1608,8 @@ declared winner. Displayed on `/challenges` ("Score à valider" — date folded 
 `formatDate(m.date_jouee ?? m.updated_at)`, falling back for any match scored before this feature),
 `/profile` and `/players/[id]` (`getPlayerRecentMatches`, `player-profile.ts`, gained a `dateJouee`
 field on `RecentMatch` for the same fallback pattern), and `/tournaments/[id]`'s "Matchs joués".
+Since 1.13.2, `message_score` is excluded from public `matches` SELECT privileges; `/challenges`
+reads it through `lire_messages_score_match`, restricted to participants/the organizer.
 **`.score-message` is a new class, not a reuse of `.challenge-message`** — `.score-card` is a dark
 `.card--primary`, and `.challenge-message`'s colors (`var(--text-2)`, a muted dark-on-light text
 color, plus a `var(--primary)` border that would blend straight into the dark green background) are
@@ -1830,7 +1867,10 @@ server-side from `get_public_profiles`) — same "disable before the user tries"
 challenge slot caps. **Tournament mixité is fixed at creation, never editable afterward** — the edit
 panel has no control for it — deliberately, to avoid a tournament's mixité changing after
 participants of the "wrong" sex are already registered; out of scope for what was asked, which only
-covers the creation step.
+covers the creation step. Since 1.13.2, `verifierCompatibiliteTournoi` and
+`joueur_compatible_tournoi` also enforce `preference_mixite = 'non_mixte'`: such a player cannot
+join a tournament declared `mixte`, but can join a single-sex tournament matching their genre. The
+same helper filters the proactive buttons and invite candidates.
 
 **Backfill (migration 018)**: prod's real users were confirmed all masculine at the time (checked via
 the Supabase MCP `execute_sql` tool, not guessed) — a single `update ... set sexe = 'M' where sexe is
@@ -2011,12 +2051,15 @@ redirect `?erreur=` perdrait la saisie et les captures). Les deux libs sont test
   délibéré, rien n'est envoyé et le bot n'apprend rien), piège temporel (`t` = timestamp du rendu
   serveur ; < 3 s ou > 24 h refusé — forgeable par un bot ciblé, assumé : ces couches visent le spam
   générique, durcissement HMAC possible plus tard), re-validation serveur complète
-  (`validerDemandeContact` côté client ET dans l'action), et `verifierQuotaIp` (5/h par IP via
-  `x-forwarded-for`) — **best-effort en serverless** : Map en mémoire par instance lambda, remise à
-  zéro aux cold starts ; pas de Redis/KV tant que le besoin réel ne le justifie pas.
-- **Expéditeur** : pour bug/feedback, prénom, nom et email lus **en base côté serveur** depuis la session
-  (jamais un champ du formulaire) ; pour partenariat/autre, l'email saisi est validé (regex +
-  longueur + rejet `\r\n`). `Reply-To` = email de l'expéditeur pour répondre directement.
+  (`validerDemandeContact` côté client ET dans l'action), `verifierQuotaIp` (5/h/IP via
+  `x-vercel-forwarded-for` validé, échec fermé en production) et `verifierQuotaCompte` (5/h/compte,
+  espace de clés séparé) — **best-effort en serverless** : Map en mémoire par instance lambda, remise à
+  zéro aux cold starts ; pas de Redis/KV tant que le besoin réel ne le justifie pas. Hors production,
+  seul le développement local peut replier sur `x-forwarded-for`.
+- **Expéditeur** : pour bug/feedback, prénom, nom et email Auth lus **côté serveur** depuis la session
+  (jamais un champ du formulaire ni la copie `public.users.email`) ; pour partenariat/autre, l'email
+  saisi est validé (regex + longueur + rejet `\r\n`). `Reply-To` = email de l'expéditeur pour répondre
+  directement.
 - **Captures d'écran du bug = pièces jointes Resend en base64**, pas de bucket Storage
   (délibéré : pas de bucket accessible en écriture anonyme, pas de fichiers orphelins). Ajout par
   bouton fichier **et** par collage Ctrl+V dans le textarea ; downscale canvas 1600 px max + JPEG
@@ -2090,13 +2133,14 @@ redirect `?erreur=` perdrait la saisie et les captures). Les deux libs sont test
      par le client. Une fonction `src/lib` qui écrit prend l'`userId` de l'appelant et le revérifie
      (cf. `validerScore`/`mettreEnLitige`/`acceptChallenge`/`saisirScoreOrganisateur`).
   2. **Nouvelle fonction `security definer` → `revoke execute ... from anon, public` puis
-     `grant ... to authenticated, service_role`.** Révoquer de `public` seul NE SUFFIT PAS (Supabase
-     accorde `EXECUTE` à `anon` explicitement) — c'était la faille C1. Distinguer le batch de
+     n'accorder que les rôles nécessaires** (`authenticated` pour une RPC utilisateur contrôlée,
+     `service_role` seul pour ELO/trophées/administration). Révoquer de `public` seul NE SUFFIT PAS
+     (Supabase accorde `EXECUTE` à `anon` explicitement) — c'était la faille C1. Distinguer le batch de
      l'anonyme par `public.est_appel_service_role()` (claim JWT), jamais par un `auth.uid()` NULL.
      Exception : une vraie fonction de lecture publique (navigation/pré-login) reste ouverte à `anon`
      (ex. `get_public_profiles`, `get_classement_tennis`, `pseudo_disponible`).
-  3. **Colonne sensible/compétitive → protéger par trigger `BEFORE UPDATE`**, pas seulement par
-     policy (RLS ne fait pas de granularité colonne). Cf. `trg_protege_sport_profile` (ELO),
+  3. **Colonne sensible/compétitive → protéger par trigger `BEFORE UPDATE` et privilèges de colonnes**,
+     pas seulement par policy (RLS ne fait pas de granularité colonne). Cf. `trg_protege_sport_profile` (ELO),
      `trg_protege_match` (statut validé/vainqueur), `trg_protege_user` (suppression/blocage/id),
      `trg_protege_seeding_participant` (tirage). Une écriture légitime pose un drapeau
      transaction-local (`set_config('app.autoriser_*','on',true)`) reconnu par le trigger.
@@ -2327,7 +2371,9 @@ coché (`lienCommunauteConfigure`). Anonymisation (`deleteAccount`) : opt-in fal
 livraison. **Pas d'API Meta** : les communautés ne sont pas pilotables via l'API Cloud et ses groupes
 sont limités à 8 participants (compte business vérifié requis) — le joueur rejoint en cliquant
 lui-même ; décisions et phases 2 (groupes de tournois) / 3 (scores validés) dans l'issue #285. Ne
-pas exposer ces colonnes dans une RPC publique.
+pas exposer ces colonnes dans une RPC publique. Depuis 1.13.2, la policy SELECT de `admin_settings`
+exclut aussi la ligne `lien_communaute_whatsapp` : le lien n'est lu que par le code serveur service-role
+pour les joueurs ayant consenti.
 
 Recherche #286 : dans le matching des communes (rechercher_communes_lieu,
 branches « commune » de suggerer_filtre_classement / suggerer_filtre_adversaires

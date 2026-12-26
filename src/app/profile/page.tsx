@@ -38,6 +38,7 @@ import {
 import { raisonProfilIncomplet } from "@/lib/profil-complet";
 import { envoyerInvitationCommunauteSiDue, lienCommunauteConfigure } from "@/lib/whatsapp-communaute";
 import { cheminInterneSur } from "@/lib/safe-redirect";
+import { validatePassword } from "@/lib/password";
 
 async function modifierNotifications(canal: "email" | "push", active: boolean): Promise<SaveResult> {
   "use server";
@@ -416,6 +417,56 @@ async function supprimerMonCompte() {
   redirect("/compte-supprime");
 }
 
+async function changerMotDePasse(
+  motDePasseActuel: string,
+  nouveauMotDePasse: string
+): Promise<SaveResult> {
+  "use server";
+  if (typeof motDePasseActuel !== "string" || typeof nouveauMotDePasse !== "string") {
+    return { ok: false, erreur: "Mot de passe invalide." };
+  }
+  const validation = validatePassword(nouveauMotDePasse);
+  if (!validation.valid) return { ok: false, erreur: validation.errors.join(" ") };
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, erreur: "Vous n'êtes plus connecté(e)." };
+
+  // L'identité email est lue depuis la session serveur, jamais déduite d'une
+  // prop ou d'un champ du navigateur. Pour ce type de compte, le mot de passe
+  // actuel est revérifié auprès de GoTrue avant toute modification.
+  const aIdentiteEmail = (user.identities ?? []).some((identite) => identite.provider === "email");
+  if (aIdentiteEmail) {
+    if (!motDePasseActuel || !user.email) {
+      return { ok: false, erreur: "Saisissez votre mot de passe actuel." };
+    }
+    const { error: erreurVerification } = await supabase.auth.signInWithPassword({
+      email: user.email,
+      password: motDePasseActuel,
+    });
+    if (erreurVerification) {
+      return { ok: false, erreur: "Le mot de passe actuel est incorrect." };
+    }
+  } else {
+    // Ajout d'un premier mot de passe sur un compte OAuth uniquement : on
+    // exige une véritable connexion récente (24 h), pas un simple cookie de
+    // session ancien encore valide.
+    const derniereConnexion = user.last_sign_in_at ? Date.parse(user.last_sign_in_at) : Number.NaN;
+    if (!Number.isFinite(derniereConnexion) || Date.now() - derniereConnexion > 24 * 3_600_000) {
+      return {
+        ok: false,
+        erreur: "Par sécurité, reconnectez-vous avec Google/Facebook/X puis réessayez : une connexion de moins de 24 h est requise pour ajouter un mot de passe.",
+      };
+    }
+  }
+
+  const { error } = await supabase.auth.updateUser({ password: nouveauMotDePasse });
+  if (error) return { ok: false, erreur: `Erreur : ${error.message}` };
+  return { ok: true };
+}
+
 export const metadata = { robots: { index: false, follow: false } };
 
 export default async function ProfilePage(props: {
@@ -604,7 +655,10 @@ export default async function ProfilePage(props: {
               inscrit(e) via Google/Facebook/X et souhaitez pouvoir vous connecter avec un mot de
               passe.
             </p>
-            <ChangePasswordForm />
+            <ChangePasswordForm
+              motDePasseActuelRequis={(user.identities ?? []).some((identite) => identite.provider === "email")}
+              save={changerMotDePasse}
+            />
           </div>
 
           <div className="card">

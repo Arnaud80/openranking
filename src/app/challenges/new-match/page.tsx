@@ -78,12 +78,10 @@ async function enregistrerMatch(formData: FormData) {
         // L'insert a déjà eu lieu : sans cette annulation, un score refusé
         // laisserait un match nu qui bloque un nouveau défi avec la même
         // personne. On n'annule que si le score n'a pas été écrit.
-        const { error: annulationError } = await supabase
-          .from("matches")
-          .update({ statut: "annule" })
-          .eq("id", match.id)
-          .eq("joueur1_id", user.id)
-          .is("score_propose", null);
+        const { error: annulationError } = await supabase.rpc("annuler_match_sans_score", {
+          p_match_id: match.id,
+          p_acteur_id: user.id,
+        });
         if (annulationError) {
           console.error("[new-match] annulation du match sans score échouée :", annulationError);
         }

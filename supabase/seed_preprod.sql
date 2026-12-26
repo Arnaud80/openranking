@@ -150,15 +150,15 @@ on conflict (id) do nothing;
 -- ============================================================
 -- 5. MATCHS — 4 matchs de la Coupe des Métros (tournoi passé) + 4 défis directs
 -- ============================================================
-insert into public.matches (id, tournament_id, challenge_id, joueur1_id, joueur2_id, score_propose, propose_par_id, statut, nb_rappels_envoyes) values
-  ('cccccccc-cccc-cccc-cccc-cccccccc0001', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb0002', null, 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0008', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0017', '6-3 6-2', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0008', 'valide', 0),
-  ('cccccccc-cccc-cccc-cccc-cccccccc0002', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb0002', null, 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0002', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0011', '4-6 6-4 10-7', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0002', 'valide', 0),
-  ('cccccccc-cccc-cccc-cccc-cccccccc0003', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb0002', null, 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0008', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0002', null, null, 'en_attente', 1),
-  ('cccccccc-cccc-cccc-cccc-cccccccc0004', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb0002', null, 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0017', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0011', '6-7 6-2 4-6', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0017', 'litige', 2),
-  ('cccccccc-cccc-cccc-cccc-cccccccc0005', null, 'dddddddd-dddd-dddd-dddd-dddddddd0004', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0006', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0010', '6-4 6-3', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0006', 'valide', 0),
-  ('cccccccc-cccc-cccc-cccc-cccccccc0006', null, 'dddddddd-dddd-dddd-dddd-dddddddd0005', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0014', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0017', '7-6 4-6 10-8', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0014', 'valide', 0),
-  ('cccccccc-cccc-cccc-cccc-cccccccc0007', null, 'dddddddd-dddd-dddd-dddd-dddddddd0009', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0005', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0014', null, null, 'en_attente', 0),
-  ('cccccccc-cccc-cccc-cccc-cccccccc0008', null, 'dddddddd-dddd-dddd-dddd-dddddddd0010', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0011', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0002', '6-2 3-6 5-7', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0011', 'litige', 1)
+insert into public.matches (id, tournament_id, challenge_id, joueur1_id, joueur2_id, score_propose, propose_par_id, vainqueur_id, statut, nb_rappels_envoyes) values
+  ('cccccccc-cccc-cccc-cccc-cccccccc0001', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb0002', null, 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0008', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0017', '6-3 6-2', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0008', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0008', 'valide', 0),
+  ('cccccccc-cccc-cccc-cccc-cccccccc0002', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb0002', null, 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0002', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0011', '4-6 6-4 10-7', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0002', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0002', 'valide', 0),
+  ('cccccccc-cccc-cccc-cccc-cccccccc0003', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb0002', null, 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0008', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0002', null, null, null, 'en_attente', 1),
+  ('cccccccc-cccc-cccc-cccc-cccccccc0004', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb0002', null, 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0017', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0011', '6-7 6-2 4-6', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0017', null, 'litige', 2),
+  ('cccccccc-cccc-cccc-cccc-cccccccc0005', null, 'dddddddd-dddd-dddd-dddd-dddddddd0004', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0006', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0010', '6-4 6-3', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0006', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0006', 'valide', 0),
+  ('cccccccc-cccc-cccc-cccc-cccccccc0006', null, 'dddddddd-dddd-dddd-dddd-dddddddd0005', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0014', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0017', '7-6 4-6 10-8', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0014', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0014', 'valide', 0),
+  ('cccccccc-cccc-cccc-cccc-cccccccc0007', null, 'dddddddd-dddd-dddd-dddd-dddddddd0009', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0005', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0014', null, null, null, 'en_attente', 0),
+  ('cccccccc-cccc-cccc-cccc-cccccccc0008', null, 'dddddddd-dddd-dddd-dddd-dddddddd0010', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0011', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0002', '6-2 3-6 5-7', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0011', null, 'litige', 1)
 on conflict (id) do nothing;
 
 -- Relie les défis acceptés à leur match

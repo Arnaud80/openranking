@@ -1,4 +1,3 @@
-import { randomUUID } from "crypto";
 import { createClient } from "@/lib/supabase/server";
 import { emailInviteErreur, normaliserEmailInvite } from "@/lib/invite-email";
 import { envoyerEmailInvitationTournoi, insererInvitation } from "@/lib/invitations";
@@ -20,6 +19,11 @@ export * from "@/lib/tournament-seeding";
 
 type AnySupabaseClient = Awaited<ReturnType<typeof createClient>> | ReturnType<typeof createAdminClient>;
 
+/** Colonnes publiques de `tournaments`, alignées sur les privilèges SQL :
+ * `lien_invitation` est un secret lu uniquement via les RPC dédiées. */
+export const COLONNES_TOURNOI_PUBLIC =
+  "id, nom, organisateur_id, sport, type, format, date_debut, date_fin, date_limite_inscription, max_participants, pool_size, mixite, format_jeu, phase_finale, inscriptions_ouvertes, lieu_ancre, club_id, lieu_club, commune, code_postal, created_at";
+
 /** Vérifie que le sexe du joueur correspond à la mixité du tournoi (fixée à
  * sa création, cf. `mixite` sur `tournaments`) avant toute inscription ou
  * invitation — appelé par joinOpenTournament, confirmRegistration,
@@ -38,7 +42,12 @@ export async function verifierCompatibiliteInscription(
   const profils = await getPublicProfiles([userId]);
   const incomplet = raisonProfilIncomplet(profils.get(userId));
   if (incomplet) throw new Error(soi ? incomplet : MESSAGE_PROFIL_INCOMPLET_TIERS);
-  const erreur = verifierCompatibiliteTournoi(tournoi.mixite, profils.get(userId)?.sexe ?? null);
+  const profil = profils.get(userId);
+  const erreur = verifierCompatibiliteTournoi(
+    tournoi.mixite,
+    profil?.sexe ?? null,
+    profil?.preference_mixite ?? "peu_importe"
+  );
   if (erreur) throw new Error(erreur);
 }
 
@@ -81,7 +90,7 @@ export async function createTournament(params: {
       max_participants: params.maxParticipants,
       ...(params.lienInvitation ? { lien_invitation: params.lienInvitation } : {}),
     })
-    .select()
+    .select(COLONNES_TOURNOI_PUBLIC)
     .single();
 
   if (error) throw error;
@@ -144,11 +153,10 @@ export async function inviteByEmail(
   }
 
   const supabase = (await createClient());
-  const { error: insertError } = await supabase.from("tournament_invites").insert({
-    tournament_id: tournamentId,
-    invited_by_id: invitedById,
-    channel: "email",
-    invited_email: invitedEmail,
+  const { error: insertError } = await supabase.rpc("inviter_email_tournoi", {
+    p_tournament_id: tournamentId,
+    p_invited_by_id: invitedById,
+    p_invited_email: invitedEmail,
   });
   if (insertError) throw insertError;
 
@@ -191,22 +199,22 @@ export async function inviteByEmail(
 
 export async function getInvitationLink(tournamentId: string): Promise<string> {
   const supabase = (await createClient());
-  const { data, error } = await supabase
-    .from("tournaments")
-    .select("lien_invitation")
-    .eq("id", tournamentId)
-    .single();
+  const { data, error } = await supabase.rpc("lire_lien_invitation_tournoi", {
+    p_tournament_id: tournamentId,
+  });
   if (error) throw error;
-  return `${(await siteOrigin())}/tournaments/join/${data.lien_invitation}`;
+  if (!data) throw new Error("Tournoi introuvable");
+  return `${(await siteOrigin())}/tournaments/join/${data}`;
 }
 
 /** Fait tourner le token du lien partageable (invalide l'ancien lien). */
 export async function regenerateInvitationLink(tournamentId: string): Promise<string> {
   const supabase = (await createClient());
-  const token = randomUUID();
-  const { error } = await supabase.from("tournaments").update({ lien_invitation: token }).eq("id", tournamentId);
+  const { data, error } = await supabase.rpc("regenerer_lien_invitation_tournoi", {
+    p_tournament_id: tournamentId,
+  });
   if (error) throw error;
-  return `${(await siteOrigin())}/tournaments/join/${token}`;
+  return `${(await siteOrigin())}/tournaments/join/${data}`;
 }
 
 /** Rejoint un tournoi via son lien partageable. Passe par la fonction security
@@ -224,45 +232,30 @@ export async function joinViaLien(tournamentId: string, token: string) {
 
 export async function resolveInvitationToken(token: string): Promise<{ tournamentId: string } | null> {
   const supabase = (await createClient());
-  const { data } = await supabase.from("tournaments").select("id").eq("lien_invitation", token).maybeSingle();
-  return data ? { tournamentId: data.id } : null;
+  const { data, error } = await supabase.rpc("resoudre_lien_invitation_tournoi", { p_token: token });
+  if (error) throw error;
+  return data ? { tournamentId: data } : null;
 }
 
 /** Un joueur invité (canal 'joueur') valide ou décline sa participation. */
 export async function acceptInvite(tournamentId: string, userId: string) {
-  const supabase = (await createClient());
-  const { error: inviteError } = await supabase
-    .from("tournament_invites")
-    .update({ statut: "acceptee", responded_at: new Date().toISOString() })
-    .eq("tournament_id", tournamentId)
-    .eq("invited_user_id", userId)
-    .eq("statut", "en_attente");
-  if (inviteError) throw inviteError;
-
-  const { error: participantError } = await supabase
-    .from("tournament_participants")
-    .update({ statut: "inscrit" })
-    .eq("tournament_id", tournamentId)
-    .eq("user_id", userId);
-  if (participantError) throw participantError;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("repondre_invitation_tournoi", {
+    p_tournament_id: tournamentId,
+    p_user_id: userId,
+    p_accepte: true,
+  });
+  if (error) throw error;
 }
 
 export async function declineInvite(tournamentId: string, userId: string) {
-  const supabase = (await createClient());
-  const { error: inviteError } = await supabase
-    .from("tournament_invites")
-    .update({ statut: "refusee", responded_at: new Date().toISOString() })
-    .eq("tournament_id", tournamentId)
-    .eq("invited_user_id", userId)
-    .eq("statut", "en_attente");
-  if (inviteError) throw inviteError;
-
-  const { error: participantError } = await supabase
-    .from("tournament_participants")
-    .update({ statut: "retire" })
-    .eq("tournament_id", tournamentId)
-    .eq("user_id", userId);
-  if (participantError) throw participantError;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("repondre_invitation_tournoi", {
+    p_tournament_id: tournamentId,
+    p_user_id: userId,
+    p_accepte: false,
+  });
+  if (error) throw error;
 }
 
 /** "Valider mon inscription" : action unique couvrant les 3 canaux d'invitation.
@@ -275,49 +268,14 @@ export async function declineInvite(tournamentId: string, userId: string) {
  * acceptée ici. Le canal lien ne crée jamais de ligne tournament_invites,
  * rien à faire de ce côté. */
 export async function confirmRegistration(tournamentId: string, userId: string) {
-  const supabase = (await createClient());
-  await verifierCompatibiliteInscription(supabase, tournamentId, userId);
-
-  const { data: moi } = await supabase.from("users").select("email").eq("id", userId).maybeSingle();
-  if (moi?.email) {
-    const { data: pendingEmailInvite } = await supabase
-      .from("tournament_invites")
-      .select("id")
-      .eq("tournament_id", tournamentId)
-      .eq("channel", "email")
-      .eq("invited_email", moi.email)
-      .eq("statut", "en_attente")
-      .maybeSingle();
-
-    if (pendingEmailInvite) {
-      await supabase
-        .from("tournament_invites")
-        .update({ statut: "acceptee", responded_at: new Date().toISOString(), invited_user_id: userId })
-        .eq("id", pendingEmailInvite.id);
-    }
-  }
-
-  // Invitation email déjà rattachée par claim_invitation (le compte a pu
-  // être créé avec une autre adresse que celle invitée — le jeton fait foi).
-  await supabase
-    .from("tournament_invites")
-    .update({ statut: "acceptee", responded_at: new Date().toISOString() })
-    .eq("tournament_id", tournamentId)
-    .eq("channel", "email")
-    .eq("invited_user_id", userId)
-    .eq("statut", "en_attente");
-
-  await supabase
-    .from("tournament_invites")
-    .update({ statut: "acceptee", responded_at: new Date().toISOString() })
-    .eq("tournament_id", tournamentId)
-    .eq("channel", "joueur")
-    .eq("invited_user_id", userId)
-    .eq("statut", "en_attente");
-
-  const { error } = await supabase
-    .from("tournament_participants")
-    .upsert({ tournament_id: tournamentId, user_id: userId, statut: "inscrit" });
+  const supabase = await createClient();
+  // La RPC retrouve l'invitation par invited_user_id OU par l'email Auth de
+  // la session, verrouille le tournoi et applique deadline/capacité/mixité.
+  const { error } = await supabase.rpc("inscrire_tournoi", {
+    p_tournament_id: tournamentId,
+    p_user_id: userId,
+    p_token: null,
+  });
   if (error) throw error;
 }
 
@@ -353,21 +311,12 @@ export async function cancelEmailInvite(inviteId: string) {
 /** Inscription instantanée à un tournoi ouvert (comportement historique,
  * extrait des actions inline qui existaient dans les pages tournois). */
 export async function joinOpenTournament(tournamentId: string, userId: string) {
-  const supabase = (await createClient());
-  const { data: tournament, error: fetchError } = await supabase
-    .from("tournaments")
-    .select("type")
-    .eq("id", tournamentId)
-    .single();
-  if (fetchError || !tournament) throw fetchError ?? new Error("Tournoi introuvable");
-  if (tournament.type !== "ouvert") {
-    throw new Error("Ce tournoi n'est pas ouvert aux inscriptions libres");
-  }
-  await verifierCompatibiliteInscription(supabase, tournamentId, userId);
-
-  const { error } = await supabase
-    .from("tournament_participants")
-    .upsert({ tournament_id: tournamentId, user_id: userId, statut: "inscrit" });
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("inscrire_tournoi", {
+    p_tournament_id: tournamentId,
+    p_user_id: userId,
+    p_token: null,
+  });
   if (error) throw error;
 }
 
@@ -393,17 +342,10 @@ export async function unregisterSelf(tournamentId: string, userId: string) {
     throw new Error("Vous avez déjà joué un match dans ce tournoi — désinscription impossible.");
   }
 
-  for (const m of mesMatches ?? []) {
-    if (m.statut !== "annule") {
-      await supabase.from("matches").update({ statut: "annule" }).eq("id", m.id);
-    }
-  }
-
-  const { error } = await supabase
-    .from("tournament_participants")
-    .update({ statut: "retire" })
-    .eq("tournament_id", tournamentId)
-    .eq("user_id", userId);
+  const { error } = await supabase.rpc("se_desinscrire_tournoi", {
+    p_tournament_id: tournamentId,
+    p_user_id: userId,
+  });
   if (error) throw error;
 
   // Les matchs annulés ci-dessus pouvaient être les derniers non terminaux de
@@ -521,12 +463,12 @@ export async function modifierPhaseFinale(
  * joinOpenTournament/rejoindreViaLien (policy "Un utilisateur s'inscrit
  * lui-même à un tournoi"). */
 export async function registerOrganizer(tournamentId: string, organizerId: string) {
-  const supabase = (await createClient());
-  await verifierCompatibiliteInscription(supabase, tournamentId, organizerId);
-
-  const { error } = await supabase
-    .from("tournament_participants")
-    .upsert({ tournament_id: tournamentId, user_id: organizerId, statut: "inscrit" });
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("inscrire_tournoi", {
+    p_tournament_id: tournamentId,
+    p_user_id: organizerId,
+    p_token: null,
+  });
   if (error) throw error;
 }
 

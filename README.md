@@ -101,14 +101,17 @@ nouveau développement (cf. `supabase/migrations/019_security_hardening.sql`, au
   propriétaire/participant de la ressource (ne jamais faire confiance à un `id` fourni par le
   client). Les fonctions `src/lib` qui écrivent prennent l'`userId` de l'appelant et le revérifient.
 - **Fonctions `security definer` : toujours `revoke execute ... from anon, public` puis
-  `grant ... to authenticated, service_role`.** Supabase accorde `EXECUTE` à `anon` **explicitement**
+  accorder uniquement les rôles nécessaires.** Supabase accorde `EXECUTE` à `anon` **explicitement**
   (pas seulement via `PUBLIC`), donc révoquer de `public` seul ne suffit pas — c'était la faille
-  critique corrigée par la migration 019. Le batch service-role est distingué de l'anonyme par
+  critique corrigée par la migration 019. Les écritures navigateur passent par des RPC contrôlées ;
+  la clôture ELO et les trophées sont réservées au service-role. Le batch est distingué de l'anonyme par
   `public.est_appel_service_role()` (claim JWT `role='service_role'`), **jamais** par le hasard d'un
   `auth.uid()` NULL.
-- **Colonnes sensibles protégées par trigger, pas seulement par policy** : ELO/matchs joués
-  (`sport_profiles`), statut validé/vainqueur (`matches`), suppression/blocage (`users`), tirage
-  (`tournament_participants`) ne sont modifiables que par le circuit serveur dédié.
+- **Colonnes sensibles protégées par trigger et par privilèges, pas seulement par policy** : ELO/matchs joués
+  (`sport_profiles`, avec `sport` et `user_id` immuables), statut validé/vainqueur (`matches`),
+  suppression/blocage (`users`), tirage (`tournament_participants`) ne sont modifiables que par le
+  circuit serveur dédié. `tournaments.lien_invitation` et `matches.message_score` ne sont pas dans
+  les privilèges SELECT navigateur : leurs lectures autorisées passent par des RPC dédiées.
 - **Redirections** : toute destination `?next=` passe par `cheminInterneSur()`
   (`src/lib/safe-redirect.ts`) — jamais de redirection vers une URL brute (open redirect).
 - **Emails** : toute donnée utilisateur interpolée dans le HTML d'un email passe par
@@ -118,6 +121,34 @@ nouveau développement (cf. `supabase/migrations/019_security_hardening.sql`, au
   d'écriture ne doit apparaître comme exécutable par `anon`.
 - **Protection contre les mots de passe compromis** (HaveIBeenPwned) : à activer dans le dashboard
   Supabase (Authentication > Policies > Leaked password protection) — signalé par l'advisor.
+
+### Durcissement 1.13.2
+
+La migration `supabase/migrations/20261226220000_securite_production_1_13_2.sql`, reproduite à la fin
+de `supabase/schema.sql`, consolide ce modèle :
+
+- **Clôture atomique** : `close_match_with_elo`, exécutable uniquement par le service-role, revérifie
+  acteur, participants, score, délai et anciennes cotes sous verrous ; les deux profils, les deux
+  historiques et le statut terminal sont écrits dans une transaction. Les statuts terminaux sont
+  immuables et un proposant ne peut pas valider son propre score. Les courses ELO sont reprises avec
+  de nouvelles lectures, au maximum trois tentatives.
+- **Identité Auth** : `auth.users.email` est la source de vérité, synchronisée vers `public.users.email`
+  par trigger ; cette copie n'est plus modifiable directement et les claims d'invitation comparent
+  l'email Auth. Un changement de mot de passe exige le mot de passe actuel, ou une connexion OAuth de
+  moins de 24 h pour l'ajout d'un premier mot de passe.
+- **Écritures transactionnelles** : défis, inscriptions, invitations et propositions de match revérifient
+  acteur, plafond, capacité, mixité et binding invitation→ressource dans PostgreSQL. Les privilèges
+  tables larges ont été retirés ; seules quelques colonnes nécessaires restent accessibles, avec triggers.
+- **Secrets et données personnelles** : jeton des tournois privés, messages de score et lien WhatsApp
+  ne sont plus lisibles par une requête Data API large. Les endpoints push sont normalisés et limités à
+  leurs fournisseurs, avec dix appareils maximum par joueur.
+- **Contact** : quotas distincts de 5/h/IP et 5/h/compte. L'IP vient de `x-vercel-forwarded-for` validé ;
+  en production, son absence échoue fermé. La Map reste best-effort par instance serverless, en plus du
+  honeypot, du délai minimal et de la validation serveur.
+
+`supabase/tests/securite_production_1_13_2.sql` couvre ces autorisations, les rollbacks, les faux jetons,
+les colonnes secrètes et les courses. Les tests historiques `club-filtres.sql`, `lieu_club_ville.sql` et
+`player-reminders.sql` restent à exécuter après toute évolution du snapshot.
 
 ## Emails d'authentification (SMTP)
 
@@ -413,7 +444,9 @@ vues par mois, avec un historique d'un mois. Le refus se fait depuis les mention
 
 - Authentification Google, Facebook et X, ou email/mot de passe via Supabase Auth (confirmation d'adresse email obligatoire pour cette
   dernière, politique de mot de passe 12+ caractères avec majuscule/minuscule/chiffre/caractère
-  spécial)
+  spécial). Le changement de mot de passe demande le mot de passe actuel ; l'ajout d'un premier mot
+  de passe à un compte OAuth exige une connexion OAuth de moins de 24 h. L'email de contact suit
+  l'email Auth, synchronisé par trigger, et n'est pas modifiable indépendamment.
 - Profil utilisateur + déclaration du classement fédéral tennis via une liste déroulante (dès
   l'inscription ou depuis `/profile`, calcul de l'ELO initial correspondant ; 1100 par défaut si non
   communiqué) ; nom, prénom et coordonnées de contact facultatives (téléphone, WhatsApp, Facebook,
@@ -458,10 +491,12 @@ vues par mois, avec un historique d'un mois. Le refus se fait depuis les mention
   et valider — ELO calculé sur sa cote de départ, 1100 par défaut
 - Validation des scores avec logique rappels / contre-proposition / litige ; date réelle du match et
   petit message personnel facultatif saisis en même temps que le score, ce dernier repris dans
-  l'email de notification à l'adversaire
+  l'email de notification à l'adversaire et visible seulement des participants via une RPC. La
+  clôture ELO est atomique et les matchs terminaux ne peuvent plus être rouverts ou réécrits
 - Tournois en mode poule ou élimination directe, mixte/masculin/féminin (choisi à la création,
-  définitif), rattachés à un club ou une ville (public, sans obligation d'y jouer les matchs)
-  (création, invitations par joueur déjà inscrit / email / lien partageable, inscription,
+  définitif), rattachés à un club ou une ville (public, sans obligation d'y jouer les matchs).
+  La préférence « uniquement non-mixte » exclut les tournois déclarés mixtes. Le jeton d'un tournoi
+  privé n'est lisible que par son organisateur via une RPC (création, invitations par joueur déjà inscrit / email / lien partageable, inscription,
   génération et affichage du tableau ou des poules, phase finale à élimination directe par défaut
   et modifiable tant que les poules ne sont pas terminées, désinscription, suppression par
   l'organisateur)
@@ -486,8 +521,8 @@ vues par mois, avec un historique d'un mois. Le refus se fait depuis les mention
 - Page de contact (`/contact`, lien dans le pied de page) : signalement de bug et feedback pour les
   joueurs connectés (OS/navigateur/page pré-remplis, captures d'écran jointes par fichier ou
   collage), demande de partenariat et messages libres ouverts à tous (protégés par honeypot, délai
-  minimal et quota par IP) — le tout envoyé par email à contact@openranking.fr avec réponse directe
-  possible (Reply-To)
+  minimal, quota de 5/h/IP via l'en-tête IP Vercel et quota de 5/h/compte pour les types authentifiés)
+  — le tout envoyé par email à contact@openranking.fr avec réponse directe possible (Reply-To)
 
 ## V2
 
