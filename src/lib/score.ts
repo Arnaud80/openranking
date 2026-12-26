@@ -230,30 +230,89 @@ export function isScoreValide(score: string, formatJeu: FormatJeu = FORMAT_JEU_P
 }
 
 /**
- * Validation allégée du score au moment d'un abandon : le match s'arrête
- * avant la fin normale (ex. "6-2 2-0"), donc les règles de set complet et de
- * décompte de sets gagnés ne s'appliquent pas — seul le format jeux-jeux de
- * chaque set est vérifié. Le vainqueur en cas d'abandon n'est jamais déduit
- * de ce score (cf. vainqueurAbandon), qui n'est conservé qu'à titre
- * informatif.
+ * Validation du score au moment d'un abandon. Le dernier set peut être
+ * incomplet (« 3-2 », « 6-2 2-0 »), mais les sets précédents doivent être
+ * terminés et le match ne doit pas déjà avoir été décidé avant eux. Cela
+ * conserve les abandons réels tout en refusant « 0-0 », « 99-99 », quatre
+ * sets ou un troisième set après une victoire en deux sets.
  */
-export function scoreErreurAbandon(score: string): string | null {
+export function scoreErreurAbandon(
+  score: string,
+  formatJeu: FormatJeu = FORMAT_JEU_PAR_DEFAUT
+): string | null {
   const sets = canoniserScore(score).split(/\s+/).filter(Boolean);
   if (sets.length === 0) {
     return "Indiquez le score au moment de l'abandon (ex. 6-2 2-0).";
   }
-  for (const set of sets) {
-    if (!SET_REGEX.test(set)) {
+  if (sets.length > 3) {
+    return "Trop de sets : un match comporte au maximum 3 sets, même en cas d'abandon.";
+  }
+
+  const parsed: { a: number; b: number }[] = [];
+  for (let i = 0; i < sets.length; i++) {
+    const set = sets[i];
+    const match = SET_REGEX.exec(set);
+    if (!match) {
       return `« ${set} » n'est pas un score de set valide (format attendu : jeux-jeux ou jeux/jeux, ex. 6-2).`;
+    }
+    const a = Number(match[1]);
+    const b = Number(match[2]);
+    const tieBreak = match[3] !== undefined ? Number(match[3]) : null;
+    if (a === 0 && b === 0) return "Le score 0-0 ne peut pas être enregistré comme score d'abandon.";
+
+    const dernier = i === sets.length - 1;
+    const superTieBreak = i === 2 && formatJeu === "deux_sets_gagnants_super_tie_break";
+    const gagnant = Math.max(a, b);
+    const perdant = Math.min(a, b);
+
+    if (superTieBreak) {
+      if (tieBreak !== null) return `Le super tie-break s'indique sans parenthèses, pas « ${set} ».`;
+      // Le dernier super tie-break peut être interrompu à tout moment. Une
+      // borne haute évite les valeurs aberrantes saisies comme « 99-99 ».
+      if (gagnant > 50) return `« ${set} » n'est pas un score de super tie-break plausible.`;
+    } else {
+      // Dans un set en jeux, 7-7 et au-delà sont impossibles : le tie-break
+      // se joue à 6-6 et le set se termine au plus tard à 7-6.
+      if (gagnant > 7 || (gagnant === 7 && perdant < 5) || (a === 7 && b === 7)) {
+        return `« ${set} » n'est pas un score de set possible au tennis.`;
+      }
+      if (!dernier) {
+        if (!setEstValide(gagnant, perdant, tieBreak)) {
+          return `Le set « ${set} » doit être terminé avant le set suivant.`;
+        }
+      } else if (tieBreak !== null && !setEstValide(gagnant, perdant, tieBreak)) {
+        return `« ${set} » n'est pas un score de tie-break possible.`;
+      }
+    }
+    parsed.push({ a, b });
+  }
+
+  // Avant le dernier set (éventuellement interrompu), personne ne peut déjà
+  // avoir gagné les deux sets. Pour trois sets, les deux premiers sont donc
+  // obligatoirement partagés.
+  for (let i = 0; i < parsed.length - 1; i++) {
+    const precedent = parsed.slice(0, i + 1);
+    const setsA = precedent.filter((s) => s.a > s.b).length;
+    const setsB = precedent.length - setsA;
+    if (setsA === 2 || setsB === 2) {
+      return "Le match se serait terminé avant ce set : vérifiez les sets saisis.";
     }
   }
   return null;
 }
 
-/** Vainqueur en cas d'abandon : toujours l'autre joueur, quel que soit le
- * score déjà joué. */
-export function vainqueurAbandon(abandonParId: string, joueurAId: string, joueurBId: string): string {
-  return abandonParId === joueurAId ? joueurBId : joueurAId;
+/** Vainqueur en cas d'abandon : toujours l'autre joueur. Null si l'auteur de
+ * l'abandon n'est pas un participant — ne jamais lui attribuer une victoire
+ * par défaut dans ce cas. */
+export function vainqueurAbandon(
+  abandonParId: string,
+  joueurAId: string,
+  joueurBId: string
+): string | null {
+  if (joueurAId === joueurBId) return null;
+  if (abandonParId === joueurAId) return joueurBId;
+  if (abandonParId === joueurBId) return joueurAId;
+  return null;
 }
 
 /** Détermine le vainqueur d'un score déjà validé (scoreErreur(score,

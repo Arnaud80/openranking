@@ -182,12 +182,31 @@ describe("scoreErreurAbandon", () => {
   it("refuse un format libre non numérique", () => {
     expect(scoreErreurAbandon("blessure au genou")).toMatch(/n'est pas un score de set valide/);
   });
+
+  it("refuse les scores impossibles et les enchaînements de sets", () => {
+    expect(scoreErreurAbandon("0-0")).toMatch(/0-0/);
+    expect(scoreErreurAbandon("99-99")).toMatch(/pas un score de set possible/);
+    expect(scoreErreurAbandon("6-2 2-0 3-1 4-2")).toMatch(/Trop de sets/);
+    expect(scoreErreurAbandon("3-2 6-4")).toMatch(/doit être terminé/);
+    expect(scoreErreurAbandon("6-2 6-3 4-2")).toMatch(/se serait terminé/);
+    expect(scoreErreurAbandon("6-2 3-6 99-99", "deux_sets_gagnants_super_tie_break")).toMatch(/plausible/);
+  });
+
+  it("accepte un troisième set seulement après des sets partagés", () => {
+    expect(scoreErreurAbandon("6-2 3-6 4-2")).toBeNull();
+    expect(scoreErreurAbandon("6-2 3-6 4-2", "deux_sets_gagnants_super_tie_break")).toBeNull();
+  });
 });
 
 describe("vainqueurAbandon", () => {
   it("désigne l'autre joueur que celui qui a abandonné", () => {
     expect(vainqueurAbandon("A", "A", "B")).toBe("B");
     expect(vainqueurAbandon("B", "A", "B")).toBe("A");
+  });
+
+  it("refuse un abandonnant qui n'appartient pas au match", () => {
+    expect(vainqueurAbandon("X", "A", "B")).toBeNull();
+    expect(vainqueurAbandon("A", "A", "A")).toBeNull();
   });
 });
 

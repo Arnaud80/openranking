@@ -210,8 +210,14 @@ export async function notifierJoueur(
 
 export async function getUserEmail(userId: string): Promise<string | null> {
   const admin = createAdminClient();
-  const { data } = await admin.from("users").select("email").eq("id", userId).single();
-  return data?.email ?? null;
+  // Source d'identité = auth.users, jamais la copie public.users.email qu'un
+  // client pouvait autrefois modifier. La RPC est réservée au service-role.
+  const { data, error } = await admin.rpc("email_auth_pour_utilisateur", { p_user_id: userId });
+  if (error) {
+    console.error("[email] lecture de l'email Auth :", error.message);
+    return null;
+  }
+  return typeof data === "string" && data ? data : null;
 }
 
 /**
@@ -225,14 +231,14 @@ export async function findUserByEmail(
   email: string
 ): Promise<{ id: string; is_deleted: boolean } | null> {
   const admin = createAdminClient();
-  const motif = email.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
-  const { data } = await admin
-    .from("users")
-    .select("id, is_deleted")
-    .ilike("email", motif)
-    .limit(1)
-    .maybeSingle();
-  return data ?? null;
+  const { data, error } = await admin.rpc("compte_par_email_auth", { p_email: email });
+  if (error) {
+    // Fail closed : en cas de doute, ne pas retomber sur le parcours
+    // « non-inscrit » qui enverrait une invitation à un compte existant.
+    throw error;
+  }
+  const compte = Array.isArray(data) ? data[0] : data;
+  return compte ?? null;
 }
 
 /**

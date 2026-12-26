@@ -48,7 +48,7 @@ export function normaliserScoreInvite(params: {
   const { auteurId, score } = params;
 
   if (params.abandonParId) {
-    const erreurAbandon = scoreErreurAbandon(score);
+    const erreurAbandon = scoreErreurAbandon(score, formatJeu);
     if (erreurAbandon) throw new Error(erreurAbandon);
     if (scoreErreur(score, formatJeu) === null) {
       throw new Error("Un score complet (2 sets gagnants) ne peut pas être associé à un abandon.");

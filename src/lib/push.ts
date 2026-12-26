@@ -1,5 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { payloadNotification } from "@/lib/push-payload";
+import { normaliserEndpointPush } from "@/lib/push-endpoint";
 
 const SUJET_VAPID = "mailto:contact@openranking.fr";
 
@@ -10,7 +11,7 @@ type WebPush = {
   sendNotification: (
     subscription: { endpoint: string; keys: { p256dh: string; auth: string } },
     payload: string,
-    options?: { TTL?: number }
+    options?: { TTL?: number; timeout?: number }
   ) => Promise<unknown>;
 };
 
@@ -55,7 +56,8 @@ export async function sendPush(
   const { data: abonnements, error } = await admin
     .from("push_subscriptions")
     .select("id, endpoint, p256dh, auth")
-    .eq("user_id", userId);
+    .eq("user_id", userId)
+    .limit(10);
   if (error) {
     console.error("[push] lecture des abonnements :", error.message);
     return { ...vide, echecs: 1 };
@@ -76,11 +78,21 @@ export async function sendPush(
   let envoyes = 0;
   let echecs = 0;
   for (const ligne of lignes) {
+    // Defense-in-depth pour les lignes enregistrées avant l'allowlist : une
+    // ancienne valeur ne doit jamais devenir une cible SSRF au moment d'envoyer.
+    // C'est l'URL normalisée, pas la chaîne brute lue en base, qui est transmise
+    // au legacy url.parse de web-push.
+    const endpoint = normaliserEndpointPush(ligne.endpoint);
+    if (!endpoint) {
+      echecs++;
+      console.error(`[push] endpoint refusé par l'allowlist pour ${userId}`);
+      continue;
+    }
     try {
       await webpush.sendNotification(
-        { endpoint: ligne.endpoint, keys: { p256dh: ligne.p256dh, auth: ligne.auth } },
+        { endpoint, keys: { p256dh: ligne.p256dh, auth: ligne.auth } },
         corps,
-        { TTL: 60 * 60 * 24 }
+        { TTL: 60 * 60 * 24, timeout: 10_000 }
       );
       envoyes++;
     } catch (err) {
