@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { ChoixLieu } from "./choix-lieu";
 import { SectionStatusBadge, useSectionStatus } from "./profile-status";
 import type { AncreGeo } from "@/lib/geo";
@@ -16,6 +17,7 @@ import type { ResultatVilles } from "@/lib/communes-geo";
 export type LieuAffiche = {
   ancre: AncreGeo;
   club: string | null;
+  clubId: string | null;
   codePostal: string | null;
   commune: string;
 };
@@ -91,6 +93,14 @@ export function LieuJeuCard({
           >
             Modifier
           </button>
+          {enregistre.ancre === "club" && enregistre.clubId && (
+            <p className="text-note" style={{ marginBottom: 0 }}>
+              Fiche publique dans l’annuaire :{" "}
+              <Link href={`/clubs/${enregistre.clubId}`}>
+                Voir et compléter la fiche →
+              </Link>
+            </p>
+          )}
         </div>
       )}
       {edition && (
@@ -110,6 +120,7 @@ export function LieuJeuCard({
               modeInitial={enregistre?.ancre}
               onChange={setLieu}
               onCodePostalModifie={() => setCommunes([])}
+              quandCreationFiche="à l’enregistrement"
             />
           </fieldset>
           {manquant && !lieu && (

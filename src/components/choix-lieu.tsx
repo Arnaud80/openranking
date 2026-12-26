@@ -24,6 +24,7 @@ export function ChoixLieu({
   modeInitial = "club",
   clubInitial = "",
   domicileInitial = "",
+  quandCreationFiche,
 }: {
   rechercher: (q: string) => Promise<ResultatRechercheClubs>;
   rechercherVilles: (q: string) => Promise<ResultatVilles>;
@@ -34,6 +35,8 @@ export function ChoixLieu({
   modeInitial?: AncreGeo;
   clubInitial?: string;
   domicileInitial?: string;
+  /** Moment de création de la fiche publique, transmis à ClubLieuChamps (issue #292). */
+  quandCreationFiche?: string;
 }) {
   const [mode, setMode] = useState<AncreGeo>(modeInitial);
   const [club, setClub] = useState<SaisieLieu | null>(null);
@@ -146,6 +149,7 @@ export function ChoixLieu({
           actif={mode === "club"}
           rechercher={rechercher}
           rechercherVilles={rechercherVilles}
+          quandCreationFiche={quandCreationFiche}
           onChange={(s) => {
             setClub(s);
             if (mode === "club") onChange(s);
