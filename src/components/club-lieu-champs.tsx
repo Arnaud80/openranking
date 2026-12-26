@@ -148,7 +148,7 @@ export function ClubLieuChamps({
         />
         <button
           type="button"
-          className="pill pill--outline lieu-ajout"
+          className="pill pill--primary lieu-ajout"
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
             // Garder la liste en place jusqu'au clic : le blur du champ
@@ -160,7 +160,7 @@ export function ClubLieuChamps({
             emettre(prochainNom, ville);
           }}
         >
-          Mon club n’apparaît pas
+          Créer mon club
         </button>
       </div>
       <div hidden={!ajout} className="stack-col">
