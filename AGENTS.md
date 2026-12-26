@@ -50,8 +50,12 @@ La production reste sur `uydypocljqfjrloupiea`, sans changement.
   distincte ; email/mot de passe est opérationnel sans ces identifiants. Pour Google,
   `npm run preprod:start` lit `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` et
   `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET` dans `.env.local` ; `local-google-auth.mjs`
-  active le fournisseur dans une copie temporaire du config. Le config versionné reste
-  désactivé par défaut pour la CI sans secrets.
+  active le fournisseur dans une copie persistante du config
+  (`supabase/.temp/google-local/`, gitignoré, reconstruit à chaque lancement).
+  Les conteneurs Docker montent des fichiers de cette copie : ne jamais la
+  mettre dans /tmp ni la supprimer en fin de script, sinon les conteneurs
+  deviennent impossibles à redémarrer après un reboot (Kong exit 127, API 54321
+  muette). Le config versionné reste désactivé par défaut pour la CI sans secrets.
 
 ## Agent files
 
@@ -2324,3 +2328,10 @@ livraison. **Pas d'API Meta** : les communautés ne sont pas pilotables via l'AP
 sont limités à 8 participants (compte business vérifié requis) — le joueur rejoint en cliquant
 lui-même ; décisions et phases 2 (groupes de tournois) / 3 (scores validés) dans l'issue #285. Ne
 pas exposer ces colonnes dans une RPC publique.
+
+Recherche #286 : dans le matching des communes (rechercher_communes_lieu,
+branches « commune » de suggerer_filtre_classement / suggerer_filtre_adversaires
+et repli TS chercherVillesClub), tirets et espaces sont équivalents des deux
+côtés — « Vaux en amiénois » trouve « Vaux-en-Amiénois ». Matching uniquement :
+ni clés d'identité, ni fusion, ni classement modifiés. Migration
+`20261226170000_recherche_ville_tirets.sql`, intégrée au snapshot.
