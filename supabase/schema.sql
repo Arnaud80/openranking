@@ -135,6 +135,11 @@ create table public.users (
   -- Email « plus dans le classement » déjà envoyé. Null = pas encore notifié.
   -- Le retour au classement se fait tout seul dès qu'un match est validé.
   classement_sortie_notifiee_at timestamptz,
+  -- Consentement à la communauté WhatsApp (issue #285) : case décochée par
+  -- défaut, modifiable par le joueur. Le tampon d'envoi est réservé au
+  -- service-role par trg_protege_user, comme classement_sortie_notifiee_at.
+  optin_whatsapp_communaute boolean not null default false,
+  optin_whatsapp_invite_envoye_at timestamptz,
   created_at timestamptz not null default now(),
   constraint users_ancre_geo_coherente check (
     (
@@ -598,7 +603,8 @@ insert into public.admin_settings (cle, valeur, description) values
   ('delai_reponse_defi_non_inscrit_heures', '168'::jsonb, 'Délai (en heures) avant expiration d''un défi envoyé à un joueur non encore inscrit (email ou lien). 168 h = 7 jours.'),
   ('delai_validation_score_heures', '72'::jsonb, 'Délai (en heures) sans réaction avant validation automatique d''un score non contesté'),
   ('delai_premier_score_heures', '720'::jsonb, 'Délai (en heures) après acceptation d''un défi sans qu''aucun score ne soit saisi, avant annulation automatique du match'),
-  ('delai_sans_match_mois', '3'::jsonb, 'Mois sans match validé et sans demande de défi (envoyée ou reçue) avant de sortir du classement public, et mois après la date de fin d''un tournoi sans match joué avant sa suppression.');
+  ('delai_sans_match_mois', '3'::jsonb, 'Mois sans match validé et sans demande de défi (envoyée ou reçue) avant de sortir du classement public, et mois après la date de fin d''un tournoi sans match joué avant sa suppression.'),
+  ('lien_communaute_whatsapp', '"https://chat.whatsapp.com/C2FQ8LgLpvZ5IzuBVwQqH9"'::jsonb, 'Lien d''invitation à la communauté WhatsApp Openranking (issue #285). Envoyé par email à l''activation de l''opt-in et affiché sur /profile aux seuls joueurs ayant consenti.');
 
 -- ============================================================
 -- ROW LEVEL SECURITY
@@ -962,6 +968,7 @@ declare
   v_avatar_source text;
   v_sexe text;
   v_preference_mixite text;
+  v_optin_communaute boolean;
 begin
   -- Identifiant technique unique. Jamais affiché : l'identité publique est
   -- le prénom et le nom. On ignore user_name, qu'un client pourrait encore envoyer.
@@ -1007,6 +1014,11 @@ begin
   v_sexe := nullif(new.raw_user_meta_data->>'sexe', '');
   v_preference_mixite := coalesce(nullif(new.raw_user_meta_data->>'preference_mixite', ''), 'peu_importe');
 
+  -- Consentement à la communauté WhatsApp (issue #285) : case de /signup,
+  -- décochée par défaut. Une comparaison de texte ne lève jamais d'erreur,
+  -- contrairement à un cast direct sur une métadonnée forgée.
+  v_optin_communaute := coalesce(new.raw_user_meta_data->>'optin_whatsapp_communaute' = 'true', false);
+
   -- Photo de profil : jamais fournie par /signup (email/mot de passe), donc
   -- ces clés ne sont présentes que pour un compte créé via OAuth. Le nom de
   -- la clé varie selon le fournisseur (avatar_url la plupart du temps,
@@ -1038,12 +1050,13 @@ begin
 
   insert into public.users (
     id, pseudo, email, prenom, nom, telephone, whatsapp, facebook, contact_prefere,
-    numero_licence, classement_federal, avatar_url, avatar_source, sexe, preference_mixite
+    numero_licence, classement_federal, avatar_url, avatar_source, sexe, preference_mixite,
+    optin_whatsapp_communaute
   )
   values (
     new.id, v_pseudo, new.email, v_prenom, v_nom, v_telephone, v_whatsapp, v_facebook,
     v_contact_prefere, v_numero_licence, v_classement_federal, v_avatar_url, v_avatar_source,
-    v_sexe, v_preference_mixite
+    v_sexe, v_preference_mixite, v_optin_communaute
   )
   on conflict (id) do nothing;
 
@@ -2747,6 +2760,9 @@ begin
   end if;
   if new.classement_sortie_notifiee_at is distinct from old.classement_sortie_notifiee_at then
     raise exception 'La notification de sortie du classement est gérée par le serveur';
+  end if;
+  if new.optin_whatsapp_invite_envoye_at is distinct from old.optin_whatsapp_invite_envoye_at then
+    raise exception 'Le tampon d''invitation à la communauté WhatsApp est géré par le serveur';
   end if;
   if new.latitude is distinct from old.latitude
      or new.longitude is distinct from old.longitude then
