@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { accepterMesure, mesureRefusee, refuserMesure } from "@/lib/mesure-audience";
 
-/** Lien d'opposition à la mesure d'audience, sur cet appareil seulement. */
+/** Lien d'opposition à la mesure Vercel, sur cet appareil seulement. */
 export function OppositionMesure() {
   const [refuse, setRefuse] = useState(false);
   const [pret, setPret] = useState(false);
@@ -18,7 +18,7 @@ export function OppositionMesure() {
   if (refuse) {
     return (
       <p>
-        Vos visites sur cet appareil ne sont pas mesurées.{" "}
+        Vercel ne mesure plus vos visites sur cet appareil.{" "}
         <button
           type="button"
           className="btn-link"
@@ -27,7 +27,7 @@ export function OppositionMesure() {
             setRefuse(false);
           }}
         >
-          Mesurer à nouveau
+          Mesurer à nouveau avec Vercel
         </button>
       </p>
     );
@@ -43,7 +43,7 @@ export function OppositionMesure() {
           setRefuse(true);
         }}
       >
-        Ne pas mesurer ma visite
+        Ne pas mesurer ma visite avec Vercel
       </button>
     </p>
   );
