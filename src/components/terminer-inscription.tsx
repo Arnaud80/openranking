@@ -166,6 +166,7 @@ export function TerminerInscription({
           onChange={setLieu}
           onCodePostalModifie={() => setCommunes([])}
           resoudre={resoudre}
+          quandCreationFiche="à l’enregistrement"
         />
       </div>
 

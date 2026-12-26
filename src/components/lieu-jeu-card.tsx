@@ -13,12 +13,14 @@ import type {
 import type { ResultatSaisieLieu } from "@/lib/lieu-joueur";
 import type { ResultatRechercheClubs } from "@/lib/clubs";
 import type { ResultatVilles } from "@/lib/communes-geo";
+import type { SelectionInitialeClub } from "@/lib/creation-club-ux";
 
 export type LieuAffiche = {
   ancre: AncreGeo;
   club: string | null;
   clubId: string | null;
   codePostal: string | null;
+  codeCommune: string | null;
   commune: string;
 };
 type ResultatEnregistrement =
@@ -121,6 +123,16 @@ export function LieuJeuCard({
               onChange={setLieu}
               onCodePostalModifie={() => setCommunes([])}
               quandCreationFiche="à l’enregistrement"
+              selectionInitialeClub={
+                enregistre?.ancre === "club" && enregistre.club && enregistre.codeCommune
+                  ? {
+                      nom: enregistre.club,
+                      commune: enregistre.commune,
+                      codeCommune: enregistre.codeCommune,
+                      codePostal: enregistre.codePostal,
+                    }
+                  : undefined
+              }
             />
           </fieldset>
           {manquant && !lieu && (

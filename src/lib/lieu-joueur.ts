@@ -16,6 +16,7 @@ export type LieuEnregistre = {
   club: string | null;
   clubId: string | null;
   codePostal: string | null;
+  codeCommune: string | null;
   commune: string;
 };
 
@@ -82,6 +83,7 @@ export async function ecrireLieuDuJoueur(userId: string, saisie: SaisieLieu): Pr
         club: club.nom,
         clubId: club.id,
         codePostal: club.codePostal,
+        codeCommune: club.codeCommune ?? null,
         commune: club.commune,
       },
     };
@@ -91,6 +93,7 @@ export async function ecrireLieuDuJoueur(userId: string, saisie: SaisieLieu): Pr
   if (!resolu.ok) return resolu;
   const lieu = resolu.lieu;
   let clubId: string | null = null;
+  let codeCommuneClub: string | null = null;
   let nomClub = lieu.club;
   let codePostal = lieu.codePostal;
   let commune = lieu.commune;
@@ -107,6 +110,7 @@ export async function ecrireLieuDuJoueur(userId: string, saisie: SaisieLieu): Pr
     });
     if (!assure.ok) return assure;
     clubId = assure.club.id;
+    codeCommuneClub = assure.club.codeCommune ?? null;
     nomClub = assure.club.nom;
     codePostal = assure.club.codePostal;
     commune = assure.club.commune;
@@ -129,7 +133,7 @@ export async function ecrireLieuDuJoueur(userId: string, saisie: SaisieLieu): Pr
   invaliderPagesLieu();
   return {
     ok: true,
-    lieu: { ancre: lieu.ancre, club: nomClub, clubId, codePostal, commune },
+    lieu: { ancre: lieu.ancre, club: nomClub, clubId, codePostal, codeCommune: codeCommuneClub, commune },
   };
 }
 
