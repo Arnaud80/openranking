@@ -109,6 +109,8 @@ export async function deleteAccount(userId: string): Promise<void> {
       numero_licence: null,
       avatar_url: null,
       avatar_source: null,
+      optin_whatsapp_communaute: false,
+      optin_whatsapp_invite_envoye_at: null,
       is_deleted: true,
       deleted_at: new Date().toISOString(),
     })

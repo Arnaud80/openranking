@@ -89,6 +89,15 @@ export default function MentionsLegalesPage() {
           scores, invitations, et messages envoyés via le formulaire de contact)
         </li>
         <li>
+          <strong>WhatsApp (Meta)</strong> — communauté d&apos;échange entre joueurs, uniquement
+          si vous y consentez (case « Communauté WhatsApp » dans Mon profil ou à l&apos;inscription).
+          Le lien d&apos;invitation vous est envoyé par email ; c&apos;est votre clic sur ce lien,
+          dans WhatsApp, qui vous ajoute à la communauté, et Meta traite alors vos échanges dans ce
+          groupe selon ses propres conditions. Décocher l&apos;option retire votre consentement ;
+          quitter le groupe se fait depuis WhatsApp. Openranking ne vous ajoute jamais à un groupe
+          sans votre action.
+        </li>
+        <li>
           <strong>Apple, Google et Mozilla</strong> — relais des notifications affichées sur votre
           téléphone ou votre ordinateur, si vous les activez. Le message est chiffré : ces services acheminent
           l&apos;abonnement technique et le texte chiffré, l&apos;appareil seul affiche le contenu.

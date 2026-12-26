@@ -40,5 +40,9 @@ export async function chercherVillesClub(texte:string):Promise<VilleClub[]> {
   const r=await fetch(url,{signal:AbortSignal.timeout(8000),next:{revalidate:86400}});
   if(!r.ok)throw new Error("La recherche de villes est indisponible.");
   const rows=await r.json();
-  return rows.filter((v:VilleClub)=>typeof v.nom==="string"&&v.nom.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().startsWith(q.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase())&&/^[0-9][0-9ABab][0-9]{3}$/.test(v.code)&&Array.isArray(v.codesPostaux));
+  // Issue #286 : tirets et espaces équivalents des deux côtés, comme dans les
+  // RPC (rechercher_communes_lieu, suggesters) — l'API renvoie déjà la ville
+  // dans les deux orthographes, c'est ce filtre qui la rejetait.
+  const normaliser=(s:string)=>s.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().replace(/-/g," ");
+  return rows.filter((v:VilleClub)=>typeof v.nom==="string"&&normaliser(v.nom).startsWith(normaliser(q))&&/^[0-9][0-9ABab][0-9]{3}$/.test(v.code)&&Array.isArray(v.codesPostaux));
 }
