@@ -50,8 +50,12 @@ La production reste sur `uydypocljqfjrloupiea`, sans changement.
   distincte ; email/mot de passe est opérationnel sans ces identifiants. Pour Google,
   `npm run preprod:start` lit `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` et
   `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET` dans `.env.local` ; `local-google-auth.mjs`
-  active le fournisseur dans une copie temporaire du config. Le config versionné reste
-  désactivé par défaut pour la CI sans secrets.
+  active le fournisseur dans une copie persistante du config
+  (`supabase/.temp/google-local/`, gitignoré, reconstruit à chaque lancement).
+  Les conteneurs Docker montent des fichiers de cette copie : ne jamais la
+  mettre dans /tmp ni la supprimer en fin de script, sinon les conteneurs
+  deviennent impossibles à redémarrer après un reboot (Kong exit 127, API 54321
+  muette). Le config versionné reste désactivé par défaut pour la CI sans secrets.
 
 ## Agent files
 
