@@ -236,6 +236,7 @@ export function SignupForm({
             onChange={setLieu}
             onCodePostalModifie={() => setCommunes([])}
             resoudre={preparerLieu}
+            quandCreationFiche="à la validation de votre inscription"
           />
         </div>
 

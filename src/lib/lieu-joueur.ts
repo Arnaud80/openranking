@@ -14,6 +14,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 export type LieuEnregistre = {
   ancre: AncreGeo;
   club: string | null;
+  clubId: string | null;
   codePostal: string | null;
   commune: string;
 };
@@ -76,7 +77,13 @@ export async function ecrireLieuDuJoueur(userId: string, saisie: SaisieLieu): Pr
     invaliderPagesLieu();
     return {
       ok: true,
-      lieu: { ancre: "club", club: club.nom, codePostal: club.codePostal, commune: club.commune },
+      lieu: {
+        ancre: "club",
+        club: club.nom,
+        clubId: club.id,
+        codePostal: club.codePostal,
+        commune: club.commune,
+      },
     };
   }
 
@@ -122,7 +129,7 @@ export async function ecrireLieuDuJoueur(userId: string, saisie: SaisieLieu): Pr
   invaliderPagesLieu();
   return {
     ok: true,
-    lieu: { ancre: lieu.ancre, club: nomClub, codePostal, commune },
+    lieu: { ancre: lieu.ancre, club: nomClub, clubId, codePostal, commune },
   };
 }
 
