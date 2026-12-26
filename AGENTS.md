@@ -2303,3 +2303,24 @@ Le repli ville de `rechercher_clubs_lieu` reconnaît la commune entière dans la
 saisie, entre limites de mots, et classe ses résultats après les correspondances
 complètes. Migration `20261212110000_recherche_clubs_repli_ville.sql`, intégrée
 au snapshot. Pas d'assimilation d'une syllabe à une ville ni de fusion de clubs.
+
+## Communauté WhatsApp — issue 285 (1.12.0)
+
+Opt-in explicite, jamais d'ajout automatique : `users.optin_whatsapp_communaute` (boolean, défaut
+false, modifiable par le joueur via sa ligne) + `users.optin_whatsapp_invite_envoye_at` (tampon
+réservé au service-role par `trg_protege_user`, posé seulement après un envoi réussi). Case dans
+`signup-form.tsx` (métadonnée `optin_whatsapp_communaute` lue par `handle_new_user` — comparaison de
+texte, jamais un cast ::boolean sur une métadonnée forgée) et dans la carte Notifications de
+`/profile` (`NotificationPreferences` + action `modifierCommunauteWhatsApp`). À l'activation, et à
+chaque `/auth/callback` tant que le tampon est null, `envoyerInvitationCommunauteSiDue`
+(`src/lib/whatsapp-communaute.ts`, serveur uniquement, ne jamais importer dans un composant client)
+envoie le lien par email via `sendEmail` (fail-soft, clé d'idempotence `communaute-whatsapp-<id>`).
+Le lien vient d'`admin_settings.lien_communaute_whatsapp` (jsonb string), normalisé par
+`normaliserLienCommunauteWhatsApp` : origine exacte `https://chat.whatsapp.com`, chemin = code
+d'invitation seul, paramètres de tracking retirés. Affiché sur `/profile` uniquement si l'opt-in est
+coché (`lienCommunauteConfigure`). Anonymisation (`deleteAccount`) : opt-in false + tampon null.
+`/mentions-legales` (WhatsApp/Meta) et `/aide` (section Notifications + FAQ) mis à jour dans la même
+livraison. **Pas d'API Meta** : les communautés ne sont pas pilotables via l'API Cloud et ses groupes
+sont limités à 8 participants (compte business vérifié requis) — le joueur rejoint en cliquant
+lui-même ; décisions et phases 2 (groupes de tournois) / 3 (scores validés) dans l'issue #285. Ne
+pas exposer ces colonnes dans une RPC publique.

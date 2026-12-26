@@ -226,6 +226,10 @@ Prévu en v2. Les réglages existent déjà dans `admin_settings` ; il n'y a pas
   refus auto d'un défi à 72h, relance puis validation auto d'un score, tirage automatique dépassé la
   date limite d'inscription, expiration des invitations de tournoi non traitées, rappel quotidien
   d'un match de tournoi à jouer.
+- Communauté WhatsApp facultative (issue #285, 1.12.0) : consentement explicite (case décochée par
+  défaut, à l'inscription email et dans la carte Notifications de `/profile`) ; le lien d'invitation
+  est envoyé par email à l'activation et reste affiché sur le profil tant que l'option est cochée.
+  Pas d'API Meta, pas d'ajout automatique à un groupe.
 
 ### 4.11 Contact et support
 - Page `/contact` (lien dans le pied de page) permettant d'écrire à l'équipe
@@ -524,3 +528,16 @@ brouillon pendant les allers-retours.
 Une ville reconnue dans la recherche suffit à proposer ses clubs en complément,
 même si le nom du club comporte une faute. Les correspondances complètes restent
 prioritaires ; le nom de la commune est reconnu entre limites de mots.
+
+### Communauté WhatsApp — issue 285, livraison 1.12.0 (2026-12-26)
+Opt-in explicite à la communauté WhatsApp (case décochée par défaut à /signup et dans la carte
+Notifications de /profile). À l'activation, et à chaque /auth/callback tant que le tampon est null,
+`envoyerInvitationCommunauteSiDue` (src/lib/whatsapp-communaute.ts) envoie le lien d'invitation par
+email via Resend (fail-soft, clé d'idempotence). Le lien vient d'admin_settings
+`lien_communaute_whatsapp`, normalisé (origine exacte chat.whatsapp.com, tracking retiré) et affiché
+sur /profile uniquement si l'option est cochée. Le tampon `optin_whatsapp_invite_envoye_at`, protégé
+par trg_protege_user, n'est posé qu'après un envoi réussi. Anonymisation du compte : opt-in remis à
+false et tampon effacé. Pas d'API Meta (communautés non pilotables via l'API Cloud, groupes limités
+à 8 participants) : le joueur rejoint en cliquant lui-même. /mentions-legales et /aide mis à jour
+dans la même livraison. Phases 2 (groupes de tournois) et 3 (scores validés) restent à cadrer dans
+l'issue #285.
