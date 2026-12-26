@@ -12,6 +12,7 @@ import type {
 import type { ResultatSaisieLieu } from "@/lib/lieu-joueur";
 import type { ResultatRechercheClubs } from "@/lib/clubs";
 import type { ResultatVilles } from "@/lib/communes-geo";
+import type { SelectionInitialeClub } from "@/lib/creation-club-ux";
 
 /** Sélecteur partagé inscription/profil. Aucune écriture pendant la saisie. */
 export function ChoixLieu({
@@ -25,6 +26,7 @@ export function ChoixLieu({
   clubInitial = "",
   domicileInitial = "",
   quandCreationFiche,
+  selectionInitialeClub,
 }: {
   rechercher: (q: string) => Promise<ResultatRechercheClubs>;
   rechercherVilles: (q: string) => Promise<ResultatVilles>;
@@ -37,6 +39,8 @@ export function ChoixLieu({
   domicileInitial?: string;
   /** Moment de création de la fiche publique, transmis à ClubLieuChamps (issue #292). */
   quandCreationFiche?: string;
+  /** Club enregistré : rouvre le formulaire pré-rempli (issue #295). */
+  selectionInitialeClub?: SelectionInitialeClub;
 }) {
   const [mode, setMode] = useState<AncreGeo>(modeInitial);
   const [club, setClub] = useState<SaisieLieu | null>(null);
@@ -150,6 +154,7 @@ export function ChoixLieu({
           rechercher={rechercher}
           rechercherVilles={rechercherVilles}
           quandCreationFiche={quandCreationFiche}
+          selectionInitiale={selectionInitialeClub}
           onChange={(s) => {
             setClub(s);
             if (mode === "club") onChange(s);

@@ -183,6 +183,17 @@ fiche quand `tournaments.club_id` est renseigné. Sur l'inscription, la
 fiche n'existant qu'au callback d'authentification, aucun lien n'est
 affiché avant sa création (pas de lien cassé).
 
+Correctif 1.13.1 (issue #295) : le formulaire de création ne se replie plus
+automatiquement à la sélection de la ville. Un bouton `.pill.pill--primary.lieu-ajout`
+« Valider ce club » replie le résumé ; tant que le nom ou la ville manque,
+le champ concerné porte `.field--manquant` + `aria-invalid` (prop `manquant`
+de `RechercheLieu`) et le repli n'a pas lieu. À la réouverture du formulaire
+d'édition du profil avec un club enregistré, le formulaire s'ouvre directement
+pré-rempli (nom + ville, `selectionInitiale`) et émet la saisie courante :
+le bouton « Enregistrer mon club » de la carte persiste immédiatement, y
+compris une modification du nom seul. L'encart `.encart-info` n'est affiché
+que si la saisie diffère de l'initiale.
+
 ## Carrousel des derniers matchs — issue 262
 
 Le composant `DerniersMatchsCarousel` présente jusqu'à cinq derniers matchs

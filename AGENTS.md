@@ -2363,3 +2363,16 @@ ni clés d'identité, ni fusion, ni classement modifiés. Migration
 - `LieuTournoiChamps` pré-remplit le nom de la saisie libre depuis la recherche.
 - Maquettes avant/après et captures réelles : issue #292 (description + commentaire) ;
   sources PNG versionnées dans `docs/maquettes/issue-292/`.
+
+Correctif 1.13.1 (issue #295) : le formulaire de création ne se replie plus
+automatiquement à la sélection de la ville — un bouton explicite « Valider ce club »
+(`LIBELLE_VALIDATION_CLUB` dans `src/lib/creation-club-ux.ts`) replie le résumé ;
+les champs vides sont marqués `.field--manquant` + `aria-invalid` (prop `manquant`
+sur `RechercheLieu`). À la réouverture du formulaire d'édition du profil avec un
+club enregistré, `ClubLieuChamps` s'ouvre directement pré-rempli (prop
+`selectionInitiale` via `ChoixLieu` → `selectionInitialeClub` de `LieuJeuCard`,
+`codeCommune` rechargé par `chargerClub` sur la page profil et remonté par
+`ecrireLieuDuJoueur` dans `LieuEnregistre`) et émet la saisie courante au montage :
+le bouton « Enregistrer mon club » de la carte fonctionne immédiatement et une
+modification du nom seul est persistée. L'encart « fiche publique » ne s'affiche
+que si la saisie diffère de l'initiale. L'assistant tournoi est inchangé.

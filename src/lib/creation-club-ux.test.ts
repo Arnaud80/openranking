@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   aucunClubTrouve,
+  champsManquantsClub,
   libelleCreationFiche,
   messageAucunClub,
   phraseFichePubliqueAVenir,
+  LIBELLE_VALIDATION_CLUB,
   LIEN_CLUB_ABSENT,
 } from "./creation-club-ux";
 
@@ -68,5 +70,25 @@ describe("libelles", () => {
     expect(phraseFichePubliqueAVenir("à la validation de votre inscription")).toContain(
       "à la validation de votre inscription",
     );
+  });
+});
+
+describe("validation du formulaire de création (issue #295)", () => {
+  it("LIBELLE_VALIDATION_CLUB est « Valider ce club »", () => {
+    expect(LIBELLE_VALIDATION_CLUB).toBe("Valider ce club");
+  });
+
+  it("champsManquantsClub : nom vide et ville absente", () => {
+    expect(champsManquantsClub("", null)).toEqual({ nom: true, ville: true });
+    expect(champsManquantsClub("   ", null)).toEqual({ nom: true, ville: true });
+  });
+
+  it("champsManquantsClub : nom rempli mais ville absente", () => {
+    expect(champsManquantsClub("Vaux tennis club", null)).toEqual({ nom: false, ville: true });
+    expect(champsManquantsClub("Vaux tennis club", { code: "" })).toEqual({ nom: false, ville: true });
+  });
+
+  it("champsManquantsClub : tout est rempli", () => {
+    expect(champsManquantsClub("Vaux tennis club", { code: "80782" })).toEqual({ nom: false, ville: false });
   });
 });
