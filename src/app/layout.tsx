@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import Script from "next/script";
 import { redirect } from "next/navigation";
 import { Archivo } from "next/font/google";
 import { createClient, utilisateurCourant } from "@/lib/supabase/server";
@@ -203,6 +204,17 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         </header>
         <MemoriserMethodeAuth methode={methodeAuth} />
         {isProduction ? <MesureAudience /> : null}
+        {/* Cloudflare utilise son propre beacon : le filtre `/i/…` et le refus
+            Vercel ci-dessus ne s'y appliquent pas (choix produit assumé). */}
+        {isProduction ? (
+          <Script
+            id="cloudflare-web-analytics"
+            type="module"
+            src="https://static.cloudflareinsights.com/beacon.min.js"
+            data-cf-beacon='{"token": "282bb1ff50194750bed3785fe7ec422a"}'
+            strategy="afterInteractive"
+          />
+        ) : null}
         <InstallerApplication
           variante="bandeau"
           clePublique={process.env.VAPID_PUBLIC_KEY ?? ""}
