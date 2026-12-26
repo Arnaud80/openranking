@@ -2307,3 +2307,10 @@ Le repli ville de `rechercher_clubs_lieu` reconnaît la commune entière dans la
 saisie, entre limites de mots, et classe ses résultats après les correspondances
 complètes. Migration `20261212110000_recherche_clubs_repli_ville.sql`, intégrée
 au snapshot. Pas d'assimilation d'une syllabe à une ville ni de fusion de clubs.
+
+Recherche #286 : dans le matching des communes (rechercher_communes_lieu,
+branches « commune » de suggerer_filtre_classement / suggerer_filtre_adversaires
+et repli TS chercherVillesClub), tirets et espaces sont équivalents des deux
+côtés — « Vaux en amiénois » trouve « Vaux-en-Amiénois ». Matching uniquement :
+ni clés d'identité, ni fusion, ni classement modifiés. Migration
+`20261226170000_recherche_ville_tirets.sql`, intégrée au snapshot.

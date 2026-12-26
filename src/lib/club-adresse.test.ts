@@ -16,6 +16,15 @@ describe("adresse du club par ville puis rue",()=>{
   vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:true,json:async()=>[{code:"59163",nom:"Croix",codesPostaux:["59170"]},{code:"59350",nom:"Lille",codesPostaux:["59000"]}]}));
   expect((await chercherVillesClub("cro")).map(v=>v.nom)).toEqual(["Croix"]);
  });
+ it("issue #286 : tirets et espaces équivalents dans la recherche de ville",async()=>{
+  vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:true,json:async()=>[{code:"80782",nom:"Vaux-en-Amiénois",codesPostaux:["80260"]},{code:"59350",nom:"Lille",codesPostaux:["59000"]}]}));
+  expect((await chercherVillesClub("Vaux en amiénois")).map(v=>v.nom)).toEqual(["Vaux-en-Amiénois"]);
+  expect((await chercherVillesClub("vaux-en")).map(v=>v.nom)).toEqual(["Vaux-en-Amiénois"]);
+  expect((await chercherVillesClub("VAUX EN AMIÉNOIS")).map(v=>v.nom)).toEqual(["Vaux-en-Amiénois"]);
+  expect((await chercherVillesClub("lille")).map(v=>v.nom)).toEqual(["Lille"]);
+  // le matching reste un préfixe : pas de recherche « contient » élargie
+  expect((await chercherVillesClub("amienois")).map(v=>v.nom)).toEqual([]);
+ });
  it("n'appelle pas le référentiel avant deux caractères",async()=>{
   const f=vi.fn();vi.stubGlobal("fetch",f);expect(await chercherAdressesClub("r","59350")).toEqual([]);expect(await chercherVillesClub("c")).toEqual([]);expect(f).not.toHaveBeenCalled();
  });

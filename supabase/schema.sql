@@ -1622,9 +1622,9 @@ begin
       and public.email_confirme(u.id)
       and u.commune is not null
       and btrim(u.commune) <> ''
-      and public.texte_sans_accent(btrim(u.commune)) like '%' || v_prefix || '%'
+      and replace(public.texte_sans_accent(btrim(u.commune)),'-',' ') like '%' || replace(v_prefix,'-',' ') || '%'
       and sp.nb_matchs_joues > 0
-    group by public.texte_sans_accent(btrim(u.commune))
+    group by replace(public.texte_sans_accent(btrim(u.commune)),'-',' ')
     order by min(btrim(u.commune))
     limit 24;
     return;
@@ -1697,7 +1697,7 @@ begin
   from public.clubs c
   where (
       public.texte_sans_accent(c.nom) like '%' || v_prefix || '%'
-      or public.texte_sans_accent(btrim(c.commune)) like '%' || v_prefix || '%'
+      or replace(public.texte_sans_accent(btrim(c.commune)),'-',' ') like '%' || replace(v_prefix,'-',' ') || '%'
     )
     and exists (
       select 1
@@ -3638,9 +3638,9 @@ begin
       and public.email_confirme(u.id)
       and u.commune is not null
       and btrim(u.commune) <> ''
-      and public.texte_sans_accent(btrim(u.commune)) like '%' || v_prefix || '%'
+      and replace(public.texte_sans_accent(btrim(u.commune)),'-',' ') like '%' || replace(v_prefix,'-',' ') || '%'
 
-    group by public.texte_sans_accent(btrim(u.commune))
+    group by replace(public.texte_sans_accent(btrim(u.commune)),'-',' ')
     order by min(btrim(u.commune))
     limit 24;
     return;
@@ -3713,7 +3713,7 @@ begin
   from public.clubs c
   where (
       public.texte_sans_accent(c.nom) like '%' || v_prefix || '%'
-      or public.texte_sans_accent(btrim(c.commune)) like '%' || v_prefix || '%'
+      or replace(public.texte_sans_accent(btrim(c.commune)),'-',' ') like '%' || replace(v_prefix,'-',' ') || '%'
     )
     and exists (
       select 1
@@ -4234,10 +4234,10 @@ grant execute on function public.rechercher_clubs_lieu(text) to service_role;
 
 create or replace function public.rechercher_communes_lieu(p_texte text)
 returns jsonb language sql stable set search_path = '' as $$
-  with q as(select public.texte_sans_accent(btrim(p_texte)) as texte),
+  with q as(select replace(public.texte_sans_accent(btrim(p_texte)),'-',' ') as texte),
   villes as(select c.code,c.nom,c.codes_postaux as "codesPostaux" from public.communes_geo c cross join q
-    where char_length(q.texte) between 2 and 100 and starts_with(public.texte_sans_accent(c.nom),q.texte)
-    order by case when public.texte_sans_accent(c.nom)=q.texte then 0 else 1 end,c.nom,c.code limit 6)
+    where char_length(q.texte) between 2 and 100 and starts_with(replace(public.texte_sans_accent(c.nom),'-',' '),q.texte)
+    order by case when replace(public.texte_sans_accent(c.nom),'-',' ')=q.texte then 0 else 1 end,c.nom,c.code limit 6)
   select jsonb_build_object('prete',coalesce((select prete from public.communes_geo_etat where id=1),false),
     'villes',coalesce((select jsonb_agg(to_jsonb(villes)) from villes),'[]'::jsonb));
 $$;
