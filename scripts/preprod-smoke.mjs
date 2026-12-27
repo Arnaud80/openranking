@@ -6,7 +6,11 @@ import { randomBytes } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { verifierCibleLocale } from './local-target.mjs';
 process.loadEnvFile('.env.local');
-for (const invalid of ['https://uydypocljqfjrloupiea.supabase.co', 'http://127.0.0.1:54321.evil.test', 'http://localhost:54321@evil.test']) {
+// URL de production lue depuis l'env pour ne pas exposer la ref dans le code public.
+const prodUrl = process.env.SUPABASE_PROD_PROJECT_REF
+  ? `https://${process.env.SUPABASE_PROD_PROJECT_REF}.supabase.co`
+  : 'https://projet-production.supabase.co';
+for (const invalid of [prodUrl, 'http://127.0.0.1:54321.evil.test', 'http://localhost:54321@evil.test']) {
   assert.throws(() => verifierCibleLocale(invalid));
 }
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;

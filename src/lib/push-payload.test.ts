@@ -9,7 +9,7 @@ describe("cheminNotification", () => {
 
   it("réduit une URL absolue à son chemin", () => {
     expect(cheminNotification("https://openranking.fr/challenges")).toBe("/challenges");
-    expect(cheminNotification("https://preprod.openranking.fr/classement")).toBe("/classement");
+    expect(cheminNotification("https://staging.openranking.fr/classement")).toBe("/classement");
   });
 
   it("refuse un schéma ou un chemin qui ne s'ouvre pas sur le site", () => {

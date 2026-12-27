@@ -42,9 +42,15 @@ const nextConfig = {
     // 'none', base-uri 'self', et un img-src/connect-src restreints. Passer à
     // un CSP à nonce (script-src strict) est un chantier séparé (middleware),
     // volontairement hors de ce lot.
+    // Hôtes Supabase lus depuis SUPABASE_IMAGE_HOSTS (virgules) pour ne pas
+    // exposer les refs de projet dans le code source public.
+    const hotesSupabase = (process.env.SUPABASE_IMAGE_HOSTS ?? "")
+      .split(",")
+      .map((h) => h.trim())
+      .filter((h) => h.length > 0 && h.endsWith(".supabase.co"))
+      .map((h) => `https://${h}`);
     const hotesImages = [
-      "https://uydypocljqfjrloupiea.supabase.co",
-      "https://dldrcvloqomuyovbwcem.supabase.co",
+      ...hotesSupabase,
       "https://lh3.googleusercontent.com",
       "https://platform-lookaside.fbsbx.com",
       "https://*.fbcdn.net",

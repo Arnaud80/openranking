@@ -16,7 +16,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { verifierCibleLocale } from "./local-target.mjs";
-const PROD_REF = "uydypocljqfjrloupiea";
+// Ref de production lu depuis SUPABASE_PROD_PROJECT_REF (défini dans .env.local,
+// jamais commité) pour ne pas exposer l'infrastructure dans le code source public.
+const PROD_REF = process.env.SUPABASE_PROD_PROJECT_REF ?? "";
 const GEO_API = "https://geo.api.gouv.fr/communes?fields=nom,code,codesPostaux,centre";
 const DELAI_MS = 180_000;
 const ESSAIS = 2;
@@ -42,6 +44,7 @@ function admin(prod) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
   if (prod) {
+    if (!PROD_REF) throw new Error("SUPABASE_PROD_PROJECT_REF manquant dans .env.local.");
     if (url !== `https://${PROD_REF}.supabase.co`) throw new Error("Refus : cible de production inattendue.");
   } else {
     verifierCibleLocale(url);
