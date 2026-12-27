@@ -818,5 +818,5 @@ select pg_temp.affirmer(
 );
 rollback to savepoint test_refus_anonyme;
 
-rollback;
 select 'OK — sécurité production 1.13.2' as resultat;
+rollback;
