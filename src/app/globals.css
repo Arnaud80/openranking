@@ -471,6 +471,7 @@ main > div:not(.page) {
 }
 
 .list-heading {
+  display: block;
   margin: 0 0 12px;
   font-size: 13px;
   font-weight: 800;
@@ -1471,7 +1472,32 @@ input[autocomplete="postal-code"]:-webkit-autofill {
   background: var(--primary-soft);
 }
 .ranking-row--choisir {
+  position: relative;
   cursor: pointer;
+}
+.ranking-row-select {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.ranking-row--choisir > span {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+.ranking-row--choisir a,
+.ranking-row--choisir a * {
+  pointer-events: auto;
+}
+.ranking-row-select:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -3px;
 }
 .ranking-row--selected {
   background: var(--primary-soft);
@@ -2463,8 +2489,23 @@ details.counter form {
   border-radius: 8px;
   cursor: pointer;
 }
-.player-pick-row:hover {
+.player-pick-row--suggestion {
+  flex-shrink: 0;
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.player-pick-row:hover,
+.player-pick-row--suggestion:hover {
   background: var(--row-border);
+}
+.player-pick-row--suggestion:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 .player-pick-row--selected {
   cursor: default;

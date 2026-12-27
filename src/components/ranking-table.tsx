@@ -40,7 +40,7 @@ export function RankingTable({
   hasHistory: boolean;
   /** Ligne choisie, par exemple l'adversaire d'un défi. */
   selectedUserId?: string | null;
-  /** Clic sur la ligne, hors le lien du nom (celui-ci garde la carte de survol). */
+  /** Sélection à la souris ou au clavier, sans toucher au lien du nom. */
   onSelect?: (userId: string) => void;
 }) {
   const nodelta = hasHistory ? "" : " ranking-cols--nodelta";
@@ -66,16 +66,16 @@ export function RankingTable({
           <div
             key={l.profileId}
             className={`ranking-row${nodeltaRow}${isMe ? " ranking-row--me" : ""}${onSelect ? " ranking-row--choisir" : ""}${choisi ? " ranking-row--selected" : ""}`}
-            onClick={
-              onSelect
-                ? (event) => {
-                    const cible = event.target;
-                    if (cible instanceof Element && cible.closest("a, button")) return;
-                    onSelect(l.userId);
-                  }
-                : undefined
-            }
           >
+            {onSelect && (
+              <button
+                type="button"
+                className="ranking-row-select"
+                aria-label={`Sélectionner ${l.nom}`}
+                aria-pressed={choisi}
+                onClick={() => onSelect(l.userId)}
+              />
+            )}
             <span className="rank-cell">
               {l.rang}
               {hasHistory && move && <span className={`rank-move rank-move--${dir}`}>{move}</span>}

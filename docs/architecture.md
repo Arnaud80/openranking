@@ -18,11 +18,15 @@ versions est dans [CHANGELOG.md](../CHANGELOG.md).
   `actions.ts` séparés).
 - **Base de données et authentification** : Supabase (PostgreSQL + Auth +
   Row Level Security).
-- **Hébergement** : Vercel. La CI GitHub Actions (lint, tests, build) tourne
-  sur chaque PR ; le déploiement est assuré par l'intégration Git native de
-  Vercel.
+- **Hébergement** : Vercel. La CI GitHub Actions (lint, tests, build et contrôle
+  preprod) tourne sur chaque PR avec `npm ci --ignore-scripts` ; le déploiement
+  est assuré par l'intégration Git native de Vercel.
 - **Tests** : Vitest pour les fonctions pures, tests SQL dans
   `supabase/tests/`.
+
+Dans l'audit quotidien, le cache npm est désactivé et `actions: write` est limité
+au job `notify`, qui sauvegarde l'empreinte anti-doublon. Les décisions de tri
+des alertes Sonar sont consignées dans [sonar-triage.md](sonar-triage.md).
 
 Une règle d'organisation constante : **la logique métier vit dans `src/lib/`,
 jamais inline dans les pages**. Les fonctions pures (moteur ELO, validation de

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { LieuTournoiChamps } from "@/components/lieu-tournoi-champs";
 import { PlayerSearchPicker, type SearchableJoueur } from "@/components/player-search-picker";
 import {
@@ -76,6 +76,7 @@ export function TournamentWizard({
   const [lienToken, setLienToken] = useState<string | null>(null);
   const [lieu, setLieu] = useState<LieuTournoiChoisi | null>(null);
   const [infosTentees, setInfosTentees] = useState(false);
+  const rechercheJoueursId = useId();
 
   const joueursCompatibles = joueurs.filter(
     (j) =>
@@ -364,7 +365,7 @@ export function TournamentWizard({
         {currentStep === "invitations" && (
           <div className="stack-col">
             <div>
-              <div className="list-heading">Joueurs OpenRanking</div>
+              <label className="list-heading" htmlFor={rechercheJoueursId}>Joueurs OpenRanking</label>
               {mixite !== "mixte" && (
                 <p className="text-note">
                   Seuls les joueurs {mixite === "masculin" ? "masculins" : "féminins"} sont proposés (tournoi{" "}
@@ -378,6 +379,7 @@ export function TournamentWizard({
                   joueurs={joueursCompatibles}
                   selected={selectedPlayers}
                   onChange={setSelectedPlayers}
+                  inputId={rechercheJoueursId}
                 />
               )}
             </div>

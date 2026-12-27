@@ -19,7 +19,7 @@ jobs:
 
       - run: node scripts/check-node-security.mjs
 
-      - run: npm ci
+      - run: npm ci --ignore-scripts
 
       # Stack éphémère : aucun secret ni projet Supabase hébergé en CI.
       - name: Démarrer Supabase local

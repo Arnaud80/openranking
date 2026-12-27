@@ -9,8 +9,8 @@ catégorie séparée) pour joueurs amateurs de tennis, avec défis directs et to
 - **Base de données & Auth** : Supabase (PostgreSQL + Auth OAuth Google/Facebook/X et email/mot de passe + Row Level Security)
 - **Hébergement** : Vercel (offre gratuite, adaptée à Next.js) — bascule possible vers GCP Cloud Run
   si les quotas gratuits sont dépassés
-- **CI** : GitHub Actions (lint/test/build sur chaque PR) — le déploiement est géré séparément par
-  l'intégration Git native de Vercel
+- **CI** : GitHub Actions (lint/test/build et contrôle preprod sur chaque PR, avec
+  `npm ci --ignore-scripts`) — le déploiement est géré séparément par l'intégration Git native de Vercel
 - **Tests** : Vitest
 
 Le détail de l'architecture interne (clients Supabase, moteur ELO, cycle de vie

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { getPlayerProfile, type PlayerProfile } from "@/lib/player-profile";
+import { createPlayerProfileCache } from "@/lib/player-profile-cache";
 import { defierJoueur } from "@/lib/challenge-actions";
 import { MESSAGE_DEFI_MAX } from "@/lib/challenge-message";
 import { formatElo, lienContact, nomAffiche } from "@/lib/format";
@@ -22,22 +23,8 @@ import { Avatar } from "@/components/avatar";
 // Cache mémoire partagé entre toutes les cartes de la page : plusieurs
 // occurrences du même joueur (classement + "Mes derniers matchs" par
 // exemple) ne redéclenchent pas un appel serveur à chaque survol.
-const profileCache = new Map<string, PlayerProfile | null>();
-const inFlight = new Map<string, Promise<PlayerProfile | null>>();
-
-function fetchCached(userId: string): Promise<PlayerProfile | null> {
-  if (profileCache.has(userId)) return Promise.resolve(profileCache.get(userId)!);
-  let promise = inFlight.get(userId);
-  if (!promise) {
-    promise = getPlayerProfile(userId).then((p) => {
-      profileCache.set(userId, p);
-      inFlight.delete(userId);
-      return p;
-    });
-    inFlight.set(userId, promise);
-  }
-  return promise;
-}
+const { fetchCached, invalidate: invalidateProfile } =
+  createPlayerProfileCache<PlayerProfile>(getPlayerProfile);
 
 type ContactRow = { type: "email" | "telephone" | "whatsapp" | "facebook"; icone: string; libelle: string; valeur: string };
 
@@ -191,7 +178,7 @@ export function PlayerHoverCard({ userId, children }: { userId: string; children
       // autre occurrence du même joueur sur la page (classement + derniers
       // matchs, par exemple) rouvrirait avec un bouton actif alors que le
       // défi vient de partir.
-      profileCache.delete(userId);
+      invalidateProfile(userId);
       // La Server Action a invalidé le cache de "/" et "/challenges" ; ce
       // refresh re-rend la page actuellement affichée, pour que l'encart
       // "Mes défis" (compteur + liste des défis envoyés) reflète le nouveau
@@ -208,7 +195,14 @@ export function PlayerHoverCard({ userId, children }: { userId: string; children
     const next = mesurerPosition();
     if (next) setCoords(next);
     setOpen(true);
-    if (data === undefined) fetchCached(userId).then(setData);
+    if (data === undefined) {
+      void fetchCached(userId).then(setData, () => {
+        // L'erreur n'est pas mise en cache : fermer la carte permet à la
+        // prochaine ouverture de relancer la lecture au lieu de réutiliser
+        // une promesse rejetée.
+        setOpen(false);
+      });
+    }
   }
 
   function surClicNom(e: ReactMouseEvent<HTMLAnchorElement>) {
