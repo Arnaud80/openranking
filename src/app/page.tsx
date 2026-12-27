@@ -137,7 +137,7 @@ async function chargerAccueilPersonnel(userId: string) {
   const [moi, profil, envoyes, propsMatch, recus, matchs, enValidation] = await Promise.all([
     supabase
       .from("users")
-      .select("prenom, nom, sexe, ancre_geo, classement_federal")
+      .select("prenom, nom, sexe, ancre_geo, classement_federal, optin_whatsapp_communaute")
       .eq("id", userId)
       .maybeSingle(),
     supabase
@@ -236,6 +236,7 @@ async function chargerAccueilPersonnel(userId: string) {
     prenom: moi.data?.prenom?.trim() || null,
     profilIncomplet: raisonProfilIncomplet(moi.data) !== null,
     monClassementFederal: moi.data?.classement_federal ?? null,
+    optinWhatsAppCommunaute: moi.data?.optin_whatsapp_communaute ?? false,
     monProfil: p
       ? {
           profileId: p.id,
@@ -470,6 +471,7 @@ export default async function HomePage(props: {
   const propositionsMatch = perso?.propositionsMatch ?? [];
   const profils = perso?.profils ?? new Map();
   const monClassementFederal = perso?.monClassementFederal ?? null;
+  const optinWhatsAppCommunaute = perso?.optinWhatsAppCommunaute ?? false;
   const { data: tournois } = tournoisRes;
 
   const monDelta = deltaDepuisHistorique(monPoints);
@@ -517,6 +519,28 @@ export default async function HomePage(props: {
             {MESSAGE_PROFIL_INCOMPLET}{" "}
             <Link href="/profile">Compléter mon profil</Link>
           </p>
+        </div>
+      )}
+
+      {/* Communauté WhatsApp (issue #285) — bandeau compact en haut de page,
+          sur le même modèle que le bandeau de notifications. Affiché seulement
+          si le lien est configuré et si le visiteur n'a pas déjà rejoint la
+          communauté (opt-in). Lien externe : nouvel onglet. */}
+      {lienCommunaute && (!user || !optinWhatsAppCommunaute) && (
+        <div className="install-banner install-banner--communaute" role="region" aria-label="Communauté WhatsApp" style={{ marginBottom: 20 }}>
+          <p>
+            Échangez avec les autres joueurs et suivez la vie du classement sur notre communauté WhatsApp.
+          </p>
+          <div className="install-actions">
+            <a
+              href={lienCommunaute}
+              target="_blank"
+              rel="noreferrer"
+              className="pill pill--primary pill--sm"
+            >
+              Rejoindre sur WhatsApp
+            </a>
+          </div>
         </div>
       )}
 
@@ -1073,28 +1097,6 @@ export default async function HomePage(props: {
               <Link href="/aide#classement-mixte" className="transparent-card-cta">En savoir plus sur la mixité</Link>.
             </p>
           </section>
-
-          {/* Communauté WhatsApp (issue #285) — affichée seulement si le lien
-              est configuré dans admin_settings. Lien externe : nouvel onglet. */}
-          {lienCommunaute && (
-            <section className="card card--soft">
-              <h2 className="section-title section-title--sm">Rejoindre la communauté</h2>
-              <p>
-                Échangez avec les autres joueurs, trouvez des partenaires et suivez la vie du
-                classement sur notre communauté WhatsApp.
-              </p>
-              <p>
-                <a
-                  href={lienCommunaute}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="pill pill--primary"
-                >
-                  Rejoindre sur WhatsApp
-                </a>
-              </p>
-            </section>
-          )}
         </div>
       </div>
     </div>
