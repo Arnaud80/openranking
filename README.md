@@ -202,9 +202,9 @@ fichiers `.env`. **Une seule app Facebook sert les deux projets Supabase.**
 **developers.facebook.com** :
 1. "My Apps" → "Create App" → renseigner les infos de base.
 2. "Add Products to Your App" → **Facebook Login** → Setup → Settings (pas le Quickstart).
-3. "Valid OAuth Redirect URIs" : ajouter les callbacks des deux projets —
-   `https://PROD_PROJECT_REF.supabase.co/auth/v1/callback` (prod) et
-   `https://PREPROD_PROJECT_REF.supabase.co/auth/v1/callback` (préprod/dev).
+3. "Valid OAuth Redirect URIs" : ajouter les callbacks de tes projets —
+   `https://<ton-project-ref>.supabase.co/auth/v1/callback` (remplace `<ton-project-ref>` par le ref
+   de chaque projet Supabase, visible dans le dashboard > Project Settings > API).
 4. "Use Cases" → "Authentication and Account Creation" → vérifier que `public_profile` et `email`
    sont "Ready for testing" (`email` est indispensable, sinon Supabase ne reçoit pas d'adresse et
    l'auth échoue).
@@ -229,8 +229,8 @@ Twitter (OAuth 1.0a). Le client envoie `provider: "x"`.
 1. Créer un projet et une app.
 2. User authentication settings → activer **Request email from users** (sans email, Supabase
    refuse la connexion), type **Web App**.
-3. Callback URL : `https://PROD_PROJECT_REF.supabase.co/auth/v1/callback` (prod) et
-   `https://PREPROD_PROJECT_REF.supabase.co/auth/v1/callback` (préprod/dev).
+3. Callback URL : `https://<ton-project-ref>.supabase.co/auth/v1/callback` (remplace `<ton-project-ref>`
+   par le ref de chaque projet Supabase).
 4. Website URL : `https://openranking.fr`. Privacy policy et terms :
    `https://openranking.fr/mentions-legales`.
 5. Keys and tokens → copier le **Client ID** OAuth 2.0 et régénérer le **Client Secret**.
@@ -291,7 +291,7 @@ En exécution réelle uniquement (jamais en dry-run), un rapport récapitulatif 
 succès avec le détail des compteurs ou échec avec le message d'erreur) est envoyé à
 `contact@openranking.fr` une fois les traitements terminés, qu’ils aient réussi ou non. Le rapport détaille les relances de premier match, fins de campagne, rappels mensuels, envois par canal, suspensions, canaux ignorés et échecs. Il indique aussi les nouveaux comptes créés la veille, confirmés ou non, de minuit à minuit en Europe/Paris ; une erreur de comptage reste signalée comme indisponible.
 
-`staging.openranking.fr` et les URLs Vercel Preview sont protégées par le Deployment Protection
+Les URLs Vercel Preview sont protégées par le Deployment Protection
 (SSO) — un appel direct (curl, script) sans session Vercel se heurte à l'écran de connexion avant
 même d'atteindre l'app. Pour tester manuellement malgré ça, générer un secret "Protection Bypass for
 Automation" (Project Settings > Deployment Protection sur Vercel) et le passer en en-tête
@@ -301,7 +301,7 @@ Automation" (Project Settings > Deployment Protection sur Vercel) et le passer e
 curl -s \
   -H "x-vercel-protection-bypass: <VERCEL_AUTOMATION_BYPASS_SECRET>" \
   -H "Authorization: Bearer <CRON_SECRET>" \
-  "https://staging.openranking.fr/api/cron?dryRun=1"
+  "https://<ton-url-preview>/api/cron?dryRun=1"
 ```
 
 Même chose sur la production (`www.openranking.fr` — pas `openranking.fr`, qui redirige vers `www`
@@ -384,8 +384,8 @@ environnement Production (les anciennes valeurs Preview ne sont plus utilisées)
 - `VERCEL_AUTOMATION_BYPASS_SECRET` — généré par Vercel (Project Settings > Deployment Protection >
   Protection Bypass for Automation), pas par l'app : le code ne le lit jamais, seule la couche
   Deployment Protection de Vercel le vérifie. Sert uniquement à contourner le mur SSO en curl/script
-  sur `staging.openranking.fr` (cf. section "Batchs planifiés" ci-dessus) — sans lui, un appel externe
-  à cette URL est bloqué avant d'atteindre l'app, protection ou pas côté `/api/cron`.
+  sur les URLs Vercel Preview (cf. section "Batchs planifiés" ci-dessus) — sans lui, un appel externe
+  à ces URLs est bloqué avant d'atteindre l'app, protection ou pas côté `/api/cron`.
 
 Les migrations DB automatisées en CI/CD (`SUPABASE_DB_URL`) ne sont pas encore en place : le schéma
 reste appliqué manuellement en production (cf. section Base de données ci-dessus).
