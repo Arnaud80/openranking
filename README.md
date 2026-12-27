@@ -13,6 +13,10 @@ catégorie séparée) pour joueurs amateurs de tennis, avec défis directs et to
   l'intégration Git native de Vercel
 - **Tests** : Vitest
 
+Le détail de l'architecture interne (clients Supabase, moteur ELO, cycle de vie
+d'un score, tournois, batchs, modèle de données) est documenté dans
+[docs/architecture.md](docs/architecture.md).
+
 ## Installation locale
 
 Prérequis : Node.js 26 (comme la CI) et Docker en fonctionnement.
@@ -93,62 +97,24 @@ Vite est épinglé en `8.3.7` via un override npm, car `vitest` peut sinon réso
 version vulnérable de son serveur de développement (GHSA-p4f5-76q4-ffq7). Réexaminer
 cet override lors de la prochaine mise à jour de Vitest ou de Vite.
 
-La sécurité est **par défaut**, pas une étape finale. Modèle et règles à respecter pour tout
-nouveau développement (cf. `supabase/migrations/019_security_hardening.sql`, audit du 2026-08-30) :
+La sécurité est **par défaut**, pas une étape finale : autorisation systématique côté
+serveur, RPC `security definer` aux privilèges explicites, colonnes sensibles protégées
+par triggers et privilèges de colonnes, redirections validées, données des emails
+échappées. Le modèle complet et les règles à respecter pour tout nouveau développement
+sont dans [CONTRIBUTING.md](CONTRIBUTING.md) et
+[docs/architecture.md](docs/architecture.md) ; le détail des politiques est dans
+`supabase/schema.sql` et `supabase/migrations/`. Depuis la 1.13.2, la clôture des
+matchs et le calcul ELO passent par une RPC service-role transactionnelle
+(`close_match_with_elo`) et les écritures sensibles revérifient acteur et autorisation
+dans PostgreSQL.
 
-- **Toute autorisation est vérifiée côté serveur.** La RLS Postgres est le dernier rempart, jamais
-  le seul : chaque Server Action vérifie `getUser()` et que l'utilisateur agissant est bien
-  propriétaire/participant de la ressource (ne jamais faire confiance à un `id` fourni par le
-  client). Les fonctions `src/lib` qui écrivent prennent l'`userId` de l'appelant et le revérifient.
-- **Fonctions `security definer` : toujours `revoke execute ... from anon, public` puis
-  accorder uniquement les rôles nécessaires.** Supabase accorde `EXECUTE` à `anon` **explicitement**
-  (pas seulement via `PUBLIC`), donc révoquer de `public` seul ne suffit pas — c'était la faille
-  critique corrigée par la migration 019. Les écritures navigateur passent par des RPC contrôlées ;
-  la clôture ELO et les trophées sont réservées au service-role. Le batch est distingué de l'anonyme par
-  `public.est_appel_service_role()` (claim JWT `role='service_role'`), **jamais** par le hasard d'un
-  `auth.uid()` NULL.
-- **Colonnes sensibles protégées par trigger et par privilèges, pas seulement par policy** : ELO/matchs joués
-  (`sport_profiles`, avec `sport` et `user_id` immuables), statut validé/vainqueur (`matches`),
-  suppression/blocage (`users`), tirage (`tournament_participants`) ne sont modifiables que par le
-  circuit serveur dédié. `tournaments.lien_invitation` et `matches.message_score` ne sont pas dans
-  les privilèges SELECT navigateur : leurs lectures autorisées passent par des RPC dédiées.
-- **Redirections** : toute destination `?next=` passe par `cheminInterneSur()`
-  (`src/lib/safe-redirect.ts`) — jamais de redirection vers une URL brute (open redirect).
-- **Emails** : toute donnée utilisateur interpolée dans le HTML d'un email passe par
-  `echapperHtml()` (`src/lib/email.ts`).
-- **Après toute évolution de schéma/RLS/RPC**, relancer le linter de sécurité Supabase
-  (`get_advisors type=security` via le MCP, ou l'onglet Advisors du dashboard) : aucune fonction
-  d'écriture ne doit apparaître comme exécutable par `anon`.
-- **Protection contre les mots de passe compromis** (HaveIBeenPwned) : à activer dans le dashboard
-  Supabase (Authentication > Policies > Leaked password protection) — signalé par l'advisor.
+Pensez aussi à activer la protection contre les mots de passe compromis
+(HaveIBeenPwned) dans le dashboard Supabase (Authentication > Policies > Leaked
+password protection).
 
-### Durcissement 1.13.2
-
-La migration `supabase/migrations/20261226220000_securite_production_1_13_2.sql`, reproduite à la fin
-de `supabase/schema.sql`, consolide ce modèle :
-
-- **Clôture atomique** : `close_match_with_elo`, exécutable uniquement par le service-role, revérifie
-  acteur, participants, score, délai et anciennes cotes sous verrous ; les deux profils, les deux
-  historiques et le statut terminal sont écrits dans une transaction. Les statuts terminaux sont
-  immuables et un proposant ne peut pas valider son propre score. Les courses ELO sont reprises avec
-  de nouvelles lectures, au maximum trois tentatives.
-- **Identité Auth** : `auth.users.email` est la source de vérité, synchronisée vers `public.users.email`
-  par trigger ; cette copie n'est plus modifiable directement et les claims d'invitation comparent
-  l'email Auth. Un changement de mot de passe exige le mot de passe actuel, ou une connexion OAuth de
-  moins de 24 h pour l'ajout d'un premier mot de passe.
-- **Écritures transactionnelles** : défis, inscriptions, invitations et propositions de match revérifient
-  acteur, plafond, capacité, mixité et binding invitation→ressource dans PostgreSQL. Les privilèges
-  tables larges ont été retirés ; seules quelques colonnes nécessaires restent accessibles, avec triggers.
-- **Secrets et données personnelles** : jeton des tournois privés, messages de score et lien WhatsApp
-  ne sont plus lisibles par une requête Data API large. Les endpoints push sont normalisés et limités à
-  leurs fournisseurs, avec dix appareils maximum par joueur.
-- **Contact** : quotas distincts de 5/h/IP et 5/h/compte. L'IP vient de `x-vercel-forwarded-for` validé ;
-  en production, son absence échoue fermé. La Map reste best-effort par instance serverless, en plus du
-  honeypot, du délai minimal et de la validation serveur.
-
-`supabase/tests/securite_production_1_13_2.sql` couvre ces autorisations, les rollbacks, les faux jetons,
-les colonnes secrètes et les courses. Les tests historiques `club-filtres.sql`, `lieu_club_ville.sql` et
-`player-reminders.sql` restent à exécuter après toute évolution du snapshot.
+Après toute évolution du snapshot, exécuter les tests SQL de `supabase/tests/`
+(notamment `securite_production_1_13_2.sql`, `club-filtres.sql`, `lieu_club_ville.sql`
+et `player-reminders.sql`).
 
 ## Emails d'authentification (SMTP)
 
@@ -217,7 +183,7 @@ fichiers `.env`. **Une seule app Facebook sert les deux projets Supabase.**
 Authentication > Providers > Facebook, activer, coller le même App ID / App Secret.
 
 Côté code, `src/components/auth-oauth.tsx` décide quels boutons sont affichés. Facebook reste
-masqué en production tant que `facebookArriveBientot` est vrai (cf. AGENTS.md).
+masqué en production tant que `facebookArriveBientot` est vrai (cf. `src/app/login/page.tsx`).
 
 ## Connexion X (OAuth 2.0)
 
@@ -266,57 +232,20 @@ fonctionne qu'une fois l'icône ouverte depuis l'écran d'accueil.
 
 ## Batchs planifiés (Vercel Cron)
 
-`vercel.json` épingle les fonctions à Dublin (`dub1`, à côté de la base en Irlande ; le plan gratuit n'en autorise qu'une) et déclare un Cron Job Vercel quotidien (`0 3 * * *`) qui appelle `GET /api/cron`
-(`src/app/api/cron/route.ts`), lequel exécute `runAllBatches()` (`src/lib/batch.ts`) : refus
-automatique des défis expirés (72h sans réponse), relance puis validation automatique des scores en
-attente de réaction, génération automatique du tirage des tournois dont la date limite d'inscription
-est dépassée, expiration des invitations de tournoi non traitées, rappel quotidien aux joueurs
-ayant un match de tournoi à jouer, clôture des poules dont tous les matchs sont terminés (filet
-de sécurité de la clôture en temps réel effectuée à la validation du dernier score), email aux
-campagnes de premier match et rappels mensuels des joueurs classés, et suppression des
-tournois sans match joué 3 mois après leur date de fin — cf. AGENTS.md,
-section "Scheduled batches", pour le détail de chaque fonction. Protégé par la variable d'env `CRON_SECRET` (voir `.env.example` et section
-"Secrets à configurer" ci-dessous) : Vercel Cron l'envoie automatiquement en
-`Authorization: Bearer <CRON_SECRET>`, et la route la vérifie elle-même. Sans cette variable, la
-route reste appelable par n'importe qui — à définir avant de compter dessus en production.
+`vercel.json` déclare un Cron Job Vercel quotidien (`0 3 * * *`) qui appelle
+`GET /api/cron` (`src/app/api/cron/route.ts`), lequel exécute `runAllBatches()`
+(`src/lib/batch.ts`) : expiration des défis sans réponse, relance puis validation
+automatique des scores, génération des tirages de tournois, rappels aux joueurs,
+clôture des poules, campagnes de relance, suppression des tournois vides… La liste
+détaillée et les règles de conception (isolation par ligne, mode `dryRun`) sont dans
+[docs/architecture.md](docs/architecture.md).
 
-Pour tester un déclenchement manuel (préprod ou prod) sans toucher aux vraies données ni spammer de
-vrais utilisateurs, ajouter `?dryRun=1` à l'URL (`GET /api/cron?dryRun=1`) : les six batches
-tournent normalement (lectures, décisions) mais aucune écriture ni aucun email réel n'a lieu, tout
-est loggé à la place (`[batch:dry-run]` / `[email:dry-run]`, visibles dans les logs Vercel). Vercel
-Cron lui-même n'utilise jamais ce paramètre, l'exécution planifiée quotidienne reste donc toujours
-réelle.
-
-En exécution réelle uniquement (jamais en dry-run), un rapport récapitulatif (une ligne par batch,
-succès avec le détail des compteurs ou échec avec le message d'erreur) est envoyé à
-`contact@openranking.fr` une fois les traitements terminés, qu’ils aient réussi ou non. Le rapport détaille les relances de premier match, fins de campagne, rappels mensuels, envois par canal, suspensions, canaux ignorés et échecs. Il indique aussi les nouveaux comptes créés la veille, confirmés ou non, de minuit à minuit en Europe/Paris ; une erreur de comptage reste signalée comme indisponible.
-
-Les URLs Vercel Preview sont protégées par le Deployment Protection
-(SSO) — un appel direct (curl, script) sans session Vercel se heurte à l'écran de connexion avant
-même d'atteindre l'app. Pour tester manuellement malgré ça, générer un secret "Protection Bypass for
-Automation" (Project Settings > Deployment Protection sur Vercel) et le passer en en-tête
-`x-vercel-protection-bypass`, en plus du `CRON_SECRET` :
-
-```bash
-curl -s \
-  -H "x-vercel-protection-bypass: <VERCEL_AUTOMATION_BYPASS_SECRET>" \
-  -H "Authorization: Bearer <CRON_SECRET>" \
-  "https://<ton-url-preview>/api/cron?dryRun=1"
-```
-
-Même chose sur la production (`www.openranking.fr` — pas `openranking.fr`, qui redirige vers `www`
-en 308 et fait perdre les en-têtes de la requête ; pas de Deployment Protection sur `www` non plus
-mais le secret ne gêne pas), en gardant `dryRun=1` tant qu'on veut rester sans effet réel :
-
-```bash
-curl -s \
-  -H "x-vercel-protection-bypass: <VERCEL_AUTOMATION_BYPASS_SECRET>" \
-  -H "Authorization: Bearer <CRON_SECRET>" \
-  "https://www.openranking.fr/api/cron?dryRun=1"
-```
-
-Retirer `?dryRun=1` (ou le passer à `dryRun=0`/l'omettre) déclenche une exécution réelle — à ne faire
-qu'une fois le comportement vérifié en dry-run.
+La route est protégée par `CRON_SECRET` (voir « Secrets à configurer » ci-dessous) :
+**elle échoue fermé (503) en production si la variable manque** ; en dev local sans
+la variable, elle reste appelable pour les tests. Pour un déclenchement sans mutation
+ni email réel, ajouter `?dryRun=1` à l'URL : les écritures et les emails sont simulés
+et loggés (`[batch:dry-run]` / `[email:dry-run]`). Un rapport récapitulatif est envoyé
+à l'adresse de contact après chaque exécution réelle.
 
 ## Stratégie de branches et environnements
 
@@ -347,6 +276,8 @@ le changement, à partir de la version déjà sur `develop`.
 - **Majeure** — un parcours disparaît ou ne se fait plus comme avant, ou une donnée déjà stockée ne se lit plus de la même façon. Seulement avec un accord explicite. Exemple : 1.4.0 → 2.0.0.
 
 Une livraison qui mélange un correctif et une fonction prend le cran le plus haut. V2 et V3 du cahier des charges sont des générations de produit : les livrer ne veut pas dire passer en 2.0.0. Les deux champs `version` de `package-lock.json` suivent `package.json` (`npm --no-git-tag-version version patch|minor|major`).
+
+L'historique détaillé des versions est dans [CHANGELOG.md](CHANGELOG.md).
 
 ## Secrets à configurer
 
@@ -404,7 +335,7 @@ Les fondations SEO sont générées par Next à partir de `src/lib/seo.ts` (cons
   `next/og`, sans fichier binaire à maintenir.
 - `src/app/manifest.ts`, `src/app/favicon.ico`, `src/app/icon.svg`, `src/app/apple-icon.png`.
 - Metadata : le layout racine porte le gabarit de titre, la description, Open Graph et Twitter ;
-  **chaque page déclare son propre `canonique("/son-chemin")`** (cf. AGENTS.md).
+  **chaque page déclare son propre `canonique("/son-chemin")`** (helper dans `src/lib/seo.ts`).
 - `src/components/json-ld.tsx` — données structurées schema.org : `WebSite`/`SportsOrganization`
   (layout), `FAQPage` (`/aide`), `ItemList` (accueil), `ProfilePage` (fiches joueur),
   `SportsEvent` (tournois ouverts).
@@ -479,7 +410,7 @@ donc distinctes.
 - Carrousel manuel des 5 derniers matchs validés du site maximum sur l’accueil : grille de compteurs à 3 colonnes, carrousel seul sur la dernière ligne sur les 3 colonnes, date du match, titre visible retiré, suivant à gauche avec `←` et précédent à droite avec `→` au niveau du score uniquement lorsqu’ils existent, et respect de `prefers-reduced-motion`.
 - Relances avant le premier match à J+7/30/51/65/72/79, puis arrêt définitif et message d’accueil à trois mois. Chaque défi envoyé ou reçu repousse le calendrier avant sa fin. Un premier score en attente suspend et décale les échéances. Au lancement, les inscrits sans match repartent sur un calendrier complet. Après un premier match, rappel mensuel dès 30 jours sans jouer, suspendu lorsqu’un score attend sa validation.
 - Préférences globales Email / Notifications navigateur dans le profil : tous les envois applicatifs les respectent, y compris le dernier rappel et les invitations à une adresse rattachée à un compte. Les emails d’accès au compte restent envoyés. Les autorisations propres à chaque appareil restent nécessaires.
-- Communauté WhatsApp facultative, sur consentement (issue #285) : case « Communauté WhatsApp » dans la carte Notifications de `/profile` et à l'inscription par email ; le lien d'invitation (réglage `admin_settings.lien_communaute_whatsapp`) est envoyé par email à l'activation et reste affiché sur le profil tant que l'option est cochée. Aucun ajout automatique à un groupe, aucune API Meta.
+- Communauté WhatsApp facultative, sur consentement (issue #285) : case « Communauté WhatsApp » dans la carte Notifications de `/profile` et à l'inscription par email ; le lien d'invitation (réglage `admin_settings.lien_communaute_whatsapp`) est envoyé par email à l'activation et reste affiché sur le profil tant que l'option est cochée. Un bandeau compact « Rejoindre la communauté » est également affiché en haut de la page d'accueil pour les visiteurs non inscrits ou les joueurs n'ayant pas activé l'opt-in. Aucun ajout automatique à un groupe, aucune API Meta.
 - Un tournoi public ou privé sans match joué est supprimé trois mois après sa date de fin ; ce délai reste réglable indépendamment des campagnes de relance.
 - Défis directs (limite de 3 défis en attente + 3 matchs en cours en parallèle, annulation par le
   challenger, pas de double invitation à la même personne, délai de réponse 72h), lançables depuis

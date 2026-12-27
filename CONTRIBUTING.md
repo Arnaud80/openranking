@@ -146,7 +146,9 @@ npm run build    # passe
 ## Documentation
 
 - **README.md** — vue d'ensemble du projet
+- **docs/architecture.md** — architecture technique (clients Supabase, moteur ELO, cycle de vie d'un score, tournois, batchs, modèle de données)
 - **docs/design-system.md** — système de design (couleurs, composants, classes CSS)
+- **CHANGELOG.md** — historique des versions
 - **/aide** (dans l'app) — documentation utilisateur
 
 ## Questions ?
