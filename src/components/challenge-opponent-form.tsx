@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import Link from "next/link";
 import { PlayerSearchPicker, type SearchableJoueur } from "@/components/player-search-picker";
 import { RankingTable } from "@/components/ranking-table";
@@ -74,6 +74,7 @@ export function ChallengeOpponentForm({
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
   const [blocage, setBlocage] = useState<string | null>(null);
+  const rechercheAdversaireId = useId();
   const raisons = new Map(indisponibles.map((ligne) => [ligne.userId, ligne.raison]));
   const parId = new Map<string, SearchableJoueur>();
   for (const joueur of joueurs) parId.set(joueur.userId, joueur);
@@ -168,11 +169,11 @@ export function ChallengeOpponentForm({
         )}
         {blocage && <p className="text-note">{blocage}</p>}
         {afficherTable && lignes.length > 0 && !blocage && (
-          <p className="text-note">Un clic sur une ligne choisit l&apos;adversaire. Le lien du nom ouvre sa fiche.</p>
+          <p className="text-note">Un clic sur une ligne, ou Tab puis Entrée, choisit l&apos;adversaire. Le lien du nom ouvre sa fiche.</p>
         )}
       </div>
-      <label className="field">
-        <span>Ou chercher par nom</span>
+      <div className="field">
+        <label htmlFor={rechercheAdversaireId}>Ou chercher par nom</label>
         {tous.length === 0 ? (
           <p className="text-note">Aucun joueur Openranking disponible pour un défi pour le moment.</p>
         ) : (
@@ -183,10 +184,11 @@ export function ChallengeOpponentForm({
               setBlocage(null);
               setSelected(ids);
             }}
+            inputId={rechercheAdversaireId}
             single
           />
         )}
-      </label>
+      </div>
 
       <div className="list-heading">Ou inviter quelqu&apos;un qui n&apos;est pas encore inscrit</div>
       <label className="field">

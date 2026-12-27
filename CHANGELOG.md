@@ -9,6 +9,20 @@ publice) reste disponible dans l'historique Git.
 
 ## [Unreleased]
 
+## [1.14.4] - 2026-12-27
+
+### Corrigé
+
+- Carte joueur : une erreur réseau n'empoisonne plus le cache et le survol
+  suivant peut réussir.
+- Sélection d'un adversaire utilisable au clavier, avec des labels de recherche
+  explicitement associés aux champs et le lien du nom préservé.
+
+### Sécurité
+
+- Installation CI sans scripts de cycle de vie npm, permission `actions: write`
+  limitée au job de notification et PATH système fixe pour le script Docker local.
+
 ## [1.14.2] - 2026-12-27
 
 ### Modifié

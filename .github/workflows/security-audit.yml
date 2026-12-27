@@ -8,8 +8,9 @@ on:
 
 permissions:
   contents: read
-  actions: write
 
+# Pas de cache npm dans l'audit quotidien : seul notify conserve actions:write
+# pour la sauvegarde de son empreinte anti-doublon.
 jobs:
   node-runtime:
     runs-on: ubuntu-latest
@@ -21,7 +22,7 @@ jobs:
         with:
           node-version-file: package.json
           check-latest: true
-          cache: npm
+          package-manager-cache: false
 
       - name: Contrôle Node.js
         run: |
@@ -53,9 +54,9 @@ jobs:
         with:
           node-version-file: package.json
           check-latest: true
-          cache: npm
+          package-manager-cache: false
 
-      - run: npm ci
+      - run: npm ci --ignore-scripts
 
       - name: Rapports npm audit
         run: |
@@ -81,6 +82,10 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      # Requis uniquement pour actions/cache/save de l'empreinte anti-doublon.
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -88,7 +93,7 @@ jobs:
         with:
           node-version-file: package.json
           check-latest: true
-          cache: npm
+          package-manager-cache: false
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

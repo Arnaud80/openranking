@@ -1,0 +1,61 @@
+# Tri Sonar — lot 1 « risques réels »
+
+Date : 27 décembre 2026. Base analysée : commit `96d4c7d`.
+
+Ce document conserve les décisions de revue pour éviter qu'une alerte soit
+« corrigée » plus tard sans comprendre le comportement volontairement conservé.
+Il ne remplace pas la clôture argumentée des alertes dans SonarCloud.
+
+## Corrections livrées dans ce lot
+
+- `typescript:S9383` sur `player-hover-card` : la promesse rejetée est traitée et
+  retirée du cache de requêtes en cours. Un test unitaire couvre le nouvel essai
+  après erreur, et un test navigateur couvre l'échec puis le second survol.
+- `typescript:S1082` / `typescript:S6848` sur les sélections de joueurs : les
+  suggestions et la sélection d'une ligne utilisent de vrais boutons. Le lien du
+  nom reste indépendant et le clic souris sur la ligne est préservé. Preuves :
+  [audit UI avant/après](ui-audit-lot1/README.md).
+- `githubactions:S6505` : les workflows utilisent `npm ci --ignore-scripts`.
+  L'installation, le lint, les tests, le build et le contrôle preprod passent
+  avec cette option.
+- `githubactions:S8233` : `actions: write` n'est plus accordé à tout le workflow
+  d'audit ; il reste uniquement sur `notify` pour `actions/cache/save`.
+- `javascript:S4036` : le script de démonstration local résout Docker dans un
+  PATH système fixe au lieu d'hériter d'un PATH modifiable.
+- `typescript:S9011` : les boutons du signalement de club portent un `type`
+  explicite, sans changement de comportement.
+
+## Alertes volontairement laissées sans modification du code
+
+- `javascript:S2189` dans `scripts/ui-audit-smoke.mjs` : `paused` est modifié par
+  le callback WebSocket `socket.onmessage`, pas dans le corps de la boucle bornée
+  qui attend cet événement. Piste de faux positif à documenter dans SonarCloud ;
+  ne pas supprimer l'attente.
+- `javascript:S2681` dans `ui-audit-smoke.mjs` et `club-moderation.mjs` : les
+  instructions signalées sont un throw anticipé, une assertion après une boucle
+  et un return volontaire. Des accolades peuvent clarifier une future réécriture,
+  mais il n'y a pas de défaut d'exécution démontré.
+- `javascript:S2871` dans `check-updates.mjs` et `importer-communes-geo.mjs` :
+  les tris portent sur des chaînes. Le tri lexicographique est souhaité pour les
+  rapports et conserve les zéros initiaux des codes postaux. Ne pas ajouter un
+  comparateur numérique ni un `localeCompare` dépendant de la locale.
+- `typescript:S6852` / `typescript:S1082` dans `recherche-lieu.tsx` : le clavier
+  est porté par la combobox avec `aria-activedescendant` et `onKeyDown`. Ajouter
+  `tabIndex` aux options casserait ce pattern.
+- Les `onClick={e => e.stopPropagation()}` des cartes modales ne rendent pas la
+  carte interactive : ce sont des protections de propagation, pas des commandes.
+  Ne pas les transformer en boutons.
+
+## Points qui demandent une revue séparée
+
+- Les règles sémantiques `typescript:S6819` et les contrastes `css:S7924` ne sont
+  ni corrigés ni déclarés globalement faux positifs dans ce lot. Toute évolution
+  devra être comparée au rendu réel et suivre le processus d'audit UI.
+- Les deux promesses `run(...)` des champs autosave restent à expliciter avec
+  `void` dans le lot dette TypeScript ; `run` capture déjà les erreurs.
+
+## Clôture distante
+
+Ce commit ne modifie pas les statuts dans SonarCloud. Lors de la passe
+d'administration suivante, marquer les faux positifs retenus avec une justification
+et un lien vers ce document, puis relancer une analyse avant de commenter les notes.

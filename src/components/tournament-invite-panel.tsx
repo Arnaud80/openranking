@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { PlayerSearchPicker, type SearchableJoueur } from "@/components/player-search-picker";
 
 function isEmailValide(email: string): boolean {
@@ -20,6 +20,7 @@ export function TournamentInvitePanel({
   const [emails, setEmails] = useState<string[]>([]);
   const [emailInput, setEmailInput] = useState("");
   const [emailError, setEmailError] = useState<string | null>(null);
+  const rechercheJoueursId = useId();
 
   function addEmail() {
     const email = emailInput.trim();
@@ -53,11 +54,16 @@ export function TournamentInvitePanel({
       ))}
 
       <div>
-        <div className="list-heading">Joueurs OpenRanking</div>
+        <label className="list-heading" htmlFor={rechercheJoueursId}>Joueurs OpenRanking</label>
         {joueurs.length === 0 ? (
           <p className="text-note">Aucun autre joueur disponible à inviter.</p>
         ) : (
-          <PlayerSearchPicker joueurs={joueurs} selected={selectedPlayers} onChange={setSelectedPlayers} />
+          <PlayerSearchPicker
+            joueurs={joueurs}
+            selected={selectedPlayers}
+            onChange={setSelectedPlayers}
+            inputId={rechercheJoueursId}
+          />
         )}
       </div>
 

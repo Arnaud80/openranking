@@ -33,11 +33,13 @@ export function PlayerSearchPicker({
   joueurs,
   selected,
   onChange,
+  inputId,
   single = false,
 }: {
   joueurs: SearchableJoueur[];
   selected: string[];
   onChange: (selected: string[]) => void;
+  inputId: string;
   single?: boolean;
 }) {
   const [query, setQuery] = useState("");
@@ -85,6 +87,7 @@ export function PlayerSearchPicker({
   return (
     <div>
       <input
+        id={inputId}
         type="text"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
@@ -95,7 +98,12 @@ export function PlayerSearchPicker({
           {suggestions.map((j) => {
             const distance = libelleDistance(j.distanceKm);
             return (
-            <div key={j.userId} className="player-pick-row" onClick={() => ajouter(j.userId)}>
+            <button
+              key={j.userId}
+              type="button"
+              className="player-pick-row player-pick-row--suggestion"
+              onClick={() => ajouter(j.userId)}
+            >
               <Avatar url={j.avatarUrl} nom={j.nom} size={30} />
               <span className="player-pick-name">
                 {j.nom}
@@ -108,7 +116,7 @@ export function PlayerSearchPicker({
                 ELO {formatElo(j.elo)}
                 {distance ? ` · ${distance}` : ""}
               </span>
-            </div>
+            </button>
             );
           })}
         </div>
