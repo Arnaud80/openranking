@@ -13,6 +13,10 @@ catégorie séparée) pour joueurs amateurs de tennis, avec défis directs et to
   l'intégration Git native de Vercel
 - **Tests** : Vitest
 
+Le détail de l'architecture interne (clients Supabase, moteur ELO, cycle de vie
+d'un score, tournois, batchs, modèle de données) est documenté dans
+[docs/architecture.md](docs/architecture.md).
+
 ## Installation locale
 
 Prérequis : Node.js 26 (comme la CI) et Docker en fonctionnement.
@@ -347,6 +351,8 @@ le changement, à partir de la version déjà sur `develop`.
 - **Majeure** — un parcours disparaît ou ne se fait plus comme avant, ou une donnée déjà stockée ne se lit plus de la même façon. Seulement avec un accord explicite. Exemple : 1.4.0 → 2.0.0.
 
 Une livraison qui mélange un correctif et une fonction prend le cran le plus haut. V2 et V3 du cahier des charges sont des générations de produit : les livrer ne veut pas dire passer en 2.0.0. Les deux champs `version` de `package-lock.json` suivent `package.json` (`npm --no-git-tag-version version patch|minor|major`).
+
+L'historique détaillé des versions est dans [CHANGELOG.md](CHANGELOG.md).
 
 ## Secrets à configurer
 
