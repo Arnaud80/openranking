@@ -10,6 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -32,7 +34,36 @@ jobs:
 
       - run: npm test
 
+      - name: Mesurer la couverture TypeScript et JavaScript
+        run: npm run test:coverage
+
+      - name: Exécuter les tests SQL transactionnels
+        run: npm run test:sql
+
       - run: npm run build
+
+      # Une analyse attendue ne doit jamais passer silencieusement sans jeton.
+      - name: Vérifier la configuration SonarCloud
+        if: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -z "$SONAR_TOKEN" ]; then
+            echo "::error::Secret SONAR_TOKEN manquant dans GitHub Actions ; analyse SonarCloud impossible."
+            exit 1
+          fi
+
+      - name: Analyser SonarCloud et attendre le quality gate
+        if: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        timeout-minutes: 10
+
+      - name: Signaler l'analyse SonarCloud ignorée pour un fork
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        run: |
+          echo "::notice::Analyse SonarCloud ignorée pour cette PR de fork : le secret n'est pas exposé. Un mainteneur devra analyser la branche dans un contexte de confiance."
 
       - name: Arrêter Supabase local
         if: always()

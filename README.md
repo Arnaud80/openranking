@@ -9,9 +9,10 @@ catégorie séparée) pour joueurs amateurs de tennis, avec défis directs et to
 - **Base de données & Auth** : Supabase (PostgreSQL + Auth OAuth Google/Facebook/X et email/mot de passe + Row Level Security)
 - **Hébergement** : Vercel (offre gratuite, adaptée à Next.js) — bascule possible vers GCP Cloud Run
   si les quotas gratuits sont dépassés
-- **CI** : GitHub Actions (lint/test/build et contrôle preprod sur chaque PR, avec
-  `npm ci --ignore-scripts`) — le déploiement est géré séparément par l'intégration Git native de Vercel
-- **Tests** : Vitest
+- **CI** : GitHub Actions (lint, tests Vitest et SQL, couverture LCOV, build, contrôle preprod et
+  SonarCloud sur chaque PR, avec `npm ci --ignore-scripts`) — le déploiement est géré séparément
+  par l'intégration Git native de Vercel
+- **Tests** : Vitest et tests SQL transactionnels dans `supabase/tests/`
 
 Le détail de l'architecture interne (clients Supabase, moteur ELO, cycle de vie
 d'un score, tournois, batchs, modèle de données) est documenté dans
@@ -45,6 +46,10 @@ npm run preprod:stop        # arrêt, données conservées dans Docker
 npm run preprod:start       # reprise
 # Efface seulement la base LOCALE et recharge les données de démonstration :
 npm run preprod:reset -- --confirm-local-reset
+
+npm test                    # tests Vitest
+npm run test:coverage       # même suite + coverage/lcov.info pour src/ et scripts/
+npm run test:sql            # tous les supabase/tests/*.sql, chacun dans une transaction annulée
 ```
 
 Après un reset, les comptes de test doivent être recréés. Les joueurs de démonstration ne servent
@@ -112,9 +117,11 @@ Pensez aussi à activer la protection contre les mots de passe compromis
 (HaveIBeenPwned) dans le dashboard Supabase (Authentication > Policies > Leaked
 password protection).
 
-Après toute évolution du snapshot, exécuter les tests SQL de `supabase/tests/`
-(notamment `securite_production_1_13_2.sql`, `club-filtres.sql`, `lieu_club_ville.sql`
-et `player-reminders.sql`).
+Après toute évolution du snapshot, exécuter `npm run test:sql` sur la stack locale rechargée.
+Le runner utilise `supabase_admin`, refuse toute cible hébergée et tout `COMMIT`, puis enveloppe
+les fichiers sans transaction dans `begin`/`rollback`. Les clés Resend et Web Push doivent rester
+désactivées. Les quatre fichiers actuels, dont `securite_production_1_13_2.sql`, sont exécutés
+séquentiellement avec `ON_ERROR_STOP=1`.
 
 ## Emails d'authentification (SMTP)
 
@@ -256,14 +263,34 @@ et loggés (`[batch:dry-run]` / `[email:dry-run]`). Un rapport récapitulatif es
 
 Workflow recommandé pour chaque itération :
 1. Créer une branche `feature/xxx` depuis `develop`
-2. Ouvrir une Pull Request vers `develop` → déclenche `.github/workflows/ci.yml` (lint, tests, build)
+2. Ouvrir une Pull Request vers `develop` → déclenche `.github/workflows/ci.yml`
+   (lint, tests Vitest et SQL, couverture, build, contrôle preprod et SonarCloud)
 3. Merge dans `develop` → valider sur la préprod locale
 4. Une fois validé, merge `develop` → `main` → Vercel déploie automatiquement en production
 
 Le déploiement est géré par l'intégration Git native de Vercel (connecter le repo dans le dashboard
 Vercel, avec `main` comme branche de production), pas par GitHub Actions — plus simple et sans
-secret de déploiement à gérer. GitHub Actions ne sert qu'à la vérification (lint/test/build) avant
+secret de déploiement à gérer. GitHub Actions ne sert qu'à la vérification et à l'analyse avant
 merge. Les previews Git Vercel sont désactivées ; seule `main` se déploie.
+
+## Analyse SonarCloud
+
+`sonar-project.properties` définit le projet `Arnaud80_openranking`, le LCOV `coverage/lcov.info`,
+les exclusions limitées et l'attente du quality gate. La CI utilise l'action épinglée
+`SonarSource/sonarqube-scan-action` v9.0.0 après les tests et le build.
+
+Avant la première livraison de cette chaîne, le mainteneur doit :
+1. ajouter dans GitHub **Settings > Secrets and variables > Actions** un secret `SONAR_TOKEN`
+   limité à l'exécution d'analyses sur ce projet — jamais le committer ni le coller dans le chat ;
+2. désactiver **Automatic Analysis / Autoscan** dans SonarCloud, projet **Administration >
+   Analysis Method**, pour ne pas exécuter deux méthodes d'analyse concurrentes.
+
+Sur un push ou une PR du même dépôt, un jeton absent fait échouer explicitement l'étape de
+configuration. Sur une PR de fork, l'analyse est ignorée avec un message visible : aucun secret
+n'est exposé et `pull_request_target` n'est pas utilisé. Le LCOV mesure TypeScript/JavaScript ;
+les tests SQL sont exécutés réellement en CI, mais aucun pourcentage de couverture PL/SQL n'est
+déduit de leur seule exécution. Le périmètre et les exclusions sont expliqués dans
+[docs/sonar-triage.md](docs/sonar-triage.md).
 
 ## Numéros de version
 
@@ -283,7 +310,8 @@ L'historique détaillé des versions est dans [CHANGELOG.md](CHANGELOG.md).
 
 **GitHub Actions** : aucun secret Supabase nécessaire. La CI utilise les clés de sa stack locale
 éphémère et exécute un test d'intégration Auth/RLS avant lint, tests et build.
-Les anciens secrets GitHub Supabase ne sont plus utilisés par ce workflow.
+Les anciens secrets GitHub Supabase ne sont plus utilisés par ce workflow. L'analyse SonarCloud
+requiert en revanche le secret `SONAR_TOKEN` décrit dans la section « Analyse SonarCloud ».
 
 **Vercel** (Project Settings > Environment Variables, dans le dashboard Vercel), pour les
 environnement Production (les anciennes valeurs Preview ne sont plus utilisées) :
