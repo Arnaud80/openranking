@@ -9,6 +9,13 @@ publice) reste disponible dans l'historique Git.
 
 ## [Unreleased]
 
+## [1.15.1] - 2026-12-27
+
+### Corrigé
+
+- Déclaration des tests SonarCloud : répertoires dans `sonar.tests` et motifs
+  dans `sonar.test.inclusions`, sans classifier les scripts SQL hors `supabase/tests/`.
+
 ## [1.15.0] - 2026-12-27
 
 ### Ajouté

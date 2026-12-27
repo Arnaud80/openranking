@@ -83,6 +83,11 @@ et un lien vers ce document, puis relancer une analyse avant de commenter les no
 - Checkout avec tout l'historique, action `SonarSource/sonarqube-scan-action`
   épinglée en v9.0.0 et attente du quality gate. Un jeton absent sur une analyse
   attendue fait échouer la CI ; une PR de fork affiche seulement un skip visible.
+- Les wildcards étant interdits dans `sonar.tests`, les tests sont déclarés avec
+  `sonar.tests=.` et des motifs racine dans `sonar.test.inclusions`. Ces motifs
+  ciblent uniquement `src/**/*.test.ts`, `src/**/*.test.tsx`,
+  `scripts/**/*.test.mjs` et `supabase/tests/**/*.sql`, sans classifier les autres
+  scripts SQL.
 - Sont exclus les artefacts locaux/sensibles et `design/**`. Seul `schema.sql`
   est exclu du CPD parce qu'il consolide les migrations. Les migrations restent
   analysées.
@@ -92,10 +97,10 @@ et un lien vers ce document, puis relancer une analyse avant de commenter les no
   de la couverture, pas les pages applicatives. L'exécution des tests SQL ne
   produit pas un pourcentage de couverture PL/SQL.
 
-### Limite distante à lever avant livraison
+### Validation distante
 
-À la création du commit local, `SONAR_TOKEN` est absent des secrets GitHub et
-Autoscan est encore actif. Le nouveau scanner distant n'est donc **pas encore
-vérifié**. Ajouter le jeton dans GitHub Actions, désactiver Autoscan dans
-SonarCloud, puis contrôler la première analyse CI et ses mesures avant de commenter
-les nouvelles notes.
+La validation se fait sur la PR de livraison : contrôler l'authentification du
+scanner, le quality gate et les mesures effectivement publiées dans SonarCloud.
+Autoscan doit rester désactivé tant que cette chaîne CI est utilisée. Les mesures
+Vitest locales ne doivent pas être présentées comme des résultats distants avant
+cette vérification.
