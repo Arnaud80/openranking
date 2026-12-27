@@ -9,6 +9,20 @@ publice) reste disponible dans l'historique Git.
 
 ## [Unreleased]
 
+## [1.15.0] - 2026-12-27
+
+### Ajouté
+
+- Analyse SonarCloud en CI avec quality gate bloquant, couverture Vitest/LCOV de
+  tous les fichiers source applicatifs et exécution automatisée des tests SQL transactionnels.
+- Runner local `npm run test:sql` avec garde-fous de cible, de transaction et de
+  notifications, couvert par des tests unitaires.
+
+### Sécurité
+
+- L'analyse Sonar attendue échoue explicitement si `SONAR_TOKEN` est absent ;
+  les PR de forks sont signalées sans recevoir de secret.
+
 ## [1.14.4] - 2026-12-27
 
 ### Corrigé

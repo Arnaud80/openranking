@@ -18,11 +18,12 @@ versions est dans [CHANGELOG.md](../CHANGELOG.md).
   `actions.ts` séparés).
 - **Base de données et authentification** : Supabase (PostgreSQL + Auth +
   Row Level Security).
-- **Hébergement** : Vercel. La CI GitHub Actions (lint, tests, build et contrôle
-  preprod) tourne sur chaque PR avec `npm ci --ignore-scripts` ; le déploiement
-  est assuré par l'intégration Git native de Vercel.
-- **Tests** : Vitest pour les fonctions pures, tests SQL dans
-  `supabase/tests/`.
+- **Hébergement** : Vercel. La CI GitHub Actions (lint, tests, couverture LCOV,
+  build, contrôle preprod et SonarCloud) tourne sur chaque PR avec
+  `npm ci --ignore-scripts` ; le déploiement est assuré par l'intégration Git
+  native de Vercel.
+- **Tests** : Vitest pour les fonctions pures, tests SQL transactionnels dans
+  `supabase/tests/`, exécutés par `scripts/preprod-sql-tests.mjs`.
 
 Dans l'audit quotidien, le cache npm est désactivé et `actions: write` est limité
 au job `notify`, qui sauvegarde l'empreinte anti-doublon. Les décisions de tri
@@ -53,6 +54,23 @@ supabase/
 scripts/              # Scripts utilitaires (QA, imports, vérifications)
 docs/                 # Documentation (design system, architecture)
 ```
+
+### Chaîne de mesure continue
+
+- `vitest.config.ts` inclusionne tous les sources `src/` et `scripts/` dans la
+  couverture V8, pas seulement les fichiers chargés par les tests. La transformation
+  JSX automatique est propre à Vitest, car Next conserve `jsx: "preserve"`.
+- `npm run test:coverage` écrit `coverage/lcov.info` ; `sonar-project.properties`
+  le transmet à SonarCloud. Les seules exclusions de couverture sont les deux
+  fichiers de configuration racine, jamais les pages applicatives.
+- `npm run test:sql` découvre les fichiers SQL triés par points de code, préserve
+  une transaction déjà bornée avec `rollback` terminal, ajoute `begin`/`rollback`
+  si nécessaire et refuse les structures ambiguës ou tout `COMMIT`. La cible est
+  strictement locale et le rôle est `supabase_admin`. L'exécution SQL est un
+  contrôle d'intégration, pas une mesure de couverture PL/SQL.
+- La CI attend le quality gate Sonar et échoue si `SONAR_TOKEN` manque sur un
+  push ou une PR du même dépôt. Les forks sont signalés sans recevoir le secret.
+  Autoscan doit être désactivé dans SonarCloud avant le premier scan de cette CI.
 
 ## 2. Clients Supabase et authentification
 

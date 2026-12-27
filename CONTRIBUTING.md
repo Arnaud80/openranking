@@ -13,8 +13,8 @@ Openranking est distribué sous **GNU Affero General Public License v3.0 (AGPL-3
 - **Frontend/Backend** : Next.js 15 (App Router), TypeScript
 - **Base de données & Auth** : Supabase (PostgreSQL + Auth + Row Level Security)
 - **Hébergement** : Vercel
-- **CI** : GitHub Actions (lint/test/build sur chaque PR)
-- **Tests** : Vitest
+- **CI** : GitHub Actions (lint, tests, couverture, build, contrôle preprod et SonarCloud sur chaque PR)
+- **Tests** : Vitest et tests SQL transactionnels
 
 ## Prérequis
 
@@ -53,6 +53,8 @@ npm run preprod:reset -- --confirm-local-reset  # Reset la base locale + recharg
 npm run build               # Build de production (ce que la CI exécute)
 npm run lint                # Lint Next.js
 npm test                    # Tous les tests Vitest
+npm run test:coverage       # Tests + coverage/lcov.info (tous les fichiers source de src/ et scripts/)
+npm run test:sql            # Tests SQL sur la stack locale, transactions annulées
 npx vitest run src/lib/elo.test.ts   # Un seul fichier de test
 npx vitest run -t "nom du test"       # Un seul test par son nom
 ```
@@ -85,9 +87,9 @@ Le script `preprod:start` génère automatiquement `.env.local` avec les clés l
 
 1. Crée ta branche depuis `develop` : `git checkout -b feature/ma-feature develop`
 2. Fais tes changements en suivant les conventions ci-dessous
-3. Vérifie que tout passe : `npm run lint && npm test && npm run build`
+3. Vérifie que tout passe : `npm run lint && npm test && npm run test:coverage && npm run test:sql && npm run build`
 4. Pousse ta branche et ouvre une PR **vers `develop`** (jamais vers `main`)
-5. La CI (lint, test, build et contrôle preprod) doit passer avant le merge
+5. La CI (lint, tests, couverture, build, contrôle preprod et SonarCloud) doit passer avant le merge
 
 L'installation CI utilise `npm ci --ignore-scripts` : les scripts de cycle de vie
 npm ne sont pas exécutés. Cette chaîne complète est à vérifier localement après
@@ -136,15 +138,25 @@ Si tu découvres une faille de sécurité, **ne ouvre pas d'issue publique**. Co
 
 ## Tests
 
-- **Tests unitaires** : Vitest (`npm test`)
-- **Tests SQL** : dans `supabase/tests/`, exécutés contre la stack locale
-- **CI** : lint + test + build sur chaque PR
+- **Tests unitaires** : Vitest (`npm test`).
+- **Couverture** : `npm run test:coverage` produit `coverage/lcov.info` pour tous les fichiers
+  source de `src/` et `scripts/`, y compris ceux sans test ; seuls les tests et déclarations sont
+  exclus. Le répertoire `coverage/` est ignoré par Git.
+- **Tests SQL** : après `npm run preprod:start`, `npm run test:sql` exécute tous les fichiers de
+  `supabase/tests/` avec `supabase_admin` et `ON_ERROR_STOP=1`. Le runner refuse les cibles non
+  locales, les notifications réelles et les `COMMIT` ; chaque fichier est traité dans une
+  transaction annulée. `SUPABASE_SQL_TEST_DATABASE` peut choisir une base jetable au nom validé
+  sur le même conteneur local (`postgres` par défaut), jamais un projet hébergé.
+- **CI** : lint + tests Vitest et SQL + couverture + build + contrôle preprod + SonarCloud.
+  Les PR de forks affichent une analyse Sonar ignorée plutôt que de recevoir les secrets.
 
 Avant de soumettre une PR, vérifie que :
 ```bash
-npm run lint     # passe
-npm test         # passe
-npm run build    # passe
+npm run lint             # passe
+npm test                 # passe
+npm run test:coverage    # passe et produit le LCOV
+npm run test:sql         # passe sur la stack locale
+npm run build            # passe
 ```
 
 ## Documentation

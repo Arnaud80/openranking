@@ -59,3 +59,43 @@ Il ne remplace pas la clôture argumentée des alertes dans SonarCloud.
 Ce commit ne modifie pas les statuts dans SonarCloud. Lors de la passe
 d'administration suivante, marquer les faux positifs retenus avec une justification
 et un lien vers ce document, puis relancer une analyse avant de commenter les notes.
+
+## Lot 2 « fiabiliser la mesure » — 27 décembre 2026
+
+### Résultats locaux vérifiés
+
+- 57 fichiers de tests Vitest, 503 tests passent. Le LCOV contient les 189 sources
+  attendues (88 TSX, 81 TS et 20 MJS), sans erreur de parsing. Le rapport Vitest
+  local indique 20,26 % d'instructions, 17,58 % de branches, 17,78 % de fonctions
+  et 20,65 % de lignes : ce sont des mesures Vitest, pas encore des mesures distantes
+  SonarCloud.
+- Le runner SQL a 26 tests unitaires et 97,95 % de lignes dans ce rapport. Il trie
+  par points de code, refuse les variantes de `COMMIT` et impose un `rollback`
+  terminal ; le message de succès du test 1.13.2 précède donc ce rollback. Les
+  quatre fichiers `supabase/tests/*.sql` passent sur le snapshot reconstruit, avec
+  un nombre de comptes `auth.users` identique avant/après ; `preprod:check` passe.
+- `vitest.config.ts` transforme le JSX uniquement pour Vitest. Sans ce réglage,
+  87 fichiers TSX étaient exclus du LCOV avec un code de sortie 0 malgré les erreurs
+  journalisées ; cette mesure partielle ne doit pas être reprise comme référence.
+
+### Périmètre de l'analyse CI
+
+- Checkout avec tout l'historique, action `SonarSource/sonarqube-scan-action`
+  épinglée en v9.0.0 et attente du quality gate. Un jeton absent sur une analyse
+  attendue fait échouer la CI ; une PR de fork affiche seulement un skip visible.
+- Sont exclus les artefacts locaux/sensibles et `design/**`. Seul `schema.sql`
+  est exclu du CPD parce qu'il consolide les migrations. Les migrations restent
+  analysées.
+- `plsql:S1192` est ignoré uniquement sur `schema.sql`, `supabase/tests/**` et
+  `supabase/seed*.sql`. Les occurrences dans les migrations ne sont pas masquées.
+- Les configurations racine `vitest.config.ts` et `next.config.mjs` sont exclues
+  de la couverture, pas les pages applicatives. L'exécution des tests SQL ne
+  produit pas un pourcentage de couverture PL/SQL.
+
+### Limite distante à lever avant livraison
+
+À la création du commit local, `SONAR_TOKEN` est absent des secrets GitHub et
+Autoscan est encore actif. Le nouveau scanner distant n'est donc **pas encore
+vérifié**. Ajouter le jeton dans GitHub Actions, désactiver Autoscan dans
+SonarCloud, puis contrôler la première analyse CI et ses mesures avant de commenter
+les nouvelles notes.
