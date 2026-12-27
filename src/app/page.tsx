@@ -25,6 +25,7 @@ import { FiltresClassement } from "@/components/filtres-classement";
 import { suggererFiltreClassement, suggererJoueursClassement } from "@/lib/filtre-classement";
 import { chargerClub } from "@/lib/clubs";
 import { rayonKm } from "@/lib/geo";
+import { lienCommunauteConfigure } from "@/lib/whatsapp-communaute";
 
 async function suggererFiltre(prefixe: string) {
   "use server";
@@ -366,6 +367,7 @@ export default async function HomePage(props: {
     : Promise.resolve(null);
   const clubPromise = clubId ? chargerClub(clubId) : Promise.resolve(null);
   const derniersMatchsPromise = chargerDerniersMatchs(supabase);
+  const lienCommunautePromise = lienCommunauteConfigure();
   const today = new Date().toISOString().slice(0, 10);
   const tournoisPromise = participationsPromise.then(({ data: mesParticipations }) => {
     // Un tournoi privé n'est visible que pour son organisateur ou un
@@ -394,7 +396,7 @@ export default async function HomePage(props: {
     return query;
   });
 
-  const [monRang, perso, classement, filtreElo, filtreJoueur, proximite, tournoisRes, compteursPublics, derniersMatchs, club] =
+  const [monRang, perso, classement, filtreElo, filtreJoueur, proximite, tournoisRes, compteursPublics, derniersMatchs, club, lienCommunaute] =
     await Promise.all([
       rangPromise,
       persoPromise,
@@ -406,6 +408,7 @@ export default async function HomePage(props: {
       user ? Promise.resolve(null) : chargerCompteursPublics(supabase),
       derniersMatchsPromise,
       clubPromise,
+      lienCommunautePromise,
     ]);
 
   if (classement && page != null && page > nbPages(classement.total, TAILLE_PAGE_ACCUEIL)) {
@@ -1070,6 +1073,28 @@ export default async function HomePage(props: {
               <Link href="/aide#classement-mixte" className="transparent-card-cta">En savoir plus sur la mixité</Link>.
             </p>
           </section>
+
+          {/* Communauté WhatsApp (issue #285) — affichée seulement si le lien
+              est configuré dans admin_settings. Lien externe : nouvel onglet. */}
+          {lienCommunaute && (
+            <section className="card card--soft">
+              <h2 className="section-title section-title--sm">Rejoindre la communauté</h2>
+              <p>
+                Échangez avec les autres joueurs, trouvez des partenaires et suivez la vie du
+                classement sur notre communauté WhatsApp.
+              </p>
+              <p>
+                <a
+                  href={lienCommunaute}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="pill pill--primary"
+                >
+                  Rejoindre sur WhatsApp
+                </a>
+              </p>
+            </section>
+          )}
         </div>
       </div>
     </div>
