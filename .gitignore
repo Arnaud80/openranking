@@ -48,3 +48,17 @@ supabase/.branches/
 
 # Rapport local des mises à jour
 updates-report.json
+
+# Documentation interne sensible (architecture sécurité, refs projets, URLs internes)
+# Conservé dans le repo privé openranking-internal, symlinks locaux jamais commités.
+# Sauvegarde : git push dans ../openranking-internal
+AGENTS.md
+CLAUDE.md
+openranking-prd.md
+.grok
+.claude
+.codex
+.vibe
+.sunfire
+docs/audits
+docs/ui-audit.json

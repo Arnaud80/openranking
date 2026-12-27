@@ -8,21 +8,40 @@
  * fatalement diverger — une photo servie depuis un hôte absent de
  * remotePatterns fait échouer next/image (image cassée, pas de dégradation).
  *
- * Origines possibles, cf. AGENTS.md "Photo de profil" :
- * - Supabase Storage (bucket `avatars`) — les DEUX projets sont épinglés
- *   explicitement (préprod + prod). Un joker `**.supabase.co` couvrait TOUT
- *   projet Supabase du net : n'importe qui pouvait déposer une image dans un
- *   bucket public de son propre projet et la faire optimiser/mettre en cache
- *   par notre optimiseur (proxy d'images ouvert, faille M4) ;
+ * Les hôtes Supabase sont lus depuis les variables d'environnement
+ * `SUPABASE_IMAGE_HOSTS` (liste séparée par des virgules) pour ne pas exposer
+ * les refs de projet dans le code source public. En leur absence, aucun hôte
+ * Supabase n'est autorisé (comportement sûr par défaut).
+ *
+ * Origines possibles :
+ * - Supabase Storage (bucket `avatars`) — hôtes épinglés explicitement via
+ *   `SUPABASE_IMAGE_HOSTS`. Un joker `**.supabase.co` couvrait TOUT projet
+ *   Supabase du net : n'importe qui pouvait déposer une image dans un bucket
+ *   public de son propre projet et la faire optimiser/mettre en cache par
+ *   notre optimiseur (proxy d'images ouvert, faille M4) ;
  * - Google (identité OAuth) ;
  * - Facebook (identité OAuth) — les CDN fbcdn ont des noms d'hôtes variables
  *   par région, d'où le joker là (domaine Meta, non arbitraire) ;
  * - X (identité OAuth) — photos de profil sur pbs.twimg.com, image par défaut
  *   parfois sur abs.twimg.com. Hôtes fixes, pas de joker.
  */
+
+/** Construit la liste des hôtes Supabase depuis la variable d'environnement. */
+function hotesSupabase() {
+  const brut = process.env.SUPABASE_IMAGE_HOSTS ?? "";
+  return brut
+    .split(",")
+    .map((h) => h.trim())
+    .filter((h) => h.length > 0 && h.endsWith(".supabase.co"))
+    .map((hostname) => ({
+      protocol: "https",
+      hostname,
+      pathname: "/storage/v1/object/public/**",
+    }));
+}
+
 export const HOTES_IMAGES_DISTANTES = [
-  { protocol: "https", hostname: "PROD_PROJECT_REF.supabase.co", pathname: "/storage/v1/object/public/**" },
-  { protocol: "https", hostname: "PREPROD_PROJECT_REF.supabase.co", pathname: "/storage/v1/object/public/**" },
+  ...hotesSupabase(),
   { protocol: "https", hostname: "lh3.googleusercontent.com" },
   { protocol: "https", hostname: "platform-lookaside.fbsbx.com" },
   { protocol: "https", hostname: "**.fbcdn.net" },
