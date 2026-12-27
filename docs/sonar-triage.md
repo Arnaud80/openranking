@@ -83,8 +83,9 @@ et un lien vers ce document, puis relancer une analyse avant de commenter les no
 - Checkout avec tout l'historique, action `SonarSource/sonarqube-scan-action`
   épinglée en v9.0.0 et attente du quality gate. Un jeton absent sur une analyse
   attendue fait échouer la CI ; une PR de fork affiche seulement un skip visible.
-- Les wildcards étant interdits dans `sonar.tests`, les tests sont déclarés avec
-  `sonar.tests=.` et des motifs racine dans `sonar.test.inclusions`. Ces motifs
+- Les deux périmètres sont explicites (`sonar.sources=.` et `sonar.tests=.`) :
+  sans sources déclarées, seuls les tests sont indexés. Les wildcards étant
+  interdits dans `sonar.tests`, les motifs racine dans `sonar.test.inclusions`
   ciblent uniquement `src/**/*.test.ts`, `src/**/*.test.tsx`,
   `scripts/**/*.test.mjs` et `supabase/tests/**/*.sql`, sans classifier les autres
   scripts SQL.

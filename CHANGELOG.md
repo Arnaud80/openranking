@@ -9,6 +9,13 @@ publice) reste disponible dans l'historique Git.
 
 ## [Unreleased]
 
+## [1.15.2] - 2026-12-27
+
+### Corrigé
+
+- Déclaration explicite de `sonar.sources` pour indexer les sources applicatives
+  en plus des tests dans l’analyse SonarCloud.
+
 ## [1.15.1] - 2026-12-27
 
 ### Corrigé
