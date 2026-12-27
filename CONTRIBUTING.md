@@ -87,7 +87,11 @@ Le script `preprod:start` génère automatiquement `.env.local` avec les clés l
 2. Fais tes changements en suivant les conventions ci-dessous
 3. Vérifie que tout passe : `npm run lint && npm test && npm run build`
 4. Pousse ta branche et ouvre une PR **vers `develop`** (jamais vers `main`)
-5. La CI (lint, test, build) doit passer avant le merge
+5. La CI (lint, test, build et contrôle preprod) doit passer avant le merge
+
+L'installation CI utilise `npm ci --ignore-scripts` : les scripts de cycle de vie
+npm ne sont pas exécutés. Cette chaîne complète est à vérifier localement après
+toute évolution des dépendances.
 
 ### Conventions de code
 

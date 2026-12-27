@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { PlayerSearchPicker, type SearchableJoueur } from "@/components/player-search-picker";
 import { ScoreEntryForm, type ScoreEntryPlayer } from "@/components/score-entry-form";
 import { ADVERSAIRE_INVITE_ID } from "@/lib/match-invite";
@@ -28,6 +28,7 @@ export function LogMatchForm({
   const [pasInscrit, setPasInscrit] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [email, setEmail] = useState("");
+  const adversaireInputId = useId();
 
   const adversaire = joueurs.find((j) => j.userId === selected[0]);
   const emailPropre = email.trim();
@@ -46,22 +47,28 @@ export function LogMatchForm({
   return (
     <div className="stack-col">
       <div className="opponent-switch">
-        <label className="field">
-          <span>{pasInscrit ? "Email de l'adversaire" : "Adversaire"}</span>
+        <div className="field">
+          <label htmlFor={adversaireInputId}>{pasInscrit ? "Email de l'adversaire" : "Adversaire"}</label>
           {pasInscrit ? (
             <input
+              id={adversaireInputId}
               type="email"
               value={email}
               maxLength={EMAIL_INVITE_MAX}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="joueur@example.com"
               autoComplete="off"
-              aria-label="Email de l'adversaire"
             />
           ) : (
-            <PlayerSearchPicker joueurs={joueurs} selected={selected} onChange={setSelected} single />
+            <PlayerSearchPicker
+              joueurs={joueurs}
+              selected={selected}
+              onChange={setSelected}
+              inputId={adversaireInputId}
+              single
+            />
           )}
-        </label>
+        </div>
         <label className="field opponent-switch-mode">
           <span>Sur Openranking</span>
           <select
