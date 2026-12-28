@@ -9,6 +9,21 @@ publice) reste disponible dans l'historique Git.
 
 ## [Unreleased]
 
+## [1.15.4] - 2026-12-28
+
+### Corrigé
+
+- Sept appels de sauvegarde `run(...)` des autosaves du profil sont explicitement
+  marqués avec `void` ; les rejets restent interceptés et affichés sans changement
+  de comportement.
+
+### Ajouté
+
+- Huit tests jsdom couvrent les succès et les erreurs des choix de genre, du select
+  et des champs texte/coordonnées.
+- Justifications documentées pour clore `javascript:S2189` en faux positif et les
+  trois `javascript:S2871` en choix de tri acceptés dans SonarCloud.
+
 ## [1.15.3] - 2026-12-28
 
 ### Ajouté

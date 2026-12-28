@@ -33,7 +33,7 @@ export function AutosaveTextField({
     if (timeoutRef.current) clearTimeout(timeoutRef.current);
     if (next === lastSavedRef.current) return;
     lastSavedRef.current = next;
-    run(() => save(next));
+    void run(() => save(next));
   }
 
   function schedule(next: string) {

@@ -64,7 +64,7 @@ export function CoordonneesAutosave({
     if (timeoutRef.current) clearTimeout(timeoutRef.current);
     if (memeInput(next, lastSavedRef.current)) return;
     lastSavedRef.current = next;
-    run(() => save(next));
+    void run(() => save(next));
   }
 
   function schedule(next: CoordonneesInput, delay: number) {
