@@ -14,7 +14,7 @@ Openranking est distribué sous **GNU Affero General Public License v3.0 (AGPL-3
 - **Base de données & Auth** : Supabase (PostgreSQL + Auth + Row Level Security)
 - **Hébergement** : Vercel
 - **CI** : GitHub Actions (lint, tests, couverture, build, contrôle preprod et SonarCloud sur chaque PR)
-- **Tests** : Vitest et tests SQL transactionnels
+- **Tests** : Vitest (fonctions pures et composants React avec jsdom) et tests SQL transactionnels
 
 ## Prérequis
 
@@ -139,6 +139,10 @@ Si tu découvres une faille de sécurité, **ne ouvre pas d'issue publique**. Co
 ## Tests
 
 - **Tests unitaires** : Vitest (`npm test`).
+- **Tests de composants** : ajouter `/** @vitest-environment jsdom */` en tête du
+  fichier, monter le composant avec `createRoot` et `React.act`, puis interagir
+  avec le DOM. Simuler `next/navigation`, `next/link` et les Server Actions aux
+  frontières du test, sans remplacer le composant testé.
 - **Couverture** : `npm run test:coverage` produit `coverage/lcov.info` pour tous les fichiers
   source de `src/` et `scripts/`, y compris ceux sans test ; seuls les tests et déclarations sont
   exclus. Le répertoire `coverage/` est ignoré par Git.
