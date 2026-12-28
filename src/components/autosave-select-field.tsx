@@ -24,7 +24,7 @@ export function AutosaveSelectField({
       aria-label={ariaLabel}
       defaultValue={defaultValue}
       onChange={(e) => {
-        run(() => save(e.target.value));
+        void run(() => save(e.target.value));
       }}
     >
       {options.map((o) => (

@@ -40,7 +40,7 @@ export function GenrePreferencesCard({
             className={`pill pill--sm ${sexe === "F" ? "pill--primary" : "pill--outline"}`}
             onClick={() => {
               setSexe("F");
-              run(() => saveSexe("F"));
+              void run(() => saveSexe("F"));
             }}
           >
             Féminin
@@ -50,7 +50,7 @@ export function GenrePreferencesCard({
             className={`pill pill--sm ${sexe === "M" ? "pill--primary" : "pill--outline"}`}
             onClick={() => {
               setSexe("M");
-              run(() => saveSexe("M"));
+              void run(() => saveSexe("M"));
             }}
           >
             Masculin
@@ -70,7 +70,7 @@ export function GenrePreferencesCard({
             className={`pill pill--sm ${preferenceMixite === "peu_importe" ? "pill--primary" : "pill--outline"}`}
             onClick={() => {
               setPreferenceMixite("peu_importe");
-              run(() => savePreferenceMixite("peu_importe"));
+              void run(() => savePreferenceMixite("peu_importe"));
             }}
           >
             Mixtes ou non-mixtes (peu importe)
@@ -80,7 +80,7 @@ export function GenrePreferencesCard({
             className={`pill pill--sm ${preferenceMixite === "non_mixte" ? "pill--primary" : "pill--outline"}`}
             onClick={() => {
               setPreferenceMixite("non_mixte");
-              run(() => savePreferenceMixite("non_mixte"));
+              void run(() => savePreferenceMixite("non_mixte"));
             }}
           >
             Uniquement non-mixtes (contre des personnes du même sexe)
