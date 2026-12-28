@@ -22,8 +22,9 @@ versions est dans [CHANGELOG.md](../CHANGELOG.md).
   build, contrôle preprod et SonarCloud) tourne sur chaque PR avec
   `npm ci --ignore-scripts` ; le déploiement est assuré par l'intégration Git
   native de Vercel.
-- **Tests** : Vitest pour les fonctions pures, tests SQL transactionnels dans
-  `supabase/tests/`, exécutés par `scripts/preprod-sql-tests.mjs`.
+- **Tests** : Vitest pour les fonctions pures et les composants React avec
+  jsdom, tests SQL transactionnels dans `supabase/tests/`, exécutés par
+  `scripts/preprod-sql-tests.mjs`.
 
 Dans l'audit quotidien, le cache npm est désactivé et `actions: write` est limité
 au job `notify`, qui sauvegarde l'empreinte anti-doublon. Les décisions de tri
@@ -62,7 +63,8 @@ docs/                 # Documentation (design system, architecture)
   JSX automatique est propre à Vitest, car Next conserve `jsx: "preserve"`.
 - `npm run test:coverage` écrit `coverage/lcov.info` ; `sonar-project.properties`
   le transmet à SonarCloud. Les seules exclusions de couverture sont les deux
-  fichiers de configuration racine, jamais les pages applicatives.
+  fichiers de configuration racine, jamais les pages applicatives. Les tests de
+  composants utilisent l'environnement jsdom déclaré dans leur fichier de test.
 - `npm run test:sql` découvre les fichiers SQL triés par points de code, préserve
   une transaction déjà bornée avec `rollback` terminal, ajoute `begin`/`rollback`
   si nécessaire et refuse les structures ambiguës ou tout `COMMIT`. La cible est

@@ -12,7 +12,7 @@ catégorie séparée) pour joueurs amateurs de tennis, avec défis directs et to
 - **CI** : GitHub Actions (lint, tests Vitest et SQL, couverture LCOV, build, contrôle preprod et
   SonarCloud sur chaque PR, avec `npm ci --ignore-scripts`) — le déploiement est géré séparément
   par l'intégration Git native de Vercel
-- **Tests** : Vitest et tests SQL transactionnels dans `supabase/tests/`
+- **Tests** : Vitest (fonctions pures et composants React avec jsdom) et tests SQL transactionnels dans `supabase/tests/`
 
 Le détail de l'architecture interne (clients Supabase, moteur ELO, cycle de vie
 d'un score, tournois, batchs, modèle de données) est documenté dans

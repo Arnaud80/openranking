@@ -105,3 +105,38 @@ scanner, le quality gate et les mesures effectivement publiées dans SonarCloud.
 Autoscan doit rester désactivé tant que cette chaîne CI est utilisée. Les mesures
 Vitest locales ne doivent pas être présentées comme des résultats distants avant
 cette vérification.
+
+## Lot 3 « tests ciblés » — 28 décembre 2026
+
+### Constat et périmètre
+
+- Le run post-merge `main` `52187762937` échouait uniquement sur
+  `new_coverage=72.62569832402235`, sous le seuil de 80 %. Le périmètre New code
+  de la branche longue contenait 94 lignes, dont 21 sans couverture.
+- Les tests ajoutés ciblent les comportements réels : échec puis nouvel essai du
+  survol, invalidation du cache après un défi, sélection d'une ligne, choix d'une
+  suggestion, types des boutons de signalement et association des labels aux
+  champs dans les formulaires de match, défi et tournoi.
+- Les trois lignes de `src/app/page.tsx` et les deux lignes de
+  `scripts/preprod-demo.mjs` restent sans test dédié : les refactorer ou écrire
+  des assertions sur leur seul texte pour faire monter le pourcentage serait
+  artificiel. Aucun seuil, périmètre New code ou exclusion n'est modifié pour
+  masquer ce reste.
+
+### Tests et résultats locaux
+
+- `jsdom@31.3.0` est épinglé en dépendance de développement, compatible avec Node
+  26. Les composants et leurs gestionnaires d'événements sont réels ; seules les
+  frontières Next et les Server Actions sont simulées.
+- Neuf tests sont ajoutés dans `src/components/accessibilite-interactions.test.tsx`
+  et un dans `scripts/preprod-sql-tests.test.mjs`. Ce dernier espionne
+  `process.loadEnvFile` pour vérifier le chemin par défaut sans lire de secret ni
+  contacter une base.
+- 58 fichiers de tests Vitest et 513 tests passent. Le LCOV contient toujours les
+  189 sources attendues (88 TSX, 81 TS et 20 MJS), sans erreur de parsing. Le
+  rapport local global passe à 22,88 % d'instructions, 20,54 % de branches,
+  20,93 % de fonctions et 23,53 % de lignes ; le runner SQL a 27 tests et 100 % de
+  lignes dans ce rapport.
+- Ces valeurs restent locales. La correction du quality gate distant doit être
+  vérifiée sur la PR à partir du `new_coverage` publié par SonarCloud, pas déduite
+  du pourcentage Vitest global.
