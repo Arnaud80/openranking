@@ -140,3 +140,57 @@ cette vérification.
 - Ces valeurs restent locales. La correction du quality gate distant doit être
   vérifiée sur la PR à partir du `new_coverage` publié par SonarCloud, pas déduite
   du pourcentage Vitest global.
+
+### Validation distante — promotion 1.15.3
+
+- Le run `main` `52239719473` et le déploiement Vercel sont verts. SonarCloud
+  publie `new_coverage=87.15083798882682` et un quality gate OK sur `main` ;
+  six lignes de cette période restent non couvertes.
+
+## Lot 4 « reliability » — 28 décembre 2026
+
+### Correction du code et tests
+
+- Sept appels `run(...)` sont devenus `void run(...)` : quatre dans
+  `genre-preferences-card.tsx`, un dans `autosave-select-field.tsx`, un dans
+  `autosave-text-field.tsx` et un dans `coordonnees-autosave.tsx`.
+- `useSectionStatus.run` intercepte déjà les rejets, affiche l'erreur et retourne
+  un `SaveResult`. Le `void` rend explicite le choix de ne pas attendre cette
+  promesse dans un gestionnaire DOM ; il ne change pas le comportement.
+- Huit tests jsdom dans `src/components/profile-autosave.test.tsx` exercent les
+  quatre choix de genre, le select et le blur des champs texte/téléphone, avec des
+  sauvegardes résolues et rejetées. Ils vérifient les appels métier et les statuts
+  « Sauvegardé » ou « Erreur d'enregistrement ».
+
+### Clôtures SonarCloud à effectuer manuellement
+
+Le commit ne modifie aucun statut distant. Pour chaque issue, ouvrir le détail,
+choisir la résolution indiquée et coller la justification avec un lien vers ce
+document.
+
+- `javascript:S2189`, issue `AaK4pjO32VTjpFXHB4u7`,
+  `scripts/ui-audit-smoke.mjs:42` — résolution **False positive**. Justification :
+  `paused` est affecté dans le callback `socket.onmessage` à réception de
+  `Fetch.requestPaused`. La boucle `waitPaused` attend précisément cet événement
+  asynchrone ; la modifier supprimerait la synchronisation au lieu de corriger un
+  défaut.
+- `javascript:S2871`, issues `AaK4pjOs2VTjpFXHB4ub` et
+  `AaK4pjOs2VTjpFXHB4ud`, `scripts/check-updates.mjs:58` — résolution **Accept**.
+  Justification : le tri lexicographique de `findings` et `errors` est volontaire
+  pour produire un rapport déterministe. Un comparateur numérique ou un
+  `localeCompare` dépendant de la locale dégraderait ce contrat.
+- `javascript:S2871`, issue `AaK4pjO42VTjpFXHB4vA`,
+  `scripts/importer-communes-geo.mjs:104` — résolution **Accept**. Justification :
+  les codes postaux sont des chaînes de cinq chiffres ; le tri lexicographique
+  préserve les zéros initiaux et un ordre stable, sans conversion numérique.
+
+### Résultat attendu et limites
+
+- Après la prochaine analyse du correctif, les sept `typescript:S9383` devraient
+  être résolus : 22 bugs avant le lot, puis 15. Après les quatre clôtures
+  argumentées ci-dessus, il devrait en rester 11, tous `typescript:S1082`. Ces
+  comptes et le rating reliability doivent être mesurés, pas présumés.
+- Les 11 `typescript:S1082` relèvent d'un audit UI dédié avec preuves avant/après ;
+  ils ne sont pas transformés en boutons ou en gestion clavier dans ce lot.
+- Les 670 code smells et les 9,6 % de duplications globales restent hors périmètre.
+  Aucune règle n'est désactivée et aucune alerte n'est masquée dans le code.
