@@ -176,6 +176,20 @@ describe('main', () => {
     expect(logger.error).not.toHaveBeenCalled();
   });
 
+  it('utilise par défaut le chargement Node de .env.local', () => {
+    const loadEnvFile = vi.spyOn(process, 'loadEnvFile').mockImplementation(() => {});
+    const executer = vi.fn().mockReturnValue(4);
+    const logger = { log: vi.fn(), error: vi.fn() };
+    try {
+      expect(main({ executer, logger })).toBe(0);
+      expect(loadEnvFile).toHaveBeenCalledWith('.env.local');
+      expect(executer).toHaveBeenCalledOnce();
+      expect(logger.error).not.toHaveBeenCalled();
+    } finally {
+      loadEnvFile.mockRestore();
+    }
+  });
+
   it.each([
     [new Error('échec SQL'), 'échec SQL'],
     ['erreur texte', 'erreur texte'],

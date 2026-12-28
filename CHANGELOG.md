@@ -9,6 +9,16 @@ publice) reste disponible dans l'historique Git.
 
 ## [Unreleased]
 
+## [1.15.3] - 2026-12-28
+
+### Ajouté
+
+- Neuf tests d'interaction React avec jsdom pour les lignes Sonar du survol
+  joueur, de la sélection du classement, des suggestions et des labels de
+  formulaires ; jsdom 31.3.0 est une dépendance de développement uniquement.
+- Un test du chargement par défaut de `.env.local` dans le runner SQL, avec un
+  espion sur `process.loadEnvFile` et sans exécution de base de données.
+
 ## [1.15.2] - 2026-12-27
 
 ### Corrigé
