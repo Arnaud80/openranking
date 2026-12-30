@@ -1,5 +1,12 @@
 # Openranking — V1 (tennis)
 
+[![CI](https://github.com/Arnaud80/openranking/actions/workflows/ci.yml/badge.svg)](https://github.com/Arnaud80/openranking/actions/workflows/ci.yml)
+[![Quality Gate](https://sonarcloud.io/api/project_badges/quality_gate?project=Arnaud80_openranking)](https://sonarcloud.io/summary/new_code?id=Arnaud80_openranking)
+[![Coverage](https://sonarcloud.io/api/project_badges/measure?project=Arnaud80_openranking&metric=coverage)](https://sonarcloud.io/summary/new_code?id=Arnaud80_openranking)
+[![Bugs](https://sonarcloud.io/api/project_badges/measure?project=Arnaud80_openranking&metric=bugs)](https://sonarcloud.io/project/issues?id=Arnaud80_openranking&resolved=false&types=BUG)
+[![Vulnerabilities](https://sonarcloud.io/api/project_badges/measure?project=Arnaud80_openranking&metric=vulnerabilities)](https://sonarcloud.io/project/issues?id=Arnaud80_openranking&resolved=false&types=VULNERABILITY)
+[![Security Rating](https://sonarcloud.io/api/project_badges/measure?project=Arnaud80_openranking&metric=security_rating)](https://sonarcloud.io/summary/new_code?id=Arnaud80_openranking)
+
 Application de classement ELO communautaire et mixte (tous les joueurs classés ensemble, sans
 catégorie séparée) pour joueurs amateurs de tennis, avec défis directs et tournois entre amis.
 
