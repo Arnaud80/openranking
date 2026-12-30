@@ -1,112 +1,113 @@
-# Issue 265 — choix du club à l’inscription et dans le profil
+# Issue 265 — club choice at signup and in the profile
 
-L’inscription email, la finalisation après OAuth et le profil utilisent le même
-sélecteur. Recherche par nom/ville, suggestions accessibles et ajout par commune
-sans demander le code postal. Livraison 1.9.0, PR vers `develop`.
+Email signup, finalization after OAuth and the profile use the same
+selector. Search by name/city, accessible suggestions and adding by municipality
+without asking for the postal code. Release 1.9.0, PR to `develop`.
 
-## Comparaison visuelle
+## Visual comparison
 
-Captures réelles de la section « Lieu de jeu » à l’inscription, même recherche
-« Démo », mêmes clubs de démonstration. La version avant provient du commit de
-base de la branche, exécuté dans un dossier isolé. Seul l’indicateur de
-développement de Next.js est masqué pour ne pas recouvrir les actions.
+Real captures of the « Lieu de jeu » section at signup, same search
+« Démo », same demonstration clubs. The before version comes from the base commit of
+the branch, run in an isolated folder. Only the development indicator of
+Next.js is hidden so as not to cover the actions.
 
-| Vue | Avant | Après |
+| View | Before | After |
 | --- | --- | --- |
-| Mobile, 390 px | ![Avant mobile](../design/issue-265/inscription-mobile-avant.png) | ![Après mobile](../design/issue-265/inscription-mobile-apres.png) |
-| Ordinateur, 1280 px | ![Avant ordinateur](../design/issue-265/inscription-desktop-avant.png) | ![Après ordinateur](../design/issue-265/inscription-desktop-apres.png) |
+| Mobile, 390 px | ![Before mobile](../design/issue-265/inscription-mobile-avant.png) | ![After mobile](../design/issue-265/inscription-mobile-apres.png) |
+| Desktop, 1280 px | ![Before desktop](../design/issue-265/inscription-desktop-avant.png) | ![After desktop](../design/issue-265/inscription-desktop-apres.png) |
 
-## Vérifications réalisées
+## Checks performed
 
-- Node 26.15.0 utilisé pour les contrôles ; contrôle de sécurité Node réussi.
-- Lint, TypeScript, tests unitaires et build de production réussis.
-- Snapshot reconstruit dans une stack Supabase Docker isolée, avec ses seeds.
-- Migration appliquée depuis le snapshot précédent dans cette stack isolée ;
-  tests SQL réussis sur le schéma migré et sur le snapshot reconstruit.
-- `supabase/tests/lieu_club_ville.sql` vérifie, dans une transaction annulée :
-  CP inconnu, recherche par ville et sans accents, visibilité dans l’annuaire,
-  lieu du joueur, distances, quota, réutilisation d’une fiche précise, homonymes
-  et droits d’exécution des fonctions.
-- Cinq appels concurrents au même ajout donnent un club, une révision et un
-  débit de quota. L’API anonyme refuse les RPC privées.
-- Chrome : recherche nom/ville, cinq suggestions et avertissement de limitation,
-  sélection explicite par flèches/Entrée, Échap, Tab sans sélection, focus sur le
-  résumé, retours avec conservation des champs, erreur réseau puis Réessayer,
-  ajout avec Paris sans CP, finalisation et changement du rattachement du profil
-  seulement après confirmation.
-- Inscription email réelle en local, capture Auth dans Mailpit, confirmation
-  PKCE puis callback : les métadonnées sans CP produisent un lieu avec centre
-  de commune et un club à CP null. Aucun email réel envoyé.
-- Vues 360/390/430 px et interactions tactiles émulées : aucun débordement
-  horizontal, saisie à 16 px. Captures avant/après à 390 et 1280 px.
-- Démonstration du composant réel et de ses états disponible dans la page
-  locale authentifiée `/system-design`.
-- Comptes QA de cette issue anonymisés/bannis, clubs QA archivés ; les autres
-  comptes et les données de démonstration sont conservés.
+- Node 26.15.0 used for the checks; Node security check passed.
+- Lint, TypeScript, unit tests and production build passed.
+- Snapshot rebuilt in an isolated Supabase Docker stack, with its seeds.
+- Migration applied from the previous snapshot in this isolated stack;
+  SQL tests passed on the migrated schema and on the rebuilt snapshot.
+- `supabase/tests/lieu_club_ville.sql` verifies, in a rolled-back transaction:
+  unknown postal code, search by city and without accents, visibility in the directory,
+  location of the player, distances, quota, reuse of a precise record, homonyms
+  and execution rights of the functions.
+- Five concurrent calls to the same addition give one club, one revision and one
+  quota debit. The anonymous API refuses the private RPCs.
+- Chrome: name/city search, five suggestions and limitation warning,
+  explicit selection by arrows/Enter, Escape, Tab without selection, focus on the
+  summary, returns with preservation of the fields, network error then Réessayer,
+  addition with Paris without postal code, finalization and change of the profile
+  attachment only after confirmation.
+- Real email signup locally, Auth capture in Mailpit, PKCE confirmation
+  then callback: the metadata without postal code produce a location with center
+  of municipality and a club with null postal code. No real email sent.
+- Views 360/390/430 px and emulated touch interactions: no horizontal
+  overflow, 16 px input. Before/after captures at 390 and 1280 px.
+- Demonstration of the real component and its states available in the local
+  authenticated `/system-design` page.
+- QA accounts of this issue anonymized/banned, QA clubs archived; the other
+  accounts and the demonstration data are preserved.
 
-## Limites et suivi
+## Limits and follow-up
 
-L’émulation Chrome ne remplace pas un téléphone physique : le clavier virtuel
-iOS/Android, le zoom de navigateur à 200 %, VoiceOver et TalkBack restent à
-vérifier manuellement. Aucun résultat de conformité globale n’est revendiqué.
-La distance reste approximative à la commune avant la complétion de l’adresse.
+Chrome emulation does not replace a physical phone: the virtual keyboard
+iOS/Android, the browser zoom at 200%, VoiceOver and TalkBack remain to
+be verified manually. No global compliance result is claimed.
+The distance remains approximate at the municipality before the completion of the address.
 
-Le linter SQL local ne signale rien dans les nouvelles fonctions. Il relève
-seulement des variables de boucle héritées inutilisées/masquées dans
-`generate_tournament_matches` et `cloturer_poule_si_terminee`.
+The local SQL linter reports nothing in the new functions. It only
+flags unused/shadowed legacy loop variables in
+`generate_tournament_matches` and `cloturer_poule_si_terminee`.
 
-Le contrôle des composants signale plusieurs mises à jour disponibles, sans
-mettre les dépendances à jour dans cette fonctionnalité. Node corrigé a été
-utilisé depuis un répertoire temporaire, sans modifier l’installation système.
-La production et ses migrations n’ont pas été touchées. La migration de cette
-livraison devra accompagner sa future promotion en production.
+The component check reports several available updates, without
+updating the dependencies in this feature. The security-patched Node
+version was used from a temporary directory, without modifying the system
+installation.
+Production and its migrations were not touched. The migration of this
+release will have to accompany its future promotion to production.
 
-## Compléter une fiche créée avec sa ville seulement
+## Completing a record created with only its city
 
-L’éditeur reçoit aussi la commune canonique du club, même en l’absence d’adresse
-précise. La ville est préremplie et le champ Rue est immédiatement disponible.
-Une adresse complète existante garde la priorité pour l’initialisation. Changer
-la ville continue de réinitialiser rue et code postal.
+The editor also receives the canonical municipality of the club, even in the absence of a
+precise address. The city is pre-filled and the Rue field is immediately available.
+An existing complete address keeps the priority for initialization. Changing
+the city still resets street and postal code.
 
-Vérifié dans Chrome à 390 px avec un club QA Marseille sans adresse ni CP :
-ville préremplie après ouverture et rechargement, rue active, recherche de rue
-bornée au code 13055, puis réinitialisation de la rue au changement de ville.
-TypeScript et lint passent. Le compte QA a été anonymisé/banni et son club archivé.
+Verified in Chrome at 390 px with a QA club in Marseille without address or postal code:
+city pre-filled after opening and reloading, street active, street search
+bounded to code 13055, then reset of the street upon city change.
+TypeScript and lint pass. The QA account was anonymized/banned and its club archived.
 
-## Recherche puis ajout en un clic
+## Search then add in one click
 
-Le bouton d'ajout empêche le blur du champ de replier la liste avant la fin du
-clic, ce qui déplaçait la cible et imposait un second clic. La première ouverture
-reprend le texte recherché dans le nom et y place le focus. Un nom corrigé reste
-conservé lors d'un aller-retour ; une nouvelle recherche préremplit le nouveau nom.
-Vérifié dans Chrome à la souris et au tactile émulé, avec et sans résultats.
+The add button prevents the blur of the field from collapsing the list before the end of the
+click, which moved the target and forced a second click. The first opening
+takes back the searched text in the name and places the focus there. A corrected name remains
+kept on a round trip; a new search pre-fills the new name.
+Verified in Chrome with the mouse and emulated touch, with and without results.
 
-La migration `20261212103000_recherche_clubs_alias.sql` ajoute une normalisation
-réservée à la recherche pour TC / T.C. / Tennis Club. Les mots peuvent être saisis
-dans un ordre différent ; le nom public et la clé d'identité ne changent pas.
-Les variantes et la conservation des recherches en nom complet sont couvertes
-par `supabase/tests/lieu_club_ville.sql`. TypeScript et lint passent.
+The `20261212103000_recherche_clubs_alias.sql` migration adds a normalization
+reserved for the search for TC / T.C. / Tennis Club. The words can be entered
+in a different order; the public name and the identity key do not change.
+The variants and the preservation of the full-name searches are covered
+by `supabase/tests/lieu_club_ville.sql`. TypeScript and lint pass.
 
-## Faute dans le nom et ville reconnue
+## Typo in the name, city still recognized
 
-La migration `20261212110000_recherche_clubs_repli_ville.sql` complète les
-correspondances de nom par un repli sur la commune présente dans la recherche.
-« Tenni Club Marseille » propose donc les clubs de Marseille, même si « Tenni »
-ne correspond pas au nom. Les correspondances de tous les mots restent devant
-les simples correspondances de ville ; la limite de suggestions est conservée.
-Le nom entier de la commune doit apparaître entre limites de mots : « Eu » ne
-correspond pas à « bleu », et « Saint » seul ne désigne pas tous les Saint-*.
-Ces cas et le classement sont couverts par le test SQL transactionnel.
+The `20261212110000_recherche_clubs_repli_ville.sql` migration completes the
+name matches with a fallback on the municipality present in the search.
+« Tenni Club Marseille » therefore suggests the clubs of Marseille, even if « Tenni »
+does not match the name. The matches of all the words remain ahead of
+the simple city matches; the suggestion limit is preserved.
+The entire name of the municipality must appear between word boundaries: « Eu » does
+not match « bleu », and « Saint » alone does not designate all the Saint-*.
+These cases and the ranking are covered by the transactional SQL test.
 
-## Erreur de rue périmée après une recherche réussie
+## Stale street error after a successful search
 
-Les erreurs de recherche de ville et de rue sont séparées de l'erreur générale
-d'enregistrement et associées à leur champ. Une nouvelle saisie, une recherche
-réussie ou la sélection efface l'ancienne erreur concernée. Une véritable erreur
-de recherche reste annoncée près du champ ; un échec d'enregistrement reste une
-erreur de soumission. Il n'existe pas de repli local pour les rues IGN.
+The city and street search errors are separated from the general error
+of saving and associated with their field. A new input, a successful search
+or the selection clears the old concerned error. A real search
+error remains announced near the field; a saving failure remains a
+submission error. There is no local fallback for the IGN streets.
 
-Scénario Chrome contrôlé : réponse de recherche simulant une indisponibilité IGN,
-puis réponse réussie et choix d'une rue. L'erreur initiale est affichée, puis
-supprimée après réussite ; le code postal de la rue choisie est repris. Aucun
-faux message d'échec ne demeure. TypeScript et lint passent ; compte QA nettoyé.
+Controlled Chrome scenario: search response simulating an IGN unavailability,
+then successful response and choice of a street. The initial error is displayed, then
+removed after success; the postal code of the chosen street is taken back. No
+false failure message remains. TypeScript and lint pass; QA account cleaned up.
