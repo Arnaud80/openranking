@@ -1,176 +1,176 @@
-# Contribuer à Openranking
+# Contributing to Openranking
 
-Merci de ton intérêt pour Openranking ! Ce guide t'aide à configurer ton environnement de développement et à comprendre les conventions du projet.
+Thank you for your interest in Openranking! This guide helps you set up your development environment and understand the project's conventions.
 
-## Licence
+## License
 
-Openranking est distribué sous **GNU Affero General Public License v3.0 (AGPL-3.0)**. En contribuant, tu acceptes que tes contributions soient distribuées sous cette même licence. Lis le fichier [LICENSE](./LICENSE) pour les détails.
+Openranking is distributed under **GNU Affero General Public License v3.0 (AGPL-3.0)**. By contributing, you agree that your contributions will be distributed under this same license. Read the [LICENSE](./LICENSE) file for details.
 
-**En résumé** : si tu modifies Openranking et que tu le déploies comme service réseau (SaaS), tu dois publier le code source de ta version modifiée.
+**In short**: if you modify Openranking and deploy it as a network service (SaaS), you must publish the source code of your modified version.
 
-## Stack technique
+## Tech stack
 
-- **Frontend/Backend** : Next.js 15 (App Router), TypeScript
-- **Base de données & Auth** : Supabase (PostgreSQL + Auth + Row Level Security)
-- **Hébergement** : Vercel
-- **CI** : GitHub Actions (lint, tests, couverture, build, contrôle preprod et SonarCloud sur chaque PR)
-- **Tests** : Vitest (fonctions pures et composants React avec jsdom) et tests SQL transactionnels
+- **Frontend/Backend**: Next.js 15 (App Router), TypeScript
+- **Database & Auth**: Supabase (PostgreSQL + Auth + Row Level Security)
+- **Hosting**: Vercel
+- **CI**: GitHub Actions (lint, tests, coverage, build, preprod check and SonarCloud on every PR)
+- **Tests**: Vitest (pure functions and React components with jsdom) and transactional SQL tests
 
-## Prérequis
+## Prerequisites
 
-- **Node.js 26** (voir `engines.node` dans `package.json`)
-- **Docker** en fonctionnement (pour la stack Supabase locale)
+- **Node.js 26** (see `engines.node` in `package.json`)
+- **Docker** running (for the local Supabase stack)
 - **Git**
 
-## Installation locale
+## Local installation
 
 ```bash
-# 1. Cloner le repo
+# 1. Clone the repo
  git clone https://github.com/Arnaud80/openranking.git
  cd openranking
 
-# 2. Installer les dépendances
+# 2. Install dependencies
 npm ci
 
-# 3. Démarrer la stack Supabase locale + charger le schéma et les seeds
+# 3. Start the local Supabase stack + load the schema and seeds
 npm run preprod:start
 
-# 4. Lancer le serveur de dev
+# 4. Start the dev server
 npm run dev
 ```
 
-- **Site** : http://localhost:3000
-- **Supabase Studio** : http://127.0.0.1:54323
-- **Boîte mail Auth locale** : http://127.0.0.1:54324
-- **API Supabase** : http://127.0.0.1:54321
+- **Site**: http://localhost:3000
+- **Supabase Studio**: http://127.0.0.1:54323
+- **Local Auth mailbox**: http://127.0.0.1:54324
+- **Supabase API**: http://127.0.0.1:54321
 
-### Commandes utiles
+### Useful commands
 
 ```bash
-npm run preprod:check       # Vérifie API locale, RLS, inscription, connexion
-npm run preprod:stop        # Arrête la stack (données conservées)
-npm run preprod:reset -- --confirm-local-reset  # Reset la base locale + recharge les seeds
-npm run build               # Build de production (ce que la CI exécute)
+npm run preprod:check       # Checks local API, RLS, sign-up, login
+npm run preprod:stop        # Stops the stack (data preserved)
+npm run preprod:reset -- --confirm-local-reset  # Resets the local database + reloads the seeds
+npm run build               # Production build (what CI runs)
 npm run lint                # Lint Next.js
-npm test                    # Tous les tests Vitest
-npm run test:coverage       # Tests + coverage/lcov.info (tous les fichiers source de src/ et scripts/)
-npm run test:sql            # Tests SQL sur la stack locale, transactions annulées
-npx vitest run src/lib/elo.test.ts   # Un seul fichier de test
-npx vitest run -t "nom du test"       # Un seul test par son nom
+npm test                    # All Vitest tests
+npm run test:coverage       # Tests + coverage/lcov.info (all source files in src/ and scripts/)
+npm run test:sql            # SQL tests on the local stack, rolled-back transactions
+npx vitest run src/lib/elo.test.ts   # A single test file
+npx vitest run -t "test name"       # A single test by its name
 ```
 
 ### Configuration
 
-Le script `preprod:start` génère automatiquement `.env.local` avec les clés locales. Pour la configuration hébergée (production), copie `.env.example` vers `.env.local` et remplis les valeurs depuis ton dashboard Supabase.
+The `preprod:start` script automatically generates `.env.local` with the local keys. For hosted configuration (production), copy `.env.example` to `.env.local` and fill in the values from your Supabase dashboard.
 
-**Variables d'environnement importantes** (voir `.env.example` pour le détail) :
+**Important environment variables** (see `.env.example` for details):
 
 | Variable | Description |
 |----------|-------------|
-| `NEXT_PUBLIC_SUPABASE_URL` | URL de ton projet Supabase |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Clé anon Supabase |
-| `SUPABASE_SERVICE_ROLE_KEY` | Clé service-role (serveur uniquement, jamais exposée au client) |
-| `SUPABASE_IMAGE_HOSTS` | Hôtes Supabase autorisés pour next/image (liste séparée par des virgules) |
-| `RESEND_API_KEY` | Clé API Resend pour les emails transactionnels (optionnel en local) |
-| `CRON_SECRET` | Secret pour sécuriser `/api/cron` (obligatoire en production) |
+| `NEXT_PUBLIC_SUPABASE_URL` | URL of your Supabase project |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase anon key |
+| `SUPABASE_SERVICE_ROLE_KEY` | Service-role key (server only, never exposed to the client) |
+| `SUPABASE_IMAGE_HOSTS` | Supabase hosts allowed for next/image (comma-separated list) |
+| `RESEND_API_KEY` | Resend API key for transactional emails (optional locally) |
+| `CRON_SECRET` | Secret to secure `/api/cron` (required in production) |
 
-## Workflow de développement
+## Development workflow
 
 ### Branches
 
-- `main` — production (déployée automatiquement sur Vercel)
-- `develop` — branche d'intégration (préprod)
-- `feature/xxx` — nouvelles fonctionnalités (créées depuis `develop`)
-- `fix/xxx` — corrections de bugs (créées depuis `develop`)
+- `main` — production (automatically deployed to Vercel)
+- `develop` — integration branch (preprod)
+- `feature/xxx` — new features (created from `develop`)
+- `fix/xxx` — bug fixes (created from `develop`)
 
 ### Pull Requests
 
-1. Crée ta branche depuis `develop` : `git checkout -b feature/ma-feature develop`
-2. Fais tes changements en suivant les conventions ci-dessous
-3. Vérifie que tout passe : `npm run lint && npm test && npm run test:coverage && npm run test:sql && npm run build`
-4. Pousse ta branche et ouvre une PR **vers `develop`** (jamais vers `main`)
-5. La CI (lint, tests, couverture, build, contrôle preprod et SonarCloud) doit passer avant le merge
+1. Create your branch from `develop`: `git checkout -b feature/ma-feature develop`
+2. Make your changes following the conventions below
+3. Check that everything passes: `npm run lint && npm test && npm run test:coverage && npm run test:sql && npm run build`
+4. Push your branch and open a PR **to `develop`** (never to `main`)
+5. CI (lint, tests, coverage, build, preprod check and SonarCloud) must pass before merging
 
-L'installation CI utilise `npm ci --ignore-scripts` : les scripts de cycle de vie
-npm ne sont pas exécutés. Cette chaîne complète est à vérifier localement après
-toute évolution des dépendances.
+The CI install uses `npm ci --ignore-scripts`: npm lifecycle scripts
+are not executed. This full chain must be verified locally after
+any dependency change.
 
-### Conventions de code
+### Code conventions
 
-- **TypeScript strict** — pas de `any` implicite
-- **Server Actions inline** dans `page.tsx` (pas de fichiers `actions.ts` séparés)
-- **Logique métier dans `src/lib/`**, pas inline dans les pages
-- **Tests unitaires** pour toute fonction pure (score, ELO, validation, etc.)
-- **Sécurité par défaut** : toute autorisation vérifiée côté serveur, jamais confiance aveugle en un `id` fourni par le client
+- **Strict TypeScript** — no implicit `any`
+- **Inline Server Actions** in `page.tsx` (no separate `actions.ts` files)
+- **Business logic in `src/lib/`**, not inline in pages
+- **Unit tests** for every pure function (score, ELO, validation, etc.)
+- **Security by default**: every authorization checked server-side, never blind trust in a client-provided `id`
 
-### Structure du projet
+### Project structure
 
 ```
 src/
-├── app/              # Pages Next.js (App Router) + Server Actions inline
-├── components/       # Composants React réutilisables
-├── lib/              # Logique métier, helpers, clients Supabase
-│   ├── supabase/     # Clients Supabase (server, client, admin, public)
-│   ├── elo.ts        # Moteur ELO (fonctions pures)
-│   ├── score.ts      # Validation des scores de tennis (fonctions pures)
+├── app/              # Next.js pages (App Router) + inline Server Actions
+├── components/       # Reusable React components
+├── lib/              # Business logic, helpers, Supabase clients
+│   ├── supabase/     # Supabase clients (server, client, admin, public)
+│   ├── elo.ts        # ELO engine (pure functions)
+│   ├── score.ts      # Tennis score validation (pure functions)
 │   └── ...
  supabase/
-├── schema.sql        # Schéma complet (source de vérité)
-├── migrations/       # Migrations incrémentales
-├── seed_preprod.sql  # Données de démo pour la préprod locale
-└── tests/            # Tests SQL
-scripts/              # Scripts utilitaires (QA, import, etc.)
+├── schema.sql        # Full schema (source of truth)
+├── migrations/       # Incremental migrations
+├── seed_preprod.sql  # Demo data for local preprod
+└── tests/            # SQL tests
+scripts/              # Utility scripts (QA, import, etc.)
 ```
 
-## Sécurité
+## Security
 
-Ce projet traite des données personnelles (profils joueurs, matchs, ELO). La sécurité est **par défaut**, pas une étape finale :
+This project handles personal data (player profiles, matches, ELO). Security is **by default**, not a final step:
 
-- **Toute autorisation est vérifiée côté serveur** — la RLS Postgres est le dernier rempart, jamais le seul
-- **Les Server Actions vérifient `getUser()`** et que l'utilisateur agissant possède/participe à la ressource
-- **Les fonctions `security definer`** ont des `revoke`/`grant` explicites — jamais exécutables par `anon` sauf lecture publique légitime
-- **Les colonnes sensibles** sont protégées par des triggers `BEFORE UPDATE` + privilèges de colonnes
-- **Les redirections** depuis `?next=` passent par `cheminInterneSur()` (anti open-redirect)
-- **Les données utilisateur dans les emails** sont échappées avec `echapperHtml()`
-- **`/api/cron` échoue fermé** (503) si `CRON_SECRET` manque en production
+- **Every authorization is verified server-side** — Postgres RLS is the last line of defense, never the only one
+- **Server Actions check `getUser()`** and that the acting user owns/participates in the resource
+- **`security definer` functions** have explicit `revoke`/`grant` — never executable by `anon` except for legitimate public read
+- **Sensitive columns** are protected by `BEFORE UPDATE` triggers + column privileges
+- **Redirects** from `?next=` go through `cheminInterneSur()` (anti open-redirect)
+- **User data in emails** is escaped with `echapperHtml()`
+- **`/api/cron` fails closed** (503) if `CRON_SECRET` is missing in production
 
-Si tu découvres une faille de sécurité, **ne ouvre pas d'issue publique**. Contacte directement le mainteneur à contact@openranking.fr.
+If you discover a security flaw, **do not open a public issue**. Contact the maintainer directly at contact@openranking.fr.
 
 ## Tests
 
-- **Tests unitaires** : Vitest (`npm test`).
-- **Tests de composants** : ajouter `/** @vitest-environment jsdom */` en tête du
-  fichier, monter le composant avec `createRoot` et `React.act`, puis interagir
-  avec le DOM. Simuler `next/navigation`, `next/link` et les Server Actions aux
-  frontières du test, sans remplacer le composant testé.
-- **Couverture** : `npm run test:coverage` produit `coverage/lcov.info` pour tous les fichiers
-  source de `src/` et `scripts/`, y compris ceux sans test ; seuls les tests et déclarations sont
-  exclus. Le répertoire `coverage/` est ignoré par Git.
-- **Tests SQL** : après `npm run preprod:start`, `npm run test:sql` exécute tous les fichiers de
-  `supabase/tests/` avec `supabase_admin` et `ON_ERROR_STOP=1`. Le runner refuse les cibles non
-  locales, les notifications réelles et les `COMMIT` ; chaque fichier est traité dans une
-  transaction annulée. `SUPABASE_SQL_TEST_DATABASE` peut choisir une base jetable au nom validé
-  sur le même conteneur local (`postgres` par défaut), jamais un projet hébergé.
-- **CI** : lint + tests Vitest et SQL + couverture + build + contrôle preprod + SonarCloud.
-  Les PR de forks affichent une analyse Sonar ignorée plutôt que de recevoir les secrets.
+- **Unit tests**: Vitest (`npm test`).
+- **Component tests**: add `/** @vitest-environment jsdom */` at the top of the
+  file, mount the component with `createRoot` and `React.act`, then interact
+  with the DOM. Mock `next/navigation`, `next/link` and Server Actions at the
+  test boundaries, without replacing the component under test.
+- **Coverage**: `npm run test:coverage` produces `coverage/lcov.info` for all
+  source files in `src/` and `scripts/`, including those without tests; only tests and declarations are
+  excluded. The `coverage/` directory is ignored by Git.
+- **SQL tests**: after `npm run preprod:start`, `npm run test:sql` runs all files in
+  `supabase/tests/` with `supabase_admin` and `ON_ERROR_STOP=1`. The runner refuses non-local
+  targets, real notifications and `COMMIT`s; each file is processed in a
+  rolled-back transaction. `SUPABASE_SQL_TEST_DATABASE` can select a throwaway database with a validated name
+  on the same local container (`postgres` by default), never a hosted project.
+- **CI**: lint + Vitest and SQL tests + coverage + build + preprod check + SonarCloud.
+  Fork PRs display an ignored Sonar analysis rather than receiving the secrets.
 
-Avant de soumettre une PR, vérifie que :
+Before submitting a PR, check that:
 ```bash
-npm run lint             # passe
-npm test                 # passe
-npm run test:coverage    # passe et produit le LCOV
-npm run test:sql         # passe sur la stack locale
-npm run build            # passe
+npm run lint             # passes
+npm test                 # passes
+npm run test:coverage    # passes and produces the LCOV
+npm run test:sql         # passes on the local stack
+npm run build            # passes
 ```
 
 ## Documentation
 
-- **README.md** — vue d'ensemble du projet
-- **docs/architecture.md** — architecture technique (clients Supabase, moteur ELO, cycle de vie d'un score, tournois, batchs, modèle de données)
-- **docs/design-system.md** — système de design (couleurs, composants, classes CSS)
-- **CHANGELOG.md** — historique des versions
-- **/aide** (dans l'app) — documentation utilisateur
+- **README.md** — project overview
+- **docs/architecture.md** — technical architecture (Supabase clients, ELO engine, lifecycle of a score, tournaments, batches, data model)
+- **docs/design-system.md** — design system (colors, components, CSS classes)
+- **CHANGELOG.md** — version history
+- **/aide** (in the app) — user documentation
 
-## Questions ?
+## Questions?
 
-Ouvre une issue sur GitHub ou contacte contact@openranking.fr.
+Open an issue on GitHub or contact contact@openranking.fr.

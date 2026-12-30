@@ -1,88 +1,88 @@
-# Audit accessibilité — sélection d'un joueur (lot 1)
+# Accessibility audit — player selection (batch 1)
 
-Support de l'issue GitHub dédiée exigée par `docs/design-system.md`.
+Support for the dedicated GitHub issue required by `docs/design-system.md`.
 
-## Objectif et périmètre
+## Objective and scope
 
-Rendre la sélection d'un adversaire utilisable au clavier sans changer le parcours
-métier : le clic sur une ligne choisit toujours le joueur, le nom conserve son
-lien et sa carte de survol, et aucune submission de défi n'est effectuée pendant
-les tests.
+Make the selection of an opponent usable with the keyboard without changing the business
+flow: the click on a row still chooses the player, the name keeps its
+link and its hover card, and no challenge submission is performed during
+the tests.
 
-Écrans comparés : `/challenges/new?rayon=100`, compte QA local
-`SonarLotVisual Temporaire`, données de démonstration identiques, largeurs 1440
-et 390 px. Le compte QA est fictif et a été anonymisé après les captures.
+Compared screens: `/challenges/new?rayon=100`, local QA account
+`SonarLotVisual Temporaire`, identical demonstration data, widths 1440
+and 390 px. The QA account is fictitious and was anonymized after the captures.
 
-## Constats et priorités
+## Findings and priorities
 
-### P1 — Promesse de profil rejetée conservée en cache
+### P1 — Rejected profile promise kept in cache
 
-`player-hover-card` réutilisait une promesse rejetée et ne traitait pas sa
-rejection. Correctif : retrait de la requête en échec et fermeture de la carte ;
-la prochaine ouverture relance la lecture. Preuve navigateur : premier appel
-Server Action interrompu volontairement, second survol réussi.
+`player-hover-card` reused a rejected promise and did not handle its
+rejection. Fix: removal of the failing request and closing of the card;
+the next opening relaunches the read. Browser proof: first call
+Server Action deliberately interrupted, second hover successful.
 
-### P1 — Sélection impossible au clavier
+### P1 — Selection impossible with the keyboard
 
-Avant : les lignes et suggestions sont des `DIV` avec `tabIndex=-1`.
-Après : les contrôles sont des `BUTTON` avec `tabIndex=0`. Preuves navigateur :
-Entrée sélectionne une ligne et une suggestion ; le clic souris sur une ligne
-fonctionne toujours ; le lien du nom ouvre toujours `/players/[id]`.
+Before: the rows and suggestions are `DIV` with `tabIndex=-1`.
+After: the controls are `BUTTON` with `tabIndex=0`. Browser proofs:
+Enter selects a row and a suggestion; the mouse click on a row
+still works; the link of the name still opens `/players/[id]`.
 
-### P2 — Label englobant toute la liste
+### P2 — Label encompassing the whole list
 
-Avant : le `label` de « Ou chercher par nom » contenait aussi toutes les
-suggestions. Après : un `useId` relie explicitement le label au seul champ de
-recherche dans les quatre parcours utilisant `PlayerSearchPicker`.
+Before: the `label` of « Ou chercher par nom » also contained all the
+suggestions. After: a `useId` explicitly ties the label to the only search
+field in the four flows using `PlayerSearchPicker`.
 
-## Visualisation avant / après
+## Before / after visualization
 
-### Classement — 1440 px
+### Ranking — 1440 px
 
-Avant :
+Before:
 
-![Classement avant à 1440 px](avant-classement-1440.png)
+![Ranking before at 1440 px](avant-classement-1440.png)
 
-Après :
+After:
 
-![Classement après à 1440 px](apres-classement-1440.png)
+![Ranking after at 1440 px](apres-classement-1440.png)
 
 ### Suggestions — 1440 px
 
-Avant :
+Before:
 
-![Suggestions avant à 1440 px](avant-suggestions-1440.png)
+![Suggestions before at 1440 px](avant-suggestions-1440.png)
 
-Après :
+After:
 
-![Suggestions après à 1440 px](apres-suggestions-1440.png)
+![Suggestions after at 1440 px](apres-suggestions-1440.png)
 
-### Classement — 390 px
+### Ranking — 390 px
 
-Avant :
+Before:
 
-![Classement avant à 390 px](avant-classement-390.png)
+![Ranking before at 390 px](avant-classement-390.png)
 
-Après :
+After:
 
-![Classement après à 390 px](apres-classement-390.png)
+![Ranking after at 390 px](apres-classement-390.png)
 
 ### Suggestions — 390 px
 
-Avant :
+Before:
 
-![Suggestions avant à 390 px](avant-suggestions-390.png)
+![Suggestions before at 390 px](avant-suggestions-390.png)
 
-Après :
+After:
 
-![Suggestions après à 390 px](apres-suggestions-390.png)
+![Suggestions after at 390 px](apres-suggestions-390.png)
 
-## Vérifications complémentaires
+## Additional checks
 
 - `npx tsc --noEmit`.
-- Quatre tests unitaires du cache : déduplication, retry après rejet, profil
-  `null` conservé et invalidation métier.
-- Lint, 477 tests Vitest, build de production et `npm run preprod:check` avec
+- Four unit tests of the cache: deduplication, retry after rejection, profile
+  `null` preserved and business invalidation.
+- Lint, 477 Vitest tests, production build and `npm run preprod:check` with
   `npm ci --ignore-scripts`.
-- Comparaison visuelle desktop et mobile : pas de chevauchement des suggestions,
-  focus visible et conservation des liens.
+- Visual comparison desktop and mobile: no overlap of the suggestions,
+  visible focus and preservation of the links.

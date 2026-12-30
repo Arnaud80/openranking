@@ -1,196 +1,200 @@
-# Tri Sonar — lot 1 « risques réels »
+# Sonar triage — Batch 1 "real risks"
 
-Date : 27 décembre 2026. Base analysée : commit `96d4c7d`.
+Date: December 27, 2026. Analyzed base: commit `96d4c7d`.
 
-Ce document conserve les décisions de revue pour éviter qu'une alerte soit
-« corrigée » plus tard sans comprendre le comportement volontairement conservé.
-Il ne remplace pas la clôture argumentée des alertes dans SonarCloud.
+This document keeps the review decisions so that an alert is not
+"fixed" later without understanding the intentionally preserved behavior.
+It does not replace the argued closure of alerts in SonarCloud.
 
-## Corrections livrées dans ce lot
+## Fixes delivered in this batch
 
-- `typescript:S9383` sur `player-hover-card` : la promesse rejetée est traitée et
-  retirée du cache de requêtes en cours. Un test unitaire couvre le nouvel essai
-  après erreur, et un test navigateur couvre l'échec puis le second survol.
-- `typescript:S1082` / `typescript:S6848` sur les sélections de joueurs : les
-  suggestions et la sélection d'une ligne utilisent de vrais boutons. Le lien du
-  nom reste indépendant et le clic souris sur la ligne est préservé. Preuves :
-  [audit UI avant/après](ui-audit-lot1/README.md).
-- `githubactions:S6505` : les workflows utilisent `npm ci --ignore-scripts`.
-  L'installation, le lint, les tests, le build et le contrôle preprod passent
-  avec cette option.
-- `githubactions:S8233` : `actions: write` n'est plus accordé à tout le workflow
-  d'audit ; il reste uniquement sur `notify` pour `actions/cache/save`.
-- `javascript:S4036` : le script de démonstration local résout Docker dans un
-  PATH système fixe au lieu d'hériter d'un PATH modifiable.
-- `typescript:S9011` : les boutons du signalement de club portent un `type`
-  explicite, sans changement de comportement.
+- `typescript:S9383` on `player-hover-card`: the rejected promise is handled and
+  removed from the in-flight query cache. A unit test covers the retry
+  after an error, and a browser test covers the failure then the second hover.
+- `typescript:S1082` / `typescript:S6848` on player selections: the
+  suggestions and the selection of a row use real buttons. The name link
+  remains independent and mouse click on the row is preserved. Evidence:
+  [UI audit before/after](ui-audit-lot1/README.md).
+- `githubactions:S6505`: the workflows use `npm ci --ignore-scripts`.
+  Installation, lint, tests, build and the preprod check pass
+  with this option.
+- `githubactions:S8233`: `actions: write` is no longer granted to the whole
+  audit workflow; it remains only on `notify` for `actions/cache/save`.
+- `javascript:S4036`: the local demo script resolves Docker in a
+  fixed system PATH instead of inheriting a modifiable PATH.
+- `typescript:S9011`: the club report buttons carry an explicit `type`,
+  with no behavior change.
 
-## Alertes volontairement laissées sans modification du code
+## Alerts intentionally left without code changes
 
-- `javascript:S2189` dans `scripts/ui-audit-smoke.mjs` : `paused` est modifié par
-  le callback WebSocket `socket.onmessage`, pas dans le corps de la boucle bornée
-  qui attend cet événement. Piste de faux positif à documenter dans SonarCloud ;
-  ne pas supprimer l'attente.
-- `javascript:S2681` dans `ui-audit-smoke.mjs` et `club-moderation.mjs` : les
-  instructions signalées sont un throw anticipé, une assertion après une boucle
-  et un return volontaire. Des accolades peuvent clarifier une future réécriture,
-  mais il n'y a pas de défaut d'exécution démontré.
-- `javascript:S2871` dans `check-updates.mjs` et `importer-communes-geo.mjs` :
-  les tris portent sur des chaînes. Le tri lexicographique est souhaité pour les
-  rapports et conserve les zéros initiaux des codes postaux. Ne pas ajouter un
-  comparateur numérique ni un `localeCompare` dépendant de la locale.
-- `typescript:S6852` / `typescript:S1082` dans `recherche-lieu.tsx` : le clavier
-  est porté par la combobox avec `aria-activedescendant` et `onKeyDown`. Ajouter
-  `tabIndex` aux options casserait ce pattern.
-- Les `onClick={e => e.stopPropagation()}` des cartes modales ne rendent pas la
-  carte interactive : ce sont des protections de propagation, pas des commandes.
-  Ne pas les transformer en boutons.
+- `javascript:S2189` in `scripts/ui-audit-smoke.mjs`: `paused` is modified by
+  the WebSocket callback `socket.onmessage`, not in the body of the bounded loop
+  that waits for this event. False positive lead to document in SonarCloud;
+  do not remove the wait.
+- `javascript:S2681` in `ui-audit-smoke.mjs` and `club-moderation.mjs`: the
+  flagged statements are an early throw, an assertion after a loop
+  and a deliberate return. Braces could clarify a future rewrite,
+  but there is no demonstrated execution defect.
+- `javascript:S2871` in `check-updates.mjs` and `importer-communes-geo.mjs`:
+  the sorts operate on strings. Lexicographic sorting is desired for the
+  reports and preserves the leading zeros of postal codes. Do not add a
+  numeric comparator or a locale-dependent `localeCompare`.
+- `typescript:S6852` / `typescript:S1082` in `recherche-lieu.tsx`: the keyboard
+  is handled by the combobox with `aria-activedescendant` and `onKeyDown`.
+  Adding `tabIndex` to the options would break this pattern.
+- The `onClick={e => e.stopPropagation()}` of the modal cards do not make the
+  card interactive: they are propagation guards, not commands.
+  Do not turn them into buttons.
 
-## Points qui demandent une revue séparée
+## Points requiring a separate review
 
-- Les règles sémantiques `typescript:S6819` et les contrastes `css:S7924` ne sont
-  ni corrigés ni déclarés globalement faux positifs dans ce lot. Toute évolution
-  devra être comparée au rendu réel et suivre le processus d'audit UI.
-- Les deux promesses `run(...)` des champs autosave restent à expliciter avec
-  `void` dans le lot dette TypeScript ; `run` capture déjà les erreurs.
+- The semantic rules `typescript:S6819` and the `css:S7924` contrasts are
+  neither fixed nor declared globally false positive in this batch. Any change
+  must be compared against the actual rendering and follow the UI audit process.
+- The two `run(...)` promises of the autosave fields still need to be made
+  explicit with `void` in the TypeScript debt batch; `run` already captures
+  the errors.
 
-## Clôture distante
+## Remote closure
 
-Ce commit ne modifie pas les statuts dans SonarCloud. Lors de la passe
-d'administration suivante, marquer les faux positifs retenus avec une justification
-et un lien vers ce document, puis relancer une analyse avant de commenter les notes.
+This commit does not modify statuses in SonarCloud. During the next
+administration pass, mark the retained false positives with a justification
+and a link to this document, then rerun an analysis before commenting on the
+ratings.
 
-## Lot 2 « fiabiliser la mesure » — 27 décembre 2026
+## Batch 2 "make the measurement reliable" — December 27, 2026
 
-### Résultats locaux vérifiés
+### Verified local results
 
-- 57 fichiers de tests Vitest, 503 tests passent. Le LCOV contient les 189 sources
-  attendues (88 TSX, 81 TS et 20 MJS), sans erreur de parsing. Le rapport Vitest
-  local indique 20,26 % d'instructions, 17,58 % de branches, 17,78 % de fonctions
-  et 20,65 % de lignes : ce sont des mesures Vitest, pas encore des mesures distantes
-  SonarCloud.
-- Le runner SQL a 26 tests unitaires et 97,95 % de lignes dans ce rapport. Il trie
-  par points de code, refuse les variantes de `COMMIT` et impose un `rollback`
-  terminal ; le message de succès du test 1.13.2 précède donc ce rollback. Les
-  quatre fichiers `supabase/tests/*.sql` passent sur le snapshot reconstruit, avec
-  un nombre de comptes `auth.users` identique avant/après ; `preprod:check` passe.
-- `vitest.config.ts` transforme le JSX uniquement pour Vitest. Sans ce réglage,
-  87 fichiers TSX étaient exclus du LCOV avec un code de sortie 0 malgré les erreurs
-  journalisées ; cette mesure partielle ne doit pas être reprise comme référence.
+- 57 Vitest test files, 503 tests pass. The LCOV contains the 189 expected
+  sources (88 TSX, 81 TS and 20 MJS), with no parsing errors. The local
+  Vitest report shows 20.26% statements, 17.58% branches, 17.78% functions
+  and 20.65% lines: these are Vitest measurements, not yet remote
+  SonarCloud measurements.
+- The SQL runner has 26 unit tests and 97.95% of lines in this report. It sorts
+  by code points, refuses `COMMIT` variants and enforces a terminal `rollback`;
+  the success message of test 1.13.2 therefore precedes this rollback. The
+  four `supabase/tests/*.sql` files pass on the rebuilt snapshot, with an
+  identical `auth.users` account count before/after; `preprod:check` passes.
+- `vitest.config.ts` transforms JSX only for Vitest. Without this setting,
+  87 TSX files were excluded from the LCOV with exit code 0 despite the logged
+  errors; this partial measurement must not be reused as a reference.
 
-### Périmètre de l'analyse CI
+### CI analysis scope
 
-- Checkout avec tout l'historique, action `SonarSource/sonarqube-scan-action`
-  épinglée en v9.0.0 et attente du quality gate. Un jeton absent sur une analyse
-  attendue fait échouer la CI ; une PR de fork affiche seulement un skip visible.
-- Les deux périmètres sont explicites (`sonar.sources=.` et `sonar.tests=.`) :
-  sans sources déclarées, seuls les tests sont indexés. Les wildcards étant
-  interdits dans `sonar.tests`, les motifs racine dans `sonar.test.inclusions`
-  ciblent uniquement `src/**/*.test.ts`, `src/**/*.test.tsx`,
-  `scripts/**/*.test.mjs` et `supabase/tests/**/*.sql`, sans classifier les autres
-  scripts SQL.
-- Sont exclus les artefacts locaux/sensibles et `design/**`. Seul `schema.sql`
-  est exclu du CPD parce qu'il consolide les migrations. Les migrations restent
-  analysées.
-- `plsql:S1192` est ignoré uniquement sur `schema.sql`, `supabase/tests/**` et
-  `supabase/seed*.sql`. Les occurrences dans les migrations ne sont pas masquées.
-- Les configurations racine `vitest.config.ts` et `next.config.mjs` sont exclues
-  de la couverture, pas les pages applicatives. L'exécution des tests SQL ne
-  produit pas un pourcentage de couverture PL/SQL.
+- Checkout with full history, `SonarSource/sonarqube-scan-action` action
+  pinned at v9.0.0 and quality gate wait. A missing token on an expected
+  analysis fails the CI; a fork PR only displays a visible skip.
+- Both scopes are explicit (`sonar.sources=.` and `sonar.tests=.`):
+  without declared sources, only the tests are indexed. Since wildcards are
+  forbidden in `sonar.tests`, the root patterns in `sonar.test.inclusions`
+  target only `src/**/*.test.ts`, `src/**/*.test.tsx`,
+  `scripts/**/*.test.mjs` and `supabase/tests/**/*.sql`, without classifying
+  the other SQL scripts.
+- Local/sensitive artifacts and `design/**` are excluded. Only `schema.sql`
+  is excluded from CPD because it consolidates the migrations. The migrations
+  remain analyzed.
+- `plsql:S1192` is ignored only on `schema.sql`, `supabase/tests/**` and
+  `supabase/seed*.sql`. Occurrences in the migrations are not masked.
+- The root configurations `vitest.config.ts` and `next.config.mjs` are excluded
+  from coverage, not the application pages. Running the SQL tests does
+  not produce a PL/SQL coverage percentage.
 
-### Validation distante
+### Remote validation
 
-La validation se fait sur la PR de livraison : contrôler l'authentification du
-scanner, le quality gate et les mesures effectivement publiées dans SonarCloud.
-Autoscan doit rester désactivé tant que cette chaîne CI est utilisée. Les mesures
-Vitest locales ne doivent pas être présentées comme des résultats distants avant
-cette vérification.
+Validation happens on the delivery PR: check the scanner's authentication,
+the quality gate and the metrics actually published in SonarCloud.
+Autoscan must remain disabled as long as this CI chain is used. The local
+Vitest measurements must not be presented as remote results before
+this verification.
 
-## Lot 3 « tests ciblés » — 28 décembre 2026
+## Batch 3 "targeted tests" — December 28, 2026
 
-### Constat et périmètre
+### Finding and scope
 
-- Le run post-merge `main` `52187762937` échouait uniquement sur
-  `new_coverage=72.62569832402235`, sous le seuil de 80 %. Le périmètre New code
-  de la branche longue contenait 94 lignes, dont 21 sans couverture.
-- Les tests ajoutés ciblent les comportements réels : échec puis nouvel essai du
-  survol, invalidation du cache après un défi, sélection d'une ligne, choix d'une
-  suggestion, types des boutons de signalement et association des labels aux
-  champs dans les formulaires de match, défi et tournoi.
-- Les trois lignes de `src/app/page.tsx` et les deux lignes de
-  `scripts/preprod-demo.mjs` restent sans test dédié : les refactorer ou écrire
-  des assertions sur leur seul texte pour faire monter le pourcentage serait
-  artificiel. Aucun seuil, périmètre New code ou exclusion n'est modifié pour
-  masquer ce reste.
+- The post-merge `main` run `52187762937` was failing only on
+  `new_coverage=72.62569832402235`, below the 80% threshold. The New code
+  scope of the long-lived branch contained 94 lines, of which 21 without
+  coverage.
+- The added tests target real behaviors: failure then retry of the hover,
+  cache invalidation after a challenge, selection of a row, choice of a
+  suggestion, types of the report buttons and association of labels with
+  the fields in the match, challenge and tournament forms.
+- The three lines of `src/app/page.tsx` and the two lines of
+  `scripts/preprod-demo.mjs` remain without a dedicated test: refactoring them or
+  writing assertions on their text alone to raise the percentage would
+  be artificial. No threshold, New code scope or exclusion is modified to
+  hide this remainder.
 
-### Tests et résultats locaux
+### Tests and local results
 
-- `jsdom@31.3.0` est épinglé en dépendance de développement, compatible avec Node
-  26. Les composants et leurs gestionnaires d'événements sont réels ; seules les
-  frontières Next et les Server Actions sont simulées.
-- Neuf tests sont ajoutés dans `src/components/accessibilite-interactions.test.tsx`
-  et un dans `scripts/preprod-sql-tests.test.mjs`. Ce dernier espionne
-  `process.loadEnvFile` pour vérifier le chemin par défaut sans lire de secret ni
-  contacter une base.
-- 58 fichiers de tests Vitest et 513 tests passent. Le LCOV contient toujours les
-  189 sources attendues (88 TSX, 81 TS et 20 MJS), sans erreur de parsing. Le
-  rapport local global passe à 22,88 % d'instructions, 20,54 % de branches,
-  20,93 % de fonctions et 23,53 % de lignes ; le runner SQL a 27 tests et 100 % de
-  lignes dans ce rapport.
-- Ces valeurs restent locales. La correction du quality gate distant doit être
-  vérifiée sur la PR à partir du `new_coverage` publié par SonarCloud, pas déduite
-  du pourcentage Vitest global.
+- `jsdom@31.3.0` is pinned as a development dependency, compatible with Node
+  26. The components and their event handlers are real; only the
+  Next boundaries and the Server Actions are simulated.
+- Nine tests are added in `src/components/accessibilite-interactions.test.tsx`
+  and one in `scripts/preprod-sql-tests.test.mjs`. The latter spies on
+  `process.loadEnvFile` to verify the default path without reading any secret
+  or contacting a database.
+- 58 Vitest test files and 513 tests pass. The LCOV still contains the
+  189 expected sources (88 TSX, 81 TS and 20 MJS), with no parsing errors. The
+  global local report rises to 22.88% statements, 20.54% branches,
+  20.93% functions and 23.53% lines; the SQL runner has 27 tests and 100% of
+  lines in this report.
+- These values remain local. The remote quality gate fix must be
+  verified on the PR from the `new_coverage` published by SonarCloud, not
+  inferred from the global Vitest percentage.
 
-### Validation distante — promotion 1.15.3
+### Remote validation — release 1.15.3
 
-- Le run `main` `52239719473` et le déploiement Vercel sont verts. SonarCloud
-  publie `new_coverage=87.15083798882682` et un quality gate OK sur `main` ;
-  six lignes de cette période restent non couvertes.
+- The `main` run `52239719473` and the Vercel deployment are green. SonarCloud
+  publishes `new_coverage=87.15083798882682` and an OK quality gate on `main`;
+  six lines of this period remain uncovered.
 
-## Lot 4 « reliability » — 28 décembre 2026
+## Batch 4 "reliability" — December 28, 2026
 
-### Correction du code et tests
+### Code fix and tests
 
-- Sept appels `run(...)` sont devenus `void run(...)` : quatre dans
-  `genre-preferences-card.tsx`, un dans `autosave-select-field.tsx`, un dans
-  `autosave-text-field.tsx` et un dans `coordonnees-autosave.tsx`.
-- `useSectionStatus.run` intercepte déjà les rejets, affiche l'erreur et retourne
-  un `SaveResult`. Le `void` rend explicite le choix de ne pas attendre cette
-  promesse dans un gestionnaire DOM ; il ne change pas le comportement.
-- Huit tests jsdom dans `src/components/profile-autosave.test.tsx` exercent les
-  quatre choix de genre, le select et le blur des champs texte/téléphone, avec des
-  sauvegardes résolues et rejetées. Ils vérifient les appels métier et les statuts
-  « Sauvegardé » ou « Erreur d'enregistrement ».
+- Seven `run(...)` calls became `void run(...)`: four in
+  `genre-preferences-card.tsx`, one in `autosave-select-field.tsx`, one in
+  `autosave-text-field.tsx` and one in `coordonnees-autosave.tsx`.
+- `useSectionStatus.run` already intercepts rejections, displays the error and
+  returns a `SaveResult`. The `void` makes explicit the choice not to await
+  this promise in a DOM handler; it does not change the behavior.
+- Eight jsdom tests in `src/components/profile-autosave.test.tsx` exercise the
+  four gender choices, the select and the blur of the text/phone fields, with
+  resolved and rejected saves. They check the business calls and the
+  « Sauvegardé » or « Erreur d'enregistrement » statuses.
 
-### Clôtures SonarCloud à effectuer manuellement
+### SonarCloud closures to perform manually
 
-Le commit ne modifie aucun statut distant. Pour chaque issue, ouvrir le détail,
-choisir la résolution indiquée et coller la justification avec un lien vers ce
+The commit does not modify any remote status. For each issue, open the detail,
+choose the indicated resolution and paste the justification with a link to this
 document.
 
 - `javascript:S2189`, issue `AaK4pjO32VTjpFXHB4u7`,
-  `scripts/ui-audit-smoke.mjs:42` — résolution **False positive**. Justification :
-  `paused` est affecté dans le callback `socket.onmessage` à réception de
-  `Fetch.requestPaused`. La boucle `waitPaused` attend précisément cet événement
-  asynchrone ; la modifier supprimerait la synchronisation au lieu de corriger un
-  défaut.
-- `javascript:S2871`, issues `AaK4pjOs2VTjpFXHB4ub` et
-  `AaK4pjOs2VTjpFXHB4ud`, `scripts/check-updates.mjs:58` — résolution **Accept**.
-  Justification : le tri lexicographique de `findings` et `errors` est volontaire
-  pour produire un rapport déterministe. Un comparateur numérique ou un
-  `localeCompare` dépendant de la locale dégraderait ce contrat.
+  `scripts/ui-audit-smoke.mjs:42` — resolution **False positive**. Justification:
+  `paused` is assigned in the `socket.onmessage` callback upon reception of
+  `Fetch.requestPaused`. The `waitPaused` loop waits precisely for this
+  asynchronous event; modifying it would remove the synchronization instead of
+  fixing a defect.
+- `javascript:S2871`, issues `AaK4pjOs2VTjpFXHB4ub` and
+  `AaK4pjOs2VTjpFXHB4ud`, `scripts/check-updates.mjs:58` — resolution **Accept**.
+  Justification: the lexicographic sorting of `findings` and `errors` is
+  deliberate to produce a deterministic report. A numeric comparator or a
+  locale-dependent `localeCompare` would degrade this contract.
 - `javascript:S2871`, issue `AaK4pjO42VTjpFXHB4vA`,
-  `scripts/importer-communes-geo.mjs:104` — résolution **Accept**. Justification :
-  les codes postaux sont des chaînes de cinq chiffres ; le tri lexicographique
-  préserve les zéros initiaux et un ordre stable, sans conversion numérique.
+  `scripts/importer-communes-geo.mjs:104` — resolution **Accept**. Justification:
+  postal codes are five-digit strings; lexicographic sorting
+  preserves leading zeros and a stable order, without numeric conversion.
 
-### Résultat attendu et limites
+### Expected result and limits
 
-- Après la prochaine analyse du correctif, les sept `typescript:S9383` devraient
-  être résolus : 22 bugs avant le lot, puis 15. Après les quatre clôtures
-  argumentées ci-dessus, il devrait en rester 11, tous `typescript:S1082`. Ces
-  comptes et le rating reliability doivent être mesurés, pas présumés.
-- Les 11 `typescript:S1082` relèvent d'un audit UI dédié avec preuves avant/après ;
-  ils ne sont pas transformés en boutons ou en gestion clavier dans ce lot.
-- Les 670 code smells et les 9,6 % de duplications globales restent hors périmètre.
-  Aucune règle n'est désactivée et aucune alerte n'est masquée dans le code.
+- After the next analysis of the fix, the seven `typescript:S9383` should
+  be resolved: 22 bugs before the batch, then 15. After the four argued
+  closures above, 11 should remain, all `typescript:S1082`. These counts and
+  the reliability rating must be measured, not assumed.
+- The 11 `typescript:S1082` fall under a dedicated UI audit with before/after
+  evidence; they are not turned into buttons or keyboard handling in this
+  batch.
+- The 670 code smells and the 9.6% global duplications remain out of scope.
+  No rule is disabled and no alert is masked in the code.
