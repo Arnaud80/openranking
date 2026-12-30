@@ -1,255 +1,269 @@
 # Changelog
 
-Toutes les modifications notables d'Openranking sont documentées dans ce fichier.
+All notable changes to Openranking are documented in this file.
 
-Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/)
-et le projet adhère au [SemVer](https://semver.org/lang/fr/) à partir de la
-version 1.0.0. L'historique des versions 0.x (itérations précédant l'ouverture
-publice) reste disponible dans l'historique Git.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
+and the project adheres to [SemVer](https://semver.org) from
+version 1.0.0 onwards. The history of 0.x versions (iterations preceding the
+public launch) remains available in the Git history.
 
 ## [Unreleased]
 
+## [1.15.5] - 2026-12-30
+
+### Added
+
+- Quality badges at the top of the README (CI, SonarCloud quality gate, coverage,
+  bugs, vulnerabilities, security rating).
+- All public documentation translated to English (README, CONTRIBUTING, CHANGELOG
+  and docs/); literal product strings (UI labels, email subjects, CLI subcommands)
+  remain in French.
+
 ## [1.15.4] - 2026-12-28
 
-### Corrigé
+### Fixed
 
-- Sept appels de sauvegarde `run(...)` des autosaves du profil sont explicitement
-  marqués avec `void` ; les rejets restent interceptés et affichés sans changement
-  de comportement.
+- The seven profile autosave `run(...)` save calls are explicitly
+  marked with `void`; rejections remain caught and displayed with no change
+  in behavior.
 
-### Ajouté
+### Added
 
-- Huit tests jsdom couvrent les succès et les erreurs des choix de genre, du select
-  et des champs texte/coordonnées.
-- Justifications documentées pour clore `javascript:S2189` en faux positif et les
-  trois `javascript:S2871` en choix de tri acceptés dans SonarCloud.
+- Eight jsdom tests cover the successes and errors of the gender choices, the
+  select and the text/coordinates fields.
+- Documented justifications for closing `javascript:S2189` as a false positive
+  and the three `javascript:S2871` as accepted sort choices in SonarCloud.
 
 ## [1.15.3] - 2026-12-28
 
-### Ajouté
+### Added
 
-- Neuf tests d'interaction React avec jsdom pour les lignes Sonar du survol
-  joueur, de la sélection du classement, des suggestions et des labels de
-  formulaires ; jsdom 31.3.0 est une dépendance de développement uniquement.
-- Un test du chargement par défaut de `.env.local` dans le runner SQL, avec un
-  espion sur `process.loadEnvFile` et sans exécution de base de données.
+- Nine React interaction tests with jsdom for the Sonar lines of the player
+  hover, ranking selection, suggestions and form labels; jsdom 31.3.0 is a
+  development-only dependency.
+- A test of the default loading of `.env.local` in the SQL runner, with a
+  spy on `process.loadEnvFile` and no database execution.
 
 ## [1.15.2] - 2026-12-27
 
-### Corrigé
+### Fixed
 
-- Déclaration explicite de `sonar.sources` pour indexer les sources applicatives
-  en plus des tests dans l’analyse SonarCloud.
+- Explicit declaration of `sonar.sources` to index the application sources
+  in addition to the tests in the SonarCloud analysis.
 
 ## [1.15.1] - 2026-12-27
 
-### Corrigé
+### Fixed
 
-- Déclaration des tests SonarCloud : répertoires dans `sonar.tests` et motifs
-  dans `sonar.test.inclusions`, sans classifier les scripts SQL hors `supabase/tests/`.
+- Declaration of the SonarCloud tests: directories in `sonar.tests` and
+  patterns in `sonar.test.inclusions`, without classifying SQL scripts
+  outside `supabase/tests/`.
 
 ## [1.15.0] - 2026-12-27
 
-### Ajouté
+### Added
 
-- Analyse SonarCloud en CI avec quality gate bloquant, couverture Vitest/LCOV de
-  tous les fichiers source applicatifs et exécution automatisée des tests SQL transactionnels.
-- Runner local `npm run test:sql` avec garde-fous de cible, de transaction et de
-  notifications, couvert par des tests unitaires.
+- SonarCloud analysis in CI with a blocking quality gate, Vitest/LCOV coverage
+  of all application source files and automated execution of transactional
+  SQL tests.
+- Local `npm run test:sql` runner with target, transaction and notification
+  safeguards, covered by unit tests.
 
-### Sécurité
+### Security
 
-- L'analyse Sonar attendue échoue explicitement si `SONAR_TOKEN` est absent ;
-  les PR de forks sont signalées sans recevoir de secret.
+- The expected Sonar analysis explicitly fails if `SONAR_TOKEN` is absent;
+  fork PRs are reported without receiving any secret.
 
 ## [1.14.4] - 2026-12-27
 
-### Corrigé
+### Fixed
 
-- Carte joueur : une erreur réseau n'empoisonne plus le cache et le survol
-  suivant peut réussir.
-- Sélection d'un adversaire utilisable au clavier, avec des labels de recherche
-  explicitement associés aux champs et le lien du nom préservé.
+- Player card: a network error no longer poisons the cache and the next
+  hover can succeed.
+- Opponent selection usable by keyboard, with search labels explicitly
+  associated with the fields and the name link preserved.
 
-### Sécurité
+### Security
 
-- Installation CI sans scripts de cycle de vie npm, permission `actions: write`
-  limitée au job de notification et PATH système fixe pour le script Docker local.
+- CI install without npm lifecycle scripts, `actions: write` permission
+  limited to the notification job, and fixed system PATH for the local
+  Docker script.
 
 ## [1.14.2] - 2026-12-27
 
-### Modifié
+### Changed
 
-- Le bandeau « Rejoindre la communauté WhatsApp » est désormais compact et placé
-  en haut de la page d'accueil, sur le modèle du bandeau de notifications.
-- Ce bandeau ne s'affiche que pour les visiteurs qui n'ont pas encore rejoint la
-  communauté.
+- The « Rejoindre la communauté WhatsApp » banner is now compact and placed
+  at the top of the home page, following the model of the notifications
+  banner.
+- This banner is only displayed to visitors who have not yet joined the
+  community.
 
 ## [1.14.1] - 2026-12-27
 
-### Ajouté
+### Added
 
-- Publication du projet en open source : licence AGPL-3.0 et guide de
-  contribution (`CONTRIBUTING.md`).
+- Project published as open source: AGPL-3.0 license and contribution
+  guide (`CONTRIBUTING.md`).
 
 ## [1.14.0] - 2026-12-27
 
-### Ajouté
+### Added
 
-- Mesure d'audience Cloudflare Web Analytics en production, en complément de
-  Vercel Analytics.
+- Cloudflare Web Analytics audience measurement in production, in addition
+  to Vercel Analytics.
 
 ## [1.13.2] - 2026-12-26
 
-### Sécurité
+### Security
 
-- Durcissement de la plateforme : les écritures sensibles (scores, classement
-  ELO, profils) sont davantage contrôlées côté serveur.
+- Platform hardening: sensitive writes (scores, ELO ranking, profiles) are
+  more tightly controlled server-side.
 
 ## [1.13.1] - 2026-12-26
 
-### Corrigé
+### Fixed
 
-- Formulaire de création de club : validation explicite par un bouton
-  « Valider ce club » et réouverture pré-remplie lors d'une modification.
+- Club creation form: explicit validation via a « Valider ce club » button
+  and pre-filled reopening when editing.
 
 ## [1.13.0] - 2026-12-26
 
-### Ajouté
+### Added
 
-- Création de club contextuelle : le bouton de création n'apparaît en évidence
-  que lorsque la recherche ne retourne aucun résultat.
-- Encart rappelant que la création d'un club publie une fiche publique dans
-  l'annuaire collaboratif.
+- Contextual club creation: the creation button only stands out when the
+  search returns no results.
+- A notice recalling that creating a club publishes a public listing in the
+  collaborative directory.
 
 ## [1.12.0] - 2026-12-26
 
-### Ajouté
+### Added
 
-- Communauté WhatsApp facultative, sur consentement explicite : case à
-  l'inscription et dans le profil, invitation envoyée par email. Aucun ajout
-  automatique à un groupe.
+- Optional WhatsApp community, on explicit consent: checkbox at sign-up
+  and in the profile, invitation sent by email. No automatic addition
+  to a group.
 
 ## [1.11.0] - 2026-12-19
 
-### Modifié
+### Changed
 
-- Le carrousel des derniers matchs occupe toute la largeur de la grille de
-  statistiques de la page d'accueil.
+- The latest matches carousel spans the full width of the home page
+  statistics grid.
 
 ## [1.10.0] - 2026-12-19
 
-### Ajouté
+### Added
 
-- Carrousel des trois derniers matchs validés sur la page d'accueil (#262).
+- Carousel of the three latest validated matches on the home page (#262).
 
 ## [1.9.3] - 2026-12-19
 
-### Sécurité
+### Security
 
-- Mise à jour de Vite corrigeant une vulnérabilité (avis GHSA-p4f5-76q4-ffq7).
+- Vite update fixing a vulnerability (advisory GHSA-p4f5-76q4-ffq7).
 
 ## [1.9.2] - 2026-12-12
 
-### Sécurité
+### Security
 
-- Mise à jour des clients Supabase et durcissement de la gestion des sessions.
+- Supabase clients update and session management hardening.
 
 ## [1.9.1] - 2026-12-12
 
-### Sécurité
+### Security
 
-- Durcissement des outils de développement et des workflows d'intégration
-  continue (#259).
+- Hardening of development tools and continuous integration workflows
+  (#259).
 
 ## [1.9.0] - 2026-12-12
 
-### Modifié
+### Changed
 
-- Choix du club simplifié à l'inscription et sur le profil : recherche avec
-  suggestions et création guidée d'une fiche si le club est absent (#265).
+- Simplified club choice at sign-up and on the profile: search with
+  suggestions and guided creation of a listing if the club is absent (#265).
 
 ## [1.8.0] - 2026-12-06
 
-### Ajouté
+### Added
 
-- Annuaire collaboratif des clubs : fiches publiques consultables par tous,
-  enrichissables par les joueurs connectés, avec recherche par nom et par
-  distance (#240).
+- Collaborative club directory: public listings viewable by everyone,
+  enrichable by signed-in players, with search by name and by distance
+  (#240).
 
 ## [1.7.0] - 2026-11-27
 
-### Modifié
+### Changed
 
-- Le classement n'intègre les joueurs qu'après leur premier match validé.
+- The ranking only includes players after their first validated match.
 
-### Ajouté
+### Added
 
-- Campagne de relance progressive pour accompagner les nouveaux inscrits vers
-  leur premier match, et préférences de notification (email, notifications
-  navigateur) dans le profil.
+- Progressive follow-up campaign to guide new signups toward their first
+  match, and notification preferences (email, browser notifications) in
+  the profile.
 
 ## [1.6.1] - 2026-11-25
 
-### Sécurité
+### Security
 
-- Correctifs de sécurité : mise à jour de Next.js et de PostCSS.
+- Security fixes: Next.js and PostCSS update.
 
 ## [1.6.0] - 2026-11-22
 
-### Ajouté
+### Added
 
-- Surveillance quotidienne des mises à jour des dépendances et de la version de
-  Node.js.
+- Daily monitoring of dependency and Node.js version updates.
 
 ## [1.5.1] - 2026-11-21
 
-### Modifié
+### Changed
 
-- Environnement de développement : stack Supabase locale via Docker.
+- Development environment: local Supabase stack via Docker.
 
 ## [1.5.0] - 2026-11-17
 
-### Modifié
+### Changed
 
-- Les emails de score identifient leurs destinataires et les joueurs invités
-  sont relancés.
+- Score emails identify their recipients and invited players are followed
+  up.
 
 ## [1.4.0] - 2026-11-14
 
-### Ajouté
+### Added
 
-- Recherche d'un joueur par prénom ou par nom dans les filtres du classement.
+- Player search by first name or last name in the ranking filters.
 
 ## [1.3.0] - 2026-11-13
 
-### Modifié
+### Changed
 
-- Le choix de l'adversaire d'un défi utilise le même classement filtré que la
-  page d'accueil (national, rayon, ville ou club).
+- The choice of a challenge's opponent uses the same filtered ranking as
+  the home page (national, radius, city or club).
 
 ## [1.2.1] - 2026-11-13
 
-### Corrigé
+### Fixed
 
-- L'inscription ne dépend plus d'un service externe de géocodage : les communes
-  sont résolues depuis une copie locale.
+- Sign-up no longer depends on an external geocoding service: municipalities
+  are resolved from a local copy.
 
 ## [1.2.0] - 2026-11-07
 
-### Ajouté
+### Added
 
-- Réponse directe à l'autre joueur depuis les emails de défi et de match de
-  tournoi.
+- Direct reply to the other player from challenge and tournament match
+  emails.
 
 ## [1.1.0] - 2026-11-07
 
-### Ajouté
+### Added
 
-- Mesure d'audience Vercel Analytics en production, sans cookie ni bandeau.
+- Vercel Analytics audience measurement in production, with no cookie or
+  banner.
 
 ## [1.0.0] - 2026-11-07
 
-### Ajouté
+### Added
 
-- Ouverture publique du service en version 1.0.0.
+- Public launch of the service as version 1.0.0.
